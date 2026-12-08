@@ -39,7 +39,8 @@ async function logged(label: string, job: () => Promise<void>): Promise<void> {
 
 /**
  * Registers the daily jobs (rates 10:15, snapshot 23:55, in `timezone`) and runs both once now: the rates only
- * when there is no row for today yet. Errors are logged, so this never rejects and a job never crashes the server.
+ * when there is no row for today yet. A failing job (or its startup run) is logged and never crashes the server.
+ * Only a failure to register the schedules (for example an invalid time zone) rejects, so the caller must catch it.
  */
 export async function startJobs(
   deps: AppDeps,

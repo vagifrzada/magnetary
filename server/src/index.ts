@@ -26,8 +26,12 @@ const deps = {
 };
 const app = createApp(deps);
 
-// Not awaited: the first rates fetch may take a while and must not delay listening. It never rejects.
-void startJobs(deps, undefined, { timezone: config.appTz });
+// Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
+// a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
+startJobs(deps, undefined, { timezone: config.appTz }).catch((error) => {
+  console.error('jobs: failed to start', error);
+  process.exit(1);
+});
 
 app.listen(config.port, (error) => {
   if (error) throw error;

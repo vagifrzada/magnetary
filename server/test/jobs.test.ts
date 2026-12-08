@@ -226,6 +226,14 @@ describe('startJobs', () => {
     expect(await deps.db.select().from(fxRates)).toEqual([]);
   });
 
+  it('rejects when registering a schedule throws, so the caller can report it', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    const schedule: NonNullable<Schedule> = () => {
+      throw new Error('Invalid time zone specified');
+    };
+    await expect(startJobs(deps, schedule)).rejects.toThrow('Invalid time zone specified');
+  });
+
   describe('scheduled callbacks', () => {
     it('the rates job fetches today\'s rates and logs the source', async () => {
       const clock = fixedClock(TODAY);
