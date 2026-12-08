@@ -197,10 +197,12 @@ export function dayServer(initial: DayView = DAY) {
 }
 
 /** The board page with the providers the app shell gives it, plus the currency switch from the top bar. */
-export function renderBoard() {
+export function renderBoard({ retry = false }: { retry?: boolean } = {}) {
   const client = createQueryClient();
-  // Retries would only slow the error tests down; the retry rule itself is tested with the query client.
-  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  // Retries would only slow the error tests down, so they are off unless a test is about them.
+  if (!retry) {
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  }
   return render(
     <QueryClientProvider client={client}>
       <CurrencyProvider>
