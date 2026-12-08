@@ -34,6 +34,17 @@ describe('AppShell', () => {
     ).toBeTruthy();
   });
 
+  it('updates the date in the top bar when the phone resumes on the next day', async () => {
+    renderApp();
+    const topBar = await screen.findByRole('banner');
+    expect(within(topBar).getByText('Tue, Dec 8')).toBeInTheDocument();
+
+    vi.setSystemTime(new Date('2026-12-09T05:00:00Z'));
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    expect(await within(topBar).findByText('Wed, Dec 9')).toBeInTheDocument();
+  });
+
   it('keeps the chosen currency when moving between pages', async () => {
     const user = userEvent.setup();
     renderApp();

@@ -1,4 +1,10 @@
-import { createBrowserRouter, redirect, type DataRouter, type RouteObject } from 'react-router';
+import {
+  createBrowserRouter,
+  redirect,
+  useLoaderData,
+  type DataRouter,
+  type RouteObject,
+} from 'react-router';
 import { LoginPage } from '../features/auth/LoginPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { BoardPage } from '../features/board/BoardPage';
@@ -8,21 +14,29 @@ import { SpendingPage } from '../features/spending/SpendingPage';
 import { TransactionsPage } from '../features/transactions/TransactionsPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { AppShell } from './AppShell';
+import { SessionError } from './SessionError';
 
-/** Sends a visitor without a session to the login page. Any other failure is left to the pages. */
-async function requireSession(): Promise<null> {
+/** Sends a visitor without a session to the login page. Any other failure is reported to the layout. */
+async function requireSession(): Promise<{ reachable: boolean }> {
   try {
     await api('/api/auth/me');
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) throw redirect('/login');
+    return { reachable: false };
   }
-  return null;
+  return { reachable: true };
+}
+
+/** The app shell, or the error screen when the session check could not be answered. */
+function SessionGate() {
+  const { reachable } = useLoaderData<typeof requireSession>();
+  return reachable ? <AppShell /> : <SessionError />;
 }
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage /> },
   {
-    element: <AppShell />,
+    element: <SessionGate />,
     loader: requireSession,
     HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
     children: [

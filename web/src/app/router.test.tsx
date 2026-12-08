@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
@@ -51,12 +52,66 @@ describe('router', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('still shows the app when the session check fails for another reason', async () => {
+  it('shows an error state with a retry button when the server cannot be reached', async () => {
     mockApi({ 'GET /api/auth/me': new TypeError('Failed to fetch') });
 
     renderAt('/accounts');
 
+    expect(await screen.findByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(screen.getByText('Check your connection and try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('shows the same error state when the session check answers with a 500', async () => {
+    mockApi({ 'GET /api/auth/me': jsonResponse(500, { error: 'internal' }) });
+
+    renderAt('/');
+
+    expect(await screen.findByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+  });
+
+  it('shows the app after Try again when the server answers this time', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    mockApi({
+      'GET /api/auth/me': () => (++calls === 1 ? jsonResponse(503, { error: 'down' }) : jsonResponse(200, { ok: true })),
+    });
+    renderAt('/accounts');
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
     expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: "Can't reach the server" })).not.toBeInTheDocument();
+  });
+
+  it('keeps the error state when Try again fails again', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({ 'GET /api/auth/me': jsonResponse(500, { error: 'internal' }) });
+    renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled();
+    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+  });
+
+  it('sends the visitor to the login page when Try again finds the session expired', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    mockApi({
+      'GET /api/auth/me': () =>
+        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(401, { error: 'unauthorized' }),
+    });
+    const router = renderAt('/');
+
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('Password')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
   });
 
   it('goes to the login page when a later request is rejected with a 401', async () => {

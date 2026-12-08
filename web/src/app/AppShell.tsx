@@ -6,10 +6,11 @@ import { BottomNav } from '../components/BottomNav';
 import { CurrencySwitch } from '../components/CurrencySwitch';
 import { CurrencyProvider } from '../lib/currency';
 import { createQueryClient } from '../lib/queryClient';
-import { formatToday } from '../lib/today';
+import { useToday } from '../lib/useToday';
 
 export function AppShell() {
   const [queryClient] = useState(createQueryClient);
+  const today = useToday();
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -19,7 +20,7 @@ export function AppShell() {
             <header className="sticky top-0 z-30 bg-seaglass/90 backdrop-blur">
               <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
                 <CurrencySwitch />
-                <span className="num text-sm font-medium text-ink">{formatToday()}</span>
+                <span className="num text-sm font-medium text-ink">{today.label}</span>
               </div>
             </header>
             <main className="mx-auto max-w-3xl px-4 pt-4 pb-40">
