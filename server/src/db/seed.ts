@@ -1,8 +1,6 @@
-import { pathToFileURL } from 'node:url';
 import { eq } from 'drizzle-orm';
 import type { CategoryKind } from '@board/shared';
-import { loadConfig } from '../config';
-import { createDb, type Db } from './client';
+import type { Db } from './client';
 import { categories } from './schema';
 
 const DEFAULT_CATEGORIES: { kind: CategoryKind; names: string[] }[] = [
@@ -41,15 +39,4 @@ export async function getUnrecordedId(db: Db): Promise<string> {
   const [row] = await db.select({ id: categories.id }).from(categories).where(eq(categories.kind, 'system'));
   if (!row) throw new Error('The Unrecorded category is missing. Run npm run seed -w server.');
   return row.id;
-}
-
-// `npm run seed -w server`: seeds DATABASE_URL. Importing this module for its functions does nothing.
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { db, pool } = createDb(loadConfig().databaseUrl);
-  try {
-    await seedDefaults(db);
-    console.log('Default categories seeded.');
-  } finally {
-    await pool.end();
-  }
 }

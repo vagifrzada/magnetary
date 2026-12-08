@@ -1,4 +1,6 @@
 import { execFile } from 'node:child_process';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { count, eq } from 'drizzle-orm';
 import request from 'supertest';
@@ -10,6 +12,7 @@ import { testDatabaseUrl } from './global-setup';
 import { loggedInAgent, resetDb, testDeps } from './helpers';
 
 const run = promisify(execFile);
+const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 const EXPENSES = [
@@ -113,6 +116,7 @@ describe('seed script', () => {
   it('seeds the database named by DATABASE_URL and exits', async () => {
     const { db } = await testDeps();
     await run('npm', ['run', 'seed'], {
+      cwd: serverDir,
       env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
     });
     const [row] = await db.select({ n: count() }).from(categories);
