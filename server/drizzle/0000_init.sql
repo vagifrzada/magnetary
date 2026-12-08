@@ -25,6 +25,7 @@ CREATE TABLE "bills" (
 	"due_month" integer,
 	"active" boolean DEFAULT true NOT NULL,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "bills_yearly_month" CHECK (("bills"."cadence" = 'yearly') = ("bills"."due_month" is not null)),
 	CONSTRAINT "bills_due_day_range" CHECK ("bills"."due_day" between 1 and 31),
 	CONSTRAINT "bills_due_month_range" CHECK ("bills"."due_month" between 1 and 12)
 );
@@ -37,7 +38,9 @@ CREATE TABLE "categories" (
 	"limit_currency" text,
 	"position" integer DEFAULT 0 NOT NULL,
 	"archived" boolean DEFAULT false NOT NULL,
-	CONSTRAINT "categories_name_unique" UNIQUE("name")
+	CONSTRAINT "categories_name_unique" UNIQUE("name"),
+	CONSTRAINT "categories_limit_pair" CHECK (("categories"."limit_minor" is null) = ("categories"."limit_currency" is null)),
+	CONSTRAINT "categories_limit_currency" CHECK ("categories"."limit_currency" in ('USD', 'AZN'))
 );
 --> statement-breakpoint
 CREATE TABLE "day_items" (
@@ -90,7 +93,8 @@ CREATE TABLE "transactions" (
 	"transfer_group_id" uuid,
 	"bill_id" uuid,
 	"bill_month" text,
-	"created_at" timestamp with time zone DEFAULT now() NOT NULL
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	CONSTRAINT "transactions_original_pair" CHECK (("transactions"."original_amount_minor" is null) = ("transactions"."original_currency" is null))
 );
 --> statement-breakpoint
 ALTER TABLE "bills" ADD CONSTRAINT "bills_category_id_categories_id_fk" FOREIGN KEY ("category_id") REFERENCES "public"."categories"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint

@@ -1,6 +1,8 @@
 export type Clock = { today(): string; now(): Date };
 export type FixedClock = Clock & { advance(ms: number): void };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** today() is the calendar date in `tz` (YYYY-MM-DD), not the UTC date. */
 export function systemClock(tz: string, nowFn: () => Date = () => new Date()): Clock {
   const format = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -13,11 +15,15 @@ export function systemClock(tz: string, nowFn: () => Date = () => new Date()): C
   };
 }
 
-/** A test clock that starts at noon UTC on `date` and only moves when advanced. */
-export function fixedClock(date: string): FixedClock {
+/** A test clock that starts at a moment where today() is `date` in `tz` and only moves when advanced. */
+export function fixedClock(date: string, tz = 'Asia/Baku'): FixedClock {
   let current = new Date(`${date}T12:00:00Z`);
+  const clock = systemClock(tz, () => current);
+  // Noon UTC is on `date` for most zones; zones far east or west need a day either way.
+  while (clock.today() < date) current = new Date(current.getTime() + DAY_MS);
+  while (clock.today() > date) current = new Date(current.getTime() - DAY_MS);
   return {
-    ...systemClock('UTC', () => current),
+    ...clock,
     advance(ms) {
       current = new Date(current.getTime() + ms);
     },

@@ -11,6 +11,8 @@ export const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.me
 
 export function createDb(url: string): { db: Db; pool: Pool } {
   const pool = new Pool({ connectionString: url });
+  // An idle client dropped by Postgres emits 'error' on the pool; without a listener Node exits.
+  pool.on('error', (error) => console.error('[db] idle client error:', error.message));
   const db = drizzle({ client: pool, schema });
   return { db, pool };
 }

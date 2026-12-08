@@ -1,4 +1,4 @@
-import type { Currency, DisplayCurrency } from '@board/shared';
+import { ACCOUNT_TYPES, BILL_CADENCES, CATEGORY_KINDS, TX_KINDS, type Currency, type DisplayCurrency } from '@board/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -16,10 +16,10 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 
-export const categoryKind = pgEnum('category_kind', ['expense', 'income', 'system']);
-export const accountType = pgEnum('account_type', ['bank', 'cash']);
-export const txKind = pgEnum('tx_kind', ['expense', 'income', 'transfer', 'correction', 'from_crypto', 'to_crypto']);
-export const billCadence = pgEnum('bill_cadence', ['monthly', 'yearly']);
+export const categoryKind = pgEnum('category_kind', CATEGORY_KINDS);
+export const accountType = pgEnum('account_type', ACCOUNT_TYPES);
+export const txKind = pgEnum('tx_kind', TX_KINDS);
+export const billCadence = pgEnum('bill_cadence', BILL_CADENCES);
 
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
 
@@ -40,15 +40,22 @@ export const sessions = pgTable('sessions', {
   createdAt: createdAt(),
 });
 
-export const categories = pgTable('categories', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull().unique(),
-  kind: categoryKind('kind').notNull(),
-  limitMinor: bigint('limit_minor', { mode: 'number' }),
-  limitCurrency: text('limit_currency').$type<DisplayCurrency>(),
-  position: integer('position').notNull().default(0),
-  archived: boolean('archived').notNull().default(false),
-});
+export const categories = pgTable(
+  'categories',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    name: text('name').notNull().unique(),
+    kind: categoryKind('kind').notNull(),
+    limitMinor: bigint('limit_minor', { mode: 'number' }),
+    limitCurrency: text('limit_currency').$type<DisplayCurrency>(),
+    position: integer('position').notNull().default(0),
+    archived: boolean('archived').notNull().default(false),
+  },
+  (t) => [
+    check('categories_limit_pair', sql`(${t.limitMinor} is null) = (${t.limitCurrency} is null)`),
+    check('categories_limit_currency', sql`${t.limitCurrency} in ('USD', 'AZN')`),
+  ],
+);
 
 export const accounts = pgTable('accounts', {
   id: uuid('id').primaryKey().defaultRandom(),
@@ -79,6 +86,7 @@ export const bills = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    check('bills_yearly_month', sql`(${t.cadence} = 'yearly') = (${t.dueMonth} is not null)`),
     check('bills_due_day_range', sql`${t.dueDay} between 1 and 31`),
     check('bills_due_month_range', sql`${t.dueMonth} between 1 and 12`),
   ],
@@ -103,7 +111,10 @@ export const transactions = pgTable(
     billMonth: text('bill_month'),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex('tx_bill_month').on(t.billId, t.billMonth)],
+  (t) => [
+    uniqueIndex('tx_bill_month').on(t.billId, t.billMonth),
+    check('transactions_original_pair', sql`(${t.originalAmountMinor} is null) = (${t.originalCurrency} is null)`),
+  ],
 );
 
 export const dayItems = pgTable('day_items', {

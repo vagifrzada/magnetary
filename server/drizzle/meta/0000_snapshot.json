@@ -1,5 +1,5 @@
 {
-  "id": "edb0b21f-3af2-4226-8d22-731f0042d80d",
+  "id": "597a9f0f-f764-4310-bbf4-3828c5d0c688",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -177,6 +177,10 @@
       "uniqueConstraints": {},
       "policies": {},
       "checkConstraints": {
+        "bills_yearly_month": {
+          "name": "bills_yearly_month",
+          "value": "(\"bills\".\"cadence\" = 'yearly') = (\"bills\".\"due_month\" is not null)"
+        },
         "bills_due_day_range": {
           "name": "bills_due_day_range",
           "value": "\"bills\".\"due_day\" between 1 and 31"
@@ -252,7 +256,16 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "categories_limit_pair": {
+          "name": "categories_limit_pair",
+          "value": "(\"categories\".\"limit_minor\" is null) = (\"categories\".\"limit_currency\" is null)"
+        },
+        "categories_limit_currency": {
+          "name": "categories_limit_currency",
+          "value": "\"categories\".\"limit_currency\" in ('USD', 'AZN')"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.day_items": {
@@ -616,7 +629,12 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "transactions_original_pair": {
+          "name": "transactions_original_pair",
+          "value": "(\"transactions\".\"original_amount_minor\" is null) = (\"transactions\".\"original_currency\" is null)"
+        }
+      },
       "isRLSEnabled": false
     }
   },

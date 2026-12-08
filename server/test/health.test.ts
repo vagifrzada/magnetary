@@ -1,5 +1,5 @@
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock, systemClock } from '../src/clock';
 import { createDb } from '../src/db/client';
@@ -43,4 +43,33 @@ it('fixedClock starts on the given date and advances by milliseconds', () => {
   clock.advance(91 * 24 * 60 * 60 * 1000);
   expect(clock.today()).toBe('2027-03-09');
   expect(clock.now().getTime() - start).toBe(91 * 24 * 60 * 60 * 1000);
+});
+
+it('fixedClock follows the Baku calendar day by default', () => {
+  const clock = fixedClock('2026-12-08');
+  expect(clock.today()).toBe('2026-12-08');
+  // Baku is UTC+4, so 19:59:59Z is 23:59:59 on the 8th and 20:00:00Z is midnight.
+  clock.advance(Date.parse('2026-12-08T19:59:59Z') - clock.now().getTime());
+  expect(clock.today()).toBe('2026-12-08');
+  clock.advance(1000);
+  expect(clock.today()).toBe('2026-12-09');
+});
+
+it('fixedClock starts on the given date in any time zone', () => {
+  expect(fixedClock('2026-12-08', 'UTC').today()).toBe('2026-12-08');
+  expect(fixedClock('2026-12-08', 'America/Los_Angeles').today()).toBe('2026-12-08');
+  expect(fixedClock('2026-12-08', 'Pacific/Kiritimati').today()).toBe('2026-12-08');
+});
+
+it('createDb keeps the process alive when the pool emits an error', async () => {
+  const { pool } = createDb('postgres://board:board@127.0.0.1:1/nowhere');
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    expect(pool.listenerCount('error')).toBeGreaterThanOrEqual(1);
+    expect(() => pool.emit('error', new Error('connection terminated'))).not.toThrow();
+    expect(log).toHaveBeenCalledTimes(1);
+  } finally {
+    log.mockRestore();
+    await pool.end();
+  }
 });

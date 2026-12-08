@@ -1,6 +1,6 @@
 import type { Currency, DisplayCurrency, LimitState } from './money';
 
-// The enum values mirror the pgEnums in server/src/db/schema.ts.
+// The pgEnums in server/src/db/schema.ts are built from these tuples, so they are the single source.
 export const CATEGORY_KINDS = ['expense', 'income', 'system'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
