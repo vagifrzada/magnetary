@@ -1,4 +1,4 @@
-import { addDays, lastDayOfMonth, monthOf, type BoardView, type CategoryView, type DisplayCurrency } from '@board/shared';
+import { addDays, lastDayOfMonth, monthOf, type AccountView, type BoardView, type CategoryView, type DisplayCurrency } from '@board/shared';
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import { toAccountView, transactionTotals } from '../accounts/service';
 import { checklistFor } from '../bills/service';
@@ -6,6 +6,13 @@ import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
 import { loadRateBook } from '../fx/store';
 import { comingUp, computeLimits, leftToSpend, netWorth } from './compute';
+
+/** Every non-archived account with its current balance: opening balance plus its transactions. */
+export async function activeAccountViews(db: Db): Promise<AccountView[]> {
+  const totals = await transactionTotals(db);
+  const rows = await db.select().from(accounts).where(eq(accounts.archived, false));
+  return rows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
+}
 
 /** The board for the month `today` falls in, with every amount in `currency`. */
 export async function boardFor(db: Db, today: string, currency: DisplayCurrency): Promise<BoardView> {
@@ -54,10 +61,7 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
 
   const limits = computeLimits({ categories: categoryViews, expenses, unpaidBills, rates, today });
 
-  const totals = await transactionTotals(db);
-  const accountRows = await db.select().from(accounts).where(eq(accounts.archived, false));
-  const accountViews = accountRows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
-  const worth = netWorth(accountViews, rates, currency, today);
+  const worth = netWorth(await activeAccountViews(db), rates, currency, today);
 
   // The snapshot of the last day of the previous month, valued in the display currency at its own date.
   const snapshotDate = addDays(`${month}-01`, -1);

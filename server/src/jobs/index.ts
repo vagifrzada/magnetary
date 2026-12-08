@@ -1,0 +1,68 @@
+import { eq } from 'drizzle-orm';
+import cron from 'node-cron';
+import type { AppDeps } from '../app';
+import { activeAccountViews } from '../board/service';
+import { netWorth } from '../board/compute';
+import type { Db } from '../db/client';
+import { fxRates, networthSnapshots } from '../db/schema';
+import type { RateBook } from '../fx/ratebook';
+import { loadRateBook, syncRates } from '../fx/store';
+
+const DEFAULT_TIMEZONE = 'Asia/Baku';
+const FETCH_TIMEOUT_MS = 10_000;
+
+export type Schedule = (expression: string, fn: () => Promise<void>, options: { timezone: string }) => unknown;
+
+/** `fetchImpl` that gives up on any request still unanswered after `ms`, so a hung upstream can't stall a job. */
+export function withTimeout(fetchImpl: typeof fetch, ms: number = FETCH_TIMEOUT_MS): typeof fetch {
+  return (input, init) => fetchImpl(input, { ...init, signal: AbortSignal.timeout(ms) });
+}
+
+/** Stores today's net worth in USD (non-archived accounts, crypto 0). Calling it again the same day overwrites. */
+export async function takeSnapshot(db: Db, rates: RateBook, today: string): Promise<void> {
+  const { totalMinor, banksMinor } = netWorth(await activeAccountViews(db), rates, 'USD', today);
+  const values = { totalUsdMinor: totalMinor, banksUsdMinor: banksMinor, cryptoUsdMinor: 0 };
+  await db
+    .insert(networthSnapshots)
+    .values({ date: today, ...values })
+    .onConflictDoUpdate({ target: networthSnapshots.date, set: values });
+}
+
+/** Runs `job`; a failure is logged with `label` and never rejects. */
+async function logged(label: string, job: () => Promise<void>): Promise<void> {
+  try {
+    await job();
+  } catch (error) {
+    console.error(`[jobs] ${label} failed:`, error);
+  }
+}
+
+/**
+ * Registers the daily jobs (rates 10:15, snapshot 23:55, in `timezone`) and runs both once now: the rates only
+ * when there is no row for today yet. Errors are logged, so this never rejects and a job never crashes the server.
+ */
+export async function startJobs(
+  deps: AppDeps,
+  schedule: Schedule = cron.schedule,
+  options: { timezone?: string; fetchTimeoutMs?: number } = {},
+): Promise<void> {
+  const { db, clock } = deps;
+  const { timezone = DEFAULT_TIMEZONE, fetchTimeoutMs = FETCH_TIMEOUT_MS } = options;
+  const fetchImpl = withTimeout(deps.fetchImpl, fetchTimeoutMs);
+
+  const syncToday = async () => {
+    const today = clock.today();
+    const { date, source } = await syncRates(db, today, fetchImpl);
+    console.log(`[jobs] rates for ${today} synced from ${source} (bulletin of ${date})`);
+  };
+  const snapshotToday = async () => takeSnapshot(db, await loadRateBook(db), clock.today());
+
+  schedule('15 10 * * *', () => logged('rates sync', syncToday), { timezone });
+  schedule('55 23 * * *', () => logged('snapshot', snapshotToday), { timezone });
+
+  await logged('rates sync', async () => {
+    const [stored] = await db.select({ date: fxRates.date }).from(fxRates).where(eq(fxRates.date, clock.today())).limit(1);
+    if (!stored) await syncToday();
+  });
+  await logged('snapshot', snapshotToday);
+}
