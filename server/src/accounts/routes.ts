@@ -1,4 +1,4 @@
-import { AccountCreate, AccountPatch, DISPLAY_CURRENCIES, SetBalance, toMinor } from '@board/shared';
+import { AccountCreate, AccountPatch, DISPLAY_CURRENCIES, SetBalance } from '@board/shared';
 import { asc, eq } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -7,19 +7,11 @@ import { accounts, transactions } from '../db/schema';
 import { getUnrecordedId } from '../db/seed';
 import { HttpError } from '../errors';
 import { loadRateBook } from '../fx/store';
+import { amountToMinor } from '../money';
 import { balanceOf, getAccountOrThrow, toAccountView, toTransactionView, transactionTotals } from './service';
 
 const IdParam = z.uuid();
 const ListQuery = z.object({ currency: z.enum(DISPLAY_CURRENCIES).optional() });
-
-/** An amount as the API takes it ('1500.00') becomes minor units; one too large to store is a 400. */
-function amountToMinor(amount: string, field: string): number {
-  try {
-    return toMinor(amount);
-  } catch {
-    throw new HttpError(400, 'validation', [{ path: [field], message: 'That amount is too large.' }]);
-  }
-}
 
 /** Mounted at /api/accounts. */
 export function accountsRouter(deps: AppDeps): Router {

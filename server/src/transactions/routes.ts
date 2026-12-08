@@ -1,7 +1,49 @@
+import { CryptoMoveCreate, TransactionCreate, TransactionPatch, TransactionsQuery, TransferCreate } from '@board/shared';
 import { Router } from 'express';
+import { z } from 'zod';
 import type { AppDeps } from '../app';
+import {
+  createCryptoMove,
+  createExpenseOrIncome,
+  createTransfer,
+  deleteTransaction,
+  listTransactions,
+  patchTransaction,
+} from './service';
+
+const IdParam = z.uuid();
 
 /** Mounted at /api; owns /transactions, /transfers and /crypto-moves. */
-export function transactionsRouter(_deps: AppDeps): Router {
-  return Router();
+export function transactionsRouter(deps: AppDeps): Router {
+  const { db } = deps;
+  const router = Router();
+
+  router.get('/transactions', async (req, res) => {
+    res.json(await listTransactions(db, TransactionsQuery.parse(req.query)));
+  });
+
+  router.post('/transactions', async (req, res) => {
+    const { view, created } = await createExpenseOrIncome(db, TransactionCreate.parse(req.body));
+    res.status(created ? 201 : 200).json(view);
+  });
+
+  router.post('/transfers', async (req, res) => {
+    res.status(201).json(await createTransfer(db, TransferCreate.parse(req.body)));
+  });
+
+  router.post('/crypto-moves', async (req, res) => {
+    res.status(201).json(await createCryptoMove(db, CryptoMoveCreate.parse(req.body)));
+  });
+
+  router.patch('/transactions/:id', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    res.json(await patchTransaction(db, id, TransactionPatch.parse(req.body)));
+  });
+
+  router.delete('/transactions/:id', async (req, res) => {
+    await deleteTransaction(db, IdParam.parse(req.params.id));
+    res.status(204).end();
+  });
+
+  return router;
 }
