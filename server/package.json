@@ -9,7 +9,8 @@
     "build": "tsup src/index.ts --format esm --platform node",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "hash-password": "tsx scripts/hash-password.ts"
+    "hash-password": "tsx scripts/hash-password.ts",
+    "seed": "tsx src/db/seed.ts"
   },
   "dependencies": {
     "@board/shared": "^0.0.0",
