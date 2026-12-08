@@ -2,11 +2,11 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../test-utils';
+import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
 import { routes } from './router';
 
 function renderApp(path = '/') {
-  mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }) });
+  mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyBoardRoutes() });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
