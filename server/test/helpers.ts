@@ -1,7 +1,9 @@
-import bcrypt from 'bcryptjs';
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
+import type { Express } from 'express';
+import request from 'supertest';
 import type { AppDeps } from '../src/app';
+import { hashPassword } from '../src/auth/password';
 import { fixedClock } from '../src/clock';
 import { createDb, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
@@ -29,7 +31,7 @@ const noFetch: typeof fetch = async (input) => {
 };
 
 export async function testDeps(overrides: Partial<AppDeps> = {}): Promise<AppDeps> {
-  passwordHash ??= bcrypt.hash(TEST_PASSWORD, 4);
+  passwordHash ??= hashPassword(TEST_PASSWORD, 4);
   return {
     db: sharedDb().db,
     clock: fixedClock(TEST_TODAY),
@@ -46,4 +48,12 @@ const tableNames = Object.values<unknown>(schema)
 
 export async function resetDb(db: Db): Promise<void> {
   await db.execute(sql.raw(`truncate table ${tableNames.join(', ')} restart identity cascade`));
+}
+
+/** A supertest agent that has logged in with TEST_PASSWORD and keeps the session cookie. */
+export async function loggedInAgent(app: Express): Promise<ReturnType<typeof request.agent>> {
+  const agent = request.agent(app);
+  const res = await agent.post('/api/auth/login').send({ password: TEST_PASSWORD });
+  if (res.status !== 204) throw new Error(`Test login failed with ${res.status}: ${JSON.stringify(res.body)}`);
+  return agent;
 }

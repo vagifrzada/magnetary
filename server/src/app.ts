@@ -1,5 +1,7 @@
+import cookieParser from 'cookie-parser';
 import { sql } from 'drizzle-orm';
 import express from 'express';
+import { authRouter } from './auth/routes';
 import type { Clock } from './clock';
 import type { Db } from './db/client';
 import { errorHandler } from './errors';
@@ -15,6 +17,7 @@ export type AppDeps = {
 export function createApp(deps: AppDeps): express.Express {
   const app = express();
   app.use(express.json());
+  app.use(cookieParser());
 
   app.get('/api/health', async (_req, res) => {
     try {
@@ -24,6 +27,8 @@ export function createApp(deps: AppDeps): express.Express {
       res.status(503).json({ ok: false, db: false });
     }
   });
+
+  app.use('/api/auth', authRouter(deps));
 
   app.use(errorHandler);
   return app;
