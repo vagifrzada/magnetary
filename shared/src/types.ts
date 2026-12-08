@@ -70,6 +70,19 @@ export type DayView = {
   note: string;
 };
 
+export type BillView = {
+  id: string;
+  name: string;
+  amountMinor: number;
+  currency: Currency;
+  categoryId: string;
+  accountId: string | null;
+  cadence: BillCadence;
+  dueDay: number;
+  dueMonth: number | null;
+  active: boolean;
+};
+
 export type ChecklistItem = {
   billId: string;
   name: string;

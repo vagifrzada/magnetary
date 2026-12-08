@@ -176,6 +176,11 @@ const billShape = {
   dueMonth: z.int().min(1).max(12).nullable().optional(),
 };
 
+/** A bill's cadence with its due month: the pair the route checks on the merged bill of a patch. */
+export const BillSchedule = z
+  .object({ cadence: billShape.cadence, dueMonth: billShape.dueMonth })
+  .superRefine(dueMonthMatchesCadence);
+
 export const BillCreate = z.object(billShape).superRefine(dueMonthMatchesCadence);
 export type BillCreate = z.infer<typeof BillCreate>;
 

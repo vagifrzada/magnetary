@@ -32,14 +32,14 @@ function signedAmount(kind: 'expense' | 'income' | 'to_crypto' | 'from_crypto', 
   return kind === 'expense' || kind === 'to_crypto' ? -minor : minor;
 }
 
-async function requireCategoryOfKind(db: DbExecutor, categoryId: string | null | undefined, kind: 'expense' | 'income') {
+export async function requireCategoryOfKind(db: DbExecutor, categoryId: string | null | undefined, kind: 'expense' | 'income') {
   const [category] = categoryId ? await db.select().from(categories).where(eq(categories.id, categoryId)) : [];
   if (!category) throw new HttpError(400, 'unknown_category');
   if (category.kind !== kind) throw new HttpError(400, 'category_kind_mismatch');
 }
 
 /** The account must exist and accept new rows. */
-async function requireOpenAccount(db: DbExecutor, accountId: string): Promise<AccountRow> {
+export async function requireOpenAccount(db: DbExecutor, accountId: string): Promise<AccountRow> {
   const account = await getAccountOrThrow(db, accountId);
   if (account.archived) throw new HttpError(409, 'account_archived');
   return account;
