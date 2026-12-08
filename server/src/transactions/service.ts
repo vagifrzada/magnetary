@@ -1,6 +1,5 @@
 import {
   lastDayOfMonth,
-  toMinor,
   type CryptoMoveCreate,
   type DisplayCurrency,
   type TransactionCreate,
@@ -15,6 +14,7 @@ import type { Db } from '../db/client';
 import { accounts, categories, transactions } from '../db/schema';
 import { HttpError } from '../errors';
 import { loadRateBook } from '../fx/store';
+import { amountToMinor } from '../money';
 import {
   getAccountOrThrow,
   toTransactionView,
@@ -25,15 +25,6 @@ import {
 
 /** A row ready to insert: `amountMinor` already carries the sign that matches the kind. */
 export type NewTransaction = typeof transactions.$inferInsert;
-
-/** An amount as the API takes it ('1500.00') becomes minor units; one too large to store is a 400. */
-function amountToMinor(amount: string, field: string): number {
-  try {
-    return toMinor(amount);
-  } catch {
-    throw new HttpError(400, 'validation', [{ path: [field], message: 'That amount is too large.' }]);
-  }
-}
 
 /** Expense, to_crypto and transfer-out are negative; income, from_crypto and transfer-in are positive. */
 function signedAmount(kind: 'expense' | 'income' | 'to_crypto' | 'from_crypto', amount: string): number {
