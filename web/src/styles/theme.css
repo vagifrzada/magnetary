@@ -1,0 +1,39 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-caspian: #0E3B43;
+  --color-seaglass: #DCEBE8;
+  --color-pomegranate: #B4233C;
+  --color-saffron: #E0A526;
+  --color-ink: #14212B;
+  --color-surface: #F4F8F7;
+  --font-sans: 'Geologica Variable', system-ui, sans-serif;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-seaglass);
+    color: var(--color-ink);
+  }
+
+  body {
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Every animation is off for people who ask for reduced motion (Motion has its own switch). */
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+/* Put on every amount so the digits line up in columns and don't jitter while they roll. */
+@utility num {
+  font-variant-numeric: tabular-nums;
+}
