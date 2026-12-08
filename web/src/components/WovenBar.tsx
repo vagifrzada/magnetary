@@ -15,6 +15,13 @@ const FILL: Record<LimitState, string> = {
   over: 'bg-pomegranate',
 };
 
+/* Colour alone must not carry the state, so the screen reader text says it in words. */
+const STATE_NOTE: Record<LimitState, string> = {
+  ok: '',
+  warn: ', close to the limit',
+  over: ', over the limit',
+};
+
 const SEGMENTS = 12;
 const STITCH_DELAY = 0.04;
 
@@ -28,6 +35,9 @@ export function WovenBar({ spentMinor, limitMinor, knit, label }: WovenBarProps)
   const ratio = limitMinor > 0 ? spentMinor / limitMinor : spentMinor > 0 ? 1 : 0;
   const filled = Math.min(1, Math.max(0, ratio));
   const knitting = knit && !reduceMotion;
+  const percent = Math.round(Math.max(0, ratio) * 100);
+  const valueText =
+    limitMinor <= 0 && state === 'over' ? 'Over the limit' : `${percent}% used${STATE_NOTE[state]}`;
 
   return (
     <div
@@ -36,6 +46,7 @@ export function WovenBar({ spentMinor, limitMinor, knit, label }: WovenBarProps)
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(filled * 100)}
+      aria-valuetext={valueText}
       data-state={state}
       className="relative h-3"
     >
@@ -57,9 +68,10 @@ export function WovenBar({ spentMinor, limitMinor, knit, label }: WovenBarProps)
       </div>
       {state === 'over' && (
         <motion.span
+          data-part="knot"
           aria-hidden="true"
           className="absolute top-1/2 right-0 size-3 translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[2px] bg-pomegranate ring-2 ring-surface"
-          initial={reduceMotion ? false : { scale: 0 }}
+          initial={knitting ? { scale: 0 } : false}
           animate={{ scale: 1 }}
           transition={{
             delay: knitting ? SEGMENTS * STITCH_DELAY : 0,

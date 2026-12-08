@@ -59,6 +59,16 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
     }
   }, [open]);
 
+  // Keep the page from scrolling behind the sheet, and give back whatever overflow it had.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
   return createPortal(
     <AnimatePresence>
       {open && (

@@ -227,6 +227,67 @@ describe('WovenBar', () => {
 
     segments().forEach((segment) => expect(segment.style.opacity).toBe('1'));
   });
+
+  it.each([
+    ['ok', 10000, 'bg-caspian'],
+    ['warn', 42000, 'bg-saffron'],
+    ['over', 60000, 'bg-pomegranate'],
+  ])('colors every segment for the %s state', (_state, spent, color) => {
+    render(<WovenBar spentMinor={spent} limitMinor={50000} knit={false} label="Groceries" />);
+
+    expect(segments()).toHaveLength(12);
+    segments().forEach((segment) => expect(segment).toHaveClass(color));
+  });
+
+  describe('knot', () => {
+    function knot() {
+      return bar().querySelector<HTMLElement>('[data-part="knot"]');
+    }
+
+    it('ends an over-limit bar when it is not knitting, already at full size', () => {
+      render(<WovenBar spentMinor={56000} limitMinor={50000} knit={false} label="Groceries" />);
+
+      expect(knot()).toBeInTheDocument();
+      expect(knot()?.style.transform ?? '').not.toContain('scale(0');
+    });
+
+    it('springs in from nothing while knitting', () => {
+      render(<WovenBar spentMinor={56000} limitMinor={50000} knit label="Groceries" />);
+
+      expect(knot()?.style.transform).toContain('scale(0');
+    });
+
+    it.each([
+      ['ok', 10000],
+      ['warn', 42000],
+    ])('is absent in the %s state', (_state, spent) => {
+      render(<WovenBar spentMinor={spent} limitMinor={50000} knit={false} label="Groceries" />);
+
+      expect(knot()).not.toBeInTheDocument();
+    });
+  });
+
+  describe('value text', () => {
+    it.each([
+      ['ok', 21000, 50000, '42% used'],
+      ['warn', 42000, 50000, '84% used, close to the limit'],
+      ['over', 56000, 50000, '112% used, over the limit'],
+      ['over with no limit', 100, 0, 'Over the limit'],
+      ['ok with no limit and no spend', 0, 0, '0% used'],
+      ['ok with a refund', -2500, 50000, '0% used'],
+    ])('reads %s as a sentence', (_name, spent, limit, text) => {
+      render(<WovenBar spentMinor={spent} limitMinor={limit} knit={false} label="Groceries" />);
+
+      expect(bar()).toHaveAttribute('aria-valuetext', text);
+    });
+
+    it('keeps the real percent in the text while the value stays clamped to 100', () => {
+      render(<WovenBar spentMinor={56000} limitMinor={50000} knit={false} label="Groceries" />);
+
+      expect(bar()).toHaveAttribute('aria-valuenow', '100');
+      expect(bar()).toHaveAttribute('aria-valuetext', '112% used, over the limit');
+    });
+  });
 });
 
 describe('useKnitOnce', () => {
@@ -270,7 +331,38 @@ describe('useKnitOnce', () => {
   });
 });
 
+/** WCAG relative luminance contrast of `foreground` at `alpha` over `background`, against `against`. */
+function contrastOf(foreground: string, alpha: number, background: string, against: string) {
+  const channels = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
+  const linear = (value: number) => {
+    const unit = value / 255;
+    return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = (rgb: number[]) =>
+    0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const behind = channels(background);
+  const blended = channels(foreground).map((value, at) => value * alpha + behind[at] * (1 - alpha));
+  const [lighter, darker] = [luminance(blended), luminance(channels(against))].sort(
+    (a, b) => b - a,
+  );
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 describe('CheckRow', () => {
+  it('draws the unchecked box edge at 3:1 or more against surface and sea glass', () => {
+    render(<CheckRow checked={false} onToggle={() => {}} label="Gym" />);
+    const box = screen.getByRole('checkbox', { name: 'Gym' }).querySelector('span[aria-hidden]');
+
+    // The only visible edge of the control (WCAG 1.4.11): the box is filled with surface, so the
+    // border blends over surface, and the page behind it is surface or sea glass.
+    const alpha = /(?:^|\s)border-caspian\/(\d+)(?:\s|$)/.exec(box?.className ?? '')?.[1];
+    expect(alpha).toBeDefined();
+    const edge = (against: string) =>
+      contrastOf('#0E3B43', Number(alpha) / 100, '#F4F8F7', against);
+    expect(edge('#F4F8F7')).toBeGreaterThanOrEqual(3);
+    expect(edge('#DCEBE8')).toBeGreaterThanOrEqual(3);
+  });
+
   it('is an unchecked checkbox named by its label that calls onToggle on click', async () => {
     const onToggle = vi.fn();
     render(<CheckRow checked={false} onToggle={onToggle} label="Gym" />);
@@ -409,6 +501,67 @@ describe('BottomSheet', () => {
     );
 
     expect(screen.getByRole('dialog', { name: 'Delete account' })).toHaveFocus();
+  });
+
+  describe('page scroll lock', () => {
+    afterEach(() => {
+      document.body.style.overflow = '';
+    });
+
+    it('locks the page scroll while open', () => {
+      render(
+        <BottomSheet open onClose={() => {}} title="Add expense">
+          <input />
+        </BottomSheet>,
+      );
+
+      expect(document.body.style.overflow).toBe('hidden');
+    });
+
+    it('does not touch the page scroll while closed', () => {
+      document.body.style.overflow = 'scroll';
+      render(
+        <BottomSheet open={false} onClose={() => {}} title="Add expense">
+          <input />
+        </BottomSheet>,
+      );
+
+      expect(document.body.style.overflow).toBe('scroll');
+    });
+
+    it('puts back the previous overflow when it closes', async () => {
+      document.body.style.overflow = 'scroll';
+      render(<SheetHarness />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+      expect(document.body.style.overflow).toBe('hidden');
+
+      await userEvent.keyboard('{Escape}');
+      expect(document.body.style.overflow).toBe('scroll');
+    });
+
+    it('puts back the previous overflow when it unmounts while open', () => {
+      document.body.style.overflow = 'scroll';
+      const { unmount } = render(
+        <BottomSheet open onClose={() => {}} title="Add expense">
+          <input />
+        </BottomSheet>,
+      );
+      expect(document.body.style.overflow).toBe('hidden');
+
+      unmount();
+
+      expect(document.body.style.overflow).toBe('scroll');
+    });
+
+    it('leaves the page unstyled again when it started empty', async () => {
+      render(<SheetHarness />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add expense' }));
+      await userEvent.keyboard('{Escape}');
+
+      expect(document.body.style.overflow).toBe('');
+    });
   });
 
   it('closes on Escape', async () => {

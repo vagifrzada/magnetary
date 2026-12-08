@@ -34,7 +34,7 @@ export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps)
       <span
         aria-hidden="true"
         className={`relative size-6 shrink-0 rounded-md border-2 transition-colors duration-200 ${
-          checked ? 'border-caspian bg-caspian' : 'border-caspian/40 bg-surface'
+          checked ? 'border-caspian bg-caspian' : 'border-caspian/60 bg-surface'
         }`}
       >
         <svg viewBox="0 0 20 20" fill="none" className="absolute inset-0 size-full text-surface">
