@@ -1,0 +1,52 @@
+import request from 'supertest';
+import { beforeEach, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { loggedInAgent, resetDb, testDeps } from './helpers';
+
+const someId = '0b6f3a7e-2c4d-4e1f-9a8b-1c2d3e4f5a6b';
+
+const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: string][] = [
+  ['get', '/api/categories'],
+  ['post', '/api/categories'],
+  ['patch', `/api/categories/${someId}`],
+  ['get', '/api/accounts'],
+  ['post', `/api/accounts/${someId}/set-balance`],
+  ['get', '/api/transactions'],
+  ['post', '/api/transactions'],
+  ['delete', `/api/transactions/${someId}`],
+  ['post', '/api/transfers'],
+  ['post', '/api/crypto-moves'],
+  ['get', '/api/days/2026-12-08'],
+  ['put', '/api/days/2026-12-08/note'],
+  ['patch', `/api/day-items/${someId}`],
+  ['get', '/api/bills'],
+  ['get', '/api/bills/checklist?month=2026-12'],
+  ['post', `/api/bills/${someId}/pay`],
+  ['get', '/api/board?currency=USD'],
+  ['get', '/api/spending?currency=USD'],
+  ['get', '/api/networth?currency=USD'],
+  ['get', '/api/anything-else'],
+];
+
+beforeEach(async () => {
+  await resetDb((await testDeps()).db);
+});
+
+it.each(guarded)('%s %s answers 401 without a session', async (method, path) => {
+  const app = createApp(await testDeps());
+  const res = await request(app)[method](path).send({});
+  expect(res.status).toBe(401);
+  expect(res.body).toEqual({ error: 'unauthorized' });
+});
+
+it('answers 404 not_found for an unknown API path when logged in', async () => {
+  const agent = await loggedInAgent(createApp(await testDeps()));
+  const res = await agent.get('/api/no-such-thing');
+  expect(res.status).toBe(404);
+  expect(res.body).toEqual({ error: 'not_found' });
+});
+
+it('keeps health public', async () => {
+  const res = await request(createApp(await testDeps())).get('/api/health');
+  expect(res.status).toBe(200);
+});
