@@ -138,6 +138,15 @@ describe('AppShell', () => {
     );
   });
 
+  it('has an empty polite status region where toasts appear', async () => {
+    renderApp();
+
+    await screen.findByRole('banner');
+    const region = screen.getByRole('status');
+    expect(region).toHaveAttribute('aria-live', 'polite');
+    expect(region).toBeEmptyDOMElement();
+  });
+
   it('shows an Add expense button that does nothing yet', async () => {
     const user = userEvent.setup();
     const router = renderApp();
