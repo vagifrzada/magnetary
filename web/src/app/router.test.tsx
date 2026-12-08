@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
-import { jsonResponse, mockApi } from '../test-utils';
+import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
 function renderAt(path: string) {
@@ -26,7 +26,7 @@ describe('router', () => {
     ['/spending', 'Spending'],
     ['/settings', 'Settings'],
   ])('shows %s as a page headed %s when logged in', async (path, heading) => {
-    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }) });
+    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyBoardRoutes() });
 
     renderAt(path);
 
@@ -117,6 +117,7 @@ describe('router', () => {
   it('goes to the login page when a later request is rejected with a 401', async () => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      ...emptyBoardRoutes(),
       'GET /api/board': jsonResponse(401, { error: 'unauthorized' }),
     });
     const router = renderAt('/');

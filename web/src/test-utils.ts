@@ -1,4 +1,6 @@
+import type { BoardView, DayView } from '@board/shared';
 import { vi } from 'vitest';
+import { bakuDate } from './lib/today';
 
 export function jsonResponse(status: number, body?: unknown): Response {
   if (body === undefined) return new Response(null, { status });
@@ -8,7 +10,7 @@ export function jsonResponse(status: number, body?: unknown): Response {
   });
 }
 
-type Route = Response | Error | (() => Response | Promise<Response>);
+export type Route = Response | Error | (() => Response | Promise<Response>);
 
 /**
  * Replaces the global fetch with a mock that answers by `METHOD /path`.
@@ -24,4 +26,28 @@ export function mockApi(routes: Record<string, Route>) {
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
+}
+
+/** The requests the board makes on `/`, answered with an empty board, for tests of the shell around it. */
+export function emptyBoardRoutes(): Record<string, Route> {
+  const today = bakuDate();
+  const month = today.slice(0, 7);
+  const board = (currency: BoardView['currency']): BoardView => ({
+    today,
+    month,
+    currency,
+    netWorth: { totalMinor: 0, banksMinor: 0, cryptoMinor: 0, changeMonthMinor: null },
+    limits: [],
+    leftToSpendMinor: 0,
+    comingUp: [],
+    bills: { paid: 0, total: 0 },
+  });
+  const day: DayView = { date: today, items: [], note: '' };
+  return {
+    'GET /api/board?currency=USD': jsonResponse(200, board('USD')),
+    'GET /api/board?currency=AZN': jsonResponse(200, board('AZN')),
+    [`GET /api/days/${today}`]: jsonResponse(200, day),
+    [`GET /api/bills/checklist?month=${month}`]: jsonResponse(200, []),
+    'GET /api/accounts': jsonResponse(200, []),
+  };
 }
