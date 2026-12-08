@@ -1,0 +1,191 @@
+import {
+  AnimatePresence,
+  motion,
+  useDragControls,
+  useReducedMotion,
+  type PanInfo,
+} from 'motion/react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { createPortal } from 'react-dom';
+
+type BottomSheetProps = {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: ReactNode;
+};
+
+const FIRST_INPUT =
+  'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  FIRST_INPUT,
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
+/* Pulling the sheet down this far, or flicking it this fast, closes it. */
+const DISMISS_OFFSET = 96;
+const DISMISS_VELOCITY = 500;
+
+const INSTANT = { duration: 0 };
+
+/**
+ * A modal sheet that slides up from the bottom of the screen. It closes on Escape, a tap on the
+ * backdrop, the Close button or a pull down on its top bar (where the handle sits), and gives focus
+ * back to whatever opened it.
+ */
+export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
+  const opener = useRef<Element | null>(null);
+
+  /*
+   * A layout effect reads the opener before the sheet's own effect moves focus inside. Focus goes
+   * back in the effect body, not a cleanup: React refocuses the element that had focus before the
+   * commit (an input in the still-exiting sheet) after cleanups run, but before effect bodies.
+   */
+  useLayoutEffect(() => {
+    if (open) {
+      opener.current = document.activeElement;
+    } else if (opener.current instanceof HTMLElement) {
+      opener.current.focus();
+      opener.current = null;
+    }
+  }, [open]);
+
+  // Keep the page from scrolling behind the sheet, and give back whatever overflow it had.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [open]);
+
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <Sheet onClose={onClose} title={title}>
+          {children}
+        </Sheet>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}
+
+function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  const dragControls = useDragControls();
+  const reduceMotion = useReducedMotion();
+
+  useEffect(() => {
+    const sheet = panel.current;
+    (sheet?.querySelector<HTMLElement>(FIRST_INPUT) ?? sheet)?.focus();
+  }, []);
+
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  function keepTabInside(event: KeyboardEvent) {
+    if (event.key !== 'Tab' || !panel.current) return;
+    const focusable = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (!first || !last) {
+      event.preventDefault();
+    } else if (event.shiftKey && (active === first || active === panel.current)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+
+  function closeOnPull(_event: unknown, info: PanInfo) {
+    if (info.offset.y > DISMISS_OFFSET || info.velocity.y > DISMISS_VELOCITY) onClose();
+  }
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <motion.div
+        data-testid="sheet-backdrop"
+        aria-hidden="true"
+        className="absolute inset-0 bg-ink/40"
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={reduceMotion ? INSTANT : { duration: 0.2 }}
+      />
+      <motion.div
+        ref={panel}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        onKeyDown={keepTabInside}
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface text-ink shadow-[0_-12px_40px_-12px_rgb(20_33_43/0.35)] focus:outline-none"
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        exit={{
+          y: '100%',
+          transition: reduceMotion ? INSTANT : { duration: 0.22, ease: [0.4, 0, 1, 1] },
+        }}
+        transition={reduceMotion ? INSTANT : { type: 'spring', stiffness: 420, damping: 38 }}
+        drag="y"
+        dragControls={dragControls}
+        dragListener={false}
+        dragConstraints={{ top: 0, bottom: 0 }}
+        dragElastic={{ top: 0, bottom: 0.6 }}
+        onDragEnd={closeOnPull}
+      >
+        <div
+          className="relative flex shrink-0 cursor-grab touch-none items-center gap-3 px-5 pt-6 pb-2"
+          onPointerDown={(event) => dragControls.start(event)}
+        >
+          <span
+            aria-hidden="true"
+            className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-ink/20"
+          />
+          <h2 id={titleId} className="flex-1 text-lg font-semibold">
+            {title}
+          </h2>
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
+            className="-mr-2 grid size-10 place-items-center rounded-full text-ink/70 outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+          >
+            <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
+              <path
+                d="M5 5l10 10M15 5 5 15"
+                stroke="currentColor"
+                strokeWidth={2}
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+        </div>
+        <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+          {children}
+        </div>
+      </motion.div>
+    </div>
+  );
+}

@@ -1,0 +1,75 @@
+import { motion, useReducedMotion } from 'motion/react';
+import { useId, type ReactNode } from 'react';
+
+type CheckRowProps = {
+  checked: boolean;
+  onToggle(): void;
+  label: string;
+  /** Right-aligned detail such as an amount or "Overdue". */
+  meta?: ReactNode;
+  /** Quiet note under the label, such as "from Dec 7". */
+  tag?: string;
+};
+
+/** A to-do or bill row: ticking it draws the check, strikes the label through and lets the row settle. */
+export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps) {
+  const reduceMotion = useReducedMotion();
+  const labelId = useId();
+  const tagId = useId();
+  const metaId = useId();
+  const hasMeta = meta !== undefined && meta !== null;
+  const describedBy = [tag ? tagId : null, hasMeta ? metaId : null].filter(Boolean).join(' ');
+
+  return (
+    <motion.button
+      layout="position"
+      type="button"
+      role="checkbox"
+      aria-checked={checked}
+      aria-labelledby={labelId}
+      aria-describedby={describedBy || undefined}
+      onClick={onToggle}
+      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/5"
+    >
+      <span
+        aria-hidden="true"
+        className={`relative size-6 shrink-0 rounded-md border-2 transition-colors duration-200 ${
+          checked ? 'border-caspian bg-caspian' : 'border-caspian/60 bg-surface'
+        }`}
+      >
+        <svg viewBox="0 0 20 20" fill="none" className="absolute inset-0 size-full text-surface">
+          <motion.path
+            d="M5 10.5 8.5 14 15 6.5"
+            stroke="currentColor"
+            strokeWidth={2.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            initial={false}
+            animate={{ pathLength: checked ? 1 : 0 }}
+            transition={reduceMotion ? { duration: 0 } : { duration: 0.22, ease: 'easeOut' }}
+          />
+        </svg>
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span
+          id={labelId}
+          className={`text-base transition-colors duration-200 ${
+            checked ? 'text-ink/65 line-through decoration-ink/65' : 'text-ink'
+          }`}
+        >
+          {label}
+        </span>
+        {tag && (
+          <span id={tagId} className="text-sm text-ink/65">
+            {tag}
+          </span>
+        )}
+      </span>
+      {hasMeta && (
+        <span id={metaId} className="num shrink-0 text-sm text-ink">
+          {meta}
+        </span>
+      )}
+    </motion.button>
+  );
+}
