@@ -47,6 +47,9 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
   );
 
   const checklist = await checklistFor(db, month);
+  // Limits, bills { paid, total } and unpaid amounts stay on this month; only "coming up" looks into the next one.
+  const nextMonth = monthOf(addDays(`${month}-${lastDayOfMonth(month)}`, 1));
+  const lookAhead = [...checklist, ...(await checklistFor(db, nextMonth))];
   const unpaidBills = checklist.filter((item) => item.paid === null);
 
   const limits = computeLimits({ categories: categoryViews, expenses, unpaidBills, rates, today });
@@ -70,7 +73,7 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
     netWorth: { ...worth, changeMonthMinor },
     limits,
     leftToSpendMinor: leftToSpend(limits, rates, currency, today),
-    comingUp: comingUp(checklist, today),
+    comingUp: comingUp(lookAhead, today),
     bills: { paid: checklist.length - unpaidBills.length, total: checklist.length },
   };
 }

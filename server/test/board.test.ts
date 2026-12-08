@@ -283,7 +283,10 @@ describe('GET /api/board', () => {
     const category = await createCategory(ctx, 'Housing', { limitMinor: 10000, limitCurrency: 'AZN' });
     await createBill(ctx, category, { dueDay: 3 });
     const body = await board(ctx, 'AZN');
-    expect(body.comingUp.map((i: { dueDate: string; overdue: boolean }) => [i.dueDate, i.overdue])).toEqual([['2026-12-03', true]]);
+    expect(body.comingUp.map((i: { dueDate: string; overdue: boolean }) => [i.dueDate, i.overdue])).toEqual([
+      ['2026-12-03', true],
+      ['2027-01-03', false],
+    ]);
     expect(body.limits[0].unpaidBillsMinor).toBe(2500);
   });
 
@@ -298,7 +301,10 @@ describe('GET /api/board', () => {
 
     const body = await board(ctx, 'AZN');
     expect(body.limits[0]).toMatchObject({ spentMinor: 4000, unpaidBillsMinor: 2500, remainingMinor: 3500 });
-    expect(body.comingUp.map((i: { name: string }) => i.name)).toEqual(['Internet']);
+    expect(body.comingUp.map((i: { name: string; dueDate: string }) => [i.name, i.dueDate])).toEqual([
+      ['Internet', '2026-12-20'],
+      ['Rent', '2027-01-02'],
+    ]);
     expect(body.bills).toEqual({ paid: 1, total: 2 });
   });
 
@@ -320,7 +326,102 @@ describe('GET /api/board', () => {
     await seedDefaults(ctx.deps.db);
     const body = await board(ctx);
     expect(body.bills).toEqual({ paid: 0, total: 2 });
-    expect(body.comingUp.map((i: { name: string }) => i.name)).toEqual(['Claude', 'Spotify']);
+    expect(body.comingUp.map((i: { name: string; dueDate: string }) => [i.name, i.dueDate]).sort()).toEqual([
+      ['Claude', '2026-12-01'],
+      ['Claude', '2027-01-01'],
+      ['Spotify', '2026-12-01'],
+      ['Spotify', '2027-01-01'],
+    ]);
+  });
+
+  describe('coming up across the month boundary', () => {
+    type Item = { name: string; dueDate: string; overdue: boolean };
+    const dates = (items: Item[]) => items.map((i) => [i.name, i.dueDate, i.overdue]);
+
+    it('lists a bill due on the 1st of next month 4 days ahead, without counting it in this month', async () => {
+      const ctx = await setup('2026-12-28');
+      const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
+      await createBill(ctx, category, { name: 'Claude', dueDay: 1 });
+
+      const body = await board(ctx, 'AZN');
+      expect(dates(body.comingUp)).toEqual([
+        ['Claude', '2026-12-01', true],
+        ['Claude', '2027-01-01', false],
+      ]);
+      expect(body.bills).toEqual({ paid: 0, total: 1 });
+      expect(body.limits[0]).toMatchObject({ unpaidBillsMinor: 2500, remainingMinor: 7500 });
+      expect(body.leftToSpendMinor).toBe(7500);
+    });
+
+    it('shows a bill due next month that is not yet due this month, and keeps it out of the unpaid amount', async () => {
+      const ctx = await setup('2026-12-28');
+      const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
+      await createBill(ctx, category, { name: 'Spotify', dueDay: 2, cadence: 'yearly', dueMonth: 1 });
+
+      const body = await board(ctx, 'AZN');
+      expect(dates(body.comingUp)).toEqual([['Spotify', '2027-01-02', false]]);
+      expect(body.bills).toEqual({ paid: 0, total: 0 });
+      expect(body.limits[0]).toMatchObject({ unpaidBillsMinor: 0, remainingMinor: 10000 });
+    });
+
+    it('shows only the January item when the December one is paid', async () => {
+      const ctx = await setup('2026-12-28');
+      const account = await createAccount(ctx);
+      const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
+      const billId = await createBill(ctx, category, { name: 'Claude', dueDay: 1 });
+      const pay = await ctx.agent.post(`/api/bills/${billId}/pay`).send({ month: '2026-12', accountId: account });
+      expect(pay.status).toBe(201);
+
+      const body = await board(ctx, 'AZN');
+      expect(dates(body.comingUp)).toEqual([['Claude', '2027-01-01', false]]);
+      expect(body.bills).toEqual({ paid: 1, total: 1 });
+      expect(body.limits[0]).toMatchObject({ spentMinor: 2500, unpaidBillsMinor: 0 });
+    });
+
+    it('leaves out a yearly bill due in March when it is December', async () => {
+      const ctx = await setup('2026-12-28');
+      const category = await createCategory(ctx, 'Subscriptions');
+      await createBill(ctx, category, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
+      expect((await board(ctx, 'AZN')).comingUp).toEqual([]);
+    });
+
+    it('rolls over from December into the next year and from January into a shorter February', async () => {
+      const dec = await setup('2026-12-31');
+      const category = await createCategory(dec, 'Subscriptions');
+      await createBill(dec, category, { name: 'Claude', dueDay: 15 });
+      expect(dates((await board(dec, 'AZN')).comingUp)).toEqual([
+        ['Claude', '2026-12-15', true],
+        ['Claude', '2027-01-15', false],
+      ]);
+
+      await resetDb(dec.deps.db);
+      const jan = await setup('2027-01-31');
+      const janCategory = await createCategory(jan, 'Subscriptions');
+      await createBill(jan, janCategory, { name: 'Claude', dueDay: 1 });
+      expect(dates((await board(jan, 'AZN')).comingUp)).toEqual([
+        ['Claude', '2027-01-01', true],
+        ['Claude', '2027-02-01', false],
+      ]);
+    });
+  });
+
+  it('answers 503 rates_missing when an expense from a USD account needs a rate for an AZN limit', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '0' });
+    const food = await createCategory(ctx, 'Food', { limitMinor: 10000, limitCurrency: 'AZN' });
+    await spend(ctx, account, food, '10.00', '2026-12-02');
+    const res = await ctx.agent.get('/api/board?currency=USD');
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('rates_missing');
+  });
+
+  it('answers 503 rates_missing when a USD bill needs a rate for an AZN limit', async () => {
+    const ctx = await setup();
+    const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
+    await createBill(ctx, category, { name: 'Claude', amount: '10.00', currency: 'USD' });
+    const res = await ctx.agent.get('/api/board?currency=AZN');
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe('rates_missing');
   });
 
   it('sums net worth over non-archived accounts at today\'s rate and leaves crypto at 0', async () => {

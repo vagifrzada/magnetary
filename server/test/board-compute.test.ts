@@ -94,6 +94,17 @@ describe('computeLimits', () => {
     expect(result.map((l) => l.categoryId)).toEqual(['a']);
   });
 
+  it('skips an income category even when it has a limit', () => {
+    const result = computeLimits({
+      categories: [limited('salary', { kind: 'income', position: 0 }), limited('food', { position: 1 })],
+      expenses: [],
+      unpaidBills: [],
+      rates: book,
+      today: TODAY,
+    });
+    expect(result.map((l) => l.categoryId)).toEqual(['food']);
+  });
+
   it('shows a category with a limit and no spending as untouched', () => {
     const [view] = computeLimits({ categories: [limited('a')], expenses: [], unpaidBills: [], rates: book, today: TODAY });
     expect(view).toMatchObject({ spentMinor: 0, unpaidBillsMinor: 0, remainingMinor: 10000, ratio: 0, state: 'ok' });

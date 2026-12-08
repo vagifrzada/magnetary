@@ -30,7 +30,7 @@ export function computeLimits(input: {
 }): LimitView[] {
   const { expenses, unpaidBills, rates, today } = input;
   return input.categories
-    .filter((c) => !c.archived && c.limitMinor !== null && c.limitCurrency !== null)
+    .filter((c) => !c.archived && c.kind === 'expense' && c.limitMinor !== null && c.limitCurrency !== null)
     .sort((a, b) => a.position - b.position)
     .map((c) => {
       const limitMinor = c.limitMinor!;
