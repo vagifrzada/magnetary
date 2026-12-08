@@ -42,7 +42,7 @@ const ORIGINAL_MESSAGE = 'Give both the original amount and its currency, or nei
 /** dueMonth is required for yearly bills and must be absent for monthly ones. */
 function dueMonthMatchesCadence(value: { cadence?: string; dueMonth?: number | null }, ctx: z.RefinementCtx) {
   if (value.cadence === 'yearly' && value.dueMonth == null) {
-    ctx.addIssue({ code: 'custom', message: "Pick the month it's due.", path: ['dueMonth'] });
+    ctx.addIssue({ code: 'custom', message: 'Pick the month it\'s due.', path: ['dueMonth'] });
   }
   if (value.cadence === 'monthly' && value.dueMonth != null) {
     ctx.addIssue({ code: 'custom', message: 'A monthly bill has no due month.', path: ['dueMonth'] });

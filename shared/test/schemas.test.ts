@@ -231,7 +231,7 @@ describe('BillCreate', () => {
   it('rejects a yearly bill without a due month', () => {
     const result = BillCreate.safeParse({ ...bill, cadence: 'yearly' });
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]).toMatchObject({ path: ['dueMonth'], message: "Pick the month it's due." });
+    expect(result.error?.issues[0]).toMatchObject({ path: ['dueMonth'], message: 'Pick the month it\'s due.' });
   });
 
   it('rejects a monthly bill with a due month', () => {
