@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
@@ -9,7 +10,8 @@ if (!config.passwordHash) {
 }
 
 const { db } = createDb(config.databaseUrl);
-await runMigrations(db);
+// server/drizzle, from both src/index.ts and the bundled dist/index.js.
+await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
 
 const app = createApp({
   db,

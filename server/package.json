@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "test": "vitest run",
-    "build": "tsup src/index.ts --format esm --platform node --noExternal @board/shared",
+    "build": "tsup src/index.ts --format esm --platform node",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "hash-password": "tsx scripts/hash-password.ts"
