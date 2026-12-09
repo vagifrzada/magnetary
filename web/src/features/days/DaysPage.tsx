@@ -69,6 +69,7 @@ export function DaysPage() {
         </div>
         <label className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/65">
           Go to date
+          {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
           <input
             type="date"
             value={date}
@@ -76,7 +77,7 @@ export function DaysPage() {
               const picked = validDate(event.target.value);
               if (picked) go(picked);
             }}
-            className="num min-h-10 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+            className="num min-h-11 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-caspian"
           />
         </label>
       </div>
@@ -292,7 +293,7 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       <span
         aria-hidden="true"
         onPointerDown={(event) => controls.start(event)}
-        className="grid size-10 shrink-0 cursor-grab touch-none place-items-center text-caspian/60 active:cursor-grabbing"
+        className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-caspian/60 active:cursor-grabbing"
       >
         <svg viewBox="0 0 20 20" className="size-5" fill="currentColor">
           {[5, 10, 15].map((y) => (

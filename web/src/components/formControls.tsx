@@ -168,7 +168,7 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
         className="mt-1.5 flex h-12 gap-1 rounded-full border border-caspian/55 bg-surface p-1"
       >
         {options.map((option) => (
-          <label key={option.value} className="relative flex-1">
+          <label key={option.value} className="relative -my-1 flex-1 py-1">
             <input
               type="radio"
               name={name}

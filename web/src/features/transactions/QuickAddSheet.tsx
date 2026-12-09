@@ -258,14 +258,18 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
       noValidate
       className="flex flex-col gap-4"
     >
-      <div role="group" aria-label="Type" className="grid grid-cols-2 rounded-full bg-seaglass p-1">
+      <div
+        role="group"
+        aria-label="Type"
+        className="grid grid-cols-2 rounded-full bg-seaglass p-0.5"
+      >
         {(['expense', 'income'] as const).map((option) => (
           <button
             key={option}
             type="button"
             aria-pressed={kind === option}
             onClick={() => changeKind(option)}
-            className="h-10 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian aria-pressed:bg-caspian aria-pressed:text-surface"
+            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian aria-pressed:bg-caspian aria-pressed:text-surface"
           >
             {option === 'expense' ? 'Expense' : 'Income'}
           </button>
@@ -370,7 +374,11 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
         )}
       </div>
 
-      <div className="flex flex-col gap-3">
+      {/*
+        Save stays in reach at the foot of the sheet while the fields above scroll under it. The
+        sheet's bottom padding is covered too, so nothing peeks out below the button.
+      */}
+      <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-surface px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-surface">
         <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON}>
           {create.isPending ? 'Saving…' : 'Save'}
         </button>

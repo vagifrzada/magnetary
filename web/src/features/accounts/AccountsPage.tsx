@@ -134,7 +134,7 @@ type AccountRowProps = {
 };
 
 const ROW_BUTTON =
-  'min-h-10 rounded-full px-3 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60';
+  'min-h-11 rounded-full px-3 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60';
 
 function AccountRow({
   account,

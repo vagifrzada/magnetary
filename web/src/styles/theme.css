@@ -14,6 +14,9 @@
   html {
     background-color: var(--color-seaglass);
     color: var(--color-ink);
+    /* A field scrolled into view (on focus, say) stops clear of the top bar, the Add expense button and the nav. */
+    scroll-padding-top: 4.5rem;
+    scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
   }
 
   body {

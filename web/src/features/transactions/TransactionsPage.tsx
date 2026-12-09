@@ -250,7 +250,7 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
         <button
           type="button"
           onClick={onClear}
-          className="min-h-10 rounded-full border border-caspian/60 px-4 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+          className="min-h-11 rounded-full border border-caspian/60 px-4 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
         >
           Clear filters
         </button>

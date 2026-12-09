@@ -3,6 +3,7 @@ import { useId, useState } from 'react';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { LoadError, Section, SkeletonRows } from '../board/parts';
+import { Select } from '../transactions/fields';
 import { formatMonthYear } from './charts';
 import { useNetworth, useSpending, type SpendingData } from './hooks';
 import { NetWorthLine, StackedColumns } from './SpendingCharts';
@@ -97,18 +98,19 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
           <label htmlFor={pickerId} className="text-sm font-medium text-ink/65">
             Month
           </label>
-          <select
+          {/* The shared select: Safari ignores the height of a select drawn natively. */}
+          <Select
+            compact
             id={pickerId}
             value={chosen}
             onChange={(event) => onMonth(event.target.value)}
-            className="min-h-10 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
           >
             {[...data.months].reverse().map((value) => (
               <option key={value} value={value}>
                 {formatMonthYear(value)}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
         {rows.length > 0 && (
           <span className="num text-2xl font-semibold text-ink">
@@ -165,7 +167,7 @@ function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 
             onChange={() => onChange(count)}
             className="peer sr-only"
           />
-          <span className="flex min-h-10 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-caspian transition-colors peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
+          <span className="flex min-h-11 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-caspian transition-colors peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
             {count} months
           </span>
         </label>

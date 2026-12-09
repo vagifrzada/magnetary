@@ -111,7 +111,7 @@ export function Select({
     <div className="relative">
       <select
         {...props}
-        className={`${INPUT} ${compact ? 'h-10 text-sm' : REGULAR} appearance-none pr-10`}
+        className={`${INPUT} ${compact ? 'h-11 text-sm' : REGULAR} appearance-none pr-10`}
       >
         {children}
       </select>

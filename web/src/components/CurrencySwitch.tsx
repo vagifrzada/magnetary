@@ -19,7 +19,7 @@ export function CurrencySwitch() {
             type="button"
             aria-pressed={active}
             onClick={() => setCurrency(option)}
-            className={`relative rounded-full px-3.5 py-1.5 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
+            className={`relative min-h-11 rounded-full px-3.5 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
               active ? 'text-surface' : 'text-caspian'
             }`}
           >

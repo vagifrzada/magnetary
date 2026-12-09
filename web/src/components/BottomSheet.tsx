@@ -170,7 +170,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="-mr-2 grid size-10 place-items-center rounded-full text-ink/70 outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+            className="-mr-2 grid size-11 place-items-center rounded-full text-ink/70 outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
               <path
