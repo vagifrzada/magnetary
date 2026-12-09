@@ -5,6 +5,7 @@ import { createDb, runMigrations } from '../src/db/client';
 import { fxRates } from '../src/db/schema';
 import { seedDefaults } from '../src/db/seed';
 import { parseCbarXml } from '../src/fx/cbar';
+import { testDatabaseRefusal } from '../test/db-guard';
 import { ensureDatabase, testDatabaseUrl } from '../test/global-setup';
 import { resetDb } from '../test/helpers';
 
@@ -14,16 +15,12 @@ import { resetDb } from '../test/helpers';
 // time and needs no internet.
 
 const url = testDatabaseUrl();
-const { hostname, pathname } = new URL(url);
-const name = decodeURIComponent(pathname.slice(1));
-const refuse = (reason: string) => {
-  console.error(
-    `Refusing to reset "${name}" on ${hostname}: e2e-reset empties every table, so it only runs on a database whose name starts with board_test on localhost or 127.0.0.1 (${reason}). Point TEST_DATABASE_URL (E2E_DATABASE_URL for npm run e2e) at one.`,
-  );
+const refusal = testDatabaseRefusal(url);
+if (refusal) {
+  console.error(refusal);
   process.exit(1);
-};
-if (!name.startsWith('board_test')) refuse('the name does not start with board_test');
-if (hostname !== 'localhost' && hostname !== '127.0.0.1') refuse('the host is somewhere else');
+}
+const name = decodeURIComponent(new URL(url).pathname.slice(1));
 
 const fixture = new URL('../test/fixtures/cbar-2026-12-04.xml', import.meta.url);
 const { rates } = parseCbarXml(readFileSync(fixture, 'utf8'));

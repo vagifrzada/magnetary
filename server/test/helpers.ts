@@ -1,12 +1,14 @@
 import { getTableName, is, sql } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import type { Express } from 'express';
+import type { Pool } from 'pg';
 import request from 'supertest';
 import type { AppDeps } from '../src/app';
 import { hashPassword } from '../src/auth/password';
 import { fixedClock } from '../src/clock';
 import { createDb, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
+import { assertTestDatabase } from './db-guard';
 import { testDatabaseUrl } from './global-setup';
 
 export const TEST_PASSWORD = 'test-pass';
@@ -46,7 +48,9 @@ const tableNames = Object.values<unknown>(schema)
   .filter((value): value is PgTable => is(value, PgTable))
   .map((table) => `"${getTableName(table)}"`);
 
+/** Empties every table, but only in a local board_test database (see db-guard.ts). */
 export async function resetDb(db: Db): Promise<void> {
+  assertTestDatabase(String((db as Db & { $client: Pool }).$client.options.connectionString));
   await db.execute(sql.raw(`truncate table ${tableNames.join(', ')} restart identity cascade`));
 }
 

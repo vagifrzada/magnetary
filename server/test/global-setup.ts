@@ -1,6 +1,7 @@
 import { Client } from 'pg';
 import { loadEnv } from '../src/config';
 import { createDb, runMigrations } from '../src/db/client';
+import { assertTestDatabase } from './db-guard';
 
 const DEFAULT_TEST_DATABASE_URL = 'postgres://board:board@localhost:5433/board_test';
 
@@ -31,6 +32,7 @@ export async function ensureDatabase(url: string): Promise<void> {
 
 export default async function setup(): Promise<void> {
   const url = testDatabaseUrl();
+  assertTestDatabase(url);
   await ensureDatabase(url);
   const { db, pool } = createDb(url);
   try {
