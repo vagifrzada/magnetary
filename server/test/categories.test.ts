@@ -87,14 +87,56 @@ describe('seedDefaults', () => {
     expect(travel).toMatchObject({ limitMinor: 5000, limitCurrency: 'USD', archived: true });
   });
 
-  it('does not duplicate a default the owner already created under the same name', async () => {
+  it('does not bring a renamed default back on the next run', async () => {
     const { db } = await testDeps();
-    await db.insert(categories).values({ name: 'Groceries', kind: 'expense', position: 40 });
+    await seedDefaults(db);
+    await db.update(categories).set({ name: 'Food' }).where(eq(categories.name, 'Groceries'));
+    await db.update(categories).set({ name: 'Pay' }).where(eq(categories.name, 'Salary'));
+    await seedDefaults(db);
+    const rows = await db.select({ name: categories.name }).from(categories);
+    expect(rows).toHaveLength(17);
+    expect(rows.map((r) => r.name)).toEqual(expect.arrayContaining(['Food', 'Pay']));
+    expect(rows.map((r) => r.name)).not.toContain('Groceries');
+    expect(rows.map((r) => r.name)).not.toContain('Salary');
+  });
+
+  it('adds no defaults when the owner already has expense or income categories', async () => {
+    const { db } = await testDeps();
+    await db.insert(categories).values({ name: 'Mine', kind: 'expense', position: 40 });
+    await seedDefaults(db);
+    const rows = await db.select().from(categories).orderBy(categories.position);
+    expect(rows.map((r) => r.name)).toEqual(['Mine', 'Unrecorded']);
+    expect(rows[1]).toMatchObject({ kind: 'system', position: 41 });
+  });
+
+  it('counts archived categories as existing, so deleting every default is respected', async () => {
+    const { db } = await testDeps();
+    await seedDefaults(db);
+    await db.update(categories).set({ archived: true });
     await seedDefaults(db);
     const [row] = await db.select({ n: count() }).from(categories);
     expect(row?.n).toBe(17);
-    const [groceries] = await db.select().from(categories).where(eq(categories.name, 'Groceries'));
-    expect(groceries?.position).toBe(40);
+  });
+
+  it('recreates the system category when it is missing, even after a rename of the others', async () => {
+    const { db } = await testDeps();
+    await seedDefaults(db);
+    await db.update(categories).set({ name: 'Food' }).where(eq(categories.name, 'Groceries'));
+    await db.delete(categories).where(eq(categories.kind, 'system'));
+    await seedDefaults(db);
+    const system = await db.select().from(categories).where(eq(categories.kind, 'system'));
+    expect(system.map((r) => r.name)).toEqual(['Unrecorded']);
+    const [row] = await db.select({ n: count() }).from(categories);
+    expect(row?.n).toBe(17);
+  });
+
+  it('keeps a renamed system category instead of adding a second one', async () => {
+    const { db } = await testDeps();
+    await seedDefaults(db);
+    await db.update(categories).set({ name: 'Unsorted' }).where(eq(categories.kind, 'system'));
+    await seedDefaults(db);
+    const system = await db.select().from(categories).where(eq(categories.kind, 'system'));
+    expect(system.map((r) => r.name)).toEqual(['Unsorted']);
   });
 });
 

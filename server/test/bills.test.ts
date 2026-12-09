@@ -107,6 +107,32 @@ describe('seedDefaults bills', () => {
   });
 });
 
+describe('seedDefaults bills after a rename or a delete', () => {
+  it('does not bring a renamed default bill back', async () => {
+    const ctx = await setup();
+    await ctx.deps.db.update(bills).set({ name: 'Claude Pro' }).where(eq(bills.name, 'Claude'));
+    await seedDefaults(ctx.deps.db);
+    const rows = await ctx.deps.db.select({ name: bills.name }).from(bills).orderBy(bills.name);
+    expect(rows.map((r) => r.name)).toEqual(['Claude Pro', 'Spotify']);
+  });
+
+  it('does not bring a deleted default bill back', async () => {
+    const ctx = await setup();
+    await ctx.deps.db.delete(bills).where(eq(bills.name, 'Spotify'));
+    await seedDefaults(ctx.deps.db);
+    const rows = await ctx.deps.db.select({ name: bills.name }).from(bills);
+    expect(rows.map((r) => r.name)).toEqual(['Claude']);
+  });
+
+  it('does not seed bills into a database that already has categories', async () => {
+    const { db } = await testDeps();
+    await resetDb(db);
+    await db.insert(categories).values({ name: 'Mine', kind: 'expense' });
+    await seedDefaults(db);
+    expect(await db.select().from(bills)).toEqual([]);
+  });
+});
+
 describe('GET /api/bills/checklist', () => {
   it('lists the seeded Claude and Spotify unpaid', async () => {
     const ctx = await setup();

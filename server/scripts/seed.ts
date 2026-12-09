@@ -6,7 +6,7 @@ import { seedDefaults } from '../src/db/seed';
 const { db, pool } = createDb(loadConfig().databaseUrl);
 try {
   await seedDefaults(db);
-  console.log('Default categories seeded.');
+  console.log('Defaults seeded.');
 } finally {
   await pool.end();
 }
