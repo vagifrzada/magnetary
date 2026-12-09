@@ -21,14 +21,19 @@ describe('fieldIssues', () => {
     expect(fieldIssues(new Error('x'))).toEqual({});
     expect(fieldIssues(new ApiError(500, 'internal'))).toEqual({});
     expect(fieldIssues(new ApiError(400, 'validation'))).toEqual({});
-    expect(fieldIssues(new ApiError(400, 'validation', [null, { path: [], message: 'x' }]))).toEqual({});
+    expect(
+      fieldIssues(new ApiError(400, 'validation', [null, { path: [], message: 'x' }])),
+    ).toEqual({});
   });
 });
 
 describe('describeSaveError', () => {
   it('puts field issues next to their fields', () => {
     const error = new ApiError(400, 'validation', [{ path: ['name'], message: 'Too small' }]);
-    expect(describeSaveError(error, FIELDS)).toEqual({ fields: { name: 'Too small' }, general: null });
+    expect(describeSaveError(error, FIELDS)).toEqual({
+      fields: { name: 'Too small' },
+      general: null,
+    });
   });
 
   it('falls back to the general message when no issue belongs to a shown field', () => {

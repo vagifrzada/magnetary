@@ -77,7 +77,7 @@ function amountFor(bill: ChecklistItem, account: AccountView): string {
 }
 
 /** 'Cash (AZN)', but just 'Kapital USD' when the name already says the currency. */
-function accountLabel(account: AccountView): string {
+export function accountLabel(account: AccountView): string {
   return new RegExp(`\\b${account.currency}\\b`).test(account.name)
     ? account.name
     : `${account.name} (${account.currency})`;

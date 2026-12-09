@@ -1,0 +1,215 @@
+import { useId, type ReactNode } from 'react';
+
+// The fields and buttons the sheets share. Every field has a visible label, an optional hint on the
+// right of it (a currency code, say) and an error under it; both are read out with the field.
+
+const FIELD_CLASS =
+  'mt-1.5 block h-12 w-full rounded-xl border bg-surface px-3.5 text-base text-ink placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian';
+
+function borderFor(error: string | null | undefined): string {
+  return error ? 'border-pomegranate' : 'border-caspian/55';
+}
+
+type ControlProps = {
+  id: string;
+  'aria-invalid': true | undefined;
+  'aria-describedby': string | undefined;
+};
+
+type FieldProps = {
+  label: string;
+  hint?: string;
+  error?: string | null;
+  children: (control: ControlProps) => ReactNode;
+};
+
+/** The label, hint and error around one control, wired to it with `for` and `aria-describedby`. */
+function Field({ label, hint, error, children }: FieldProps) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const describedBy = [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ');
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <label htmlFor={id} className="text-sm font-medium text-ink">
+          {label}
+        </label>
+        {hint && (
+          <span id={hintId} className="num text-sm text-ink/65">
+            {hint}
+          </span>
+        )}
+      </div>
+      {children({
+        id,
+        'aria-invalid': error ? true : undefined,
+        'aria-describedby': describedBy || undefined,
+      })}
+      {error && (
+        <p id={errorId} className="mt-1.5 text-sm text-pomegranate">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type TextFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+  error?: string | null;
+  /** 'decimal' brings up the number pad; leave it out where a minus sign must be typeable. */
+  inputMode?: 'decimal' | 'numeric';
+  placeholder?: string;
+  /** Amounts: tabular digits. */
+  numeric?: boolean;
+};
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  hint,
+  error,
+  inputMode,
+  placeholder,
+  numeric = false,
+}: TextFieldProps) {
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(control) => (
+        <input
+          {...control}
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          inputMode={inputMode}
+          placeholder={placeholder}
+          autoComplete="off"
+          className={`${FIELD_CLASS} ${borderFor(error)}${numeric ? ' num' : ''}`}
+        />
+      )}
+    </Field>
+  );
+}
+
+export type Option = { value: string; label: string };
+
+type SelectFieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Option[];
+  hint?: string;
+  error?: string | null;
+};
+
+export function SelectField({ label, value, onChange, options, hint, error }: SelectFieldProps) {
+  return (
+    <Field label={label} hint={hint} error={error}>
+      {(control) => (
+        <div className="relative">
+          <select
+            {...control}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+            className={`${FIELD_CLASS} ${borderFor(error)} appearance-none pr-10`}
+          >
+            {options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-caspian"
+          >
+            <path
+              d="m5 8 5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+      )}
+    </Field>
+  );
+}
+
+type SegmentedProps = {
+  legend: string;
+  value: string;
+  onChange: (value: string) => void;
+  options: Option[];
+};
+
+/** A few exclusive choices as one pill: native radios, so the arrow keys move between them. */
+export function Segmented({ legend, value, onChange, options }: SegmentedProps) {
+  const name = useId();
+  const legendId = useId();
+
+  return (
+    <div>
+      <p id={legendId} className="text-sm font-medium text-ink">
+        {legend}
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby={legendId}
+        className="mt-1.5 flex h-12 gap-1 rounded-full border border-caspian/55 bg-surface p-1"
+      >
+        {options.map((option) => (
+          <label key={option.value} className="relative flex-1">
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={value === option.value}
+              onChange={() => onChange(option.value)}
+              className="peer sr-only"
+            />
+            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
+              {option.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const BUTTON_CLASS =
+  'h-12 rounded-full px-6 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian disabled:opacity-60';
+
+export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-caspian text-surface active:bg-caspian/90`;
+export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} border border-caspian/60 text-caspian active:bg-caspian/10`;
+
+type PrimaryButtonProps = { pending: boolean; label: string; pendingLabel: string };
+
+/** The sheet's one main action: it says what it is doing while it works and can't be tapped twice. */
+export function SubmitButton({ pending, label, pendingLabel }: PrimaryButtonProps) {
+  return (
+    <button type="submit" disabled={pending} className={`mt-2 ${PRIMARY_BUTTON_CLASS}`}>
+      {pending ? pendingLabel : label}
+    </button>
+  );
+}
+
+/** A failed save, under the main button of the sheet that is still open. */
+export function SaveAlert({ message }: { message: string | null }) {
+  if (message === null) return null;
+  return (
+    <p role="alert" className="text-sm text-pomegranate">
+      {message}
+    </p>
+  );
+}

@@ -142,13 +142,24 @@ export function settingsRoutes(overrides: Record<string, Route> = {}): Record<st
   return {
     [URLS.categories]: jsonResponse(200, CATEGORIES),
     [URLS.bills]: jsonResponse(200, BILLS),
-    [URLS.accounts]: jsonResponse(
-      200,
-      [
-        { id: 'acc-usd', name: 'Kapital USD', type: 'bank', currency: 'USD', balanceMinor: 420000, archived: false },
-        { id: 'acc-azn', name: 'Pocket cash', type: 'cash', currency: 'AZN', balanceMinor: 150000, archived: false },
-      ],
-    ),
+    [URLS.accounts]: jsonResponse(200, [
+      {
+        id: 'acc-usd',
+        name: 'Kapital USD',
+        type: 'bank',
+        currency: 'USD',
+        balanceMinor: 420000,
+        archived: false,
+      },
+      {
+        id: 'acc-azn',
+        name: 'Pocket cash',
+        type: 'cash',
+        currency: 'AZN',
+        balanceMinor: 150000,
+        archived: false,
+      },
+    ]),
     ...overrides,
   };
 }
