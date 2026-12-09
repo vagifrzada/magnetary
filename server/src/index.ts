@@ -3,6 +3,8 @@ import { createApp } from './app';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createDb, runMigrations } from './db/client';
+import { seedDefaults } from './db/seed';
+import { startJobs } from './jobs';
 
 const config = loadConfig();
 if (!config.passwordHash) {
@@ -13,12 +15,22 @@ const { db } = createDb(config.databaseUrl);
 // server/drizzle, from both src/index.ts and the bundled dist/index.js.
 await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
 
-const app = createApp({
+await seedDefaults(db);
+
+const deps = {
   db,
   clock: systemClock(config.appTz),
   passwordHash: config.passwordHash,
   secureCookies: config.secureCookies,
   fetchImpl: fetch,
+};
+const app = createApp(deps);
+
+// Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
+// a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
+startJobs(deps, undefined, { timezone: config.appTz }).catch((error) => {
+  console.error('jobs: failed to start', error);
+  process.exit(1);
 });
 
 app.listen(config.port, (error) => {

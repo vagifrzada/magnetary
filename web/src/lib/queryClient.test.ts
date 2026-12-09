@@ -11,9 +11,7 @@ function retryOf(client = createQueryClient()) {
 
 describe('createQueryClient', () => {
   it('keeps the previous data on screen while a query refetches', () => {
-    expect(createQueryClient().getDefaultOptions().queries?.placeholderData).toBe(
-      keepPreviousData,
-    );
+    expect(createQueryClient().getDefaultOptions().queries?.placeholderData).toBe(keepPreviousData);
   });
 
   it('retries network and server failures twice', () => {
@@ -29,5 +27,13 @@ describe('createQueryClient', () => {
 
     expect(retry(0, new ApiError(401, 'unauthorized'))).toBe(false);
     expect(retry(0, new ApiError(404, 'not_found'))).toBe(false);
+  });
+
+  it('does not retry a 503 for missing exchange rates, which stays until the rates are loaded', () => {
+    const retry = retryOf();
+
+    expect(retry(0, new ApiError(503, 'rates_missing'))).toBe(false);
+    expect(retry(0, new ApiError(503, 'internal'))).toBe(true);
+    expect(retry(0, new ApiError(500, 'internal'))).toBe(true);
   });
 });

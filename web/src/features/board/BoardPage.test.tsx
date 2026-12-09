@@ -1,14 +1,16 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi } from '../../test-utils';
 import {
   boardRoutes,
   boardView,
+  dayServer,
   deferred,
   NOW,
   renderBoard,
   requestsTo,
+  TODAY,
   URLS,
 } from './boardFixtures';
 
@@ -190,14 +192,87 @@ describe('BoardPage loading and errors', () => {
     expect(screen.queryByText(/Exchange rates/)).not.toBeInTheDocument();
   });
 
-  it('says the board could not be loaded for any other failure', async () => {
-    mockApi(boardRoutes({ [URLS.boardUsd]: jsonResponse(500, { error: 'internal' }) }));
-    renderBoard();
+  it('shows the message at once for missing rates, without retrying the board', async () => {
+    const fetchMock = mockApi(
+      boardRoutes({ [URLS.boardUsd]: jsonResponse(503, { error: 'rates_missing' }) }),
+    );
+    renderBoard({ retry: true });
 
-    expect(await screen.findByText("Couldn't load the board.")).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled();
-    expect(screen.getByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Net worth' })).not.toBeInTheDocument();
+    expect(
+      await screen.findByText("Exchange rates aren't loaded yet. Try again in a minute."),
+    ).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(1);
+  });
+
+  describe.each([
+    ['503 rates_missing', jsonResponse(503, { error: 'rates_missing' }), /^Exchange rates aren't/],
+    ['500', jsonResponse(500, { error: 'internal' }), /^Couldn't load the board\.$/],
+  ])('when the board answers %s', (_name, response, message) => {
+    it('keeps to-dos, note and bills working and hides what needs the board', async () => {
+      const user = userEvent.setup();
+      const day = dayServer();
+      const fetchMock = mockApi(
+        boardRoutes({
+          [URLS.boardUsd]: response,
+          [URLS.day]: day.route,
+          'PATCH /api/day-items/item-gym': () => {
+            day.tick('item-gym', true);
+            return jsonResponse(200, {
+              id: 'item-gym',
+              text: 'Gym',
+              done: true,
+              carriedFrom: null,
+            });
+          },
+        }),
+      );
+      renderBoard();
+
+      expect(await screen.findByText(message)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument();
+      const today = await screen.findByRole('region', { name: 'Today' });
+      expect(await within(today).findByRole('checkbox', { name: 'Renew domain' })).toBeVisible();
+      expect(within(today).getByRole('textbox', { name: 'Note' })).toHaveValue(
+        'Ask about the parcel',
+      );
+      const bills = await screen.findByRole('region', { name: 'December bills' });
+      expect(await within(bills).findByRole('checkbox', { name: 'Claude' })).toBeVisible();
+      expect(screen.queryByRole('region', { name: 'Net worth' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Limits' })).not.toBeInTheDocument();
+      expect(screen.queryByText(/Left to spend/)).not.toBeInTheDocument();
+      expect(screen.queryByText('Coming up')).not.toBeInTheDocument();
+      expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+      expect(document.querySelector('[aria-busy="true"]')).toBeNull();
+
+      await user.click(within(today).getByRole('checkbox', { name: 'Gym' }));
+
+      expect(requestsTo(fetchMock, 'PATCH /api/day-items/item-gym')).toEqual([
+        { done: true, on: TODAY },
+      ]);
+      await waitFor(() =>
+        expect(within(today).getByRole('checkbox', { name: 'Gym' })).toHaveAttribute(
+          'aria-checked',
+          'true',
+        ),
+      );
+    });
+
+    it('asks again for the board alone on Try again', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(boardRoutes({ [URLS.boardUsd]: response }));
+      renderBoard();
+      await screen.findByText(message);
+      const today = await screen.findByRole('region', { name: 'Today' });
+      await within(today).findByRole('checkbox', { name: 'Gym' });
+      await screen.findByRole('checkbox', { name: 'Claude' });
+      expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(1);
+
+      await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(2));
+      expect(requestsTo(fetchMock, URLS.day)).toHaveLength(1);
+      expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(1);
+    });
   });
 
   it('says the board could not be loaded when the network is down', async () => {
@@ -205,6 +280,45 @@ describe('BoardPage loading and errors', () => {
     renderBoard();
 
     expect(await screen.findByText("Couldn't load the board.")).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Today' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
+  });
+
+  it('does not refetch the board when the note is saved', async () => {
+    const fetchMock = mockApi(boardRoutes({ [URLS.note]: jsonResponse(204) }));
+    renderBoard();
+    await findBand();
+    const note = await screen.findByRole('textbox', { name: 'Note' });
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+
+    fireEvent.change(note, { target: { value: 'Call Murad' } });
+    await vi.advanceTimersByTimeAsync(600);
+    await vi.waitFor(() => expect(requestsTo(fetchMock, URLS.note)).toHaveLength(1));
+    await vi.waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
+
+    expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(1);
+  });
+
+  it('does not refetch the board when a to-do is ticked', async () => {
+    const user = userEvent.setup();
+    const day = dayServer();
+    const fetchMock = mockApi(
+      boardRoutes({
+        [URLS.day]: day.route,
+        'PATCH /api/day-items/item-gym': () => {
+          day.tick('item-gym', true);
+          return jsonResponse(200, { id: 'item-gym', text: 'Gym', done: true, carriedFrom: null });
+        },
+      }),
+    );
+    renderBoard();
+    await findBand();
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
+
+    expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(1);
   });
 });
 
