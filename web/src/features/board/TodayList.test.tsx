@@ -330,6 +330,63 @@ describe('TodayList', () => {
       expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeEnabled();
     });
 
+    it('moves focus to the next row’s checkbox, and to the previous one for the last row', async () => {
+      const user = userEvent.setup();
+      deletingServer();
+      renderBoard();
+      const confirm = async (name: string) => {
+        await user.click(await screen.findByRole('button', { name: `Delete ${name}` }));
+        await user.click(screen.getByRole('button', { name: `Tap again to delete ${name}` }));
+        await screen.findByText('To-do deleted');
+        await waitFor(() =>
+          expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument(),
+        );
+      };
+
+      // Renew domain is first: focus goes to the row after it.
+      await confirm('Renew domain');
+      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
+
+      // Gym is last: focus goes to the row before it.
+      await confirm('Gym');
+      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
+    });
+
+    it('moves focus to the Add field when the last to-do is deleted', async () => {
+      const user = userEvent.setup();
+      const day = dayServer({ ...DAY, items: [DAY.items[2]!] });
+      mockApi(
+        boardRoutes({
+          [URLS.day]: day.route,
+          [DELETE_GYM]: () => {
+            day.remove('item-gym');
+            return jsonResponse(204);
+          },
+        }),
+      );
+      renderBoard();
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+
+      await screen.findByText('No to-dos yet. Add the first one for today.');
+      expect(screen.getByRole('textbox', { name: 'Add a to-do' })).toHaveFocus();
+    });
+
+    it('leaves focus alone when it has moved elsewhere by the time the delete is done', async () => {
+      const user = userEvent.setup();
+      deletingServer();
+      renderBoard();
+      await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+      const note = screen.getByRole('textbox', { name: 'Note' });
+      note.focus();
+
+      await screen.findByText('To-do deleted');
+
+      expect(note).toHaveFocus();
+    });
+
     it('reloads every day, since a carried to-do shows on other days too', async () => {
       const user = userEvent.setup();
       deletingServer();

@@ -451,6 +451,55 @@ describe('DaysPage: deleting', () => {
   });
 });
 
+describe('DaysPage: focus after deleting', () => {
+  function deleting(items: DayItemView[]) {
+    const server = dayServer(day('2026-12-07', items));
+    mockApi({
+      [dayUrl('2026-12-07')]: server.route,
+      ...Object.fromEntries(
+        items.map((one) => [
+          `DELETE /api/day-items/${one.id}`,
+          () => {
+            server.set(items.filter((other) => other.id !== one.id));
+            return jsonResponse(204);
+          },
+        ]),
+      ),
+    });
+    renderDays('/days?date=2026-12-07');
+  }
+
+  async function remove(user: ReturnType<typeof userEvent.setup>, name: string) {
+    await user.click(await screen.findByRole('button', { name: `Delete ${name}` }));
+    await user.click(screen.getByRole('button', { name: `Tap again to delete ${name}` }));
+    await screen.findByText('To-do deleted');
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument());
+  }
+
+  it('goes to the next row, the previous one for the last row, and over a carried row', async () => {
+    const user = userEvent.setup();
+    deleting([CARRIED, CALL, GYM, PACK]);
+
+    await remove(user, 'Renew domain');
+    expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
+
+    await remove(user, 'Gym');
+    expect(screen.getByRole('checkbox', { name: 'Pack parcels' })).toHaveFocus();
+
+    await remove(user, 'Pack parcels');
+    expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
+  });
+
+  it('goes to the Add field when the day has no to-dos left', async () => {
+    const user = userEvent.setup();
+    deleting([GYM]);
+
+    await remove(user, 'Gym');
+
+    expect(screen.getByRole('textbox', { name: 'Add a to-do' })).toHaveFocus();
+  });
+});
+
 describe('DaysPage: the note', () => {
   it('shows the note of the viewed day', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], 'Parcel came')) });

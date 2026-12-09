@@ -86,6 +86,25 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   );
 }
 
+/**
+ * Keeps the keyboard where it was when a to-do goes: the next row's checkbox, else the previous
+ * row's, else the Add field. Focus that has meanwhile moved somewhere else is left alone.
+ */
+function focusNeighbour(deleteButton: HTMLElement | null) {
+  const row = deleteButton?.parentElement;
+  const section = deleteButton?.closest('section');
+  if (!row || !section) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !row.contains(active)) return;
+  const boxes = [...section.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  const here = boxes.findIndex((box) => row.contains(box));
+  const target =
+    boxes[here + 1] ??
+    boxes[here - 1] ??
+    section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
+  target?.focus();
+}
+
 /** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the question lapses after 3 seconds. */
 function DeleteTodo({ item }: { item: DayItemView }) {
   const remove = useDeleteDayItem();
@@ -93,6 +112,7 @@ function DeleteTodo({ item }: { item: DayItemView }) {
   const [asked, setAsked] = useState(false);
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!asked) return;
@@ -109,7 +129,10 @@ function DeleteTodo({ item }: { item: DayItemView }) {
     sending.current = true;
     setAsked(false);
     remove.mutate(item.id, {
-      onSuccess: () => toast('To-do deleted'),
+      onSuccess: () => {
+        focusNeighbour(button.current);
+        toast('To-do deleted');
+      },
       onError: () => toast('Couldn’t delete the to-do. Try again.'),
       onSettled: () => {
         sending.current = false;
@@ -119,6 +142,7 @@ function DeleteTodo({ item }: { item: DayItemView }) {
 
   return (
     <button
+      ref={button}
       type="button"
       onClick={press}
       disabled={remove.isPending}
