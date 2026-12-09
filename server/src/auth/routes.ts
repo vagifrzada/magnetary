@@ -19,7 +19,7 @@ export function authRouter(deps: AppDeps): Router {
       throw new HttpError(401, 'invalid_password');
     }
     limiter.reset(req);
-    const token = await createSession(deps.db, deps.clock.now());
+    const token = await createSession(deps.db, deps.clock.now(), deps.passwordHash);
     res.cookie(SESSION_COOKIE, token, { ...cookie, maxAge: SESSION_TTL_MS });
     res.status(204).end();
   });

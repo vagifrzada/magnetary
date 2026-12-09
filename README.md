@@ -50,7 +50,20 @@ file.
 | `APP_TZ` | The time zone that decides what "today" is. Default `Asia/Baku`. |
 | `PORT` | The API port. Default `4000`. |
 | `COOKIE_SECURE` | `true` behind HTTPS, `false` on localhost. |
-| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15) and the net worth snapshot (23:55). The end-to-end run uses it so it never calls out to the internet. |
+| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15) and the net worth snapshot (23:55). The end-to-end run uses it so it never calls out to the internet. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
+
+### Passwords and sessions
+
+A login lasts 90 days. Changing the password ends every session: put the new hash in
+`BOARD_PASSWORD_HASH`, restart the server, and everybody (including you) logs in again with the new
+password. Each session remembers a short fingerprint of the hash it was made under, and the server
+rejects a session whose fingerprint no longer matches.
+
+To log everybody out without changing the password (a lost phone, say):
+
+```sh
+npm run revoke-sessions -w server   # empties the sessions table of DATABASE_URL
+```
 
 ## Tests
 

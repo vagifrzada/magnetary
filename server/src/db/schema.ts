@@ -36,6 +36,8 @@ export const fxRates = pgTable(
 export const sessions = pgTable('sessions', {
   id: uuid('id').primaryKey().defaultRandom(),
   tokenHash: text('token_hash').notNull().unique(),
+  // A short sha256 of the password hash the session was made under; a new password invalidates it.
+  passwordFingerprint: text('password_fingerprint').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
   createdAt: createdAt(),
 });

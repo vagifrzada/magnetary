@@ -14,11 +14,23 @@ export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex');
 }
 
+/**
+ * A short sha256 of the password hash. Each session stores the one it was made under, so changing the password
+ * (a new BOARD_PASSWORD_HASH) ends every older session without storing anything secret.
+ */
+export function passwordFingerprint(passwordHash: string): string {
+  return createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
+}
+
 /** Starts a session and returns its token for the cookie. Expired sessions are swept on the way. */
-export async function createSession(db: Db, now: Date): Promise<string> {
+export async function createSession(db: Db, now: Date, passwordHash: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
   await db.delete(sessions).where(lte(sessions.expiresAt, now));
-  await db.insert(sessions).values({ tokenHash: hashToken(token), expiresAt: new Date(now.getTime() + SESSION_TTL_MS) });
+  await db.insert(sessions).values({
+    tokenHash: hashToken(token),
+    passwordFingerprint: passwordFingerprint(passwordHash),
+    expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
+  });
   return token;
 }
 
@@ -26,7 +38,13 @@ export async function deleteSession(db: Db, token: string): Promise<void> {
   await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
 }
 
-/** 401 { error: 'unauthorized' } unless the request carries a live session cookie. */
+/** Ends every session, so everybody has to log in again. Returns how many there were. */
+export async function revokeSessions(db: Db): Promise<number> {
+  const ended = await db.delete(sessions).returning({ id: sessions.id });
+  return ended.length;
+}
+
+/** 401 { error: 'unauthorized' } unless the request carries a live session cookie made under the current password. */
 export function requireAuth(deps: AppDeps): RequestHandler {
   return async (req, _res, next) => {
     const token: unknown = req.cookies?.[SESSION_COOKIE];
@@ -34,7 +52,13 @@ export function requireAuth(deps: AppDeps): RequestHandler {
       const [session] = await deps.db
         .select({ id: sessions.id })
         .from(sessions)
-        .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, deps.clock.now())));
+        .where(
+          and(
+            eq(sessions.tokenHash, hashToken(token)),
+            eq(sessions.passwordFingerprint, passwordFingerprint(deps.passwordHash)),
+            gt(sessions.expiresAt, deps.clock.now()),
+          ),
+        );
       if (session) return next();
     }
     throw new HttpError(401, 'unauthorized');

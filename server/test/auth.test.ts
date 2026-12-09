@@ -1,13 +1,21 @@
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { hashPassword, verifyPassword } from '../src/auth/password';
 import { fixedClock } from '../src/clock';
+import { passwordFingerprint, revokeSessions } from '../src/auth/sessions';
 import { sessions } from '../src/db/schema';
+import { testDatabaseUrl } from './global-setup';
 import { loggedInAgent, resetDb, TEST_PASSWORD, testDeps } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
+const run = promisify(execFile);
+const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 async function setup(overrides: Parameters<typeof testDeps>[0] = {}) {
   const clock = fixedClock('2026-12-08');
@@ -155,6 +163,80 @@ describe('POST /api/auth/logout', () => {
     const { app } = await setup();
     expect((await request(app).post('/api/auth/logout')).status).toBe(401);
   });
+});
+
+/** Logs in and returns the session cookie as a request header value. */
+async function loginCookie(app: ReturnType<typeof createApp>): Promise<string> {
+  const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+  return sessionCookie(res).split(';')[0]!;
+}
+
+describe('sessions and the password', () => {
+  it('stores a fingerprint of the password hash with each session, never the hash itself', async () => {
+    const { app, deps } = await setup();
+    await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+    const [row] = await deps.db.select().from(sessions);
+    expect(row?.passwordFingerprint).toBe(createHash('sha256').update(deps.passwordHash).digest('hex').slice(0, 16));
+    expect(row?.passwordFingerprint).toBe(passwordFingerprint(deps.passwordHash));
+    expect(deps.passwordHash).not.toContain(row!.passwordFingerprint);
+  });
+
+  it('rejects a session made under one password hash after the app restarts with another', async () => {
+    const { app } = await setup();
+    const cookie = await loginCookie(app);
+    expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
+
+    const newHash = await hashPassword('another-pass', 4);
+    const restarted = createApp(await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }));
+    const res = await request(restarted).get('/api/auth/me').set('cookie', cookie);
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'unauthorized' });
+    expect((await request(restarted).get('/api/accounts').set('cookie', cookie)).status).toBe(401);
+  });
+
+  it('still accepts the session after a restart with the same hash', async () => {
+    const { app, deps } = await setup();
+    const cookie = await loginCookie(app);
+    const restarted = createApp({ ...deps });
+    expect((await request(restarted).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
+  });
+
+  it('lets the owner log in again under the new password', async () => {
+    const { deps } = await setup();
+    const newHash = await hashPassword('another-pass', 4);
+    const restarted = createApp({ ...deps, passwordHash: newHash });
+    const agent = request.agent(restarted);
+    expect((await agent.post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
+    expect((await agent.get('/api/auth/me')).status).toBe(200);
+  });
+});
+
+describe('revoking sessions', () => {
+  it('revokeSessions empties the table and says how many it ended', async () => {
+    const { app, deps } = await setup();
+    await loggedInAgent(app);
+    await loggedInAgent(app);
+    expect(await revokeSessions(deps.db)).toBe(2);
+    expect(await deps.db.select().from(sessions)).toEqual([]);
+  });
+
+  it('revokeSessions on an empty table ends none', async () => {
+    const { deps } = await setup();
+    expect(await revokeSessions(deps.db)).toBe(0);
+  });
+
+  it('the revoke-sessions script empties the table of the database named by DATABASE_URL', async () => {
+    const { app, deps } = await setup();
+    const cookie = await loginCookie(app);
+    await loginCookie(app);
+    const { stdout } = await run('npm', ['run', 'revoke-sessions'], {
+      cwd: serverDir,
+      env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
+    });
+    expect(stdout).toContain('Ended 2 sessions');
+    expect(await deps.db.select().from(sessions)).toEqual([]);
+    expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(401);
+  }, 30_000);
 });
 
 describe('password hashing', () => {

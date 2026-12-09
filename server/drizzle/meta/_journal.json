@@ -8,6 +8,13 @@
       "when": 1796763302486,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796802883368,
+      "tag": "0001_session_password_fingerprint",
+      "breakpoints": true
     }
   ]
 }

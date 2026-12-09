@@ -11,6 +11,7 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "hash-password": "tsx scripts/hash-password.ts",
     "seed": "tsx scripts/seed.ts",
+    "revoke-sessions": "tsx scripts/revoke-sessions.ts",
     "e2e:reset": "tsx scripts/e2e-reset.ts"
   },
   "dependencies": {
