@@ -37,6 +37,18 @@ describe('e2e-reset script', () => {
     expect(failure?.stderr).not.toContain('ECONNREFUSED');
   }, 30_000);
 
+  it('refuses a board_test database on another host, before connecting to it', async () => {
+    const failure = await reset('postgres://board:board@db.example.com:5432/board_test_x').then(
+      () => null,
+      (error: { code: number; stderr: string }) => error,
+    );
+    expect(failure?.code).toBe(1);
+    expect(failure?.stderr).toContain('Refusing to reset "board_test_x"');
+    expect(failure?.stderr).toContain('db.example.com');
+    expect(failure?.stderr).toContain('localhost or 127.0.0.1');
+    expect(failure?.stderr).not.toContain('ENOTFOUND');
+  }, 30_000);
+
   it('empties a board_test database, seeds the defaults and stores the fixture rates under today in Baku', async () => {
     const { db } = await testDeps();
     await db.insert(accounts).values({

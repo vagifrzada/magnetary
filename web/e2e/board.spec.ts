@@ -5,6 +5,7 @@ import {
   expectLastRowInClear,
   expectPhoneLayout,
   goTo,
+  leftToSpendLabel,
   logIn,
   resetDatabase,
   screenshots,
@@ -119,6 +120,18 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expect(add).toHaveValue('');
   });
 
+  await test.step('Add expense steps aside while a to-do or the note has focus', async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const addExpense = page.getByRole('button', { name: 'Add expense' });
+    await expect(addExpense).toBeVisible();
+    for (const field of [page.getByLabel('Add a to-do'), page.getByLabel('Note')]) {
+      await field.focus();
+      await expect(addExpense).toBeHidden();
+      await field.blur();
+      await expect(addExpense).toBeVisible();
+    }
+  });
+
   await test.step('add the to-do Ödəniş — Şəki and a note in Azerbaijani', async () => {
     const add = page.getByLabel('Add a to-do');
     await add.fill('Ödəniş — Şəki');
@@ -146,7 +159,7 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expect(total).toHaveAttribute('aria-label', '1,487.50 ₼');
     await expect(total.locator('[aria-hidden="true"]')).toHaveText(/₼$/);
     await shot('09-board-azn');
-    await expectLastRowInClear(page, page.getByText('Left to spend until Dec 31'));
+    await expectLastRowInClear(page, page.getByText(leftToSpendLabel()));
     await shot('10-board-azn-end');
     await expectFocusRings(page);
   });
@@ -192,6 +205,11 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await sheet.getByLabel('To').selectOption({ label: 'Cash (AZN)' });
     await sheet.getByLabel('Amount').fill('40');
     await whenStill(sheet);
+    // The active pill is painted edge to edge: not cut at its sides by the button's own padding.
+    const pill = sheet.getByRole('tab', { selected: true });
+    await expect(pill).toHaveCSS('background-clip', 'padding-box');
+    await expect(pill).toHaveCSS('border-left-width', '0px');
+    await expect(pill).toHaveCSS('border-right-width', '0px');
     await shot('13-move-money');
     await expectPhoneLayout(page);
     await sheet.getByRole('button', { name: 'Save' }).click();

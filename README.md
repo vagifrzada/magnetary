@@ -45,6 +45,7 @@ file.
 | --- | --- |
 | `DATABASE_URL` | The app's database. |
 | `TEST_DATABASE_URL` | The database the server tests use. |
+| `E2E_DATABASE_URL` | The database `npm run e2e` empties and fills. Default `board_test_e2e` on localhost. |
 | `BOARD_PASSWORD_HASH` | The bcrypt hash of your login password. |
 | `APP_TZ` | The time zone that decides what "today" is. Default `Asia/Baku`. |
 | `PORT` | The API port. Default `4000`. |
@@ -74,9 +75,10 @@ rates for today, builds the web app and starts it on port 5273 with the API on p
 `BOARD_JOBS=off`. It then runs the specs in `web/e2e/` on an iPhone 13 screen three times: Chromium,
 Chromium with reduced motion, and WebKit. Both servers stop when the run ends.
 
-The reset script refuses any database whose name does not start with `board_test`, because it empties
-every table. To use another one, set `TEST_DATABASE_URL`, for example
-`TEST_DATABASE_URL=postgres://board:board@localhost:5433/board_test_mine npm run e2e`.
+The reset script empties every table, so it refuses any database whose name does not start with
+`board_test` or whose host is not `localhost` or `127.0.0.1`. The run reads `E2E_DATABASE_URL` and never
+`TEST_DATABASE_URL`, so the server tests' database stays untouched. To use another database, set it, for
+example `E2E_DATABASE_URL=postgres://board:board@localhost:5433/board_test_mine npm run e2e`.
 
 The run logs in with a test-only password. It saves a screenshot of every step to
 `web/e2e/screenshots/<project>/`, which git ignores.

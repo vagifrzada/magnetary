@@ -8,18 +8,22 @@ import { parseCbarXml } from '../src/fx/cbar';
 import { ensureDatabase, testDatabaseUrl } from '../test/global-setup';
 import { resetDb } from '../test/helpers';
 
-// `npm run e2e:reset -w server`: empties the database named by TEST_DATABASE_URL (creating and migrating it
-// first if needed), seeds the defaults and stores the CBAR fixture rates under today's date, so the
-// end-to-end run starts from the same state every time and needs no internet.
+// `npm run e2e:reset -w server`: empties the database named by TEST_DATABASE_URL (a database whose name
+// starts with board_test, on localhost), creating and migrating it first if needed, seeds the defaults and
+// stores the CBAR fixture rates under today's date, so the end-to-end run starts from the same state every
+// time and needs no internet.
 
 const url = testDatabaseUrl();
-const name = decodeURIComponent(new URL(url).pathname.slice(1));
-if (!name.startsWith('board_test')) {
+const { hostname, pathname } = new URL(url);
+const name = decodeURIComponent(pathname.slice(1));
+const refuse = (reason: string) => {
   console.error(
-    `Refusing to reset "${name}": e2e-reset empties every table, so it only runs on a database whose name starts with board_test. Point TEST_DATABASE_URL at one.`,
+    `Refusing to reset "${name}" on ${hostname}: e2e-reset empties every table, so it only runs on a database whose name starts with board_test on localhost or 127.0.0.1 (${reason}). Point TEST_DATABASE_URL (E2E_DATABASE_URL for npm run e2e) at one.`,
   );
   process.exit(1);
-}
+};
+if (!name.startsWith('board_test')) refuse('the name does not start with board_test');
+if (hostname !== 'localhost' && hostname !== '127.0.0.1') refuse('the host is somewhere else');
 
 const fixture = new URL('../test/fixtures/cbar-2026-12-04.xml', import.meta.url);
 const { rates } = parseCbarXml(readFileSync(fixture, 'utf8'));

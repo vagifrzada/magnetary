@@ -14,6 +14,24 @@ export function resetDatabase(): void {
   });
 }
 
+/** The line closing the Limits section, for the current month in Baku: "Left to spend until Dec 31". */
+export function leftToSpendLabel(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Baku',
+    year: 'numeric',
+    month: 'numeric',
+  }).formatToParts(now);
+  const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
+  // Day 0 of the next month is the last day of this one.
+  const lastDay = new Date(Date.UTC(part('year'), part('month'), 0));
+  const text = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+  }).format(lastDay);
+  return `Left to spend until ${text}`;
+}
+
 export async function logIn(page: Page): Promise<void> {
   await page.goto('/');
   await expect(page).toHaveURL(/\/login$/);

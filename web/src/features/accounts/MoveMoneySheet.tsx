@@ -88,7 +88,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
               aria-controls={active ? panelId : undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => setSelected(tab.id)}
-              className={`-my-1 flex-auto whitespace-nowrap rounded-full bg-clip-content px-1.5 py-1 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
+              className={`-my-1 flex-auto whitespace-nowrap rounded-full border-y-4 border-transparent bg-clip-padding px-1.5 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
                 active ? 'bg-caspian text-surface' : 'text-ink'
               }`}
             >
