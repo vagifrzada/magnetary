@@ -10,7 +10,7 @@ import { and, asc, desc, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../accounts/service';
 import type { Db } from '../db/client';
 import { accounts, bills, transactions } from '../db/schema';
-import { HttpError } from '../errors';
+import { HttpError, isUniqueViolation } from '../errors';
 import { loadRateBook } from '../fx/store';
 import { amountToMinor } from '../money';
 import { insertTransaction, requireCategoryOfKind, requireOpenAccount } from '../transactions/service';
@@ -123,12 +123,6 @@ export async function checklistFor(db: DbExecutor, month: string): Promise<Check
     items.push(toChecklistItem(bill, dueDate, paid));
   }
   return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
-}
-
-/** Postgres reports a unique index violation as SQLSTATE 23505; Drizzle wraps it in `cause`. */
-function isUniqueViolation(error: unknown): boolean {
-  const e = error as { code?: string; cause?: { code?: string } } | null;
-  return (e?.cause?.code ?? e?.code) === '23505';
 }
 
 /**

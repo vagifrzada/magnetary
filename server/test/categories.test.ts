@@ -446,11 +446,14 @@ describe('PATCH /api/categories/:id', () => {
     expect(list.body[0]).toMatchObject({ limitMinor: null, limitCurrency: null });
   });
 
-  it('changes the kind between expense and income', async () => {
+  it('rejects a kind change with 400 and leaves the category as it was', async () => {
     const { agent } = await setup();
     const { id } = await created(agent);
     const res = await agent.patch(`/api/categories/${id}`).send({ kind: 'income' });
-    expect(res.body.kind).toBe('income');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('validation');
+    const list = await agent.get('/api/categories');
+    expect(list.body[0]).toMatchObject({ id, kind: 'expense' });
   });
 
   it('accepts an empty body and returns the category unchanged', async () => {
@@ -481,14 +484,6 @@ describe('PATCH /api/categories/:id', () => {
     const { id } = await created(agent);
     const res = await agent.patch(`/api/categories/${id}`).send({ limitAmount: '5', limitCurrency: 'EUR' });
     expect(res.status).toBe(400);
-  });
-
-  it('rejects the system kind with 400', async () => {
-    const { agent } = await setup();
-    const { id } = await created(agent);
-    const res = await agent.patch(`/api/categories/${id}`).send({ kind: 'system' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
   });
 
   it('rejects an invalid name with 400', async () => {

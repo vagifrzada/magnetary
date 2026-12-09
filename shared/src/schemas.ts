@@ -86,8 +86,14 @@ export const CategoryCreate = z
   .superRefine(bothOrNeither('limitAmount', 'limitCurrency', LIMIT_MESSAGE));
 export type CategoryCreate = z.infer<typeof CategoryCreate>;
 
+// A category never changes kind, so the patch is strict: a `kind` is a 400, not silently ignored.
 export const CategoryPatch = z
-  .object({ ...categoryShape, archived: z.boolean() })
+  .strictObject({
+    name: categoryShape.name,
+    limitAmount: categoryShape.limitAmount,
+    limitCurrency: categoryShape.limitCurrency,
+    archived: z.boolean(),
+  })
   .partial()
   .superRefine(givenTogether('limitAmount', 'limitCurrency', LIMIT_MESSAGE));
 export type CategoryPatch = z.infer<typeof CategoryPatch>;

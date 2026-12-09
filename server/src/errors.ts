@@ -12,6 +12,12 @@ export class HttpError extends Error {
   }
 }
 
+/** Postgres reports a unique index violation as SQLSTATE 23505; Drizzle wraps it in `cause`. */
+export function isUniqueViolation(error: unknown): boolean {
+  const e = error as { code?: string; cause?: { code?: string } } | null;
+  return (e?.cause?.code ?? e?.code) === '23505';
+}
+
 /** body-parser errors (malformed JSON, body too large) carry a 4xx status and a type. */
 function bodyParserError(error: unknown): { status: number; code: string } | null {
   const e = error as { status?: unknown; type?: unknown; expose?: unknown } | null;

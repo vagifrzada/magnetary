@@ -142,6 +142,12 @@ describe('CategoryPatch', () => {
     expect(ok(CategoryPatch, { limitAmount: null })).toBe(false);
     expect(ok(CategoryPatch, { limitAmount: '500', limitCurrency: null })).toBe(false);
   });
+
+  it('does not take a kind, so a category never changes between expense and income', () => {
+    expect(ok(CategoryPatch, { kind: 'income' })).toBe(false);
+    expect(ok(CategoryPatch, { kind: 'system' })).toBe(false);
+    expect(ok(CategoryPatch, { name: 'Pets', archived: false })).toBe(true);
+  });
 });
 
 describe('TransactionCreate', () => {

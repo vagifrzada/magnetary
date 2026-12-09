@@ -2,6 +2,7 @@ import { addDays, lastDayOfMonth, monthOf, type AccountView, type BoardView, typ
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { toAccountView, transactionTotals } from '../accounts/service';
 import { checklistFor } from '../bills/service';
+import { toCategoryView } from '../categories/view';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
 import { loadRateBook } from '../fx/store';
@@ -20,15 +21,7 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
   const rates = await loadRateBook(db);
 
   const categoryRows = await db.select().from(categories).orderBy(asc(categories.position));
-  const categoryViews: CategoryView[] = categoryRows.map((row) => ({
-    id: row.id,
-    name: row.name,
-    kind: row.kind,
-    limitMinor: row.limitMinor,
-    limitCurrency: row.limitCurrency,
-    position: row.position,
-    archived: row.archived,
-  }));
+  const categoryViews = categoryRows.map(toCategoryView);
 
   // Only expense rows count: corrections, income, transfers and crypto moves never do.
   const expenseRows = await db
