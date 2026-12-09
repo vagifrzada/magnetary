@@ -1,0 +1,255 @@
+import { expect, test } from '@playwright/test';
+import {
+  expectFocusInClear,
+  expectFocusRings,
+  expectLastRowInClear,
+  expectPhoneLayout,
+  goTo,
+  logIn,
+  resetDatabase,
+  screenshots,
+  whenStill,
+} from './support';
+
+test.beforeAll(() => resetDatabase());
+
+test('a first day with the board on a phone', async ({ page }, testInfo) => {
+  const shot = screenshots(page, testInfo);
+  const toast = (text: string) => page.getByRole('status').filter({ hasText: text });
+  const consoleProblems: string[] = [];
+
+  await test.step('log in', async () => {
+    await logIn(page);
+    // From here on the console stays quiet (the 401 that sent us to the login page came before).
+    page.on('console', (message) => {
+      if (message.type() === 'error' || message.type() === 'warning') {
+        consoleProblems.push(`${message.type()}: ${message.text()}`);
+      }
+    });
+    page.on('pageerror', (error) => consoleProblems.push(`uncaught: ${error.message}`));
+    await expect(page.getByText('No to-dos yet. Add the first one for today.')).toBeVisible();
+    await shot('01-board-empty');
+    await expectPhoneLayout(page);
+  });
+
+  await test.step('create Kapital AZN with 1500.00', async () => {
+    await goTo(page, 'Accounts');
+    await expect(
+      page.getByText('No accounts yet. Add your first bank account or cash.'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'New account' }).click();
+    const sheet = page.getByRole('dialog', { name: 'New account' });
+    await sheet.getByLabel('Name').fill('Kapital AZN');
+    await sheet.getByLabel('Currency').selectOption('AZN');
+    await sheet.getByLabel('Opening balance').fill('1500.00');
+    await whenStill(sheet);
+    await shot('02-new-account-sheet');
+    await expectPhoneLayout(page);
+    await sheet.getByRole('button', { name: 'Add account' }).click();
+    await expect(toast('Account added')).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('listitem', { name: 'Kapital AZN' })).toContainText('1,500.00 ₼');
+    await shot('03-accounts');
+    await expectPhoneLayout(page);
+  });
+
+  await test.step('quick add an expense of 12,50 in Groceries paid from Kapital', async () => {
+    await page.getByRole('button', { name: 'Add expense' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add expense' });
+    await expect(sheet.getByLabel('Amount')).toBeFocused();
+    await sheet.getByLabel('Amount').fill('12,50');
+    await sheet.getByText('Groceries', { exact: true }).click();
+    await expect(sheet.getByRole('radio', { name: 'Groceries' })).toBeChecked();
+    await sheet.getByLabel('Paid from').selectOption({ label: 'Kapital AZN' });
+    await whenStill(sheet);
+    // Save stays on screen even when the sheet is taller than the phone.
+    await expect(sheet.getByRole('button', { name: 'Save' })).toBeInViewport({ ratio: 1 });
+    await shot('04-quick-add');
+    await expectPhoneLayout(page);
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('Expense added')).toBeVisible();
+    await expect(sheet).toBeHidden();
+
+    await goTo(page, 'Transactions');
+    // The row also shows the amount in the display currency (USD) after the account's own.
+    await expect(
+      page.getByRole('button', { name: /^Groceries Kapital AZN -12\.50 ₼/ }),
+    ).toBeVisible();
+    await shot('05-transactions');
+    await expectPhoneLayout(page);
+  });
+
+  await test.step('set a 500 AZN Groceries limit and see a woven bar on the board', async () => {
+    await goTo(page, 'Settings');
+    await page.getByRole('button', { name: 'Edit Groceries' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Edit category' });
+    await sheet.getByLabel('Limit', { exact: true }).fill('500');
+    await sheet.getByText('AZN', { exact: true }).click();
+    await whenStill(sheet);
+    await shot('06-limit-sheet');
+    await expectPhoneLayout(page);
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('Category saved')).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Edit Groceries' })).toContainText(
+      'Limit 500.00 ₼',
+    );
+
+    await goTo(page, 'Board');
+    const bar = page.getByRole('progressbar', { name: 'Groceries 12.50 / 500.00 ₼' });
+    await expect(bar).toHaveAttribute('data-state', 'ok');
+    await expect(bar).toHaveAttribute('aria-valuenow', '3');
+    await expect(bar.locator('.woven').first()).toHaveCSS(
+      'mask-image',
+      /^url\("data:image\/svg\+xml/,
+    );
+    await bar.scrollIntoViewIfNeeded();
+    await shot('07-board-limit');
+  });
+
+  await test.step('add the to-do Gym and tick it', async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const add = page.getByLabel('Add a to-do');
+    await add.fill('Gym');
+    await add.press('Enter');
+    const gym = page.getByRole('checkbox', { name: 'Gym' });
+    await expect(gym).toHaveAttribute('aria-checked', 'false');
+    await gym.click();
+    await expect(gym).toHaveAttribute('aria-checked', 'true');
+    await expect(add).toHaveValue('');
+  });
+
+  await test.step('add the to-do Ödəniş — Şəki and a note in Azerbaijani', async () => {
+    const add = page.getByLabel('Add a to-do');
+    await add.fill('Ödəniş — Şəki');
+    await add.press('Enter');
+    await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const note = page.getByLabel('Note');
+    await expectFocusInClear(note);
+    await note.fill('Çay, şəkər, ğ, ı, ü');
+    await shot('08-board-todos');
+    await expectPhoneLayout(page);
+  });
+
+  await test.step('switch to AZN and see net worth end with ₼', async () => {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const total = page.getByRole('region', { name: 'Net worth' }).locator('[aria-live]').first();
+    await expect(total).toHaveAttribute('aria-label', '$875.00');
+    await page
+      .getByRole('group', { name: 'Display currency' })
+      .getByRole('button', { name: 'AZN' })
+      .click();
+    await expect(total).toHaveAttribute('aria-label', '1,487.50 ₼');
+    await expect(total.locator('[aria-hidden="true"]')).toHaveText(/₼$/);
+    await shot('09-board-azn');
+    await expectLastRowInClear(page, page.getByText('Left to spend until Dec 31'));
+    await shot('10-board-azn-end');
+    await expectFocusRings(page);
+  });
+
+  await test.step('set balance to 1400.00 and see an Unrecorded correction', async () => {
+    await goTo(page, 'Accounts');
+    await page.getByRole('button', { name: 'Set balance for Kapital AZN' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Set balance' });
+    await sheet.getByLabel('Real balance').fill('1400.00');
+    await expect(sheet.getByText('Records −87.50 ₼ as Unrecorded')).toBeVisible();
+    await whenStill(sheet);
+    await shot('11-set-balance');
+    await expectPhoneLayout(page);
+    await sheet.getByRole('button', { name: 'Set balance' }).click();
+    await expect(toast('Balance set')).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('listitem', { name: 'Kapital AZN' })).toContainText('1,400.00 ₼');
+
+    await goTo(page, 'Transactions');
+    await page.getByLabel('Category').selectOption({ label: 'Unrecorded' });
+    await expect(
+      page.getByRole('button', { name: 'Balance correction Kapital AZN -87.50 ₼' }),
+    ).toBeVisible();
+    await shot('12-unrecorded-correction');
+    await expectPhoneLayout(page);
+    await expectFocusRings(page);
+  });
+
+  // The rest walks every other screen on the phone for the design check.
+  await test.step('move money between two accounts', async () => {
+    await goTo(page, 'Accounts');
+    await page.getByRole('button', { name: 'New account' }).click();
+    const newAccount = page.getByRole('dialog', { name: 'New account' });
+    await newAccount.getByLabel('Name').fill('Cash');
+    await newAccount.getByText('Cash', { exact: true }).click();
+    await newAccount.getByLabel('Currency').selectOption('AZN');
+    await newAccount.getByRole('button', { name: 'Add account' }).click();
+    await expect(newAccount).toBeHidden();
+
+    await page.getByRole('button', { name: 'Move money' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Move money' });
+    await sheet.getByLabel('From').selectOption({ label: 'Kapital AZN' });
+    await sheet.getByLabel('To').selectOption({ label: 'Cash (AZN)' });
+    await sheet.getByLabel('Amount').fill('40');
+    await whenStill(sheet);
+    await shot('13-move-money');
+    await expectPhoneLayout(page);
+    await sheet.getByRole('button', { name: 'Save' }).click();
+    await expect(toast('Transfer saved')).toBeVisible();
+    await expect(sheet).toBeHidden();
+    await expect(page.getByRole('listitem', { name: 'Cash' })).toContainText('40.00 ₼');
+    await shot('14-accounts-two');
+    await expectPhoneLayout(page);
+    await expectFocusRings(page);
+  });
+
+  await test.step('open a bill in settings', async () => {
+    await goTo(page, 'Settings');
+    await page.getByRole('button', { name: 'Edit Claude' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Edit bill' });
+    await whenStill(sheet);
+    await shot('15-bill-sheet');
+    await expectPhoneLayout(page);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+    await expectLastRowInClear(page, page.getByRole('listitem', { name: 'Spotify' }));
+    await shot('16-settings-end');
+    await expectPhoneLayout(page);
+    await expectFocusRings(page, 60);
+  });
+
+  await test.step('tick a bill on the board', async () => {
+    await goTo(page, 'Board');
+    await page.getByRole('checkbox', { name: 'Claude' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Claude' });
+    await whenStill(sheet);
+    await shot('17-pay-bill');
+    await expectPhoneLayout(page);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+  });
+
+  await test.step('look at today in days', async () => {
+    await goTo(page, 'Days');
+    await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toBeVisible();
+    await expect(page.getByLabel('Note')).toHaveValue('Çay, şəkər, ğ, ı, ü');
+    await expectFocusInClear(page.getByLabel('Note'));
+    await shot('18-days');
+    await expectPhoneLayout(page);
+    await expectFocusRings(page);
+  });
+
+  await test.step('look at spending', async () => {
+    await goTo(page, 'Spending');
+    await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
+    await shot('19-spending');
+    await expectPhoneLayout(page);
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await shot('20-spending-end');
+    await expectFocusRings(page);
+  });
+
+  await test.step('the browser console stayed clean', () => {
+    expect(consoleProblems).toEqual([]);
+  });
+});

@@ -1,0 +1,12 @@
+// What the end-to-end run is wired to: its own database, ports and a test-only password.
+
+/** e2e-reset empties this database, and it refuses any name that does not start with board_test. */
+export const E2E_DATABASE_URL =
+  process.env.TEST_DATABASE_URL ?? 'postgres://board:board@localhost:5433/board_test_e2e';
+
+export const API_PORT = 4100;
+export const WEB_PORT = 5273;
+
+/** A password for this test run only, and its bcrypt hash (cost 4, so logging in stays fast). */
+export const E2E_PASSWORD = 'e2e-pass';
+export const E2E_PASSWORD_HASH = '$2b$04$UEE6YkEGG8tPtPZUQ0oB4uMxe.WVErv8UYKduqGPWEplbLIFebdAO';

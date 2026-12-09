@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     proxy: {
-      '/api': 'http://localhost:4000',
+      // The end-to-end run points this at its own server with API_TARGET.
+      '/api': process.env.API_TARGET ?? 'http://localhost:4000',
     },
   },
   build: {

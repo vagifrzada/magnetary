@@ -26,12 +26,17 @@ const deps = {
 };
 const app = createApp(deps);
 
-// Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
-// a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
-startJobs(deps, undefined, { timezone: config.appTz }).catch((error) => {
-  console.error('jobs: failed to start', error);
-  process.exit(1);
-});
+// BOARD_JOBS=off skips the rates sync and the net worth snapshots, so the end-to-end run never calls out to the internet.
+if (process.env.BOARD_JOBS === 'off') {
+  console.log('Jobs are off (BOARD_JOBS=off): no rates sync or net worth snapshots.');
+} else {
+  // Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
+  // a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
+  startJobs(deps, undefined, { timezone: config.appTz }).catch((error) => {
+    console.error('jobs: failed to start', error);
+    process.exit(1);
+  });
+}
 
 app.listen(config.port, (error) => {
   if (error) throw error;
