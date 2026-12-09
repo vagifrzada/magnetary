@@ -10,8 +10,13 @@ import { loadRateBook, syncRates } from '../fx/store';
 
 const DEFAULT_TIMEZONE = 'Asia/Baku';
 const FETCH_TIMEOUT_MS = 10_000;
+const RATES_RETRY = '*/5 * * * *';
 
-export type Schedule = (expression: string, fn: () => Promise<void>, options: { timezone: string }) => unknown;
+export type Schedule = (
+  expression: string,
+  fn: () => Promise<void>,
+  options: { timezone: string },
+) => { stop: () => unknown } | void;
 
 /** `fetchImpl` that gives up on any request still unanswered after `ms`, so a hung upstream can't stall a job. */
 export function withTimeout(fetchImpl: typeof fetch, ms: number = FETCH_TIMEOUT_MS): typeof fetch {
@@ -39,7 +44,8 @@ async function logged(label: string, job: () => Promise<void>): Promise<void> {
 
 /**
  * Registers the daily jobs (rates 10:15, snapshot 23:55, in `timezone`) and runs both once now: the rates only
- * when there is no row for today yet. A failing job (or its startup run) is logged and never crashes the server.
+ * when there is no row for today yet. While there is no rate row at all (a first run that started offline), the
+ * rates sync is also retried every 5 minutes until it succeeds. A failing job (or its startup run) is logged and never crashes the server.
  * Only a failure to register the schedules (for example an invalid time zone) rejects, so the caller must catch it.
  */
 export async function startJobs(
@@ -66,4 +72,21 @@ export async function startJobs(
     if (!stored) await syncToday();
   });
   await logged('snapshot', snapshotToday);
+
+  const hasRates = async () => (await db.select({ date: fxRates.date }).from(fxRates).limit(1)).length > 0;
+  await logged('rates retry setup', async () => {
+    if (await hasRates()) return;
+    const retry: ReturnType<Schedule> = schedule(
+      RATES_RETRY,
+      () =>
+        logged('rates retry', async () => {
+          if (await hasRates()) {
+            retry?.stop();
+            return;
+          }
+          await syncToday();
+        }),
+      { timezone },
+    );
+  });
 }

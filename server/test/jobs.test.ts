@@ -234,6 +234,96 @@ describe('startJobs', () => {
     await expect(startJobs(deps, schedule)).rejects.toThrow('Invalid time zone specified');
   });
 
+  describe('rates retry on a first run', () => {
+    /** Fails like a network outage until `state.online` is set, then answers like valyuta.com. */
+    function flaky() {
+      const state = { online: false };
+      const working = valyutaFetch();
+      const fetchImpl = vi.fn<typeof fetch>(async (input, init) => {
+        if (!state.online) throw new Error('network down');
+        return working(input, init);
+      });
+      return { state, fetchImpl };
+    }
+
+    /** A schedule that records its registrations and hands out a task whose `stop` can be checked. */
+    function stoppable() {
+      const registered: Registered[] = [];
+      const stops: Array<ReturnType<typeof vi.fn>> = [];
+      const schedule: NonNullable<Schedule> = (expression, fn, options) => {
+        registered.push({ expression, fn, options });
+        const stop = vi.fn();
+        stops.push(stop);
+        return { stop };
+      };
+      return { registered, stops, schedule };
+    }
+
+    it('registers a 5 minute retry in Asia/Baku when no rate row exists after the startup sync', async () => {
+      const { fetchImpl } = flaky();
+      const deps = await testDeps({ fetchImpl });
+      const { registered, schedule } = recorder();
+      await startJobs(deps, schedule);
+      expect(registered.map(({ expression, options }) => [expression, options])).toEqual([
+        ['15 10 * * *', { timezone: 'Asia/Baku' }],
+        ['55 23 * * *', { timezone: 'Asia/Baku' }],
+        ['*/5 * * * *', { timezone: 'Asia/Baku' }],
+      ]);
+    });
+
+    it('registers no retry when the startup sync stored rates', async () => {
+      const deps = await testDeps({ fetchImpl: valyutaFetch() });
+      const { registered, schedule } = recorder();
+      await startJobs(deps, schedule);
+      expect(registered).toHaveLength(2);
+    });
+
+    it('registers no retry when older rates are already stored', async () => {
+      const { fetchImpl } = flaky();
+      const deps = await testDeps({ fetchImpl });
+      await deps.db.insert(fxRates).values({ date: '2026-12-07', code: 'USD', aznPerUnit: 1.7 });
+      const { registered, schedule } = recorder();
+      await startJobs(deps, schedule);
+      expect(registered).toHaveLength(2);
+    });
+
+    it('keeps trying on each tick, stores the rates once the network is back, then stops', async () => {
+      const { state, fetchImpl } = flaky();
+      const deps = await testDeps({ fetchImpl });
+      const { registered, stops, schedule } = stoppable();
+      await startJobs(deps, schedule);
+      const retry = registered[2]!.fn;
+
+      errorLog.mockClear();
+      await retry();
+      expect(errorLog).toHaveBeenCalledWith(expect.stringMatching(/^\[jobs\] rates/), expect.any(Error));
+      expect(await deps.db.select().from(fxRates)).toEqual([]);
+      expect(stops[2]).not.toHaveBeenCalled();
+
+      state.online = true;
+      await retry();
+      expect(await deps.db.select().from(fxRates)).toHaveLength(6);
+      expect(stops[2]).not.toHaveBeenCalled();
+
+      fetchImpl.mockClear();
+      await retry();
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(stops[2]).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not fetch again when the daily job already stored the rates', async () => {
+      const { state, fetchImpl } = flaky();
+      const deps = await testDeps({ fetchImpl });
+      const { registered, schedule } = recorder();
+      await startJobs(deps, schedule);
+      state.online = true;
+      await registered[0]!.fn();
+      fetchImpl.mockClear();
+      await expect(registered[2]!.fn()).resolves.toBeUndefined();
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+  });
+
   describe('scheduled callbacks', () => {
     it('the rates job fetches today\'s rates and logs the source', async () => {
       const clock = fixedClock(TODAY);
