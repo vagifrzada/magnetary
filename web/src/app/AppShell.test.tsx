@@ -2,6 +2,8 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
+import { bakuDate } from '../lib/today';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
 import { routes } from './router';
 
@@ -147,14 +149,94 @@ describe('AppShell', () => {
     expect(region).toBeEmptyDOMElement();
   });
 
-  it('shows an Add expense button that does nothing yet', async () => {
-    const user = userEvent.setup();
-    const router = renderApp();
+  describe('Add expense', () => {
+    const ACCOUNT = {
+      id: '00000000-0000-4000-8000-000000000001',
+      name: 'Kapital USD',
+      type: 'bank',
+      currency: 'USD',
+      balanceMinor: 100000,
+      archived: false,
+    };
+    const CATEGORY = {
+      id: '00000000-0000-4000-8000-000000000101',
+      name: 'Groceries',
+      kind: 'expense',
+      limitMinor: null,
+      limitCurrency: null,
+      position: 0,
+      archived: false,
+    };
 
-    const button = await screen.findByRole('button', { name: 'Add expense' });
-    await user.click(button);
+    function renderAppWithAccount(path: string) {
+      const today = bakuDate();
+      const created = {
+        id: '00000000-0000-4000-8000-000000001001',
+        accountId: ACCOUNT.id,
+        kind: 'expense',
+        amountMinor: -1250,
+        currency: 'USD',
+        originalAmountMinor: null,
+        originalCurrency: null,
+        categoryId: CATEGORY.id,
+        date: today,
+        note: '',
+        transferGroupId: null,
+        billId: null,
+        billMonth: null,
+      };
+      const fetchMock = mockApi({
+        'GET /api/auth/me': jsonResponse(200, { ok: true }),
+        ...emptyBoardRoutes(),
+        ...emptyTransactionsRoutes(),
+        'GET /api/accounts': jsonResponse(200, [ACCOUNT]),
+        'GET /api/categories': jsonResponse(200, [CATEGORY]),
+        'POST /api/transactions': jsonResponse(201, created),
+      });
+      const router = createMemoryRouter(routes, { initialEntries: [path] });
+      render(<RouterProvider router={router} />);
+      return fetchMock;
+    }
 
-    expect(router.state.location.pathname).toBe('/');
-    expect(button).toBeInTheDocument();
+    it('opens the quick add sheet with the cursor in the amount field, from any page', async () => {
+      const user = userEvent.setup();
+      renderAppWithAccount('/days');
+
+      await user.click(await screen.findByRole('button', { name: 'Add expense' }));
+
+      expect(await screen.findByRole('dialog', { name: 'Add expense' })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByLabelText('Amount')).toHaveFocus());
+    });
+
+    it('gives focus back to the button when the sheet is closed', async () => {
+      const user = userEvent.setup();
+      renderAppWithAccount('/');
+      const button = await screen.findByRole('button', { name: 'Add expense' });
+      await user.click(button);
+      await screen.findByLabelText('Amount');
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(button).toHaveFocus();
+    });
+
+    it('adds the expense, says so, and reloads the transactions list behind the sheet', async () => {
+      const user = userEvent.setup();
+      const fetchMock = renderAppWithAccount('/transactions');
+      const listUrl = `/api/transactions?month=${bakuDate().slice(0, 7)}&currency=USD`;
+      const listRequests = () =>
+        fetchMock.mock.calls.filter(([input]) => String(input) === listUrl);
+      await screen.findByText('No transactions this month. Add one with the button below.');
+      expect(listRequests()).toHaveLength(1);
+
+      await user.click(screen.getByRole('button', { name: 'Add expense' }));
+      await user.type(await screen.findByLabelText('Amount'), '12,50');
+      await user.click(screen.getByRole('radio', { name: 'Groceries' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Expense added')).toBeInTheDocument();
+      await waitFor(() => expect(listRequests()).toHaveLength(2));
+    });
   });
 });

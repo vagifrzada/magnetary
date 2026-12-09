@@ -5,6 +5,7 @@ import { Outlet } from 'react-router';
 import { BottomNav } from '../components/BottomNav';
 import { CurrencySwitch } from '../components/CurrencySwitch';
 import { ToastProvider } from '../components/Toast';
+import { QuickAddSheet } from '../features/transactions/QuickAddSheet';
 import { CurrencyProvider } from '../lib/currency';
 import { createQueryClient } from '../lib/queryClient';
 import { useToday } from '../lib/useToday';
@@ -12,6 +13,7 @@ import { useToday } from '../lib/useToday';
 export function AppShell() {
   const [queryClient] = useState(createQueryClient);
   const today = useToday();
+  const [quickAddOpen, setQuickAddOpen] = useState(false);
 
   return (
     <QueryClientProvider client={queryClient}>
@@ -28,9 +30,9 @@ export function AppShell() {
               <main className="mx-auto max-w-3xl px-4 pt-4 pb-40">
                 <Outlet />
               </main>
-              {/* The expense sheet arrives with the quick add task; until then the button does nothing. */}
               <button
                 type="button"
+                onClick={() => setQuickAddOpen(true)}
                 className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 rounded-full bg-caspian px-5 py-3 text-base font-semibold text-surface shadow-lg ring-4 ring-seaglass outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
               >
                 <span aria-hidden="true" className="text-xl leading-none">
@@ -39,6 +41,7 @@ export function AppShell() {
                 Add expense
               </button>
               <BottomNav />
+              <QuickAddSheet open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
             </div>
           </ToastProvider>
         </MotionConfig>

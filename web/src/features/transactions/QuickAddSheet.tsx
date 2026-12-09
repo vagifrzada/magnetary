@@ -1,0 +1,385 @@
+import {
+  type AccountView,
+  type CategoryView,
+  type Currency,
+  type TransactionCreate,
+} from '@board/shared';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
+import { BottomSheet } from '../../components/BottomSheet';
+import { useToast } from '../../components/Toast';
+import { ApiError } from '../../lib/api';
+import { useAccounts, useCategories } from '../../lib/queries';
+import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
+import { useToday } from '../../lib/useToday';
+import { accountLabel } from '../board/PayBillSheet';
+import { LoadError } from '../board/parts';
+import { describeSaveFailure } from './errors';
+import {
+  AMOUNT_MESSAGE,
+  AmountInput,
+  CategoryChips,
+  Field,
+  OtherCurrency,
+  parseAmount,
+  PRIMARY_BUTTON,
+  Select,
+  TextInput,
+} from './fields';
+import { useCreateTransaction } from './hooks';
+import { readRecentCategories, rememberCategory } from './remember';
+
+type Kind = TransactionCreate['kind'];
+
+/** Enough for the everyday categories without pushing Save below the fold on a phone. */
+const QUICK_CHIPS = 6;
+
+type QuickAddSheetProps = { open: boolean; onClose: () => void };
+
+/**
+ * The most used action in the app: an amount, a category and Save. The account and the day are
+ * already filled in, and everything else waits behind "More".
+ */
+export function QuickAddSheet({ open, onClose }: QuickAddSheetProps) {
+  const [kind, setKind] = useState<Kind>('expense');
+  // Each opening is a new expense: its form, its choices and its request id start over.
+  const [wasOpen, setWasOpen] = useState(open);
+  const [opening, setOpening] = useState(0);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setOpening((count) => count + 1);
+      setKind('expense');
+    }
+  }
+
+  return (
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title={kind === 'expense' ? 'Add expense' : 'Add income'}
+    >
+      <QuickAddBody key={opening} kind={kind} onKindChange={setKind} onClose={onClose} />
+    </BottomSheet>
+  );
+}
+
+type BodyProps = { kind: Kind; onKindChange: (kind: Kind) => void; onClose: () => void };
+
+/** Waits for the accounts and categories, then shows the form (or says what is missing). */
+function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
+  const accounts = useAccounts();
+  const categories = useCategories();
+
+  if (accounts.data === undefined || categories.data === undefined) {
+    const failed = accounts.data === undefined ? accounts : categories;
+    if (failed.isError) {
+      return (
+        <LoadError
+          message={
+            accounts.data === undefined
+              ? "Couldn't load your accounts."
+              : "Couldn't load your categories."
+          }
+          onRetry={() => void failed.refetch()}
+          retrying={failed.isFetching}
+        />
+      );
+    }
+    return (
+      <p aria-busy="true" className="py-2 text-base text-ink/65">
+        Loading…
+      </p>
+    );
+  }
+
+  if (accounts.data.length === 0) {
+    return (
+      <div className="flex flex-col items-start gap-3 py-2">
+        <p className="text-base text-ink">Add an account first.</p>
+        <Link
+          to="/accounts"
+          onClick={onClose}
+          className="inline-flex min-h-11 items-center rounded-full bg-caspian px-5 text-base font-semibold text-surface outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+        >
+          Go to Accounts
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <QuickAddForm
+      kind={kind}
+      onKindChange={onKindChange}
+      accounts={accounts.data}
+      categories={categories.data}
+      onClose={onClose}
+    />
+  );
+}
+
+/** The recent categories first (most recent first), then the rest in their own order. */
+function chipsFor(categories: CategoryView[], kind: Kind, recent: string[]): CategoryView[] {
+  const ofKind = categories
+    .filter((category) => category.kind === kind && !category.archived)
+    .sort((a, b) => a.position - b.position);
+  const used = recent.flatMap((id) => ofKind.find((category) => category.id === id) ?? []);
+  return [...used, ...ofKind.filter((category) => !used.includes(category))];
+}
+
+/** The account used last time if it is still there, else the first. */
+function startingAccount(accounts: AccountView[]): AccountView {
+  const lastId = readStorage(LAST_ACCOUNT_KEY);
+  return accounts.find((account) => account.id === lastId) ?? accounts[0]!;
+}
+
+type FormProps = BodyProps & { accounts: AccountView[]; categories: CategoryView[] };
+
+function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: FormProps) {
+  const toast = useToast();
+  const today = useToday().date;
+  const create = useCreateTransaction();
+  const [recent] = useState(readRecentCategories);
+  // The id belongs to this expense, not to one request, so a retry cannot add it twice.
+  const [id, setId] = useState(() => crypto.randomUUID());
+  const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts).id);
+  const [amount, setAmount] = useState('');
+  const [categoryId, setCategoryId] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [date, setDate] = useState(today);
+  const [note, setNote] = useState('');
+  const [currency, setCurrency] = useState<Currency | ''>('');
+  const [paid, setPaid] = useState('');
+  const [amountLeft, setAmountLeft] = useState(false);
+  const [attempted, setAttempted] = useState(false);
+  const amountInput = useRef<HTMLInputElement>(null);
+  // A ref, not the mutation state: a second tap can land before React has re-rendered.
+  const sending = useRef(false);
+
+  // The chosen account could have been archived while the sheet was open.
+  const account = accounts.find((candidate) => candidate.id === accountChoice) ?? accounts[0]!;
+  const moreId = useId();
+
+  useEffect(() => amountInput.current?.focus(), []);
+
+  const failure = create.isError ? describeSaveFailure(create.error, false) : null;
+  const serverField = (name: string) => failure?.fields[name] ?? null;
+
+  const amountError =
+    (attempted || amountLeft) && parseAmount(amount) === null
+      ? AMOUNT_MESSAGE
+      : serverField('amount');
+  const categoryError = attempted && categoryId === null ? 'Pick a category.' : null;
+  const dateError = attempted && date === '' ? 'Pick a date.' : serverField('date');
+  const paidError =
+    attempted && currency !== '' && parseAmount(paid) === null
+      ? AMOUNT_MESSAGE
+      : serverField('originalAmount');
+
+  function changeKind(next: Kind) {
+    if (next === kind) return;
+    onKindChange(next);
+    setCategoryId(null);
+    create.reset();
+  }
+
+  function changeAccount(next: string) {
+    setAccountChoice(next);
+    const nextCurrency = accounts.find((candidate) => candidate.id === next)?.currency;
+    if (currency === nextCurrency) {
+      setCurrency('');
+      setPaid('');
+    }
+  }
+
+  function changeCurrency(next: Currency | '') {
+    setCurrency(next);
+    if (next === '') setPaid('');
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current) return;
+    setAttempted(true);
+    const amountValue = parseAmount(amount);
+    const paidValue = currency === '' ? undefined : parseAmount(paid);
+    if (amountValue === null) {
+      amountInput.current?.focus();
+      return;
+    }
+    if (categoryId === null || date === '' || paidValue === null) return;
+
+    sending.current = true;
+    const trimmedNote = note.trim();
+    create.mutate(
+      {
+        id,
+        accountId: account.id,
+        kind,
+        amount: amountValue,
+        categoryId,
+        date,
+        note: trimmedNote || undefined,
+        originalAmount: paidValue ?? undefined,
+        originalCurrency: paidValue ? currency || undefined : undefined,
+      },
+      {
+        onSettled: () => {
+          sending.current = false;
+        },
+        onSuccess: () => {
+          writeStorage(LAST_ACCOUNT_KEY, account.id);
+          rememberCategory(categoryId);
+          toast(kind === 'expense' ? 'Expense added' : 'Income added');
+          onClose();
+        },
+        onError: (error) => {
+          const { fields } = describeSaveFailure(error, false);
+          // A problem with a field behind "More" must not stay out of sight.
+          if (
+            ['date', 'note', 'originalAmount', 'originalCurrency'].some((name) => name in fields)
+          ) {
+            setMoreOpen(true);
+          }
+          // The server knows this id with other contents: the next save is a new expense.
+          if (error instanceof ApiError && error.code === 'id_conflict') {
+            setId(crypto.randomUUID());
+          }
+        },
+      },
+    );
+  }
+
+  return (
+    <form
+      onSubmit={submit}
+      onChange={() => sending.current || create.reset()}
+      noValidate
+      className="flex flex-col gap-4"
+    >
+      <div role="group" aria-label="Type" className="grid grid-cols-2 rounded-full bg-seaglass p-1">
+        {(['expense', 'income'] as const).map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={kind === option}
+            onClick={() => changeKind(option)}
+            className="h-10 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian aria-pressed:bg-caspian aria-pressed:text-surface"
+          >
+            {option === 'expense' ? 'Expense' : 'Income'}
+          </button>
+        ))}
+      </div>
+
+      <Field label="Amount" error={amountError}>
+        {(a11y) => (
+          <AmountInput
+            {...a11y}
+            inputRef={amountInput}
+            value={amount}
+            onChange={setAmount}
+            onBlur={() => setAmountLeft(amount.trim() !== '')}
+            currency={account.currency}
+          />
+        )}
+      </Field>
+
+      <CategoryChips
+        categories={chipsFor(categories, kind, recent)}
+        value={categoryId}
+        onChange={setCategoryId}
+        error={categoryError}
+        emptyMessage="Add a category in Settings first."
+        limit={QUICK_CHIPS}
+      />
+
+      <Field label={kind === 'expense' ? 'Paid from' : 'Paid into'}>
+        {(a11y) => (
+          <Select
+            {...a11y}
+            value={account.id}
+            onChange={(event) => changeAccount(event.target.value)}
+          >
+            {accounts.map((option) => (
+              <option key={option.id} value={option.id}>
+                {accountLabel(option)}
+              </option>
+            ))}
+          </Select>
+        )}
+      </Field>
+
+      <div>
+        <button
+          type="button"
+          aria-expanded={moreOpen}
+          aria-controls={moreId}
+          onClick={() => setMoreOpen((value) => !value)}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-base font-medium text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+        >
+          More
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 20 20"
+            className={`size-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`}
+          >
+            <path
+              d="m5 8 5 5 5-5"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={2}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+        {moreOpen && (
+          <div id={moreId} className="mt-3 flex flex-col gap-5">
+            <Field label="Date" error={dateError}>
+              {(a11y) => (
+                <TextInput
+                  {...a11y}
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+              )}
+            </Field>
+            <Field label="Note" error={serverField('note')}>
+              {(a11y) => (
+                <TextInput
+                  {...a11y}
+                  type="text"
+                  maxLength={500}
+                  autoComplete="off"
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                />
+              )}
+            </Field>
+            <OtherCurrency
+              accountCurrency={account.currency}
+              currency={currency}
+              amount={paid}
+              onCurrencyChange={changeCurrency}
+              onAmountChange={setPaid}
+              amountError={paidError}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-3">
+        <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON}>
+          {create.isPending ? 'Saving…' : 'Save'}
+        </button>
+        {failure?.message && (
+          <p role="alert" className="text-sm text-pomegranate">
+            {failure.message}
+          </p>
+        )}
+      </div>
+    </form>
+  );
+}
