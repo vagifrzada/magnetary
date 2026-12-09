@@ -45,13 +45,17 @@ export function useCreateAccount() {
   });
 }
 
-/** Archiving needs a zero balance and unarchiving restores one, so the net worth stays as it was. */
+/** An archived account leaves the net worth and an unarchived one rejoins it, so the board reloads too. */
 export function useArchiveAccount() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
       api<AccountView>(`/api/accounts/${id}`, { method: 'PATCH', body: { archived } }),
-    onSuccess: () => void client.invalidateQueries({ queryKey: queryKeys.accounts }),
+    onSuccess: () => {
+      for (const queryKey of [['board'], queryKeys.accounts]) {
+        void client.invalidateQueries({ queryKey });
+      }
+    },
   });
 }
 

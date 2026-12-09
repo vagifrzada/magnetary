@@ -3,10 +3,20 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
+import {
+  emptyAccountsAndSettingsRoutes,
+  NO_ACCOUNTS,
+  NO_BILLS,
+  NO_CATEGORIES,
+} from './emptyPageRoutes';
 import { routes } from './router';
 
 function renderApp(path = '/') {
-  mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyBoardRoutes() });
+  mockApi({
+    'GET /api/auth/me': jsonResponse(200, { ok: true }),
+    ...emptyBoardRoutes(),
+    ...emptyAccountsAndSettingsRoutes(),
+  });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
   return router;
@@ -60,12 +70,11 @@ describe('AppShell', () => {
     renderApp();
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
-    expect(within(nav).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Board',
-      'Transactions',
-      'Days',
-      'Accounts',
-    ]);
+    expect(
+      within(nav)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Board', 'Transactions', 'Days', 'Accounts']);
     expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -91,6 +100,19 @@ describe('AppShell', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/accounts');
+    expect(await screen.findByText(NO_ACCOUNTS)).toBeInTheDocument();
+  });
+
+  it('opens Settings from More and shows its empty lists', async () => {
+    const user = userEvent.setup();
+    renderApp();
+
+    await user.click(await screen.findByRole('button', { name: 'More' }));
+    await user.click(screen.getByRole('link', { name: 'Settings' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByText(NO_CATEGORIES)).toBeInTheDocument();
+    expect(await screen.findByText(NO_BILLS)).toBeInTheDocument();
   });
 
   it('opens Spending and Settings from More and closes the menu after choosing', async () => {

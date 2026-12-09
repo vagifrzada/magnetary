@@ -197,6 +197,13 @@ const KNOWN = {
   not_found: { message: 'That category no longer exists.' },
 };
 
+/** True when the change takes the limit away and nothing else, so the toast can say so. */
+function onlyRemovesLimit(change: CategoryPatch): boolean {
+  return (
+    change.limitAmount === null && change.limitCurrency === null && Object.keys(change).length === 2
+  );
+}
+
 type CategoryFormProps = {
   /** The category to edit, or null for a new one. */
   category: CategoryView | null;
@@ -283,7 +290,7 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
       }
     }
     if (Object.keys(change).length === 0) onDone();
-    else patch(change, 'Category saved');
+    else patch(change, onlyRemovesLimit(change) ? 'Limit removed' : 'Category saved');
   }
 
   return (

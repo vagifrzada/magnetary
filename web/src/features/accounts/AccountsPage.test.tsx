@@ -220,6 +220,32 @@ describe('Archive and Unarchive', () => {
     expect(screen.getByRole('button', { name: 'Archived (2)' })).toBeInTheDocument();
   });
 
+  it('refreshes the board and the accounts after archiving and after unarchiving', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...accountsServer().routes,
+      [URLS.patch('acc-wallet')]: jsonResponse(200, { ...OLD_WALLET, archived: true }),
+      [URLS.patch('acc-eur')]: jsonResponse(200, { ...REVOLUT_EUR, archived: false }),
+    });
+    const { client } = renderAccounts();
+    const invalidate = vi.spyOn(client, 'invalidateQueries');
+    await findRow('Old wallet');
+
+    await user.click(screen.getByRole('button', { name: 'Archive Old wallet' }));
+    await screen.findByText('Account archived');
+    const afterArchive = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
+    expect(afterArchive).toContainEqual(['board']);
+    expect(afterArchive).toContainEqual(['accounts']);
+
+    invalidate.mockClear();
+    await user.click(screen.getByRole('button', { name: /^Archived/ }));
+    await user.click(await screen.findByRole('button', { name: 'Unarchive Revolut EUR' }));
+    await screen.findByText('Account unarchived');
+    const afterUnarchive = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
+    expect(afterUnarchive).toContainEqual(['board']);
+    expect(afterUnarchive).toContainEqual(['accounts']);
+  });
+
   it('keeps the account and says to set the balance to 0 when the server refuses (409 balance_not_zero)', async () => {
     const user = userEvent.setup();
     mockApi({
@@ -1233,4 +1259,132 @@ describe('Move money', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Move money' })).toHaveFocus();
   });
+});
+
+describe('Typing while a save is in flight', () => {
+  type Case = {
+    name: string;
+    open: (user: User) => Promise<HTMLElement>;
+    /** Types what the form needs, then returns the field to keep typing in. */
+    fill: (user: User, dialog: HTMLElement) => Promise<HTMLElement>;
+    button: string;
+    route: string;
+    done: unknown;
+    toast: string;
+    dialogName: string;
+  };
+
+  const moveMoney = (user: User) =>
+    findRow('Kapital USD').then(() => openSheet(user, 'Move money', 'Move money'));
+
+  const cases: Case[] = [
+    {
+      name: 'a new account',
+      open: (user) => openSheet(user, 'New account', 'New account'),
+      fill: async (user, dialog) => {
+        await user.type(within(dialog).getByLabelText('Name'), 'Jar');
+        return within(dialog).getByLabelText('Name');
+      },
+      button: 'Add account',
+      route: URLS.create,
+      done: { ...OLD_WALLET, id: 'acc-new' },
+      toast: 'Account added',
+      dialogName: 'New account',
+    },
+    {
+      name: 'a set balance',
+      open: (user) =>
+        findRow('Pocket cash').then(() =>
+          openSheet(user, 'Set balance for Pocket cash', 'Set balance'),
+        ),
+      fill: async (user, dialog) => {
+        await user.type(within(dialog).getByLabelText('Real balance'), '1450');
+        return within(dialog).getByLabelText('Real balance');
+      },
+      button: 'Set balance',
+      route: URLS.setBalance('acc-azn'),
+      done: { account: CASH_AZN, correction: null },
+      toast: 'Balance set',
+      dialogName: 'Set balance',
+    },
+    {
+      name: 'a transfer',
+      open: moveMoney,
+      fill: async (user, dialog) => {
+        await user.type(within(dialog).getByLabelText('Sent'), '10');
+        await user.type(within(dialog).getByLabelText('Received'), '17');
+        return within(dialog).getByLabelText('Sent');
+      },
+      button: 'Save',
+      route: URLS.transfer,
+      done: { out: {}, in: {} },
+      toast: 'Transfer saved',
+      dialogName: 'Move money',
+    },
+    {
+      name: 'a crypto move',
+      open: async (user) => {
+        const dialog = await moveMoney(user);
+        await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
+        return dialog;
+      },
+      fill: async (user, dialog) => {
+        await user.type(within(dialog).getByLabelText('Amount'), '300');
+        return within(dialog).getByLabelText('Amount');
+      },
+      button: 'Save',
+      route: URLS.cryptoMove,
+      done: {},
+      toast: 'Saved',
+      dialogName: 'Move money',
+    },
+  ];
+
+  it.each(cases)(
+    'still finishes $name: the toast shows and the sheet closes',
+    async ({ open, fill, button, route, done, toast }) => {
+      const user = userEvent.setup();
+      const pending = deferred();
+      mockApi({ ...accountsServer().routes, [route]: () => pending.promise });
+      renderAccounts();
+      const dialog = await open(user);
+      const field = await fill(user, dialog);
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
+
+      await user.type(field, '5');
+      pending.resolve(jsonResponse(201, done));
+
+      expect(await screen.findByText(toast)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    },
+  );
+
+  it.each(cases)(
+    'shows the failure of $name inline and sends again on the next Save',
+    async ({ open, fill, button, route, dialogName }) => {
+      const user = userEvent.setup();
+      const pending = deferred();
+      let calls = 0;
+      const fetchMock = mockApi({
+        ...accountsServer().routes,
+        [route]: () => (++calls === 1 ? pending.promise : jsonResponse(500, { error: 'internal' })),
+      });
+      renderAccounts();
+      const dialog = await open(user);
+      const field = await fill(user, dialog);
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
+
+      await user.type(field, '5');
+      pending.resolve(jsonResponse(500, { error: 'internal' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        "Couldn't save. Try again.",
+      );
+      expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));
+    },
+  );
 });

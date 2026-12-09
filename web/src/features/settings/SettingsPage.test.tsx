@@ -496,6 +496,8 @@ describe('Edit category', () => {
     await user.clear(within(dialog).getByLabelText('Limit'));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
+    expect(await screen.findByText('Limit removed')).toBeInTheDocument();
+    expect(screen.queryByText('Category saved')).not.toBeInTheDocument();
     await waitFor(() =>
       expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1),
     );
@@ -1595,4 +1597,129 @@ describe('Edit bill', () => {
     pending.resolve(jsonResponse(200, CLAUDE_BILL));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
+});
+
+describe('Typing while a save is in flight', () => {
+  type Case = {
+    name: string;
+    open: (user: User) => Promise<HTMLElement>;
+    /** Types what the form needs, then returns the field to keep typing in. */
+    fill: (user: User, dialog: HTMLElement) => Promise<HTMLElement>;
+    button: string;
+    route: string;
+    done: unknown;
+    toast: string;
+    dialogName: string;
+  };
+
+  const typeInName = async (user: User, dialog: HTMLElement) => {
+    await user.type(within(dialog).getByLabelText('Name'), '2');
+    return within(dialog).getByLabelText('Name');
+  };
+
+  const cases: Case[] = [
+    {
+      name: 'a category edit',
+      open: (user) =>
+        findRow('Groceries').then(() => openSheet(user, 'Edit Groceries', 'Edit category')),
+      fill: typeInName,
+      button: 'Save',
+      route: URLS.patchCategory('cat-groceries'),
+      done: GROCERIES,
+      toast: 'Category saved',
+      dialogName: 'Edit category',
+    },
+    {
+      name: 'a new category',
+      open: (user) => openSheet(user, 'New category', 'New category'),
+      fill: typeInName,
+      button: 'Add category',
+      route: URLS.createCategory,
+      done: { ...EATING_OUT, id: 'cat-new', name: 'Pets' },
+      toast: 'Category added',
+      dialogName: 'New category',
+    },
+    {
+      name: 'a new bill',
+      open: async (user) => {
+        await findRow('Claude');
+        await findRow('Groceries');
+        return openSheet(user, 'New bill', 'New bill');
+      },
+      fill: async (user, dialog) => {
+        await user.type(within(dialog).getByLabelText('Name'), 'Claude');
+        await user.type(within(dialog).getByLabelText('Amount'), '100');
+        await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
+        await user.type(within(dialog).getByLabelText('Due day'), '1');
+        return within(dialog).getByLabelText('Name');
+      },
+      button: 'Add bill',
+      route: URLS.createBill,
+      done: { ...CLAUDE_BILL, id: 'bill-new' },
+      toast: 'Bill added',
+      dialogName: 'New bill',
+    },
+    {
+      name: 'a bill edit',
+      open: async (user) => {
+        await findRow('Claude');
+        await findRow('Groceries');
+        return openSheet(user, 'Edit Claude', 'Edit bill');
+      },
+      fill: typeInName,
+      button: 'Save',
+      route: URLS.patchBill('bill-claude'),
+      done: CLAUDE_BILL,
+      toast: 'Bill saved',
+      dialogName: 'Edit bill',
+    },
+  ];
+
+  it.each(cases)(
+    'still finishes $name: the toast shows and the sheet closes',
+    async ({ open, fill, button, route, done, toast }) => {
+      const user = userEvent.setup();
+      const pending = deferred();
+      mockApi({ ...server().routes, [route]: () => pending.promise });
+      renderSettings();
+      const dialog = await open(user);
+      const field = await fill(user, dialog);
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
+
+      await user.type(field, '5');
+      pending.resolve(jsonResponse(200, done));
+
+      expect(await screen.findByText(toast)).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    },
+  );
+
+  it.each(cases)(
+    'shows the failure of $name inline and sends again on the next Save',
+    async ({ open, fill, button, route, dialogName }) => {
+      const user = userEvent.setup();
+      const pending = deferred();
+      let calls = 0;
+      const fetchMock = mockApi({
+        ...server().routes,
+        [route]: () => (++calls === 1 ? pending.promise : jsonResponse(500, { error: 'internal' })),
+      });
+      renderSettings();
+      const dialog = await open(user);
+      const field = await fill(user, dialog);
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
+
+      await user.type(field, '5');
+      pending.resolve(jsonResponse(500, { error: 'internal' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        "Couldn't save. Try again.",
+      );
+      expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
+      await user.click(within(dialog).getByRole('button', { name: button }));
+      await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));
+    },
+  );
 });

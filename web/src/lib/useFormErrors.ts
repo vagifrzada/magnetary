@@ -25,7 +25,8 @@ export function useFormErrors(save: Save, shownFields: readonly string[], known?
     /** The person edited this field. */
     changed(field: string): void {
       setFound(({ [field]: _gone, ...rest }) => rest);
-      save.reset();
+      // Resetting a running save would detach it: its toast and the sheet closing would never come.
+      if (save.isError) save.reset();
     },
   };
 }
