@@ -378,6 +378,62 @@ describe('DaysPage: items', () => {
   });
 });
 
+describe('DaysPage: deleting', () => {
+  it('deletes an own to-do with two taps, says so and reloads the day', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day('2026-12-07', [CARRIED, CALL, GYM, PACK]));
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: server.route,
+      'DELETE /api/day-items/i-gym': () => {
+        server.set([CARRIED, CALL, PACK]);
+        return jsonResponse(204);
+      },
+    });
+    renderDays('/days?date=2026-12-07');
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+
+    expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(1);
+    await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('checkbox', { name: 'Pack parcels' })).toBeInTheDocument();
+  });
+
+  it('deletes a carried to-do and a lone own one', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day('2026-12-07', [CARRIED, CALL]));
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: server.route,
+      'DELETE /api/day-items/i-carried': () => {
+        server.set([CALL]);
+        return jsonResponse(204);
+      },
+      'DELETE /api/day-items/i-call': () => {
+        server.set([]);
+        return jsonResponse(204);
+      },
+    });
+    renderDays('/days?date=2026-12-07');
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete Call supplier' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Call supplier' }));
+
+    expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-carried')).toHaveLength(1);
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-call')).toHaveLength(1);
+  });
+});
+
 describe('DaysPage: the note', () => {
   it('shows the note of the viewed day', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], 'Parcel came')) });
@@ -485,8 +541,10 @@ describe('DaysPage: order', () => {
     const group = await screen.findByRole('group', { name: 'Call supplier' });
     const down = within(group).getByRole('button', { name: 'Move down' });
 
-    // From the checkbox, Tab skips the disabled Move up and lands on Move down.
+    // From the checkbox, Tab passes Delete, skips the disabled Move up and lands on Move down.
     screen.getByRole('checkbox', { name: 'Call supplier' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Delete Call supplier' })).toHaveFocus();
     await user.tab();
     expect(down).toHaveFocus();
     await user.keyboard('{Enter}');

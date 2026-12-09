@@ -16,7 +16,7 @@ import {
   type QueryClient,
   type QueryKey,
 } from '@tanstack/react-query';
-import { api } from './api';
+import { api, ApiError } from './api';
 
 export const queryKeys = {
   board: (currency: DisplayCurrency) => ['board', currency] as const,
@@ -135,6 +135,30 @@ export function useToggleDayItem(date: string) {
       })),
     onError: (_error, _variables, snapshot) => client.setQueryData(key, snapshot?.previous),
     onSettled: () => refresh(client, key),
+  });
+}
+
+/**
+ * Deletes a to-do from the day it was made for. A carried to-do shows on later days too, so it leaves
+ * every loaded day at once and all of them reload. One that is already gone counts as deleted.
+ */
+export function useDeleteDayItem() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      try {
+        await api<void>(`/api/day-items/${id}`, { method: 'DELETE' });
+      } catch (error) {
+        if (!(error instanceof ApiError && error.status === 404)) throw error;
+      }
+    },
+    onSuccess: (_answer, id) => {
+      client.setQueriesData<DayView>(
+        { queryKey: ['day'] },
+        (day) => day && { ...day, items: day.items.filter((item) => item.id !== id) },
+      );
+      void client.invalidateQueries({ queryKey: ['day'] });
+    },
   });
 }
 

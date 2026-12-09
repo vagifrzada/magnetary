@@ -4,10 +4,18 @@ import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
-import { useAddDayItem, useDay, useSaveNote, useToggleDayItem } from '../../lib/queries';
+import {
+  useAddDayItem,
+  useDay,
+  useDeleteDayItem,
+  useSaveNote,
+  useToggleDayItem,
+} from '../../lib/queries';
 import { LoadError, Section, SkeletonRows } from './parts';
 
 const NOTE_SAVE_DELAY_MS = 600;
+/** How long the second tap on Delete has to come after the first. */
+const CONFIRM_MS = 3000;
 
 /** The day's to-dos (with the ones carried over from earlier days), a line to add one, and the day's note. */
 export function TodayList({ date }: { date: string }) {
@@ -59,17 +67,83 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toast = useToast();
 
   return (
-    <CheckRow
-      checked={item.done}
-      label={item.text}
-      tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
-      onToggle={() =>
-        toggle.mutate(
-          { id: item.id, done: !item.done },
-          { onError: () => toast("Couldn't update the to-do. Try again.") },
-        )
-      }
-    />
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">
+        <CheckRow
+          checked={item.done}
+          label={item.text}
+          tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
+          onToggle={() =>
+            toggle.mutate(
+              { id: item.id, done: !item.done },
+              { onError: () => toast("Couldn't update the to-do. Try again.") },
+            )
+          }
+        />
+      </div>
+      <DeleteTodo item={item} />
+    </div>
+  );
+}
+
+/** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the question lapses after 3 seconds. */
+function DeleteTodo({ item }: { item: DayItemView }) {
+  const remove = useDeleteDayItem();
+  const toast = useToast();
+  const [asked, setAsked] = useState(false);
+  // A ref, not the mutation state: a second tap can land before React has re-rendered.
+  const sending = useRef(false);
+
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+
+  function press() {
+    if (sending.current) return;
+    if (!asked) {
+      setAsked(true);
+      return;
+    }
+    sending.current = true;
+    setAsked(false);
+    remove.mutate(item.id, {
+      onSuccess: () => toast('To-do deleted'),
+      onError: () => toast("Couldn't delete the to-do. Try again."),
+      onSettled: () => {
+        sending.current = false;
+      },
+    });
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={press}
+      disabled={remove.isPending}
+      aria-label={asked ? `Tap again to delete ${item.text}` : `Delete ${item.text}`}
+      className={`shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 disabled:opacity-60 ${
+        asked
+          ? 'min-h-11 bg-pomegranate px-3 text-sm font-semibold text-surface focus-visible:outline-pomegranate'
+          : 'grid size-11 place-items-center text-ink/65 focus-visible:outline-caspian active:bg-caspian/10'
+      }`}
+    >
+      {asked ? (
+        'Tap again to delete'
+      ) : (
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+          <path
+            d="M4.5 6h11M8 6V4.5h4V6m-6.5 0 .8 9.5h7.4L14.5 6"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </button>
   );
 }
 

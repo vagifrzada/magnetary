@@ -257,6 +257,14 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectFocusRings(page);
   });
 
+  await test.step('delete the to-do Gym with two taps', async () => {
+    await page.getByRole('button', { name: 'Delete Gym' }).click();
+    await page.getByRole('button', { name: 'Tap again to delete Gym' }).click();
+    await expect(toast('To-do deleted')).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Gym' })).toHaveCount(0);
+    await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toBeVisible();
+  });
+
   await test.step('look at spending', async () => {
     await goTo(page, 'Spending');
     await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
