@@ -7,6 +7,7 @@ import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
+import { bakuDate } from '../../lib/today';
 import { jsonResponse, type Route } from '../../test-utils';
 
 // Shared fixtures for the quick add and transactions tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -161,9 +162,15 @@ export function transactionsRoutes(
   };
 }
 
-/** The transactions page's requests answered with an empty month, for tests of the shell around it. */
+/** The transactions page's requests answered with an empty current month, for tests of the shell around it. */
 export function emptyTransactionsRoutes(): Record<string, Route> {
-  return transactionsRoutes([]);
+  const month = bakuDate().slice(0, 7);
+  return {
+    [listUrl({ month })]: jsonResponse(200, []),
+    [listUrl({ month, currency: 'AZN' })]: jsonResponse(200, []),
+    [URLS.allAccounts]: jsonResponse(200, ALL_ACCOUNTS),
+    [URLS.allCategories]: jsonResponse(200, ALL_CATEGORIES),
+  };
 }
 
 /** The providers the app shell gives its pages, with a memory router so links and the URL work. */

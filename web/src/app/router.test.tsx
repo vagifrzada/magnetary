@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
+import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
@@ -26,7 +27,11 @@ describe('router', () => {
     ['/spending', 'Spending'],
     ['/settings', 'Settings'],
   ])('shows %s as a page headed %s when logged in', async (path, heading) => {
-    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyBoardRoutes() });
+    mockApi({
+      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      ...emptyBoardRoutes(),
+      ...emptyTransactionsRoutes(),
+    });
 
     renderAt(path);
 

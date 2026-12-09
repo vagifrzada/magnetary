@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -18,8 +18,9 @@ import {
   SALARY,
   TODAY,
   TRANSPORT,
-  URLS,
   transaction,
+  UNRECORDED,
+  URLS,
 } from './fixtures';
 import { QuickAddSheet } from './QuickAddSheet';
 
@@ -71,7 +72,8 @@ function renderQuickAdd({ initiallyOpen = true } = {}) {
 
 function stubIds(...ids: string[]) {
   const spy = vi.spyOn(globalThis.crypto, 'randomUUID');
-  for (const id of ids) spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
+  for (const id of ids)
+    spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
   return spy;
 }
 
@@ -83,7 +85,8 @@ const chipNames = () =>
     .getAllByRole('radio')
     .map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent);
 
-const CREATED = jsonResponse(201, transaction());
+/** A fresh answer each time: a Response body can only be read once. */
+const CREATED = () => jsonResponse(201, transaction());
 
 /** Types an amount, picks a category and presses Save, as the owner does on the phone. */
 async function fill(user: ReturnType<typeof userEvent.setup>, amount: string, category: string) {
@@ -229,7 +232,10 @@ describe('QuickAddSheet', () => {
     });
 
     it('does not put an income category among the expense ones just because it was used lately', async () => {
-      window.localStorage.setItem('board.recentCategories', JSON.stringify([SALARY.id, EATING_OUT.id]));
+      window.localStorage.setItem(
+        'board.recentCategories',
+        JSON.stringify([SALARY.id, EATING_OUT.id]),
+      );
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
       renderQuickAdd();
@@ -297,6 +303,43 @@ describe('QuickAddSheet', () => {
       expect(chipNames()).toEqual(['Groceries', 'Eating out', 'Transport']);
     });
 
+    it('shows the first six categories and keeps the rest behind More categories, so Save stays in reach', async () => {
+      const user = userEvent.setup();
+      const many = Array.from({ length: 10 }, (_, n) => ({
+        ...GROCERIES,
+        id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`,
+        name: `Category ${n + 1}`,
+        position: n,
+      }));
+      mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, many) }));
+      renderQuickAdd();
+      await findAmount();
+
+      expect(chipNames()).toEqual(many.slice(0, 6).map((category) => category.name));
+      const more = screen.getByRole('button', { name: 'More categories' });
+      expect(more).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(more);
+
+      expect(chipNames()).toEqual(many.map((category) => category.name));
+      expect(screen.queryByRole('button', { name: 'More categories' })).not.toBeInTheDocument();
+    });
+
+    it('puts a recently used category among the first six even when it is last by position', async () => {
+      const many = Array.from({ length: 10 }, (_, n) => ({
+        ...GROCERIES,
+        id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`,
+        name: `Category ${n + 1}`,
+        position: n,
+      }));
+      window.localStorage.setItem('board.recentCategories', JSON.stringify([many[9]!.id]));
+      mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, many) }));
+      renderQuickAdd();
+      await findAmount();
+
+      expect(chipNames()[0]).toBe('Category 10');
+    });
+
     it('says to add a category in Settings when the chosen kind has none', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, [GROCERIES, UNRECORDED]) }));
@@ -321,8 +364,10 @@ describe('QuickAddSheet', () => {
 
       expect(select).toHaveValue(KAPITAL_USD.id);
       expect(
-        within(select).getAllByRole('option').map((option) => option.textContent),
-      ).toEqual(['Kapital USD', 'Kapital AZN (AZN)', 'Cash (AZN)']);
+        within(select)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
+      ).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)']);
     });
 
     it('starts on the account used last time and remembers the one used now', async () => {
@@ -468,7 +513,7 @@ describe('QuickAddSheet', () => {
       const busy = screen.getByRole('button', { name: 'Saving…' });
       expect(busy).toBeDisabled();
 
-      pending.resolve(CREATED);
+      pending.resolve(CREATED());
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();
       expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
@@ -481,12 +526,17 @@ describe('QuickAddSheet', () => {
       renderQuickAdd();
       await fill(user, '12.50', 'Groceries');
 
-      fireEvent.click(save());
-      fireEvent.click(save());
+      const button = save();
+      // Both taps arrive before React has re-rendered the button as disabled.
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
 
-      expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
-      pending.resolve(CREATED);
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1));
+      pending.resolve(CREATED());
       await screen.findByText('Expense added');
+      expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
     });
 
     it('saves from the keyboard alone: type the amount, tab to a category, pick it, tab to Save', async () => {
@@ -498,7 +548,9 @@ describe('QuickAddSheet', () => {
 
       await user.keyboard('7,5');
       await user.tab();
-      expect(within(screen.getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio')[0]).toHaveFocus();
+      expect(
+        within(screen.getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio')[0],
+      ).toHaveFocus();
       await user.keyboard('{ArrowRight}');
       expect(chip('Eating out')).toBeChecked();
       await user.tab();
@@ -539,9 +591,7 @@ describe('QuickAddSheet', () => {
 
       await screen.findByText('Expense added');
       const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-      expect(keys).toEqual(
-        expect.arrayContaining([['board'], ['accounts'], ['transactions']]),
-      );
+      expect(keys).toEqual(expect.arrayContaining([['board'], ['accounts'], ['transactions']]));
     });
 
     describe('when the save fails', () => {
@@ -551,7 +601,8 @@ describe('QuickAddSheet', () => {
         let calls = 0;
         const fetchMock = mockApi(
           quickAddRoutes({
-            [URLS.create]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : CREATED),
+            [URLS.create]: () =>
+              ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : CREATED(),
           }),
         );
         const { onClose } = renderQuickAdd();
@@ -655,7 +706,7 @@ describe('QuickAddSheet', () => {
         const fetchMock = mockApi(
           quickAddRoutes({
             [URLS.create]: () =>
-              ++calls === 1 ? jsonResponse(400, { error: 'unknown_category' }) : CREATED,
+              ++calls === 1 ? jsonResponse(400, { error: 'unknown_category' }) : CREATED(),
           }),
         );
         renderQuickAdd();
@@ -680,7 +731,7 @@ describe('QuickAddSheet', () => {
         const fetchMock = mockApi(
           quickAddRoutes({
             [URLS.create]: () =>
-              ++calls === 1 ? jsonResponse(409, { error: 'id_conflict' }) : CREATED,
+              ++calls === 1 ? jsonResponse(409, { error: 'id_conflict' }) : CREATED(),
           }),
         );
         renderQuickAdd();
@@ -706,6 +757,7 @@ describe('QuickAddSheet', () => {
         [404, 'not_found', "That account doesn't exist anymore. Pick another."],
         [400, 'unknown_category', "That category isn't available. Pick another."],
         [400, 'category_kind_mismatch', "That category isn't available. Pick another."],
+        [503, 'rates_missing', "Exchange rates aren't loaded yet. Try again in a minute."],
         [500, 'internal', "Couldn't save. Try again."],
       ])('explains a %i %s answer', async (status, code, message) => {
         const user = userEvent.setup();
@@ -725,7 +777,9 @@ describe('QuickAddSheet', () => {
           quickAddRoutes({
             [URLS.create]: jsonResponse(400, {
               error: 'validation',
-              issues: [{ path: ['note'], message: 'Too big: expected string to have <=500 characters' }],
+              issues: [
+                { path: ['note'], message: 'Too big: expected string to have <=500 characters' },
+              ],
             }),
           }),
         );
@@ -741,6 +795,42 @@ describe('QuickAddSheet', () => {
         expect(note).toHaveAccessibleDescription(
           'Too big: expected string to have <=500 characters',
         );
+      });
+
+      it('opens More when the server finds a problem with a field kept behind it', async () => {
+        const user = userEvent.setup();
+        mockApi(
+          quickAddRoutes({
+            [URLS.create]: jsonResponse(400, {
+              error: 'validation',
+              issues: [{ path: ['date'], message: 'Invalid ISO date' }],
+            }),
+          }),
+        );
+        renderQuickAdd();
+        await fill(user, '12.50', 'Groceries');
+
+        await user.click(save());
+
+        const date = await screen.findByLabelText('Date');
+        expect(date).toHaveAccessibleDescription('Invalid ISO date');
+        expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute(
+          'aria-expanded',
+          'true',
+        );
+      });
+
+      it('says it could not save when a validation answer names no field', async () => {
+        const user = userEvent.setup();
+        mockApi(
+          quickAddRoutes({ [URLS.create]: jsonResponse(400, { error: 'validation', issues: [] }) }),
+        );
+        renderQuickAdd();
+        await fill(user, '12.50', 'Groceries');
+
+        await user.click(save());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
       });
 
       it('clears the message when something is changed', async () => {
@@ -819,7 +909,9 @@ describe('QuickAddSheet', () => {
       const currency = screen.getByLabelText('Currency');
       expect(screen.getByLabelText('Amount paid')).toBeDisabled();
       expect(
-        within(currency).getAllByRole('option').map((option) => option.textContent),
+        within(currency)
+          .getAllByRole('option')
+          .map((option) => option.textContent),
       ).toEqual(['Same as account', 'AZN', 'EUR', 'GEL', 'TRY', 'RUB', 'GBP']);
 
       await user.selectOptions(currency, 'EUR');
@@ -882,13 +974,16 @@ describe('QuickAddSheet', () => {
 
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByText('Loading…')).toBeInTheDocument();
-      expect(dialog).toHaveAttribute('aria-busy', 'true');
+      expect(within(dialog).getByText('Loading…').closest('[aria-busy]')).toHaveAttribute(
+        'aria-busy',
+        'true',
+      );
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
       accounts.resolve(jsonResponse(200, ACCOUNTS));
 
       expect(await screen.findByLabelText('Amount')).toBeInTheDocument();
-      expect(dialog).not.toHaveAttribute('aria-busy');
+      expect(dialog.querySelector('[aria-busy]')).toBeNull();
     });
 
     it('says the accounts did not load and recovers on Try again', async () => {
@@ -896,7 +991,8 @@ describe('QuickAddSheet', () => {
       let calls = 0;
       mockApi(
         quickAddRoutes({
-          [URLS.accounts]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ACCOUNTS)),
+          [URLS.accounts]: () =>
+            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ACCOUNTS),
         }),
       );
       renderQuickAdd();
@@ -912,7 +1008,10 @@ describe('QuickAddSheet', () => {
       let calls = 0;
       mockApi(
         quickAddRoutes({
-          [URLS.categories]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, CATEGORIES)),
+          [URLS.categories]: () =>
+            ++calls === 1
+              ? jsonResponse(500, { error: 'internal' })
+              : jsonResponse(200, CATEGORIES),
         }),
       );
       renderQuickAdd();

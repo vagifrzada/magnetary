@@ -1,5 +1,5 @@
 import type { TransactionView } from '@board/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi } from '../../test-utils';
@@ -114,7 +114,9 @@ describe('TransactionsPage', () => {
       const fetchMock = mockApi(transactionsRoutes(ROWS));
       renderPage();
 
-      expect(await screen.findByRole('heading', { level: 1, name: 'Transactions' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole('heading', { level: 1, name: 'Transactions' }),
+      ).toBeInTheDocument();
       expect(screen.getByText('December 2026')).toBeInTheDocument();
       await row(/Groceries/);
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
@@ -132,8 +134,12 @@ describe('TransactionsPage', () => {
       expect(headings).toEqual(['Tue, Dec 8', 'Mon, Dec 7', 'Sat, Dec 5']);
       const today = screen.getByRole('list', { name: 'Tue, Dec 8' });
       expect(within(today).getAllByRole('button')).toHaveLength(2);
-      expect(within(screen.getByRole('list', { name: 'Mon, Dec 7' })).getAllByRole('button')).toHaveLength(3);
-      expect(within(screen.getByRole('list', { name: 'Sat, Dec 5' })).getAllByRole('button')).toHaveLength(2);
+      expect(
+        within(screen.getByRole('list', { name: 'Mon, Dec 7' })).getAllByRole('button'),
+      ).toHaveLength(3);
+      expect(
+        within(screen.getByRole('list', { name: 'Sat, Dec 5' })).getAllByRole('button'),
+      ).toHaveLength(2);
     });
 
     it('shows the category, the account and the note of an expense', async () => {
@@ -209,7 +215,11 @@ describe('TransactionsPage', () => {
     });
 
     it('labels a move to crypto', async () => {
-      mockApi(transactionsRoutes([transaction({ kind: 'to_crypto', categoryId: null, amountMinor: -3000 })]));
+      mockApi(
+        transactionsRoutes([
+          transaction({ kind: 'to_crypto', categoryId: null, amountMinor: -3000 }),
+        ]),
+      );
       renderPage();
 
       expect(await row(/To crypto/)).toBeInTheDocument();
@@ -298,7 +308,8 @@ describe('TransactionsPage', () => {
       let calls = 0;
       mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl()]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ROWS)),
+          [listUrl()]: () =>
+            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ROWS),
         }),
       );
       renderPage();
@@ -343,7 +354,8 @@ describe('TransactionsPage', () => {
       let calls = 0;
       mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl({ month: '2026-11' })]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [])),
+          [listUrl({ month: '2026-11' })]: () =>
+            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, []),
         }),
       );
       renderPage();
@@ -384,9 +396,7 @@ describe('TransactionsPage', () => {
 
     it('steps forward again and drops the month from the address when it is the current one', async () => {
       const user = userEvent.setup();
-      mockApi(
-        transactionsRoutes(ROWS, { [listUrl({ month: '2026-11' })]: jsonResponse(200, []) }),
-      );
+      mockApi(transactionsRoutes(ROWS, { [listUrl({ month: '2026-11' })]: jsonResponse(200, []) }));
       const { router } = renderPage();
       await row(/Groceries/);
       await user.click(screen.getByRole('button', { name: 'Previous month' }));
@@ -400,9 +410,7 @@ describe('TransactionsPage', () => {
 
     it('steps from January back into December of the year before', async () => {
       const user = userEvent.setup();
-      mockApi(
-        transactionsRoutes(ROWS, { [listUrl({ month: '2025-12' })]: jsonResponse(200, []) }),
-      );
+      mockApi(transactionsRoutes(ROWS, { [listUrl({ month: '2025-12' })]: jsonResponse(200, []) }));
       renderPage('/transactions?month=2026-01');
 
       await screen.findByText('January 2026');
@@ -416,7 +424,9 @@ describe('TransactionsPage', () => {
       const fetchMock = mockApi(
         transactionsRoutes(ROWS, {
           [listUrl({ accountId: KAPITAL_AZN.id })]: jsonResponse(200, [GROCERIES_TODAY]),
-          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id })]: jsonResponse(200, [GROCERIES_TODAY]),
+          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id })]: jsonResponse(200, [
+            GROCERIES_TODAY,
+          ]),
           [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id, kind: 'expense' })]:
             jsonResponse(200, [GROCERIES_TODAY]),
         }),
@@ -470,7 +480,9 @@ describe('TransactionsPage', () => {
     it('reads the filters from the address, so a refresh keeps them', async () => {
       const fetchMock = mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl({ month: '2026-11', accountId: CASH.id, kind: 'transfer' })]: jsonResponse(200, [TRANSFER_IN]),
+          [listUrl({ month: '2026-11', accountId: CASH.id, kind: 'transfer' })]: jsonResponse(200, [
+            TRANSFER_IN,
+          ]),
         }),
       );
       renderPage(`/transactions?month=2026-11&accountId=${CASH.id}&kind=transfer`);
@@ -505,9 +517,7 @@ describe('TransactionsPage', () => {
 
     it('can be used from the keyboard', async () => {
       const user = userEvent.setup();
-      mockApi(
-        transactionsRoutes(ROWS, { [listUrl({ month: '2026-11' })]: jsonResponse(200, []) }),
-      );
+      mockApi(transactionsRoutes(ROWS, { [listUrl({ month: '2026-11' })]: jsonResponse(200, []) }));
       renderPage();
       await row(/Groceries/);
       const previous = screen.getByRole('button', { name: 'Previous month' });
@@ -604,7 +614,9 @@ describe('TransactionsPage', () => {
         originalCurrency: 'EUR',
       });
       const fetchMock = mockApi(
-        transactionsRoutes([paidInEur], { [URLS.patch(paidInEur.id)]: jsonResponse(200, paidInEur) }),
+        transactionsRoutes([paidInEur], {
+          [URLS.patch(paidInEur.id)]: jsonResponse(200, paidInEur),
+        }),
       );
       renderPage();
       await user.click(await row(/Groceries/));
@@ -629,7 +641,9 @@ describe('TransactionsPage', () => {
       await user.click(await row(/Salary/));
 
       const dialog = await screen.findByRole('dialog', { name: 'Edit income' });
-      const radios = within(within(dialog).getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio');
+      const radios = within(
+        within(dialog).getByRole('radiogroup', { name: 'Category' }),
+      ).getAllByRole('radio');
       expect(radios.map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
         'Salary',
         'Freelance',
@@ -674,13 +688,16 @@ describe('TransactionsPage', () => {
       mockApi(
         transactionsRoutes(ROWS, {
           [URLS.patch(GROCERIES_TODAY.id)]: () =>
-            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, GROCERIES_TODAY),
+            ++calls === 1
+              ? jsonResponse(500, { error: 'internal' })
+              : jsonResponse(200, GROCERIES_TODAY),
         }),
       );
       renderPage();
       await user.click(await row(/Groceries/));
       const amount = await screen.findByLabelText('Amount');
-      await user.type(amount, '5');
+      await user.clear(amount);
+      await user.type(amount, '15');
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -707,11 +724,63 @@ describe('TransactionsPage', () => {
       );
       renderPage();
       await user.click(await row(/Groceries/));
-      await user.type(await screen.findByLabelText('Amount'), '5');
+      const amount = await screen.findByLabelText('Amount');
+      await user.clear(amount);
+      await user.type(amount, '15');
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    });
+
+    it('asks for a date when it is cleared and sends nothing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(transactionsRoutes(ROWS));
+      renderPage();
+      await user.click(await row(/Groceries/));
+      await screen.findByRole('dialog');
+
+      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(screen.getByText('Pick a date.')).toBeInTheDocument();
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
+    });
+
+    it('asks for the amount paid when another currency is picked without one', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(transactionsRoutes(ROWS));
+      renderPage();
+      await user.click(await row(/Groceries/));
+      await user.selectOptions(await screen.findByLabelText('Currency'), 'EUR');
+
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(screen.getByLabelText('Amount paid')).toHaveAttribute('aria-invalid', 'true');
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
+    });
+
+    it('shows a validation message from the server next to the field it names', async () => {
+      const user = userEvent.setup();
+      mockApi(
+        transactionsRoutes(ROWS, {
+          [URLS.patch(GROCERIES_TODAY.id)]: jsonResponse(400, {
+            error: 'validation',
+            issues: [
+              { path: ['note'], message: 'Too big: expected string to have <=500 characters' },
+            ],
+          }),
+        }),
+      );
+      renderPage();
+      await user.click(await row(/Groceries/));
+      await user.type(await screen.findByLabelText('Note'), '!');
+
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      const note = screen.getByLabelText('Note');
+      await waitFor(() => expect(note).toHaveAttribute('aria-invalid', 'true'));
+      expect(note).toHaveAccessibleDescription('Too big: expected string to have <=500 characters');
     });
 
     it('refreshes the board, accounts, bills and transactions after a save', async () => {
@@ -724,7 +793,9 @@ describe('TransactionsPage', () => {
       const { client } = renderPage();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
       await user.click(await row(/Groceries/));
-      await user.type(await screen.findByLabelText('Amount'), '5');
+      const amount = await screen.findByLabelText('Amount');
+      await user.clear(amount);
+      await user.type(amount, '15');
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -772,9 +843,9 @@ describe('TransactionsPage', () => {
 
       fireEvent.click(remove);
       expect(screen.getByRole('button', { name: 'Tap again to delete' })).toBeInTheDocument();
-      await vi.advanceTimersByTimeAsync(2999);
+      await act(() => vi.advanceTimersByTimeAsync(2999));
       expect(screen.getByRole('button', { name: 'Tap again to delete' })).toBeInTheDocument();
-      await vi.advanceTimersByTimeAsync(1);
+      await act(() => vi.advanceTimersByTimeAsync(1));
 
       expect(screen.getByRole('button', { name: 'Delete expense' })).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Delete expense' }));
@@ -791,13 +862,20 @@ describe('TransactionsPage', () => {
       renderPage();
       await user.click(await openGroceries(user));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Tap again to delete' }));
-      fireEvent.click(screen.getByRole('button', { name: /Deleting/ }));
+      const button = screen.getByRole('button', { name: 'Tap again to delete' });
+      // Both taps arrive before React has re-rendered the button as disabled.
+      act(() => {
+        fireEvent.click(button);
+        fireEvent.click(button);
+      });
 
-      expect(requestsTo(fetchMock, URLS.remove(GROCERIES_TODAY.id))).toHaveLength(1);
+      await waitFor(() =>
+        expect(requestsTo(fetchMock, URLS.remove(GROCERIES_TODAY.id))).toHaveLength(1),
+      );
       expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
       pending.resolve(jsonResponse(204));
       await screen.findByText('Expense deleted');
+      expect(requestsTo(fetchMock, URLS.remove(GROCERIES_TODAY.id))).toHaveLength(1);
     });
 
     it('can be done from the keyboard', async () => {
@@ -880,9 +958,7 @@ describe('TransactionsPage', () => {
 
     it('refreshes the board, accounts, bills and transactions after a delete', async () => {
       const user = userEvent.setup();
-      mockApi(
-        transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }),
-      );
+      mockApi(transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }));
       const { client } = renderPage();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
       await user.click(await openGroceries(user));
@@ -909,7 +985,9 @@ describe('TransactionsPage', () => {
       expect(within(dialog).queryByLabelText('Amount')).not.toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
       expect(within(dialog).getByText('-100.00 ₼')).toBeInTheDocument();
-      expect(within(dialog).getByText('Both sides of a transfer are deleted together.')).toBeInTheDocument();
+      expect(
+        within(dialog).getByText('Both sides of a transfer are deleted together.'),
+      ).toBeInTheDocument();
 
       await user.click(within(dialog).getByRole('button', { name: 'Delete transfer' }));
       await user.click(within(dialog).getByRole('button', { name: 'Tap again to delete' }));
