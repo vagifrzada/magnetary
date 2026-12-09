@@ -27,6 +27,14 @@ export function DaysPage() {
   const [params, setParams] = useSearchParams();
   const today = useToday().date;
   const date = validDate(params.get('date')) ?? today;
+  // What the date field shows while a year is being typed, which passes through 0002, 0020 and 0202
+  // before it is a day to go to. It follows the page whenever the day changes.
+  const [typed, setTyped] = useState(date);
+  const [typedFor, setTypedFor] = useState(date);
+  if (typedFor !== date) {
+    setTypedFor(date);
+    setTyped(date);
+  }
 
   function go(next: string) {
     setParams(next === today ? {} : { date: next });
@@ -64,10 +72,11 @@ export function DaysPage() {
           {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
           <input
             type="date"
-            value={date}
+            value={typed}
             onChange={(event) => {
+              setTyped(event.target.value);
               const picked = validDate(event.target.value);
-              // Typing a year passes through 0002, 0020 and 0202; only a year from 2000 is a day to show.
+              // Only a day from the year 2000 on is one to show.
               if (picked && picked >= FIRST_DAY) go(picked);
             }}
             className="num min-h-11 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-caspian"
