@@ -5,6 +5,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
 import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
+import {
+  emptyAccountsAndSettingsRoutes,
+  NO_ACCOUNTS,
+  NO_BILLS,
+  NO_CATEGORIES,
+} from './emptyPageRoutes';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
 function renderAt(path: string) {
@@ -20,22 +26,24 @@ afterEach(() => {
 
 describe('router', () => {
   it.each([
-    ['/', 'Board'],
-    ['/transactions', 'Transactions'],
-    ['/days', 'Days'],
-    ['/accounts', 'Accounts'],
-    ['/spending', 'Spending'],
-    ['/settings', 'Settings'],
-  ])('shows %s as a page headed %s when logged in', async (path, heading) => {
+    ['/', 'Board', []],
+    ['/transactions', 'Transactions', []],
+    ['/days', 'Days', []],
+    ['/accounts', 'Accounts', [NO_ACCOUNTS]],
+    ['/spending', 'Spending', []],
+    ['/settings', 'Settings', [NO_CATEGORIES, NO_BILLS]],
+  ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
       ...emptyBoardRoutes(),
       ...emptyTransactionsRoutes(),
+      ...emptyAccountsAndSettingsRoutes(),
     });
 
     renderAt(path);
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
   });
 
   it('sends a visitor without a session from a protected page to the login page', async () => {
@@ -62,7 +70,9 @@ describe('router', () => {
 
     renderAt('/accounts');
 
-    expect(await screen.findByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: "Can't reach the server" }),
+    ).toBeInTheDocument();
     expect(screen.getByText('Check your connection and try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
@@ -73,7 +83,9 @@ describe('router', () => {
 
     renderAt('/');
 
-    expect(await screen.findByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: "Can't reach the server" }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
@@ -82,14 +94,17 @@ describe('router', () => {
     const user = userEvent.setup();
     let calls = 0;
     mockApi({
-      'GET /api/auth/me': () => (++calls === 1 ? jsonResponse(503, { error: 'down' }) : jsonResponse(200, { ok: true })),
+      'GET /api/auth/me': () =>
+        ++calls === 1 ? jsonResponse(503, { error: 'down' }) : jsonResponse(200, { ok: true }),
     });
     renderAt('/accounts');
 
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: "Can't reach the server" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: "Can't reach the server" }),
+    ).not.toBeInTheDocument();
   });
 
   it('keeps the error state when Try again fails again', async () => {
@@ -109,7 +124,9 @@ describe('router', () => {
     let calls = 0;
     mockApi({
       'GET /api/auth/me': () =>
-        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(401, { error: 'unauthorized' }),
+        ++calls === 1
+          ? jsonResponse(500, { error: 'internal' })
+          : jsonResponse(401, { error: 'unauthorized' }),
     });
     const router = renderAt('/');
 
