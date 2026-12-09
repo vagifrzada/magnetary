@@ -263,6 +263,14 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
     await moves.getByRole('button', { name: 'Move down' }).focus();
     await expect(moves).toHaveCSS('clip-path', 'none');
+    // Shown, the group sits beside the row's Delete button, not over it, and stays on the screen.
+    const group = (await moves.boundingBox())!;
+    const remove = (await page.getByRole('button', { name: 'Delete Gym' }).boundingBox())!;
+    expect(group.x + group.width).toBeLessThanOrEqual(remove.x);
+    expect(group.x).toBeGreaterThanOrEqual(0);
+    const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+    expect(await page.evaluate(fits)).toBe(true);
+    await shot('18b-days-move-buttons');
     await page.getByLabel('Note').focus();
     await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
   });

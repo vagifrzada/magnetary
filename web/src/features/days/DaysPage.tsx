@@ -277,12 +277,13 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       {/*
         The Move buttons are for the keyboard and screen readers; a finger or a mouse drags the handle.
         Until focus reaches them they are visually hidden but still read, and nothing invisible sits
-        over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath.
+        over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath. Shown,
+        they sit left of the row's Delete button (44 px) and the drag handle (44 px), not over them.
       */}
       <div
         role="group"
         aria-label={item.text}
-        className="absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 shadow-sm not-focus-within:sr-only"
+        className="absolute top-1/2 right-[5.5rem] flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 shadow-sm not-focus-within:sr-only"
       >
         <MoveButton
           label="Move up"
