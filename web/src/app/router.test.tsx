@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
 import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
@@ -22,6 +22,33 @@ function renderAt(path: string) {
 afterEach(() => {
   setUnauthorizedHandler(null);
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+describe('an error no page handles', () => {
+  it('shows Something went wrong with a Reload button that loads the page again', async () => {
+    const user = userEvent.setup();
+    // React and React Router report the caught error on the console; that is expected here.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // A browser loads the page again on history.go(0); jsdom cannot, so the call is caught here.
+    const go = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+    function Broken(): never {
+      throw new Error('boom');
+    }
+    // The app's own root route, with a page that throws in place of the real ones.
+    const router = createBrowserRouter([
+      { errorElement: routes[0]!.errorElement, children: [{ path: '/', element: <Broken /> }] },
+    ]);
+    render(<RouterProvider router={router} />);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: 'Something went wrong.' }),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Reload' }));
+
+    expect(go).toHaveBeenCalledWith(0);
+    router.dispose();
+  });
 });
 
 describe('router', () => {

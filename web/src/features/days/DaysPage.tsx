@@ -10,6 +10,9 @@ import { AddTodo, NoteField, TodoRow } from '../board/TodayList';
 import { LoadError, Section, SkeletonRows } from '../board/parts';
 import { useReorderDay } from './hooks';
 
+/** The earliest day the date field goes to. */
+const FIRST_DAY = '2000-01-01';
+
 /** The date if it is a real calendar day written as YYYY-MM-DD, else null. */
 function validDate(value: string | null): string | null {
   if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -64,7 +67,8 @@ export function DaysPage() {
             value={date}
             onChange={(event) => {
               const picked = validDate(event.target.value);
-              if (picked) go(picked);
+              // Typing a year passes through 0002, 0020 and 0202; only a year from 2000 is a day to show.
+              if (picked && picked >= FIRST_DAY) go(picked);
             }}
             className="num min-h-11 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-caspian"
           />
@@ -256,15 +260,20 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       exit={{ opacity: 0 }}
       whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#F4F8F7' }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-      className="group relative flex items-center rounded-xl"
+      className="relative flex items-center rounded-xl"
     >
       <div className="min-w-0 flex-1">
         <TodoRow item={item} date={date} />
       </div>
+      {/*
+        The Move buttons are for the keyboard and screen readers; a finger or a mouse drags the handle.
+        Until focus reaches them they are visually hidden but still read, and nothing invisible sits
+        over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath.
+      */}
       <div
         role="group"
         aria-label={item.text}
-        className="pointer-events-none absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 opacity-0 shadow-sm group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
+        className="absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 shadow-sm not-focus-within:sr-only"
       >
         <MoveButton
           label="Move up"

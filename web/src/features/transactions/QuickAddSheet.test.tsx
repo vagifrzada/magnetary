@@ -317,12 +317,15 @@ describe('QuickAddSheet', () => {
 
       expect(chipNames()).toEqual(many.slice(0, 6).map((category) => category.name));
       const more = screen.getByRole('button', { name: 'More categories' });
-      expect(more).toHaveAttribute('aria-expanded', 'false');
+      // The button goes away once pressed, so it has no expanded state to report.
+      expect(more).not.toHaveAttribute('aria-expanded');
 
       await user.click(more);
 
       expect(chipNames()).toEqual(many.map((category) => category.name));
       expect(screen.queryByRole('button', { name: 'More categories' })).not.toBeInTheDocument();
+      // Focus lands on the first category that just appeared, not back at the top of the sheet.
+      expect(chip('Category 7')).toHaveFocus();
     });
 
     it('puts a recently used category among the first six even when it is last by position', async () => {
@@ -924,6 +927,22 @@ describe('QuickAddSheet', () => {
       expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
       expect(screen.getByLabelText('Note')).toHaveValue('');
       expect(screen.getByRole('group', { name: 'Paid in another currency' })).toBeInTheDocument();
+    });
+
+    it('speaks of money received, not paid, on the Income side', async () => {
+      const user = userEvent.setup();
+      mockApi(quickAddRoutes());
+      renderQuickAdd();
+      await findAmount();
+
+      await user.click(screen.getByRole('button', { name: 'Income' }));
+      await user.click(screen.getByRole('button', { name: 'More' }));
+
+      expect(
+        screen.getByRole('group', { name: 'Received in another currency' }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Amount received')).toBeDisabled();
+      expect(screen.queryByText('Paid in another currency')).not.toBeInTheDocument();
     });
 
     it('sends the chosen date and the note', async () => {

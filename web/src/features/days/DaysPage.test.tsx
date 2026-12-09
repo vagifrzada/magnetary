@@ -190,6 +190,23 @@ describe('DaysPage: which day', () => {
     expect(screen.getByLabelText('Go to date')).toHaveValue('2026-11-20');
   });
 
+  it('ignores the early years a date field passes through while a year is typed', async () => {
+    const fetchMock = mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
+    renderDays();
+    const field = await screen.findByLabelText('Go to date');
+    await screen.findByText('No to-dos yet. Add the first one for today.');
+
+    for (const value of ['0002-12-08', '0020-12-08', '0202-12-08', '1999-12-31']) {
+      fireEvent.change(field, { target: { value } });
+    }
+
+    expect(location()).toBe('/days');
+    expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/api/days/2026-12-08',
+    ]);
+  });
+
   it('ignores a cleared date field', async () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
     renderDays();

@@ -205,20 +205,22 @@ describe('WovenBar', () => {
 
   it('knits the segments in from left to right when asked', async () => {
     render(<WovenBar spentMinor={42000} limitMinor={50000} knit label="Groceries" />);
-    const [first, ...rest] = segments();
-    const last = rest[rest.length - 1];
+    const opacities = () => segments().map((segment) => Number(segment.style.opacity));
 
-    // Motion parks a not-yet-started fade at 0.001 rather than 0.
-    expect(Number(first.style.opacity)).toBeLessThan(0.5);
-    expect(Number(last.style.opacity)).toBeLessThan(0.01);
+    // Nothing is woven yet. Motion parks a not-yet-started fade at 0.001 rather than 0.
+    expect(Math.max(...opacities())).toBeLessThan(0.5);
 
-    // The first stitch is done long before the last one (440 ms later) has finished.
-    await waitFor(() => expect(first.style.opacity).toBe('1'), { timeout: 3000 });
-    expect(last.style.opacity).not.toBe('1');
-
-    await waitFor(() => segments().forEach((segment) => expect(segment.style.opacity).toBe('1')), {
-      timeout: 3000,
-    });
+    // However slow the machine, at no moment is a stitch further in than the one to its left.
+    const outOfOrder: number[][] = [];
+    await waitFor(
+      () => {
+        const now = opacities();
+        if (now.some((opacity, i) => i > 0 && opacity > now[i - 1]!)) outOfOrder.push(now);
+        expect(now.every((opacity) => opacity === 1)).toBe(true);
+      },
+      { timeout: 3000, interval: 10 },
+    );
+    expect(outOfOrder).toEqual([]);
   });
 
   it('shows the segments at once under reduced motion even when asked to knit', () => {

@@ -14,6 +14,7 @@ import { SpendingPage } from '../features/spending/SpendingPage';
 import { TransactionsPage } from '../features/transactions/TransactionsPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { AppShell } from './AppShell';
+import { RootError } from './RootError';
 import { SessionError } from './SessionError';
 
 /** Sends a visitor without a session to the login page. Any other failure is reported to the layout. */
@@ -34,18 +35,24 @@ function SessionGate() {
 }
 
 export const routes: RouteObject[] = [
-  { path: '/login', element: <LoginPage /> },
   {
-    element: <SessionGate />,
-    loader: requireSession,
-    HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
+    // Any error no page handles ends here rather than on React Router's developer screen.
+    errorElement: <RootError />,
     children: [
-      { path: '/', element: <BoardPage /> },
-      { path: '/transactions', element: <TransactionsPage /> },
-      { path: '/days', element: <DaysPage /> },
-      { path: '/accounts', element: <AccountsPage /> },
-      { path: '/spending', element: <SpendingPage /> },
-      { path: '/settings', element: <SettingsPage /> },
+      { path: '/login', element: <LoginPage /> },
+      {
+        element: <SessionGate />,
+        loader: requireSession,
+        HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
+        children: [
+          { path: '/', element: <BoardPage /> },
+          { path: '/transactions', element: <TransactionsPage /> },
+          { path: '/days', element: <DaysPage /> },
+          { path: '/accounts', element: <AccountsPage /> },
+          { path: '/spending', element: <SpendingPage /> },
+          { path: '/settings', element: <SettingsPage /> },
+        ],
+      },
     ],
   },
 ];

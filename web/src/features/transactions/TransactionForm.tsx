@@ -271,6 +271,7 @@ function EditFields({
           )}
         </Field>
         <OtherCurrency
+          kind={transaction.kind}
           accountCurrency={transaction.currency}
           currency={currency}
           amount={paid}

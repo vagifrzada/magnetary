@@ -7,20 +7,32 @@ import type {
   TransferCreate,
 } from '@board/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../../lib/api';
+import { api, ApiError } from '../../lib/api';
 import { invalidateMoney, queryKeys } from '../../lib/queries';
 
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
 
-/** Every account, archived ones too, each with its balance converted into the selected currency. */
+/**
+ * Every account, archived ones too, each with its balance converted into the selected currency.
+ * Without exchange rates the balances come in their own currencies only, rather than not at all.
+ */
 export function useAccountsList(currency: DisplayCurrency) {
   return useQuery({
     queryKey: [...queryKeys.accounts, 'list', currency],
-    queryFn: async (): Promise<AccountsList> => ({
-      currency,
-      accounts: await api<AccountView[]>(`/api/accounts?all=1&currency=${currency}`),
-    }),
+    queryFn: async (): Promise<AccountsList> => {
+      try {
+        return {
+          currency,
+          accounts: await api<AccountView[]>(`/api/accounts?all=1&currency=${currency}`),
+        };
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 503 && error.code === 'rates_missing') {
+          return { currency, accounts: await api<AccountView[]>('/api/accounts?all=1') };
+        }
+        throw error;
+      }
+    },
     // The balances roll over to the other currency instead of blanking.
     placeholderData: keepPreviousData,
   });

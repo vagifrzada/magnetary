@@ -364,6 +364,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
               )}
             </Field>
             <OtherCurrency
+              kind={kind}
               accountCurrency={account.currency}
               currency={currency}
               amount={paid}

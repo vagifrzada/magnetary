@@ -41,10 +41,10 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
   const from = Math.max(0, data.months.length - shown);
   const months = data.months.slice(from);
   // The colours come from ranking over every month returned, so they do not change with the toggle.
-  const categories = foldCategories(data.categories, CATEGORY_COLORS.length).map((category) => ({
-    ...category,
-    totals: category.totals.slice(from),
-  }));
+  // A category with no spending in the months shown stays out of the legend and the table.
+  const categories = foldCategories(data.categories, CATEGORY_COLORS.length)
+    .map((category) => ({ ...category, totals: category.totals.slice(from) }))
+    .filter((category) => category.totals.some((total) => total !== 0));
   const columns = months.map((_, m) => categories.map((category) => category.totals[m] ?? 0));
   const sums = columns.map((column) => column.reduce((a, b) => a + b, 0));
   const tallest = Math.max(0, ...sums);

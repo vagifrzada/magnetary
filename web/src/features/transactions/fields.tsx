@@ -1,5 +1,5 @@
-import { CURRENCIES, type CategoryView, type Currency } from '@board/shared';
-import { useId, useState } from 'react';
+import { CURRENCIES, type CategoryView, type Currency, type TransactionView } from '@board/shared';
+import { useEffect, useId, useRef, useState } from 'react';
 import { AmountInput, Field, Select } from '../../components/formControls';
 
 // The pickers only the transaction sheets use; the plain fields come from the shared form controls.
@@ -29,6 +29,11 @@ export function CategoryChips({
   const labelId = useId();
   const group = useId();
   const errorId = `${group}-error`;
+  // "More categories" goes away when pressed; focus moves on to the first category it brought.
+  const firstMore = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (expanded) firstMore.current?.focus();
+  }, [expanded]);
   return (
     <div>
       <p id={labelId} className="text-sm font-medium text-ink">
@@ -44,9 +49,10 @@ export function CategoryChips({
             aria-describedby={error ? errorId : undefined}
             className="mt-2 flex flex-wrap gap-2"
           >
-            {shown.map((category) => (
+            {shown.map((category, index) => (
               <label key={category.id} className="cursor-pointer">
                 <input
+                  ref={index === limit ? firstMore : undefined}
                   type="radio"
                   name={group}
                   checked={value === category.id}
@@ -62,7 +68,6 @@ export function CategoryChips({
           {shown.length < categories.length && (
             <button
               type="button"
-              aria-expanded={false}
               onClick={() => setExpanded(true)}
               className="mt-1 inline-flex min-h-11 items-center rounded-full text-base font-medium text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
             >
@@ -81,6 +86,8 @@ export function CategoryChips({
 }
 
 type OtherCurrencyProps = {
+  /** Income is received, not paid, and the fields say so. */
+  kind: TransactionView['kind'];
   /** The account's own currency, which is not offered as "another" one. */
   accountCurrency: Currency;
   currency: Currency | '';
@@ -90,8 +97,9 @@ type OtherCurrencyProps = {
   amountError?: string | null;
 };
 
-/** For an expense paid in a currency other than the account's: the amount as it was paid. */
+/** For money paid or received in a currency other than the account's: the amount as it was. */
 export function OtherCurrency({
+  kind,
   accountCurrency,
   currency,
   amount,
@@ -99,9 +107,12 @@ export function OtherCurrency({
   onAmountChange,
   amountError,
 }: OtherCurrencyProps) {
+  const income = kind === 'income';
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-sm font-medium text-ink">Paid in another currency</legend>
+      <legend className="mb-1.5 text-sm font-medium text-ink">
+        {income ? 'Received in another currency' : 'Paid in another currency'}
+      </legend>
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
         <Field label="Currency">
           {(a11y) => (
@@ -119,7 +130,7 @@ export function OtherCurrency({
             </Select>
           )}
         </Field>
-        <Field label="Amount paid" error={amountError}>
+        <Field label={income ? 'Amount received' : 'Amount paid'} error={amountError}>
           {(a11y) => (
             <AmountInput
               {...a11y}

@@ -257,6 +257,42 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectFocusRings(page);
   });
 
+  await test.step('keep the Move buttons out of sight until the keyboard reaches them', async () => {
+    const moves = page.getByRole('group', { name: 'Gym' });
+    await page.getByLabel('Note').focus();
+    await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
+    await moves.getByRole('button', { name: 'Move down' }).focus();
+    await expect(moves).toHaveCSS('clip-path', 'none');
+    await page.getByLabel('Note').focus();
+    await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
+  });
+
+  // Dragging is checked in Chromium; the unit tests cover the Move buttons that order the same way.
+  if (testInfo.project.name.startsWith('chromium')) {
+    await test.step('drag Ödəniş — Şəki above Gym and find that order after a reload', async () => {
+      const boxes = page.getByRole('checkbox');
+      await expect(boxes).toHaveText(['Gym', 'Ödəniş — Şəki']);
+      const row = (name: string) =>
+        page.getByRole('listitem').filter({ has: page.getByRole('checkbox', { name }) });
+      const handle = row('Ödəniş — Şəki').locator(':scope > span[aria-hidden="true"]');
+      const from = (await handle.boundingBox())!;
+      const to = (await row('Gym').boundingBox())!;
+
+      await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(from.x + from.width / 2, to.y + 4, { steps: 12 });
+      const saved = page.waitForResponse(
+        (response) => response.url().endsWith('/reorder') && response.status() === 204,
+      );
+      await page.mouse.up();
+      await saved;
+
+      await expect(boxes).toHaveText(['Ödəniş — Şəki', 'Gym']);
+      await page.reload();
+      await expect(boxes).toHaveText(['Ödəniş — Şəki', 'Gym']);
+    });
+  }
+
   await test.step('delete the to-do Gym with two taps', async () => {
     await page.getByRole('button', { name: 'Delete Gym' }).click();
     await page.getByRole('button', { name: 'Tap again to delete Gym' }).click();

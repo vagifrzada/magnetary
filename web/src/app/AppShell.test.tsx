@@ -53,9 +53,13 @@ describe('AppShell', () => {
     expect(within(topBar).getByText('Tue, Dec 8')).toBeInTheDocument();
 
     vi.setSystemTime(new Date('2026-12-09T05:00:00Z'));
-    document.dispatchEvent(new Event('visibilitychange'));
 
-    expect(await within(topBar).findByText('Wed, Dec 9')).toBeInTheDocument();
+    // The router shows the shell outside act, so the listener can be added a moment after the top
+    // bar appears; a phone that resumes again finds it, and the event is sent until it does.
+    await waitFor(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(within(topBar).getByText('Wed, Dec 9')).toBeInTheDocument();
+    });
   });
 
   it('keeps the chosen currency when moving between pages', async () => {

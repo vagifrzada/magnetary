@@ -98,14 +98,20 @@ describe('AccountsPage states', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('explains missing exchange rates instead of a generic failure (503 rates_missing)', async () => {
-    mockApi({ [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }) });
+  it('lists the accounts in their own currencies when exchange rates are missing (503 rates_missing)', async () => {
+    const fetchMock = mockApi({
+      [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
+      'GET /api/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
+    });
     renderAccounts();
 
-    expect(
-      await screen.findByText("Exchange rates aren't loaded yet. Try again in a minute."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    // Only the balance in the account's own currency: there is no rate to convert it with.
+    const cash = await findRow('Pocket cash');
+    expect(within(cash).getByText('1,500.00 ₼')).toBeInTheDocument();
+    expect(within(cash).queryByText(/\$/)).not.toBeInTheDocument();
+    expect(within(await findRow('Kapital USD')).getAllByText('$4,200.00')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'GET /api/accounts?all=1')).toHaveLength(1);
   });
 
   it('tells a new owner what to do and shows the crypto placeholder when there are no accounts', async () => {

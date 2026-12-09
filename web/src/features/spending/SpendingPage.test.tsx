@@ -361,6 +361,32 @@ describe('SpendingPage: months', () => {
     expect(within(by).queryByText('Other')).not.toBeInTheDocument();
   });
 
+  it('leaves a category out of the legend in the months shown when it has no spending there', async () => {
+    const user = userEvent.setup();
+    const view = spendingView();
+    const withOldGifts: SpendingView = {
+      ...view,
+      // Gifts were bought in February only, so they belong to the 12 months but not the last 6.
+      categories: [
+        ...view.categories,
+        { categoryId: 'c-gifts', name: 'Gifts', totals: [0, 9000, ...Array(10).fill(0)] },
+      ],
+    };
+    mockApi(routes({ [SPENDING_USD]: jsonResponse(200, withOldGifts) }));
+    renderSpending();
+    const section = await findMonths();
+    const legend = () =>
+      within(within(section).getByRole('list', { name: 'Categories' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+    expect(legend()).toEqual(['Rent', 'Groceries', 'Transport', 'Eating out']);
+
+    await user.click(within(section).getByRole('radio', { name: '12 months' }));
+
+    expect(legend()).toEqual(['Rent', 'Groceries', 'Transport', 'Eating out', 'Gifts']);
+  });
+
   it('gives each category the same colour in the 6 and 12 month views', async () => {
     const user = userEvent.setup();
     mockApi(routes());

@@ -5,7 +5,7 @@ import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/f
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
-import { OFFLINE_ERROR, RATES_MISSING_ERROR } from '../../lib/sheetErrors';
+import { OFFLINE_ERROR } from '../../lib/sheetErrors';
 import { LoadError, SkeletonRows } from '../board/parts';
 import { AccountSheet } from './AccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
@@ -61,11 +61,7 @@ export function AccountsPage() {
       {accounts === undefined ? (
         list.isError ? (
           <LoadError
-            message={
-              list.error instanceof ApiError && list.error.code === 'rates_missing'
-                ? RATES_MISSING_ERROR
-                : "Couldn't load your accounts."
-            }
+            message="Couldn't load your accounts."
             onRetry={() => void list.refetch()}
             retrying={list.isFetching}
           />

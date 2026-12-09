@@ -95,8 +95,8 @@ export function screenshots(page: Page, testInfo: TestInfo) {
 /**
  * What is wrong with the screen on a phone: anything wider than the screen, controls running off it,
  * and tap targets smaller than 44 by 44 px. A visually hidden radio counts by its label, which is what
- * the thumb hits. Controls that are not shown (opacity 0, such as the Move buttons that appear only
- * on keyboard focus) are not tap targets.
+ * the thumb hits. Controls that are not shown (opacity 0, or visually hidden like the Move buttons
+ * that appear only on keyboard focus) are not tap targets.
  */
 export async function expectPhoneLayout(page: Page): Promise<void> {
   const problems = await page.evaluate(() => {
@@ -105,9 +105,12 @@ export async function expectPhoneLayout(page: Page): Promise<void> {
     if (document.documentElement.scrollWidth > width) {
       found.push(`the page scrolls sideways (${document.documentElement.scrollWidth}px wide)`);
     }
-    const shown = (element: Element | null): boolean =>
-      element === null ||
-      (getComputedStyle(element).opacity !== '0' && shown(element.parentElement));
+    // `sr-only` clips its element to nothing with `clip-path: inset(50%)`.
+    const shown = (element: Element | null): boolean => {
+      if (element === null) return true;
+      const style = getComputedStyle(element);
+      return style.opacity !== '0' && style.clipPath !== 'inset(50%)' && shown(element.parentElement);
+    };
     const describe = (element: Element) =>
       `${element.tagName.toLowerCase()} "${(element.getAttribute('aria-label') ?? element.textContent ?? '').trim().slice(0, 40)}"`;
     const controls = document.querySelectorAll(
