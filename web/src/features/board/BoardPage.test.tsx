@@ -184,7 +184,7 @@ describe('BoardPage loading and errors', () => {
     renderBoard();
 
     expect(
-      await screen.findByText("Exchange rates aren't loaded yet. Try again in a minute."),
+      await screen.findByText('Exchange rates aren’t loaded yet. Try again in a minute.'),
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
@@ -199,14 +199,14 @@ describe('BoardPage loading and errors', () => {
     renderBoard({ retry: true });
 
     expect(
-      await screen.findByText("Exchange rates aren't loaded yet. Try again in a minute."),
+      await screen.findByText('Exchange rates aren’t loaded yet. Try again in a minute.'),
     ).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.boardUsd)).toHaveLength(1);
   });
 
   describe.each([
-    ['503 rates_missing', jsonResponse(503, { error: 'rates_missing' }), /^Exchange rates aren't/],
-    ['500', jsonResponse(500, { error: 'internal' }), /^Couldn't load the board\.$/],
+    ['503 rates_missing', jsonResponse(503, { error: 'rates_missing' }), /^Exchange rates aren’t/],
+    ['500', jsonResponse(500, { error: 'internal' }), /^Couldn’t load the board\.$/],
   ])('when the board answers %s', (_name, response, message) => {
     it('keeps to-dos, note and bills working and hides what needs the board', async () => {
       const user = userEvent.setup();
@@ -279,7 +279,7 @@ describe('BoardPage loading and errors', () => {
     mockApi(boardRoutes({ [URLS.boardUsd]: new TypeError('Failed to fetch') }));
     renderBoard();
 
-    expect(await screen.findByText("Couldn't load the board.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load the board.')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Today' })).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
   });
@@ -323,7 +323,7 @@ describe('BoardPage loading and errors', () => {
 });
 
 describe('BoardPage coming up', () => {
-  it("lists only next month's bills, one line each", async () => {
+  it('lists only next month’s bills, one line each', async () => {
     mockApi(boardRoutes());
     renderBoard();
 

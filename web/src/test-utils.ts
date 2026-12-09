@@ -2,6 +2,9 @@ import type { BoardView, DayView } from '@board/shared';
 import { vi } from 'vitest';
 import { bakuDate } from './lib/today';
 
+/** 16 digits pasted into an amount field: more cents than a number holds exactly, so it is no amount. */
+export const TOO_LARGE_AMOUNT = '1234567890123456';
+
 export function jsonResponse(status: number, body?: unknown): Response {
   if (body === undefined) return new Response(null, { status });
   return new Response(JSON.stringify(body), {

@@ -7,7 +7,7 @@ export function SessionError() {
 
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
-      <h1 className="text-2xl font-semibold text-ink">Can't reach the server</h1>
+      <h1 className="text-2xl font-semibold text-ink">Can’t reach the server</h1>
       <p className="text-ink">Check your connection and try again.</p>
       <button
         type="button"

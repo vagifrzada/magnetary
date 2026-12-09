@@ -1,21 +1,14 @@
 import type {
   AccountView,
-  CategoryView,
   DisplayCurrency,
   TransactionCreate,
   TransactionPatch,
   TransactionView,
   TxKind,
 } from '@board/shared';
-import {
-  useMutation,
-  useQuery,
-  useQueryClient,
-  type QueryClient,
-  type QueryKey,
-} from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../lib/api';
-import { queryKeys } from '../../lib/queries';
+import { invalidateMoney, queryKeys } from '../../lib/queries';
 
 export type TransactionFilters = {
   month: string;
@@ -68,31 +61,20 @@ export function useAllAccounts() {
   });
 }
 
-/** Every category, archived ones too, and the system one that corrections are filed under. */
-export function useAllCategories() {
-  return useQuery({
-    queryKey: [...queryKeys.categories, 'all'],
-    queryFn: () => api<CategoryView[]>('/api/categories?all=1'),
-  });
-}
-
 // Mutations. Money moved, so the board, the accounts and the lists are reloaded once they succeed.
 
-function refresh(client: QueryClient, extra: QueryKey[] = []): void {
-  for (const queryKey of [['board'], queryKeys.accounts, TRANSACTIONS_KEY, ...extra]) {
-    void client.invalidateQueries({ queryKey });
-  }
+/** A bill's payment is a transaction too, so changing or deleting one changes the bills checklist. */
+function invalidateMoneyAndBills(client: QueryClient): void {
+  invalidateMoney(client);
+  void client.invalidateQueries({ queryKey: ['checklist'] });
 }
-
-// A bill's payment is a transaction too, so changing or deleting one changes the bills checklist.
-const BILLS: QueryKey[] = [['checklist']];
 
 export function useCreateTransaction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: TransactionCreate) =>
       api<TransactionView>('/api/transactions', { method: 'POST', body }),
-    onSuccess: () => refresh(client),
+    onSuccess: () => invalidateMoney(client),
   });
 }
 
@@ -101,7 +83,7 @@ export function usePatchTransaction() {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: TransactionPatch }) =>
       api<TransactionView>(`/api/transactions/${id}`, { method: 'PATCH', body: patch }),
-    onSuccess: () => refresh(client, BILLS),
+    onSuccess: () => invalidateMoneyAndBills(client),
   });
 }
 
@@ -116,6 +98,6 @@ export function useDeleteTransaction() {
         if (!(error instanceof ApiError && error.status === 404)) throw error;
       }
     },
-    onSuccess: () => refresh(client, BILLS),
+    onSuccess: () => invalidateMoneyAndBills(client),
   });
 }

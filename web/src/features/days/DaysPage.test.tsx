@@ -190,6 +190,23 @@ describe('DaysPage: which day', () => {
     expect(screen.getByLabelText('Go to date')).toHaveValue('2026-11-20');
   });
 
+  it('ignores the early years a date field passes through while a year is typed', async () => {
+    const fetchMock = mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
+    renderDays();
+    const field = await screen.findByLabelText('Go to date');
+    await screen.findByText('No to-dos yet. Add the first one for today.');
+
+    for (const value of ['0002-12-08', '0020-12-08', '0202-12-08', '1999-12-31']) {
+      fireEvent.change(field, { target: { value } });
+    }
+
+    expect(location()).toBe('/days');
+    expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
+      '/api/days/2026-12-08',
+    ]);
+  });
+
   it('ignores a cleared date field', async () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
     renderDays();
@@ -242,14 +259,14 @@ describe('DaysPage: states', () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(500, { error: 'internal' }) });
     renderDays();
 
-    expect(await screen.findByText("Couldn't load this day.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load this day.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
 
     mockApi({ [dayUrl(TODAY)]: server.route });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load this day.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this day.')).not.toBeInTheDocument();
   });
 
   it('shows the board copy for an empty today', async () => {
@@ -371,10 +388,66 @@ describe('DaysPage: items', () => {
 
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
-    expect(await screen.findByText("Couldn't update the to-do. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked(),
     );
+  });
+});
+
+describe('DaysPage: deleting', () => {
+  it('deletes an own to-do with two taps, says so and reloads the day', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day('2026-12-07', [CARRIED, CALL, GYM, PACK]));
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: server.route,
+      'DELETE /api/day-items/i-gym': () => {
+        server.set([CARRIED, CALL, PACK]);
+        return jsonResponse(204);
+      },
+    });
+    renderDays('/days?date=2026-12-07');
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+
+    expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(1);
+    await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('checkbox', { name: 'Pack parcels' })).toBeInTheDocument();
+  });
+
+  it('deletes a carried to-do and a lone own one', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day('2026-12-07', [CARRIED, CALL]));
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: server.route,
+      'DELETE /api/day-items/i-carried': () => {
+        server.set([CALL]);
+        return jsonResponse(204);
+      },
+      'DELETE /api/day-items/i-call': () => {
+        server.set([]);
+        return jsonResponse(204);
+      },
+    });
+    renderDays('/days?date=2026-12-07');
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
+    );
+    await user.click(screen.getByRole('button', { name: 'Delete Call supplier' }));
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Call supplier' }));
+
+    expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-carried')).toHaveLength(1);
+    expect(calls(fetchMock, 'DELETE /api/day-items/i-call')).toHaveLength(1);
   });
 });
 
@@ -485,8 +558,10 @@ describe('DaysPage: order', () => {
     const group = await screen.findByRole('group', { name: 'Call supplier' });
     const down = within(group).getByRole('button', { name: 'Move down' });
 
-    // From the checkbox, Tab skips the disabled Move up and lands on Move down.
+    // From the checkbox, Tab passes Delete, skips the disabled Move up and lands on Move down.
     screen.getByRole('checkbox', { name: 'Call supplier' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Delete Call supplier' })).toHaveFocus();
     await user.tab();
     expect(down).toHaveFocus();
     await user.keyboard('{Enter}');
@@ -547,7 +622,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
@@ -568,7 +643,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(loads).toBe(2));
     expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
     reload(jsonResponse(200, day('2026-12-07', OWN)));
@@ -585,7 +660,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
 });

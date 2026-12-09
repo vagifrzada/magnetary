@@ -7,25 +7,27 @@ import {
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '../../components/BottomSheet';
-import { useToast } from '../../components/Toast';
-import { ApiError } from '../../lib/api';
-import { useAccounts, useCategories } from '../../lib/queries';
-import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
-import { useToday } from '../../lib/useToday';
-import { accountLabel } from '../board/PayBillSheet';
-import { LoadError } from '../board/parts';
-import { describeSaveFailure } from './errors';
 import {
-  AMOUNT_MESSAGE,
   AmountInput,
-  CategoryChips,
   Field,
-  OtherCurrency,
-  parseAmount,
-  PRIMARY_BUTTON,
+  PRIMARY_BUTTON_CLASS,
+  SaveAlert,
   Select,
   TextInput,
-} from './fields';
+} from '../../components/formControls';
+import { useToast } from '../../components/Toast';
+import { ApiError } from '../../lib/api';
+import { accountLabel } from '../../lib/format';
+import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
+import { newId } from '../../lib/newId';
+import { useAccounts, useCategories } from '../../lib/queries';
+import { describeSaveError } from '../../lib/sheetErrors';
+import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
+import { useFormErrors } from '../../lib/useFormErrors';
+import { useToday } from '../../lib/useToday';
+import { LoadError } from '../board/parts';
+import { CREATE_ERRORS } from './errors';
+import { CategoryChips, OtherCurrency } from './fields';
 import { useCreateTransaction } from './hooks';
 import { readRecentCategories, rememberCategory } from './remember';
 
@@ -33,6 +35,10 @@ type Kind = TransactionCreate['kind'];
 
 /** Enough for the everyday categories without pushing Save below the fold on a phone. */
 const QUICK_CHIPS = 6;
+
+/** The fields a server message can be shown next to; the ones behind "More" open it when they have one. */
+const FIELDS = ['amount', 'date', 'note', 'originalAmount'];
+const MORE_FIELDS = ['date', 'note', 'originalAmount'];
 
 type QuickAddSheetProps = { open: boolean; onClose: () => void };
 
@@ -78,8 +84,8 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
         <LoadError
           message={
             accounts.data === undefined
-              ? "Couldn't load your accounts."
-              : "Couldn't load your categories."
+              ? 'Couldn’t load your accounts.'
+              : 'Couldn’t load your categories.'
           }
           onRetry={() => void failed.refetch()}
           retrying={failed.isFetching}
@@ -142,7 +148,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
   const create = useCreateTransaction();
   const [recent] = useState(readRecentCategories);
   // The id belongs to this expense, not to one request, so a retry cannot add it twice.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(newId);
   const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts).id);
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -163,19 +169,18 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
 
   useEffect(() => amountInput.current?.focus(), []);
 
-  const failure = create.isError ? describeSaveFailure(create.error, false) : null;
-  const serverField = (name: string) => failure?.fields[name] ?? null;
+  const errors = useFormErrors(create, FIELDS, CREATE_ERRORS);
 
   const amountError =
-    (attempted || amountLeft) && parseAmount(amount) === null
+    (attempted || amountLeft) && parseAmountInput(amount) === null
       ? AMOUNT_MESSAGE
-      : serverField('amount');
+      : errors.fieldError('amount');
   const categoryError = attempted && categoryId === null ? 'Pick a category.' : null;
-  const dateError = attempted && date === '' ? 'Pick a date.' : serverField('date');
+  const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
   const paidError =
-    attempted && currency !== '' && parseAmount(paid) === null
+    attempted && currency !== '' && parseAmountInput(paid) === null
       ? AMOUNT_MESSAGE
-      : serverField('originalAmount');
+      : errors.fieldError('originalAmount');
 
   function changeKind(next: Kind) {
     if (next === kind) return;
@@ -202,8 +207,8 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
     event.preventDefault();
     if (sending.current) return;
     setAttempted(true);
-    const amountValue = parseAmount(amount);
-    const paidValue = currency === '' ? undefined : parseAmount(paid);
+    const amountValue = parseAmountInput(amount);
+    const paidValue = currency === '' ? undefined : parseAmountInput(paid);
     if (amountValue === null) {
       amountInput.current?.focus();
       return;
@@ -235,16 +240,12 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
           onClose();
         },
         onError: (error) => {
-          const { fields } = describeSaveFailure(error, false);
+          const { fields } = describeSaveError(error, FIELDS, CREATE_ERRORS);
           // A problem with a field behind "More" must not stay out of sight.
-          if (
-            ['date', 'note', 'originalAmount', 'originalCurrency'].some((name) => name in fields)
-          ) {
-            setMoreOpen(true);
-          }
+          if (MORE_FIELDS.some((name) => name in fields)) setMoreOpen(true);
           // The server knows this id with other contents: the next save is a new expense.
           if (error instanceof ApiError && error.code === 'id_conflict') {
-            setId(crypto.randomUUID());
+            setId(newId());
           }
         },
       },
@@ -350,7 +351,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
                 />
               )}
             </Field>
-            <Field label="Note" error={serverField('note')}>
+            <Field label="Note" error={errors.fieldError('note')}>
               {(a11y) => (
                 <TextInput
                   {...a11y}
@@ -363,6 +364,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
               )}
             </Field>
             <OtherCurrency
+              kind={kind}
               accountCurrency={account.currency}
               currency={currency}
               amount={paid}
@@ -379,14 +381,10 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
         sheet's bottom padding is covered too, so nothing peeks out below the button.
       */}
       <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-surface px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-surface">
-        <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON}>
+        <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON_CLASS}>
           {create.isPending ? 'Saving…' : 'Save'}
         </button>
-        {failure?.message && (
-          <p role="alert" className="text-sm text-pomegranate">
-            {failure.message}
-          </p>
-        )}
+        <SaveAlert message={errors.general} />
       </div>
     </form>
   );

@@ -9,21 +9,25 @@ import {
 } from '@board/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
+import {
+  AmountInput,
+  Field,
+  PRIMARY_BUTTON_CLASS,
+  SaveAlert,
+  TextInput,
+} from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
+import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
+import { describeDeleteError } from '../../lib/sheetErrors';
+import { useFormErrors } from '../../lib/useFormErrors';
 import { capitalize, isEditable, KIND_NOUN } from './describe';
-import { describeDeleteFailure, describeSaveFailure } from './errors';
-import {
-  AMOUNT_MESSAGE,
-  AmountInput,
-  CategoryChips,
-  Field,
-  OtherCurrency,
-  parseAmount,
-  PRIMARY_BUTTON,
-  TextInput,
-} from './fields';
+import { EDIT_ERRORS } from './errors';
+import { CategoryChips, OtherCurrency } from './fields';
 import { useDeleteTransaction, usePatchTransaction } from './hooks';
+
+/** The fields a server message can be shown next to. */
+const FIELDS = ['amount', 'date', 'note', 'originalAmount'];
 
 type TransactionFormProps = {
   open: boolean;
@@ -174,23 +178,22 @@ function EditFields({
         (!category.archived || category.id === transaction.categoryId),
     )
     .sort((a, b) => a.position - b.position);
-  const failure = patch.isError ? describeSaveFailure(patch.error, true) : null;
-  const serverField = (name: string) => failure?.fields[name] ?? null;
+  const errors = useFormErrors(patch, FIELDS, EDIT_ERRORS);
 
   const amountError =
-    attempted && parseAmount(amount) === null ? AMOUNT_MESSAGE : serverField('amount');
-  const dateError = attempted && date === '' ? 'Pick a date.' : serverField('date');
+    attempted && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
+  const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
   const paidError =
-    attempted && currency !== '' && parseAmount(paid) === null
+    attempted && currency !== '' && parseAmountInput(paid) === null
       ? AMOUNT_MESSAGE
-      : serverField('originalAmount');
+      : errors.fieldError('originalAmount');
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current) return;
     setAttempted(true);
-    const amountValue = parseAmount(amount);
-    const paidValue = currency === '' ? '' : parseAmount(paid);
+    const amountValue = parseAmountInput(amount);
+    const paidValue = currency === '' ? '' : parseAmountInput(paid);
     if (amountValue === null || date === '' || paidValue === null) return;
 
     const changes = changesOf(transaction, {
@@ -255,7 +258,7 @@ function EditFields({
             />
           )}
         </Field>
-        <Field label="Note" error={serverField('note')}>
+        <Field label="Note" error={errors.fieldError('note')}>
           {(a11y) => (
             <TextInput
               {...a11y}
@@ -268,6 +271,7 @@ function EditFields({
           )}
         </Field>
         <OtherCurrency
+          kind={transaction.kind}
           accountCurrency={transaction.currency}
           currency={currency}
           amount={paid}
@@ -279,14 +283,10 @@ function EditFields({
           amountError={paidError}
         />
         <div className="flex flex-col gap-3">
-          <button type="submit" disabled={patch.isPending} className={PRIMARY_BUTTON}>
+          <button type="submit" disabled={patch.isPending} className={PRIMARY_BUTTON_CLASS}>
             {patch.isPending ? 'Saving…' : 'Save'}
           </button>
-          {failure?.message && (
-            <p role="alert" className="text-sm text-pomegranate">
-              {failure.message}
-            </p>
-          )}
+          <SaveAlert message={errors.general} />
         </div>
       </form>
       <DeleteAction transaction={transaction} onDeleted={onClose} />
@@ -352,11 +352,7 @@ function DeleteAction({
       >
         {remove.isPending ? 'Deleting…' : asked ? 'Tap again to delete' : `Delete ${noun}`}
       </button>
-      {remove.isError && (
-        <p role="alert" className="text-sm text-pomegranate">
-          {describeDeleteFailure(remove.error)}
-        </p>
-      )}
+      <SaveAlert message={remove.isError ? describeDeleteError(remove.error) : null} />
     </div>
   );
 }

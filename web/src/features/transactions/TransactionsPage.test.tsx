@@ -2,7 +2,7 @@ import type { TransactionView } from '@board/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   ALL_ACCOUNTS,
@@ -314,11 +314,11 @@ describe('TransactionsPage', () => {
       );
       renderPage();
 
-      expect(await screen.findByText("Couldn't load your transactions.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your transactions.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
       await row(/Groceries/);
-      expect(screen.queryByText("Couldn't load your transactions.")).not.toBeInTheDocument();
+      expect(screen.queryByText('Couldn’t load your transactions.')).not.toBeInTheDocument();
     });
 
     it('says the list did not load when the accounts did not', async () => {
@@ -327,7 +327,7 @@ describe('TransactionsPage', () => {
       );
       renderPage();
 
-      expect(await screen.findByText("Couldn't load your transactions.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your transactions.')).toBeInTheDocument();
     });
 
     it('falls back to account amounts only when exchange rates are missing', async () => {
@@ -363,7 +363,7 @@ describe('TransactionsPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'Previous month' }));
 
-      expect(await screen.findByText("Couldn't load your transactions.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your transactions.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
       expect(
         await screen.findByText('No transactions in November. Add one with the button below.'),
@@ -701,7 +701,7 @@ describe('TransactionsPage', () => {
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -710,10 +710,10 @@ describe('TransactionsPage', () => {
     });
 
     it.each([
-      [0, null, "You're offline. Try again when you're back online."],
+      [0, null, 'You’re offline. Try again when you’re back online.'],
       [404, 'not_found', 'This transaction no longer exists.'],
-      [400, 'edit_transfer', "Transfers can't be edited. Delete it and add a new one."],
-      [400, 'category_kind_mismatch', "That category isn't available. Pick another."],
+      [400, 'edit_transfer', 'Transfers can’t be edited. Delete it and add a new one.'],
+      [400, 'category_kind_mismatch', 'That category isn’t available. Pick another.'],
     ])('explains a %i %s answer on save', async (status, code, message) => {
       const user = userEvent.setup();
       mockApi(
@@ -731,6 +731,21 @@ describe('TransactionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    });
+
+    it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(transactionsRoutes(ROWS));
+      renderPage();
+      await user.click(await row(/Groceries/));
+      const amount = await screen.findByLabelText('Amount');
+      await user.clear(amount);
+      await user.paste(TOO_LARGE_AMOUNT);
+
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
     });
 
     it('asks for a date when it is cleared and sends nothing', async () => {
@@ -907,7 +922,7 @@ describe('TransactionsPage', () => {
       await user.click(await openGroceries(user));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't delete. Try again.");
+      expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t delete. Try again.');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
 
       await user.click(screen.getByRole('button', { name: 'Delete expense' }));
@@ -928,7 +943,7 @@ describe('TransactionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Tap again to delete' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(
-        "You're offline. Try again when you're back online.",
+        'You’re offline. Try again when you’re back online.',
       );
     });
 

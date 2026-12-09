@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   accountsServer,
@@ -23,9 +23,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
-const OFFLINE = "You're offline. Try again when you're back online.";
+const OFFLINE = 'You’re offline. Try again when you’re back online.';
+const ANY_ID = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+/** The ids the next new records get, in order. */
+function stubIds(...ids: string[]) {
+  const spy = vi.spyOn(globalThis.crypto, 'randomUUID');
+  for (const id of ids)
+    spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
+}
+
+const ID_1 = '00000000-0000-4000-8000-000000000001';
+const ID_2 = '00000000-0000-4000-8000-000000000002';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -70,30 +82,36 @@ describe('AccountsPage states', () => {
     });
     renderAccounts();
 
-    expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await findRow('Kapital USD')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your accounts.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load your accounts.')).not.toBeInTheDocument();
   });
 
   it('says the same when the network fails', async () => {
     mockApi({ [URLS.listUsd]: new Error('offline') });
     renderAccounts();
 
-    expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('explains missing exchange rates instead of a generic failure (503 rates_missing)', async () => {
-    mockApi({ [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }) });
+  it('lists the accounts in their own currencies when exchange rates are missing (503 rates_missing)', async () => {
+    const fetchMock = mockApi({
+      [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
+      'GET /api/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
+    });
     renderAccounts();
 
-    expect(
-      await screen.findByText("Exchange rates aren't loaded yet. Try again in a minute."),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+    // Only the balance in the account's own currency: there is no rate to convert it with.
+    const cash = await findRow('Pocket cash');
+    expect(within(cash).getByText('1,500.00 ₼')).toBeInTheDocument();
+    expect(within(cash).queryByText(/\$/)).not.toBeInTheDocument();
+    expect(within(await findRow('Kapital USD')).getAllByText('$4,200.00')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'GET /api/accounts?all=1')).toHaveLength(1);
   });
 
   it('tells a new owner what to do and shows the crypto placeholder when there are no accounts', async () => {
@@ -277,7 +295,7 @@ describe('Archive and Unarchive', () => {
     const row = await findRow('Old wallet');
 
     await user.click(within(row).getByRole('button', { name: 'Archive Old wallet' }));
-    expect(await within(row).findByRole('alert')).toHaveTextContent("Couldn't archive. Try again.");
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Couldn’t archive. Try again.');
 
     failure = new Error('offline');
     await user.click(within(row).getByRole('button', { name: 'Archive Old wallet' }));
@@ -367,7 +385,7 @@ describe('Archive and Unarchive', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Unarchive Revolut EUR' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't unarchive. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t unarchive. Try again.');
   });
 });
 
@@ -531,7 +549,7 @@ describe('New account', () => {
     await user.type(within(dialog).getByLabelText('Name'), 'Jar');
     await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
     expect(screen.getByRole('dialog', { name: 'New account' })).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Jar');
   });
@@ -746,6 +764,22 @@ describe('Set balance', () => {
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
 
+  it('shows the inline message for a pasted balance too large to store', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(accountsServer().routes);
+    renderAccounts();
+    const dialog = await openSetBalance(user, 'Pocket cash');
+    await user.click(within(dialog).getByLabelText('Real balance'));
+    await user.paste(TOO_LARGE_AMOUNT);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+
+    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription(
+      'Enter an amount like 1450.00.',
+    );
+    expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
+  });
+
   it.each([
     [
       '409 account_archived',
@@ -753,7 +787,7 @@ describe('Set balance', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
     const user = userEvent.setup();
@@ -895,6 +929,7 @@ describe('Move money', () => {
     expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.transfer)).toEqual([
       {
+        id: ANY_ID,
         fromAccountId: 'acc-usd',
         toAccountId: 'acc-azn',
         amountOut: '100.00',
@@ -924,6 +959,7 @@ describe('Move money', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.transfer)[0]).toEqual({
+      id: ANY_ID,
       fromAccountId: 'acc-azn',
       toAccountId: 'acc-wallet',
       amountOut: '25.50',
@@ -964,6 +1000,8 @@ describe('Move money', () => {
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['board']);
     expect(keys).toContainEqual(['accounts']);
+    expect(keys).toContainEqual(['spending']);
+    expect(keys).toContainEqual(['networth']);
   });
 
   it('asks for the missing amounts next to their fields before sending anything', async () => {
@@ -980,6 +1018,23 @@ describe('Move money', () => {
     );
     expect(within(dialog).getByLabelText('Received')).toHaveAccessibleDescription(
       'AZN Enter an amount like 12.50.',
+    );
+    expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
+  });
+
+  it('shows the inline message for a pasted amount too large to store', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(accountsServer().routes);
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.click(within(dialog).getByLabelText('Sent'));
+    await user.paste(TOO_LARGE_AMOUNT);
+    await user.type(within(dialog).getByLabelText('Received'), '17');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription(
+      'USD Enter an amount like 12.50.',
     );
     expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
   });
@@ -1006,7 +1061,7 @@ describe('Move money', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])(
     'keeps the sheet open and explains a failed transfer (%s)',
@@ -1053,6 +1108,96 @@ describe('Move money', () => {
     expect(within(dialog).getByLabelText('To')).toHaveAccessibleDescription(
       'Pick a different account to move the money to.',
     );
+  });
+
+  it('sends the same id again when a failed transfer is retried, so it cannot be counted twice', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () =>
+        ++calls === 1 ? Promise.reject(new Error('offline')) : jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.type(within(dialog).getByLabelText('Sent'), '100');
+    await user.type(within(dialog).getByLabelText('Received'), '170');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(OFFLINE);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_1]);
+  });
+
+  it('sends the same id again when a failed crypto move is retried', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.cryptoMove]: () =>
+        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(201, {}),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
+    await user.type(within(dialog).getByLabelText('Amount'), '300');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.cryptoMove).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_1]);
+  });
+
+  it('explains an id the server already saved with other amounts, and sends a new id next time', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () =>
+        ++calls === 1
+          ? jsonResponse(409, { error: 'id_conflict' })
+          : jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.type(within(dialog).getByLabelText('Sent'), '100');
+    await user.type(within(dialog).getByLabelText('Received'), '170');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'An earlier try may have been saved. Check the balances, then save again.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_2]);
+  });
+
+  it('starts a new move with a new id each time the sheet opens', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () => jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+
+    for (const sent of ['100', '50']) {
+      const dialog = await openMoveMoney(user);
+      await user.type(within(dialog).getByLabelText('Sent'), sent);
+      await user.type(within(dialog).getByLabelText('Received'), sent);
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_2]);
   });
 
   it('sends one transfer for a double tap', async () => {
@@ -1159,7 +1304,7 @@ describe('Move money', () => {
 
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.cryptoMove)).toEqual([
-      { accountId: 'acc-usd', direction: 'from_crypto', amount: '1690.50', date: TODAY },
+      { id: ANY_ID, accountId: 'acc-usd', direction: 'from_crypto', amount: '1690.50', date: TODAY },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -1180,7 +1325,7 @@ describe('Move money', () => {
 
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.cryptoMove)).toEqual([
-      { accountId: 'acc-azn', direction: 'to_crypto', amount: '300.00', date: TODAY },
+      { id: ANY_ID, accountId: 'acc-azn', direction: 'to_crypto', amount: '300.00', date: TODAY },
     ]);
   });
 
@@ -1206,7 +1351,7 @@ describe('Move money', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])(
     'keeps the sheet open and explains a failed crypto move (%s)',
@@ -1380,7 +1525,7 @@ describe('Typing while a save is in flight', () => {
       pending.resolve(jsonResponse(500, { error: 'internal' }));
 
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        "Couldn't save. Try again.",
+        'Couldn’t save. Try again.',
       );
       expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: button }));

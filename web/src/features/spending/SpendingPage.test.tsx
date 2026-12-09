@@ -361,6 +361,32 @@ describe('SpendingPage: months', () => {
     expect(within(by).queryByText('Other')).not.toBeInTheDocument();
   });
 
+  it('leaves a category out of the legend in the months shown when it has no spending there', async () => {
+    const user = userEvent.setup();
+    const view = spendingView();
+    const withOldGifts: SpendingView = {
+      ...view,
+      // Gifts were bought in February only, so they belong to the 12 months but not the last 6.
+      categories: [
+        ...view.categories,
+        { categoryId: 'c-gifts', name: 'Gifts', totals: [0, 9000, ...Array(10).fill(0)] },
+      ],
+    };
+    mockApi(routes({ [SPENDING_USD]: jsonResponse(200, withOldGifts) }));
+    renderSpending();
+    const section = await findMonths();
+    const legend = () =>
+      within(within(section).getByRole('list', { name: 'Categories' }))
+        .getAllByRole('listitem')
+        .map((item) => item.textContent);
+
+    expect(legend()).toEqual(['Rent', 'Groceries', 'Transport', 'Eating out']);
+
+    await user.click(within(section).getByRole('radio', { name: '12 months' }));
+
+    expect(legend()).toEqual(['Rent', 'Groceries', 'Transport', 'Eating out', 'Gifts']);
+  });
+
   it('gives each category the same colour in the 6 and 12 month views', async () => {
     const user = userEvent.setup();
     mockApi(routes());
@@ -510,14 +536,14 @@ describe('SpendingPage: loading and errors', () => {
     mockApi(routes({ [SPENDING_USD]: jsonResponse(500, { error: 'internal' }) }));
     renderSpending();
 
-    expect(await screen.findByText("Couldn't load spending.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load spending.')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /Net worth/ })).toBeInTheDocument();
 
     mockApi(routes());
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load spending.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load spending.')).not.toBeInTheDocument();
   });
 
   it('asks the owner to wait when exchange rates are missing', async () => {
@@ -530,7 +556,7 @@ describe('SpendingPage: loading and errors', () => {
     renderSpending();
 
     expect(
-      await screen.findAllByText("Exchange rates aren't loaded yet. Try again in a minute."),
+      await screen.findAllByText('Exchange rates aren’t loaded yet. Try again in a minute.'),
     ).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
   });
@@ -542,7 +568,7 @@ describe('SpendingPage: loading and errors', () => {
 
     const section = await screen.findByRole('region', { name: 'Net worth' });
     expect(
-      await within(section).findByText("Couldn't load net worth history."),
+      await within(section).findByText('Couldn’t load net worth history.'),
     ).toBeInTheDocument();
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
     const second = mockApi(routes());
@@ -558,6 +584,6 @@ describe('SpendingPage: loading and errors', () => {
     mockApi(routes({ [SPENDING_USD]: new Error('offline') }));
     renderSpending();
 
-    expect(await screen.findByText("Couldn't load spending.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load spending.')).toBeInTheDocument();
   });
 });

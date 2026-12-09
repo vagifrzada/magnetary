@@ -19,12 +19,12 @@ import {
 } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { useCurrency } from '../../lib/currency';
+import { accountLabel } from '../../lib/format';
 import { parseAmountInput } from '../../lib/moneyInput';
+import { useAccounts, useAllCategories } from '../../lib/queries';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { useAccounts } from '../../lib/queries';
-import { accountLabel } from '../board/PayBillSheet';
 import { LoadError } from '../board/parts';
-import { useAllCategories, useCreateBill, useUpdateBill } from './hooks';
+import { useCreateBill, useUpdateBill } from './hooks';
 
 type BillSheetProps = {
   open: boolean;
@@ -49,7 +49,7 @@ function BillBody({ bill, onDone }: { bill: BillView | null; onDone: () => void 
   if (categories.data === undefined) {
     return categories.isError ? (
       <LoadError
-        message="Couldn't load your categories."
+        message="Couldn’t load your categories."
         onRetry={() => void categories.refetch()}
         retrying={categories.isFetching}
       />
@@ -152,7 +152,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     if (parsedAmount === null) found.amount = 'Enter an amount like 100.00.';
     if (categoryId === '') found.categoryId = 'Pick a category.';
     if (day < 1 || day > 31) found.dueDay = 'Enter a day from 1 to 31.';
-    if (cadence === 'yearly' && dueMonth === '') found.dueMonth = "Pick the month it's due.";
+    if (cadence === 'yearly' && dueMonth === '') found.dueMonth = 'Pick the month it’s due.';
     if (!errors.check(found) || parsedAmount === null) return;
     const month = cadence === 'yearly' ? Number(dueMonth) : null;
 
@@ -247,7 +247,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
       />
       {accounts.data === undefined && accounts.isError ? (
         <LoadError
-          message="Couldn't load your accounts."
+          message="Couldn’t load your accounts."
           onRetry={() => void accounts.refetch()}
           retrying={accounts.isFetching}
         />

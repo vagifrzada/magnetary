@@ -33,8 +33,8 @@ export function BoardPage() {
           <LoadError
             message={
               ratesMissing
-                ? "Exchange rates aren't loaded yet. Try again in a minute."
-                : "Couldn't load the board."
+                ? 'Exchange rates aren’t loaded yet. Try again in a minute.'
+                : 'Couldn’t load the board.'
             }
             onRetry={() => void board.refetch()}
             retrying={board.isFetching}

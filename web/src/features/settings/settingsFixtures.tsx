@@ -2,6 +2,7 @@ import type { BillView, CategoryView } from '@board/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
 import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
@@ -164,18 +165,35 @@ export function settingsRoutes(overrides: Record<string, Route> = {}): Record<st
   };
 }
 
-/** The settings page with the providers the app shell gives it, plus the currency switch from the top bar. */
+/**
+ * The settings page with the providers the app shell gives it, plus the currency switch from the top bar.
+ * Logging out lands on a stand-in login page.
+ */
 export function renderSettings() {
   const client = createQueryClient();
   // Retries would only slow the error tests down; the retry rule itself is tested with the query client.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  const router = createMemoryRouter(
+    [
+      {
+        path: '/settings',
+        element: (
+          <>
+            <CurrencySwitch />
+            <SettingsPage />
+          </>
+        ),
+      },
+      { path: '/login', element: <p>Login page</p> },
+    ],
+    { initialEntries: ['/settings'] },
+  );
   const view = render(
     <QueryClientProvider client={client}>
       <CurrencyProvider>
         <MotionConfig reducedMotion="user">
           <ToastProvider>
-            <CurrencySwitch />
-            <SettingsPage />
+            <RouterProvider router={router} />
           </ToastProvider>
         </MotionConfig>
       </CurrencyProvider>

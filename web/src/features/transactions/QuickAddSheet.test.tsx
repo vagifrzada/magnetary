@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   ACCOUNTS,
@@ -317,12 +317,15 @@ describe('QuickAddSheet', () => {
 
       expect(chipNames()).toEqual(many.slice(0, 6).map((category) => category.name));
       const more = screen.getByRole('button', { name: 'More categories' });
-      expect(more).toHaveAttribute('aria-expanded', 'false');
+      // The button goes away once pressed, so it has no expanded state to report.
+      expect(more).not.toHaveAttribute('aria-expanded');
 
       await user.click(more);
 
       expect(chipNames()).toEqual(many.map((category) => category.name));
       expect(screen.queryByRole('button', { name: 'More categories' })).not.toBeInTheDocument();
+      // Focus lands on the first category that just appeared, not back at the top of the sheet.
+      expect(chip('Category 7')).toHaveFocus();
     });
 
     it('puts a recently used category among the first six even when it is last by position', async () => {
@@ -455,6 +458,21 @@ describe('QuickAddSheet', () => {
       expect(amount).toHaveFocus();
     });
 
+    it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      const amount = await findAmount();
+      await user.click(amount);
+      await user.paste(TOO_LARGE_AMOUNT);
+      await user.click(chip('Groceries'));
+
+      await user.click(save());
+
+      expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
+      expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
+    });
+
     it('clears the message once a good amount is typed', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
@@ -580,7 +598,25 @@ describe('QuickAddSheet', () => {
       expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
     });
 
-    it('refreshes the board, accounts and transactions after a save', async () => {
+    it('still saves, with a made-up version 4 id, where the browser has no randomUUID', async () => {
+      const user = userEvent.setup();
+      const realCrypto = globalThis.crypto;
+      vi.stubGlobal('crypto', {
+        getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => realCrypto.getRandomValues(bytes),
+      });
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      await fill(user, '12.50', 'Groceries');
+
+      await user.click(save());
+
+      expect(await screen.findByText('Expense added')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
+        id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+      });
+    });
+
+    it('refreshes the board, accounts, transactions, spending and net worth after a save', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       const { client } = renderQuickAdd();
@@ -591,7 +627,15 @@ describe('QuickAddSheet', () => {
 
       await screen.findByText('Expense added');
       const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-      expect(keys).toEqual(expect.arrayContaining([['board'], ['accounts'], ['transactions']]));
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          ['board'],
+          ['accounts'],
+          ['transactions'],
+          ['spending'],
+          ['networth'],
+        ]),
+      );
     });
 
     describe('when the save fails', () => {
@@ -610,7 +654,7 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(save()).toBeEnabled();
         expect(onClose).not.toHaveBeenCalled();
@@ -641,7 +685,7 @@ describe('QuickAddSheet', () => {
         await user.click(save());
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-          "You're offline. Try again when you're back online.",
+          'You’re offline. Try again when you’re back online.',
         );
 
         await user.click(save());
@@ -754,11 +798,11 @@ describe('QuickAddSheet', () => {
 
       it.each([
         [409, 'account_archived', 'This account is archived.'],
-        [404, 'not_found', "That account doesn't exist anymore. Pick another."],
-        [400, 'unknown_category', "That category isn't available. Pick another."],
-        [400, 'category_kind_mismatch', "That category isn't available. Pick another."],
-        [503, 'rates_missing', "Exchange rates aren't loaded yet. Try again in a minute."],
-        [500, 'internal', "Couldn't save. Try again."],
+        [404, 'not_found', 'That account doesn’t exist anymore. Pick another.'],
+        [400, 'unknown_category', 'That category isn’t available. Pick another.'],
+        [400, 'category_kind_mismatch', 'That category isn’t available. Pick another.'],
+        [503, 'rates_missing', 'Exchange rates aren’t loaded yet. Try again in a minute.'],
+        [500, 'internal', 'Couldn’t save. Try again.'],
       ])('explains a %i %s answer', async (status, code, message) => {
         const user = userEvent.setup();
         mockApi(quickAddRoutes({ [URLS.create]: jsonResponse(status, { error: code }) }));
@@ -830,7 +874,25 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
+      });
+
+      it('says it could not save when a validation answer names a field the sheet does not show', async () => {
+        const user = userEvent.setup();
+        mockApi(
+          quickAddRoutes({
+            [URLS.create]: jsonResponse(400, {
+              error: 'validation',
+              issues: [{ path: ['accountId'], message: 'Invalid UUID' }],
+            }),
+          }),
+        );
+        renderQuickAdd();
+        await fill(user, '12.50', 'Groceries');
+
+        await user.click(save());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       });
 
       it('clears the message when something is changed', async () => {
@@ -865,6 +927,22 @@ describe('QuickAddSheet', () => {
       expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
       expect(screen.getByLabelText('Note')).toHaveValue('');
       expect(screen.getByRole('group', { name: 'Paid in another currency' })).toBeInTheDocument();
+    });
+
+    it('speaks of money received, not paid, on the Income side', async () => {
+      const user = userEvent.setup();
+      mockApi(quickAddRoutes());
+      renderQuickAdd();
+      await findAmount();
+
+      await user.click(screen.getByRole('button', { name: 'Income' }));
+      await user.click(screen.getByRole('button', { name: 'More' }));
+
+      expect(
+        screen.getByRole('group', { name: 'Received in another currency' }),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText('Amount received')).toBeDisabled();
+      expect(screen.queryByText('Paid in another currency')).not.toBeInTheDocument();
     });
 
     it('sends the chosen date and the note', async () => {
@@ -964,6 +1042,24 @@ describe('QuickAddSheet', () => {
       expect(screen.getAllByText('Enter an amount like 12.50.')).toHaveLength(1);
       expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
     });
+
+    it('shows the inline message for a pasted amount paid too large to store', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      await fill(user, '17', 'Groceries');
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.selectOptions(screen.getByLabelText('Currency'), 'EUR');
+      await user.click(screen.getByLabelText('Amount paid'));
+      await user.paste(TOO_LARGE_AMOUNT);
+
+      await user.click(save());
+
+      expect(screen.getByLabelText('Amount paid')).toHaveAccessibleDescription(
+        'Enter an amount like 12.50.',
+      );
+      expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
+    });
   });
 
   describe('loading and errors', () => {
@@ -997,7 +1093,7 @@ describe('QuickAddSheet', () => {
       );
       renderQuickAdd();
 
-      expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByLabelText('Amount')).toBeInTheDocument();
@@ -1016,7 +1112,7 @@ describe('QuickAddSheet', () => {
       );
       renderQuickAdd();
 
-      expect(await screen.findByText("Couldn't load your categories.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByLabelText('Amount')).toBeInTheDocument();

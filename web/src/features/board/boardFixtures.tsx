@@ -193,6 +193,9 @@ export function dayServer(initial: DayView = DAY) {
     add(item: DayItemView) {
       day = { ...day, items: [...day.items, item] };
     },
+    remove(id: string) {
+      day = { ...day, items: day.items.filter((item) => item.id !== id) };
+    },
   };
 }
 
@@ -203,7 +206,7 @@ export function renderBoard({ retry = false }: { retry?: boolean } = {}) {
   if (!retry) {
     client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   }
-  return render(
+  const view = render(
     <QueryClientProvider client={client}>
       <CurrencyProvider>
         <MotionConfig reducedMotion="user">
@@ -215,6 +218,7 @@ export function renderBoard({ retry = false }: { retry?: boolean } = {}) {
       </CurrencyProvider>
     </QueryClientProvider>,
   );
+  return { ...view, client };
 }
 
 type FetchMock = ReturnType<typeof mockApi>;

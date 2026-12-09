@@ -37,7 +37,7 @@ export function BillsList() {
       {sorted === undefined ? (
         bills.isError ? (
           <LoadError
-            message="Couldn't load your bills."
+            message="Couldn’t load your bills."
             onRetry={() => void bills.refetch()}
             retrying={bills.isFetching}
           />

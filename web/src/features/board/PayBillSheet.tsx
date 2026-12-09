@@ -1,15 +1,11 @@
-import {
-  formatMoney,
-  fromMinor,
-  parseMoneyInput,
-  type AccountView,
-  type ChecklistItem,
-} from '@board/shared';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { formatMoney, fromMinor, type AccountView, type ChecklistItem } from '@board/shared';
+import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
+import { SaveAlert, SelectField, SubmitButton, TextField } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
-import { formatDay } from '../../lib/format';
+import { accountLabel, formatDay } from '../../lib/format';
+import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
 import { useAccounts, usePayBill } from '../../lib/queries';
 import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
 import { LoadError } from './parts';
@@ -44,7 +40,7 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
         {accounts.data === undefined ? (
           accounts.isError ? (
             <LoadError
-              message="Couldn't load your accounts."
+              message="Couldn’t load your accounts."
               onRetry={() => void accounts.refetch()}
               retrying={accounts.isFetching}
             />
@@ -76,24 +72,14 @@ function amountFor(bill: ChecklistItem, account: AccountView): string {
   return account.currency === bill.currency ? fromMinor(bill.amountMinor) : '';
 }
 
-/** 'Cash (AZN)', but just 'Kapital USD' when the name already says the currency. */
-export function accountLabel(account: AccountView): string {
-  return new RegExp(`\\b${account.currency}\\b`).test(account.name)
-    ? account.name
-    : `${account.name} (${account.currency})`;
-}
-
 function payErrorMessage(error: Error): string {
   if (error instanceof ApiError && error.code === 'already_paid')
     return 'This bill is already marked paid.';
   if (error instanceof ApiError && error.code === 'rates_missing') {
-    return "Exchange rates aren't loaded yet. Enter the amount yourself.";
+    return 'Exchange rates aren’t loaded yet. Enter the amount yourself.';
   }
-  return "Couldn't mark it paid. Try again.";
+  return 'Couldn’t mark it paid. Try again.';
 }
-
-const FIELD =
-  'mt-1.5 block h-12 w-full rounded-xl border border-caspian/55 bg-surface px-3.5 text-base text-ink placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian';
 
 type PayFormProps = {
   bill: ChecklistItem;
@@ -110,9 +96,6 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
-  const accountFieldId = useId();
-  const amountFieldId = useId();
-  const amountErrorId = useId();
 
   function pickAccount(id: string) {
     const next = accounts.find((candidate) => candidate.id === id);
@@ -134,9 +117,9 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     if (sending.current) return;
     let typed: string | undefined;
     if (amount.trim() !== '') {
-      const parsed = parseMoneyInput(amount);
-      if (parsed === null || !/[1-9]/.test(parsed)) {
-        setAmountError('Enter an amount like 12.50.');
+      const parsed = parseAmountInput(amount);
+      if (parsed === null) {
+        setAmountError(AMOUNT_MESSAGE);
         return;
       }
       typed = parsed;
@@ -159,73 +142,23 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <div>
-        <label htmlFor={accountFieldId} className="text-sm font-medium text-ink">
-          Paid from
-        </label>
-        <div className="relative">
-          <select
-            id={accountFieldId}
-            value={account.id}
-            onChange={(event) => pickAccount(event.target.value)}
-            className={`${FIELD} appearance-none pr-10`}
-          >
-            {accounts.map((option) => (
-              <option key={option.id} value={option.id}>
-                {accountLabel(option)}
-              </option>
-            ))}
-          </select>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-caspian"
-          >
-            <path
-              d="m5 8 5 5 5-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
-      </div>
-      <div>
-        <label htmlFor={amountFieldId} className="text-sm font-medium text-ink">
-          Amount in {account.currency}
-        </label>
-        <input
-          id={amountFieldId}
-          type="text"
-          inputMode="decimal"
-          autoComplete="off"
-          value={amount}
-          onChange={(event) => typeAmount(event.target.value)}
-          placeholder={account.currency === bill.currency ? undefined : "Converted at today's rate"}
-          aria-invalid={amountError ? true : undefined}
-          aria-describedby={amountError ? amountErrorId : undefined}
-          className={`${FIELD} num`}
-        />
-        {amountError && (
-          <p id={amountErrorId} className="mt-1.5 text-sm text-pomegranate">
-            {amountError}
-          </p>
-        )}
-      </div>
-      <button
-        type="submit"
-        disabled={pay.isPending}
-        className="mt-2 h-12 rounded-full bg-caspian text-base font-semibold text-surface outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/90 disabled:opacity-60"
-      >
-        {pay.isPending ? 'Marking paid…' : 'Mark paid'}
-      </button>
-      {pay.isError && (
-        <p role="alert" className="text-sm text-pomegranate">
-          {payErrorMessage(pay.error)}
-        </p>
-      )}
+      <SelectField
+        label="Paid from"
+        value={account.id}
+        onChange={pickAccount}
+        options={accounts.map((option) => ({ value: option.id, label: accountLabel(option) }))}
+      />
+      <TextField
+        label={`Amount in ${account.currency}`}
+        value={amount}
+        onChange={typeAmount}
+        error={amountError}
+        inputMode="decimal"
+        placeholder={account.currency === bill.currency ? undefined : 'Converted at today’s rate'}
+        numeric
+      />
+      <SubmitButton pending={pay.isPending} label="Mark paid" pendingLabel="Marking paid…" />
+      <SaveAlert message={pay.isError ? payErrorMessage(pay.error) : null} />
     </form>
   );
 }

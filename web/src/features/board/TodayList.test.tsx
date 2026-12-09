@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi } from '../../test-utils';
@@ -29,7 +29,7 @@ async function findToday() {
 }
 
 describe('TodayList', () => {
-  it("lists today's to-dos and tags a carried one with the day it came from", async () => {
+  it('lists today’s to-dos and tags a carried one with the day it came from', async () => {
     mockApi(boardRoutes());
     renderBoard();
 
@@ -72,14 +72,14 @@ describe('TodayList', () => {
     renderBoard();
 
     const today = await findToday();
-    expect(await within(today).findByText("Couldn't load this section.")).toBeInTheDocument();
+    expect(await within(today).findByText('Couldn’t load this section.')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Net worth' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
 
     await user.click(within(today).getByRole('button', { name: 'Try again' }));
 
     expect(await within(today).findByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(within(today).queryByText("Couldn't load this section.")).not.toBeInTheDocument();
+    expect(within(today).queryByText('Couldn’t load this section.')).not.toBeInTheDocument();
   });
 
   it('says how to start when the day has no to-dos', async () => {
@@ -218,13 +218,129 @@ describe('TodayList', () => {
 
       await user.click(gym);
 
-      expect(await screen.findByText("Couldn't update the to-do. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
       await waitFor(() =>
         expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute(
           'aria-checked',
           'false',
         ),
       );
+    });
+  });
+
+  describe('deleting', () => {
+    const DELETE_GYM = 'DELETE /api/day-items/item-gym';
+
+    function deletingServer() {
+      const day = dayServer();
+      const fetchMock = mockApi(
+        boardRoutes({
+          [URLS.day]: day.route,
+          [DELETE_GYM]: () => {
+            day.remove('item-gym');
+            return jsonResponse(204);
+          },
+          'DELETE /api/day-items/item-domain': () => {
+            day.remove('item-domain');
+            return jsonResponse(204);
+          },
+        }),
+      );
+      return fetchMock;
+    }
+
+    it('needs a second tap: the first only asks, the second deletes the to-do and says so', async () => {
+      const user = userEvent.setup();
+      const fetchMock = deletingServer();
+      renderBoard();
+      await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+
+      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(0);
+      const confirm = screen.getByRole('button', { name: 'Tap again to delete Gym' });
+      expect(confirm).toHaveTextContent('Tap again to delete');
+
+      await user.click(confirm);
+
+      expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(1);
+      await waitFor(() =>
+        expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
+    });
+
+    it('deletes a to-do carried over from an earlier day', async () => {
+      const user = userEvent.setup();
+      const fetchMock = deletingServer();
+      renderBoard();
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
+
+      expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, 'DELETE /api/day-items/item-domain')).toHaveLength(1);
+      await waitFor(() =>
+        expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
+      );
+    });
+
+    it('goes back to Delete when the second tap does not come within 3 seconds', async () => {
+      const fetchMock = deletingServer();
+      renderBoard();
+      const remove = await screen.findByRole('button', { name: 'Delete Gym' });
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+
+      fireEvent.click(remove);
+      expect(screen.getByRole('button', { name: 'Tap again to delete Gym' })).toBeInTheDocument();
+
+      await act(() => vi.advanceTimersByTimeAsync(2999));
+      expect(screen.getByRole('button', { name: 'Tap again to delete Gym' })).toBeInTheDocument();
+      await act(() => vi.advanceTimersByTimeAsync(1));
+
+      expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeInTheDocument();
+      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(0);
+    });
+
+    it('can be done from the keyboard', async () => {
+      const user = userEvent.setup();
+      const fetchMock = deletingServer();
+      renderBoard();
+      await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
+      await user.tab();
+      expect(screen.getByRole('button', { name: 'Delete Gym' })).toHaveFocus();
+
+      await user.keyboard('{Enter}');
+      await user.keyboard('{Enter}');
+
+      expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(1);
+    });
+
+    it('keeps the to-do and says so when deleting fails', async () => {
+      const user = userEvent.setup();
+      mockApi(boardRoutes({ [DELETE_GYM]: jsonResponse(500, { error: 'internal' }) }));
+      renderBoard();
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+
+      expect(await screen.findByText('Couldn’t delete the to-do. Try again.')).toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeEnabled();
+    });
+
+    it('reloads every day, since a carried to-do shows on other days too', async () => {
+      const user = userEvent.setup();
+      deletingServer();
+      const { client } = renderBoard();
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+
+      await screen.findByText('To-do deleted');
+      expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['day']);
     });
   });
 
@@ -297,7 +413,7 @@ describe('TodayList', () => {
 
       await user.type(input, 'Buy milk{Enter}');
 
-      expect(await screen.findByText("Couldn't add the to-do. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t add the to-do. Try again.')).toBeInTheDocument();
       expect(input).toHaveValue('Buy milk');
       expect(screen.queryByRole('checkbox', { name: 'Buy milk' })).not.toBeInTheDocument();
     });
@@ -309,7 +425,7 @@ describe('TodayList', () => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
     }
 
-    it("shows the day's note", async () => {
+    it('shows the day’s note', async () => {
       mockApi(boardRoutes());
       renderBoard();
 
@@ -352,7 +468,7 @@ describe('TodayList', () => {
       await vi.advanceTimersByTimeAsync(600);
 
       await vi.waitFor(() =>
-        expect(screen.getByText("Couldn't save the note. Try again.")).toBeInTheDocument(),
+        expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument(),
       );
       expect(note).toHaveValue('Call Murad');
     });

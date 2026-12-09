@@ -8,22 +8,25 @@ import {
 } from '@board/shared';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { Select } from '../../components/formControls';
 import { useCurrency } from '../../lib/currency';
+import { formatDayHeading, formatMonthName, formatMonthYear } from '../../lib/format';
+import { useAllCategories } from '../../lib/queries';
 import { useToday } from '../../lib/useToday';
 import { LoadError } from '../board/parts';
 import { KIND_OPTIONS, transactionLabel, type Lookups } from './describe';
-import { Select } from './fields';
-import {
-  useAllAccounts,
-  useAllCategories,
-  useTransactions,
-  type TransactionFilters,
-} from './hooks';
-import { formatDayHeading, formatMonthYear, monthName, shiftMonth } from './format';
+import { useAllAccounts, useTransactions, type TransactionFilters } from './hooks';
 import { TransactionForm } from './TransactionForm';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** ('2026-01', -1) → '2025-12' */
+function shiftMonth(month: string, by: number): string {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  const index = year * 12 + (number - 1) + by;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, '0')}`;
+}
 
 /** The month and filters kept in the address, so a refresh or a shared link shows the same list. */
 function readFilters(params: URLSearchParams, currentMonth: string): TransactionFilters {
@@ -121,7 +124,7 @@ export function TransactionsPage() {
 
       {failed.length > 0 ? (
         <LoadError
-          message="Couldn't load your transactions."
+          message="Couldn’t load your transactions."
           onRetry={() => failed.forEach((query) => void query.refetch())}
           retrying={failed.some((query) => query.isFetching)}
         />
@@ -259,7 +262,7 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
   }
   return (
     <p className="px-2 py-3 text-base text-ink">
-      No transactions {month === currentMonth ? 'this month' : `in ${monthName(month)}`}. Add one
+      No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add one
       with the button below.
     </p>
   );

@@ -83,11 +83,6 @@ export const CATEGORY_COLORS = [
   '#9db0b3',
 ] as const;
 
-const monthFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
 const shortMonthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const dateFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
@@ -95,11 +90,6 @@ const dateFormatter = new Intl.DateTimeFormat('en-US', {
   year: 'numeric',
   timeZone: 'UTC',
 });
-
-/** '2026-12' → 'December 2026' */
-export function formatMonthYear(month: string): string {
-  return monthFormatter.format(new Date(`${month}-01T00:00:00Z`));
-}
 
 /** '2026-12' → 'Dec' */
 export function formatShortMonth(month: string): string {

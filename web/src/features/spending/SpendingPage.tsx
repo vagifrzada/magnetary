@@ -1,19 +1,18 @@
 import { formatMoney } from '@board/shared';
 import { useId, useState } from 'react';
+import { Select } from '../../components/formControls';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
+import { formatMonthYear } from '../../lib/format';
+import { RATES_MISSING_ERROR } from '../../lib/sheetErrors';
 import { LoadError, Section, SkeletonRows } from '../board/parts';
-import { Select } from '../transactions/fields';
-import { formatMonthYear } from './charts';
 import { useNetworth, useSpending, type SpendingData } from './hooks';
 import { NetWorthLine, StackedColumns } from './SpendingCharts';
-
-const RATES_MISSING = "Exchange rates aren't loaded yet. Try again in a minute.";
 
 /** The load failure copy: a missing rate book has its own message. */
 function loadErrorMessage(error: unknown, fallback: string): string {
   return error instanceof ApiError && error.status === 503 && error.code === 'rates_missing'
-    ? RATES_MISSING
+    ? RATES_MISSING_ERROR
     : fallback;
 }
 
@@ -41,7 +40,7 @@ export function SpendingPage() {
       ) : spending.isError ? (
         <Section title="By category">
           <LoadError
-            message={loadErrorMessage(spending.error, "Couldn't load spending.")}
+            message={loadErrorMessage(spending.error, 'Couldn’t load spending.')}
             onRetry={() => void spending.refetch()}
             retrying={spending.isFetching}
           />
@@ -61,7 +60,7 @@ export function SpendingPage() {
           <NetWorthLine data={networth.data} />
         ) : networth.isError ? (
           <LoadError
-            message={loadErrorMessage(networth.error, "Couldn't load net worth history.")}
+            message={loadErrorMessage(networth.error, 'Couldn’t load net worth history.')}
             onRetry={() => void networth.refetch()}
             retrying={networth.isFetching}
           />
