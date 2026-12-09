@@ -71,7 +71,7 @@ export function useSetBalance(accountId: string) {
 }
 
 // The id, made when the sheet opens and sent again on a retry, lets the server save a move only once.
-// The shared types gain `id` together with the server change that reads it; until then it is added here.
+// It is optional in the shared contract; the web always sends one.
 export type TransferWithId = TransferCreate & { id: string };
 export type CryptoMoveWithId = CryptoMoveCreate & { id: string };
 
