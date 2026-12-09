@@ -5,7 +5,7 @@ import {
   type AccountView,
   type ChecklistItem,
 } from '@board/shared';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
@@ -108,6 +108,8 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
   const [amountError, setAmountError] = useState<string | null>(null);
   const pay = usePayBill(month);
   const toast = useToast();
+  // A ref, not the mutation state: a second tap can land before React has re-rendered.
+  const sending = useRef(false);
   const accountFieldId = useId();
   const amountFieldId = useId();
   const amountErrorId = useId();
@@ -129,7 +131,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (pay.isPending) return;
+    if (sending.current) return;
     let typed: string | undefined;
     if (amount.trim() !== '') {
       const parsed = parseMoneyInput(amount);
@@ -139,9 +141,13 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
       }
       typed = parsed;
     }
+    sending.current = true;
     pay.mutate(
       { billId: bill.billId, accountId: account.id, amount: typed },
       {
+        onSettled: () => {
+          sending.current = false;
+        },
         onSuccess: () => {
           writeStorage(LAST_ACCOUNT_KEY, account.id);
           toast('Marked paid');
