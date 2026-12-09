@@ -45,6 +45,16 @@ function checklistServer(initial: ChecklistItem[] = CHECKLIST) {
   };
 }
 
+/** What paying or unpaying a bill reloads: it is money moving, and the month's checklist changes. */
+const MONEY_AND_CHECKLIST = [
+  ['board'],
+  ['accounts'],
+  ['transactions'],
+  ['spending'],
+  ['networth'],
+  ['checklist', MONTH],
+];
+
 async function openPaySheet(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole('checkbox', { name }));
   return screen.findByRole('dialog', { name });
@@ -251,6 +261,25 @@ describe('BillsChecklist', () => {
       expect(window.localStorage.getItem('board.lastAccount')).toBe('acc-usd');
       expect(await screen.findByText('2 of 4 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
+    });
+
+    it('reloads the board, accounts, transactions, spending, net worth and the checklist after paying', async () => {
+      const user = userEvent.setup();
+      mockApi(
+        boardRoutes({
+          'POST /api/bills/bill-claude/pay': jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }),
+        }),
+      );
+      const { client } = renderBoard();
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+      const sheet = await openPaySheet(user, 'Claude');
+
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+
+      await screen.findByText('Marked paid');
+      expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+        expect.arrayContaining(MONEY_AND_CHECKLIST),
+      );
     });
 
     it('sends a typed amount with a comma as a decimal amount', async () => {
@@ -505,6 +534,23 @@ describe('BillsChecklist', () => {
       expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute(
         'aria-checked',
         'false',
+      );
+    });
+
+    it('reloads the board, accounts, transactions, spending, net worth and the checklist after unpaying', async () => {
+      const user = userEvent.setup();
+      mockApi(
+        boardRoutes({ [`DELETE /api/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
+      );
+      const { client } = renderBoard();
+      const invalidate = vi.spyOn(client, 'invalidateQueries');
+
+      await user.click(await screen.findByRole('checkbox', { name: 'Spotify' }));
+
+      await waitFor(() =>
+        expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
+          expect.arrayContaining(MONEY_AND_CHECKLIST),
+        ),
       );
     });
 

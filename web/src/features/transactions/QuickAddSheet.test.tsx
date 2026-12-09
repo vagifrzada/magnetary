@@ -595,7 +595,25 @@ describe('QuickAddSheet', () => {
       expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
     });
 
-    it('refreshes the board, accounts and transactions after a save', async () => {
+    it('still saves, with a made-up version 4 id, where the browser has no randomUUID', async () => {
+      const user = userEvent.setup();
+      const realCrypto = globalThis.crypto;
+      vi.stubGlobal('crypto', {
+        getRandomValues: (bytes: Uint8Array<ArrayBuffer>) => realCrypto.getRandomValues(bytes),
+      });
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      await fill(user, '12.50', 'Groceries');
+
+      await user.click(save());
+
+      expect(await screen.findByText('Expense added')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
+        id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/),
+      });
+    });
+
+    it('refreshes the board, accounts, transactions, spending and net worth after a save', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       const { client } = renderQuickAdd();
@@ -606,7 +624,15 @@ describe('QuickAddSheet', () => {
 
       await screen.findByText('Expense added');
       const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-      expect(keys).toEqual(expect.arrayContaining([['board'], ['accounts'], ['transactions']]));
+      expect(keys).toEqual(
+        expect.arrayContaining([
+          ['board'],
+          ['accounts'],
+          ['transactions'],
+          ['spending'],
+          ['networth'],
+        ]),
+      );
     });
 
     describe('when the save fails', () => {

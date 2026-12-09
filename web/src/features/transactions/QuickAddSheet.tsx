@@ -19,6 +19,7 @@ import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { accountLabel } from '../../lib/format';
 import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
+import { newId } from '../../lib/newId';
 import { useAccounts, useCategories } from '../../lib/queries';
 import { describeSaveError } from '../../lib/sheetErrors';
 import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
@@ -147,7 +148,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
   const create = useCreateTransaction();
   const [recent] = useState(readRecentCategories);
   // The id belongs to this expense, not to one request, so a retry cannot add it twice.
-  const [id, setId] = useState(() => crypto.randomUUID());
+  const [id, setId] = useState(newId);
   const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts).id);
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
@@ -244,7 +245,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
           if (MORE_FIELDS.some((name) => name in fields)) setMoreOpen(true);
           // The server knows this id with other contents: the next save is a new expense.
           if (error instanceof ApiError && error.code === 'id_conflict') {
-            setId(crypto.randomUUID());
+            setId(newId());
           }
         },
       },

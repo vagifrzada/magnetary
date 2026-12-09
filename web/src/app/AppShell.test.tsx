@@ -1,10 +1,11 @@
+import { monthsBack } from '@board/shared';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
 import { bakuDate } from '../lib/today';
-import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
+import { emptyBoardRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
 import {
   emptyAccountsAndSettingsRoutes,
   NO_ACCOUNTS,
@@ -190,7 +191,7 @@ describe('AppShell', () => {
       archived: false,
     };
 
-    function renderAppWithAccount(path: string) {
+    function renderAppWithAccount(path: string, extra: Record<string, Route> = {}) {
       const today = bakuDate();
       const created = {
         id: '00000000-0000-4000-8000-000000001001',
@@ -214,6 +215,7 @@ describe('AppShell', () => {
         'GET /api/accounts': jsonResponse(200, [ACCOUNT]),
         'GET /api/categories': jsonResponse(200, [CATEGORY]),
         'POST /api/transactions': jsonResponse(201, created),
+        ...extra,
       });
       const router = createMemoryRouter(routes, { initialEntries: [path] });
       render(<RouterProvider router={router} />);
@@ -259,6 +261,35 @@ describe('AppShell', () => {
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();
       await waitFor(() => expect(listRequests()).toHaveLength(2));
+    });
+
+    it('adds the expense on the Spending page and reloads spending and net worth behind the sheet', async () => {
+      const user = userEvent.setup();
+      const month = bakuDate().slice(0, 7);
+      const spendingUrl = '/api/spending?currency=USD&months=12';
+      const networthUrl = '/api/networth?currency=USD&days=365';
+      const fetchMock = renderAppWithAccount('/spending', {
+        [`GET ${spendingUrl}`]: () =>
+          jsonResponse(200, {
+            months: monthsBack(month, 12),
+            categories: [],
+            totals: Array(12).fill(0),
+          }),
+        [`GET ${networthUrl}`]: () => jsonResponse(200, []),
+      });
+      const requests = (url: string) =>
+        fetchMock.mock.calls.filter(([input]) => String(input) === url);
+      await screen.findByText('No spending this month yet.');
+      expect(requests(spendingUrl)).toHaveLength(1);
+
+      await user.click(screen.getByRole('button', { name: 'Add expense' }));
+      await user.type(await screen.findByLabelText('Amount'), '12,50');
+      await user.click(screen.getByRole('radio', { name: 'Groceries' }));
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Expense added')).toBeInTheDocument();
+      await waitFor(() => expect(requests(spendingUrl)).toHaveLength(2));
+      await waitFor(() => expect(requests(networthUrl)).toHaveLength(2));
     });
   });
 });

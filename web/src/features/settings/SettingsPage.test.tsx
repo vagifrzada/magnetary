@@ -1740,3 +1740,43 @@ describe('Typing while a save is in flight', () => {
     },
   );
 });
+
+describe('Log out', () => {
+  const LOGOUT = 'POST /api/auth/logout';
+
+  it('ends the session, forgets every loaded list and goes to the login page', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(settingsRoutes({ [LOGOUT]: jsonResponse(204) }));
+    const { client } = renderSettings();
+    await findRow('Groceries');
+    expect(client.getQueryCache().getAll().length).toBeGreaterThan(0);
+
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
+
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, LOGOUT)).toHaveLength(1);
+    expect(client.getQueryCache().getAll()).toEqual([]);
+  });
+
+  it('goes to the login page when the session had already ended', async () => {
+    const user = userEvent.setup();
+    mockApi(settingsRoutes({ [LOGOUT]: jsonResponse(401, { error: 'unauthorized' }) }));
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+
+    expect(await screen.findByText('Login page')).toBeInTheDocument();
+  });
+
+  it('stays and says so when the server cannot be reached', async () => {
+    const user = userEvent.setup();
+    mockApi(settingsRoutes({ [LOGOUT]: new Error('offline') }));
+    renderSettings();
+
+    await user.click(await screen.findByRole('button', { name: 'Log out' }));
+
+    expect(await screen.findByText("Couldn't log out. Try again.")).toBeInTheDocument();
+    expect(screen.queryByText('Login page')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
+  });
+});

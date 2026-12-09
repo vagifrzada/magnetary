@@ -58,10 +58,15 @@ export function useSetBalance(accountId: string) {
   });
 }
 
+// The id, made when the sheet opens and sent again on a retry, lets the server save a move only once.
+// The shared types gain `id` together with the server change that reads it; until then it is added here.
+export type TransferWithId = TransferCreate & { id: string };
+export type CryptoMoveWithId = CryptoMoveCreate & { id: string };
+
 export function useTransfer() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TransferCreate) => api<unknown>('/api/transfers', { method: 'POST', body }),
+    mutationFn: (body: TransferWithId) => api<unknown>('/api/transfers', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -69,7 +74,7 @@ export function useTransfer() {
 export function useCryptoMove() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: CryptoMoveCreate) =>
+    mutationFn: (body: CryptoMoveWithId) =>
       api<unknown>('/api/crypto-moves', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });

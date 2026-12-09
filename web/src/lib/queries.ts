@@ -77,22 +77,24 @@ export function useAllCategories() {
   });
 }
 
-/** Money moved: the board, the account balances and the transaction lists are reloaded. */
+/**
+ * Money moved: everything that shows an amount reloads, wherever it is on screen (the board, the
+ * account balances, the transaction lists, the spending report and the net worth history).
+ */
 export function invalidateMoney(client: QueryClient): void {
-  for (const queryKey of [['board'], queryKeys.accounts, ['transactions']]) {
-    void client.invalidateQueries({ queryKey });
-  }
+  const keys = [['board'], queryKeys.accounts, ['transactions'], ['spending'], ['networth']];
+  for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 
-// Mutations. Each one refreshes its own list once it settles; paying a bill refreshes the board too.
+// Mutations. Each one refreshes its own list once it settles; paying a bill refreshes the money too.
 
 function refresh(client: QueryClient, key: QueryKey): void {
   void client.invalidateQueries({ queryKey: key });
 }
 
-/** Bills feed the board's limits, left to spend and bill count, so paying or unpaying refreshes it too. */
-function refreshWithBoard(client: QueryClient, key: QueryKey): void {
-  void client.invalidateQueries({ queryKey: ['board'] });
+/** Paying or unpaying a bill adds or removes a transaction, so the money reloads with the checklist. */
+function refreshWithMoney(client: QueryClient, key: QueryKey): void {
+  invalidateMoney(client);
   refresh(client, key);
 }
 
@@ -193,7 +195,7 @@ export function usePayBill(month: string) {
         items?.map((item) => (item.billId === paid.billId ? paid : item)),
       ),
     // Also after a failure: "already paid" means the list on screen is out of date.
-    onSettled: () => refreshWithBoard(client, key),
+    onSettled: () => refreshWithMoney(client, key),
   });
 }
 
@@ -208,6 +210,6 @@ export function useUnpayBill(month: string) {
         items.map((item) => (item.billId === billId ? { ...item, paid: null } : item)),
       ),
     onError: (_error, _billId, snapshot) => client.setQueryData(key, snapshot?.previous),
-    onSettled: () => refreshWithBoard(client, key),
+    onSettled: () => refreshWithMoney(client, key),
   });
 }

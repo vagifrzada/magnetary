@@ -23,9 +23,21 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 const OFFLINE = "You're offline. Try again when you're back online.";
+const ANY_ID = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+
+/** The ids the next new records get, in order. */
+function stubIds(...ids: string[]) {
+  const spy = vi.spyOn(globalThis.crypto, 'randomUUID');
+  for (const id of ids)
+    spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
+}
+
+const ID_1 = '00000000-0000-4000-8000-000000000001';
+const ID_2 = '00000000-0000-4000-8000-000000000002';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -911,6 +923,7 @@ describe('Move money', () => {
     expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.transfer)).toEqual([
       {
+        id: ANY_ID,
         fromAccountId: 'acc-usd',
         toAccountId: 'acc-azn',
         amountOut: '100.00',
@@ -940,6 +953,7 @@ describe('Move money', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.transfer)[0]).toEqual({
+      id: ANY_ID,
       fromAccountId: 'acc-azn',
       toAccountId: 'acc-wallet',
       amountOut: '25.50',
@@ -980,6 +994,8 @@ describe('Move money', () => {
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['board']);
     expect(keys).toContainEqual(['accounts']);
+    expect(keys).toContainEqual(['spending']);
+    expect(keys).toContainEqual(['networth']);
   });
 
   it('asks for the missing amounts next to their fields before sending anything', async () => {
@@ -1088,6 +1104,96 @@ describe('Move money', () => {
     );
   });
 
+  it('sends the same id again when a failed transfer is retried, so it cannot be counted twice', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () =>
+        ++calls === 1 ? Promise.reject(new Error('offline')) : jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.type(within(dialog).getByLabelText('Sent'), '100');
+    await user.type(within(dialog).getByLabelText('Received'), '170');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(OFFLINE);
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_1]);
+  });
+
+  it('sends the same id again when a failed crypto move is retried', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.cryptoMove]: () =>
+        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(201, {}),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
+    await user.type(within(dialog).getByLabelText('Amount'), '300');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.cryptoMove).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_1]);
+  });
+
+  it('explains an id the server already saved with other amounts, and sends a new id next time', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () =>
+        ++calls === 1
+          ? jsonResponse(409, { error: 'id_conflict' })
+          : jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.type(within(dialog).getByLabelText('Sent'), '100');
+    await user.type(within(dialog).getByLabelText('Received'), '170');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'An earlier try may have been saved. Check the balances, then save again.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Transfer saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_2]);
+  });
+
+  it('starts a new move with a new id each time the sheet opens', async () => {
+    const user = userEvent.setup();
+    stubIds(ID_1, ID_2);
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.transfer]: () => jsonResponse(201, { out: {}, in: {} }),
+    });
+    renderAccounts();
+
+    for (const sent of ['100', '50']) {
+      const dialog = await openMoveMoney(user);
+      await user.type(within(dialog).getByLabelText('Sent'), sent);
+      await user.type(within(dialog).getByLabelText('Received'), sent);
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    }
+
+    expect(requestsTo(fetchMock, URLS.transfer).map((body) => (body as { id: string }).id)).toEqual([ID_1, ID_2]);
+  });
+
   it('sends one transfer for a double tap', async () => {
     const user = userEvent.setup();
     const pending = deferred();
@@ -1192,7 +1298,7 @@ describe('Move money', () => {
 
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.cryptoMove)).toEqual([
-      { accountId: 'acc-usd', direction: 'from_crypto', amount: '1690.50', date: TODAY },
+      { id: ANY_ID, accountId: 'acc-usd', direction: 'from_crypto', amount: '1690.50', date: TODAY },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
@@ -1213,7 +1319,7 @@ describe('Move money', () => {
 
     expect(await screen.findByText('Saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.cryptoMove)).toEqual([
-      { accountId: 'acc-azn', direction: 'to_crypto', amount: '300.00', date: TODAY },
+      { id: ANY_ID, accountId: 'acc-azn', direction: 'to_crypto', amount: '300.00', date: TODAY },
     ]);
   });
 
