@@ -54,7 +54,7 @@ export function TodayList({ date }: { date: string }) {
   );
 }
 
-function TodoRow({ item, date }: { item: DayItemView; date: string }) {
+export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toggle = useToggleDayItem(date);
   const toast = useToast();
 
@@ -73,7 +73,7 @@ function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   );
 }
 
-function AddTodo({ date }: { date: string }) {
+export function AddTodo({ date }: { date: string }) {
   const [text, setText] = useState('');
   const add = useAddDayItem(date);
   const toast = useToast();
@@ -127,7 +127,15 @@ function AddTodo({ date }: { date: string }) {
 }
 
 /** Saves the note once typing has paused, and on leaving the board if a save is still waiting. */
-function NoteField({ date, saved }: { date: string; saved: string }) {
+export function NoteField({
+  date,
+  saved,
+  placeholder = 'Anything to remember today',
+}: {
+  date: string;
+  saved: string;
+  placeholder?: string;
+}) {
   const [body, setBody] = useState(saved);
   const { mutate } = useSaveNote(date);
   const toast = useToast();
@@ -160,7 +168,7 @@ function NoteField({ date, saved }: { date: string; saved: string }) {
         id={fieldId}
         value={body}
         onChange={(event) => change(event.target.value)}
-        placeholder="Anything to remember today"
+        placeholder={placeholder}
         maxLength={5000}
         rows={2}
         className="mt-1.5 block min-h-[4.5rem] w-full resize-none rounded-xl border border-caspian/60 bg-surface px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian"
