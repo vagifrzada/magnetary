@@ -29,7 +29,10 @@ export function linePath(points: Point[], width: number, height: number): string
  * segments from the bottom. A segment's `y` is its top edge.
  */
 export function stackColumns(totals: number[][], height: number): { y: number; h: number }[][] {
-  const tallest = Math.max(0, ...totals.map((column) => column.reduce((sum, value) => sum + value, 0)));
+  const tallest = Math.max(
+    0,
+    ...totals.map((column) => column.reduce((sum, value) => sum + value, 0)),
+  );
   return totals.map((column) => {
     let stacked = 0;
     return column.map((value) => {
@@ -57,12 +60,10 @@ export function foldCategories(
     return ranked.map(({ name, totals }, slot) => ({ name, totals, slot }));
   }
   const shown = ranked.slice(0, slots - 1);
-  const other = ranked
-    .slice(slots - 1)
-    .reduce<number[]>(
-      (totals, category) => totals.map((value, index) => value + (category.totals[index] ?? 0)),
-      ranked[0].totals.map(() => 0),
-    );
+  const other = ranked.slice(slots - 1).reduce<number[]>(
+    (totals, category) => totals.map((value, index) => value + (category.totals[index] ?? 0)),
+    ranked[0].totals.map(() => 0),
+  );
   return [
     ...shown.map(({ name, totals }, slot) => ({ name, totals, slot })),
     { name: 'Other', totals: other, slot: slots - 1 },

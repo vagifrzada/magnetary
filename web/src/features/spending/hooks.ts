@@ -30,7 +30,9 @@ export function useNetworth(currency: DisplayCurrency) {
     queryKey: spendingKeys.networth(currency),
     queryFn: async (): Promise<NetworthData> => ({
       currency,
-      points: await api<NetworthPoint[]>(`/api/networth?currency=${currency}&days=${NETWORTH_DAYS}`),
+      points: await api<NetworthPoint[]>(
+        `/api/networth?currency=${currency}&days=${NETWORTH_DAYS}`,
+      ),
     }),
   });
 }

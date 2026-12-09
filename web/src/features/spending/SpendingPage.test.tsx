@@ -198,7 +198,10 @@ describe('SpendingPage: by category', () => {
       '/api/spending?currency=AZN&months=12',
       expect.anything(),
     );
-    expect(fetchMock).toHaveBeenCalledWith('/api/networth?currency=AZN&days=365', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/networth?currency=AZN&days=365',
+      expect.anything(),
+    );
   });
 
   it('keeps the month chosen when the currency changes', async () => {
@@ -206,7 +209,10 @@ describe('SpendingPage: by category', () => {
     mockApi(routes());
     renderSpending();
     const section = await findCategories();
-    await user.selectOptions(await within(section).findByRole('combobox', { name: 'Month' }), 'November 2026');
+    await user.selectOptions(
+      await within(section).findByRole('combobox', { name: 'Month' }),
+      'November 2026',
+    );
 
     await user.click(screen.getByRole('button', { name: 'AZN' }));
 
@@ -235,24 +241,21 @@ describe('SpendingPage: months', () => {
       'Spending by month, last 6 months, stacked by category',
     );
     const table = within(section).getByRole('table', { name: 'Spending by month and category' });
-    expect(table).toHaveClass('sr-only');
+    // A table ignores overflow clipping, so the hidden class goes on a wrapper that can clip it.
+    expect(table.parentElement).toHaveClass('sr-only');
+    expect(table).not.toHaveClass('sr-only');
     const rows = within(table).getAllByRole('row');
     expect(rows).toHaveLength(7);
-    expect(within(rows[0]).getAllByRole('columnheader').map((c) => c.textContent)).toEqual([
-      'Month',
-      'Rent',
-      'Groceries',
-      'Transport',
-      'Eating out',
-      'Total',
-    ]);
-    expect(within(rows[6]).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      '$400.00',
-      '$380.00',
-      '$150.00',
-      '$70.00',
-      '$1,000.00',
-    ]);
+    expect(
+      within(rows[0])
+        .getAllByRole('columnheader')
+        .map((c) => c.textContent),
+    ).toEqual(['Month', 'Rent', 'Groceries', 'Transport', 'Eating out', 'Total']);
+    expect(
+      within(rows[6])
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['$400.00', '$380.00', '$150.00', '$70.00', '$1,000.00']);
     expect(within(rows[6]).getByRole('rowheader')).toHaveTextContent('December 2026');
     expect(within(rows[1]).getByRole('rowheader')).toHaveTextContent('July 2026');
   });
@@ -263,12 +266,11 @@ describe('SpendingPage: months', () => {
 
     const section = await findMonths();
     const legend = within(section).getByRole('list', { name: 'Categories' });
-    expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'Rent',
-      'Groceries',
-      'Transport',
-      'Eating out',
-    ]);
+    expect(
+      within(legend)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Rent', 'Groceries', 'Transport', 'Eating out']);
   });
 
   it('is a radio group that switches between 6 and 12 months', async () => {
@@ -287,9 +289,7 @@ describe('SpendingPage: months', () => {
 
     expect(twelve).toBeChecked();
     const chart = within(section).getByRole('img');
-    expect(chart).toHaveAccessibleName(
-      'Spending by month, last 12 months, stacked by category',
-    );
+    expect(chart).toHaveAccessibleName('Spending by month, last 12 months, stacked by category');
     expect(within(section).getAllByRole('row')).toHaveLength(13);
   });
 
@@ -319,9 +319,11 @@ describe('SpendingPage: months', () => {
     await user.click(screen.getByRole('button', { name: 'AZN' }));
 
     await waitFor(() =>
-      expect(within(section).getAllByRole('cell').some((c) => c.textContent === '400.00 ₼')).toBe(
-        true,
-      ),
+      expect(
+        within(section)
+          .getAllByRole('cell')
+          .some((c) => c.textContent === '400.00 ₼'),
+      ).toBe(true),
     );
     expect(within(section).getByRole('radio', { name: '12 months' })).toBeChecked();
   });
@@ -342,25 +344,18 @@ describe('SpendingPage: months', () => {
 
     const section = await findMonths();
     const legend = within(section).getByRole('list', { name: 'Categories' });
-    expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      'A',
-      'B',
-      'C',
-      'D',
-      'E',
-      'Other',
-    ]);
+    expect(
+      within(legend)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['A', 'B', 'C', 'D', 'E', 'Other']);
     const table = within(section).getByRole('table');
     const last = within(table).getAllByRole('row').at(-1)!;
-    expect(within(last).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      '$80.00',
-      '$70.00',
-      '$60.00',
-      '$50.00',
-      '$40.00',
-      '$60.00',
-      '$360.00',
-    ]);
+    expect(
+      within(last)
+        .getAllByRole('cell')
+        .map((c) => c.textContent),
+    ).toEqual(['$80.00', '$70.00', '$60.00', '$50.00', '$40.00', '$60.00', '$360.00']);
     const by = screen.getByRole('region', { name: 'By category' });
     expect(breakdownRows(by)).toHaveLength(8);
     expect(within(by).queryByText('Other')).not.toBeInTheDocument();
@@ -398,15 +393,28 @@ describe('SpendingPage: net worth', () => {
       name: 'Net worth, last 365 days, from $10,000.00 on Oct 1, 2026 to $12,430.00 on Dec 1, 2026',
     });
     expect(chart.querySelector('title')).toBeInTheDocument();
-    expect(chart.querySelector('path[data-line]')?.getAttribute('d')).toMatch(/^M\d+,\d+( L\d+,\d+)+$/);
+    expect(chart.querySelector('path[data-line]')?.getAttribute('d')).toMatch(
+      /^M\d+,\d+( L\d+,\d+)+$/,
+    );
     const table = within(section).getByRole('table', { name: 'Net worth by day' });
-    expect(table).toHaveClass('sr-only');
+    // A table ignores overflow clipping, so the hidden class goes on a wrapper that can clip it.
+    expect(table.parentElement).toHaveClass('sr-only');
+    expect(table).not.toHaveClass('sr-only');
     expect(
       within(table)
         .getAllByRole('row')
         .slice(1)
         .map((row) => row.textContent),
     ).toEqual(['Oct 1, 2026$10,000.00', 'Nov 1, 2026$11,000.00', 'Dec 1, 2026$12,430.00']);
+  });
+
+  it('draws a line only, because an area would imply a zero baseline the axis does not have', async () => {
+    mockApi(routes());
+    renderSpending();
+
+    const section = await findNetWorth();
+    const chart = await within(section).findByRole('img', { name: /^Net worth, last 365 days/ });
+    expect(chart.querySelectorAll('path')).toHaveLength(1);
   });
 
   it('labels the latest value and the range', async () => {
@@ -424,14 +432,25 @@ describe('SpendingPage: net worth', () => {
 
   it('shows amounts in AZN after the switch', async () => {
     const user = userEvent.setup();
-    mockApi(routes({ [NETWORTH_AZN]: jsonResponse(200, [{ date: '2026-12-01', totalMinor: 100 }, { date: '2026-12-02', totalMinor: 200 }]) }));
+    mockApi(
+      routes({
+        [NETWORTH_AZN]: jsonResponse(200, [
+          { date: '2026-12-01', totalMinor: 100 },
+          { date: '2026-12-02', totalMinor: 200 },
+        ]),
+      }),
+    );
     renderSpending();
     const section = await findNetWorth();
     await within(section).findByRole('img');
 
     await user.click(screen.getByRole('button', { name: 'AZN' }));
 
-    expect(await within(section).findByRole('img', { name: /from 1.00 ₼ on Dec 1, 2026 to 2.00 ₼ on Dec 2, 2026/ })).toBeInTheDocument();
+    expect(
+      await within(section).findByRole('img', {
+        name: /from 1.00 ₼ on Dec 1, 2026 to 2.00 ₼ on Dec 2, 2026/,
+      }),
+    ).toBeInTheDocument();
   });
 
   it.each([
@@ -522,7 +541,9 @@ describe('SpendingPage: loading and errors', () => {
     renderSpending();
 
     const section = await screen.findByRole('region', { name: 'Net worth' });
-    expect(await within(section).findByText("Couldn't load net worth history.")).toBeInTheDocument();
+    expect(
+      await within(section).findByText("Couldn't load net worth history."),
+    ).toBeInTheDocument();
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
     const second = mockApi(routes());
     await user.click(within(section).getByRole('button', { name: 'Try again' }));

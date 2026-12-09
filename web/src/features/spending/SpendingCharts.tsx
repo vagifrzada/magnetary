@@ -94,10 +94,7 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
                   const above = index < filled.length - 1;
                   const below = index > 0;
                   const y = top + segment.y + (above ? GAP / 2 : 0);
-                  const h = Math.max(
-                    segment.h - (above ? GAP / 2 : 0) - (below ? GAP / 2 : 0),
-                    1,
-                  );
+                  const h = Math.max(segment.h - (above ? GAP / 2 : 0) - (below ? GAP / 2 : 0), 1);
                   return (
                     <path
                       key={segment.slot}
@@ -135,31 +132,33 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
           ))}
         </ul>
       </div>
-      <table className="sr-only">
-        <caption>Spending by month and category</caption>
-        <thead>
-          <tr>
-            <th scope="col">Month</th>
-            {categories.map((category) => (
-              <th key={category.slot} scope="col">
-                {category.name}
-              </th>
-            ))}
-            <th scope="col">Total</th>
-          </tr>
-        </thead>
-        <tbody>
-          {months.map((month, m) => (
-            <tr key={month}>
-              <th scope="row">{formatMonthYear(month)}</th>
-              {columns[m].map((value, s) => (
-                <td key={categories[s].slot}>{formatMoney(value, currency)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>Spending by month and category</caption>
+          <thead>
+            <tr>
+              <th scope="col">Month</th>
+              {categories.map((category) => (
+                <th key={category.slot} scope="col">
+                  {category.name}
+                </th>
               ))}
-              <td>{formatMoney(sums[m], currency)}</td>
+              <th scope="col">Total</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {months.map((month, m) => (
+              <tr key={month}>
+                <th scope="row">{formatMonthYear(month)}</th>
+                {columns[m].map((value, s) => (
+                  <td key={categories[s].slot}>{formatMoney(value, currency)}</td>
+                ))}
+                <td>{formatMoney(sums[m], currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }
@@ -196,7 +195,10 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
     y: point.totalMinor - base,
   }));
   const d = linePath(series, plotWidth, plotHeight);
-  const end = d.slice(d.lastIndexOf('L') + 1).split(',').map(Number);
+  const end = d
+    .slice(d.lastIndexOf('L') + 1)
+    .split(',')
+    .map(Number);
   const title = `Net worth, last 365 days, from ${formatMoney(first.totalMinor, currency)} on ${formatFullDate(first.date)} to ${formatMoney(last.totalMinor, currency)} on ${formatFullDate(last.date)}`;
 
   return (
@@ -226,10 +228,6 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
           </text>
           <g transform={`translate(${padX} ${top})`}>
             <path
-              d={`${d} L${plotWidth},${plotHeight} L0,${plotHeight} Z`}
-              className="fill-caspian/10"
-            />
-            <path
               data-line=""
               d={d}
               fill="none"
@@ -253,23 +251,25 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
           </text>
         </svg>
       </div>
-      <table className="sr-only">
-        <caption>Net worth by day</caption>
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Net worth</th>
-          </tr>
-        </thead>
-        <tbody>
-          {points.map((point) => (
-            <tr key={point.date}>
-              <th scope="row">{formatFullDate(point.date)}</th>
-              <td>{formatMoney(point.totalMinor, currency)}</td>
+      <div className="sr-only">
+        <table>
+          <caption>Net worth by day</caption>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Net worth</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {points.map((point) => (
+              <tr key={point.date}>
+                <th scope="row">{formatFullDate(point.date)}</th>
+                <td>{formatMoney(point.totalMinor, currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

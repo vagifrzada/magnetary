@@ -54,7 +54,11 @@ export function DaysPage() {
       <h1 className="sr-only">Days</h1>
       <div>
         <div className="flex items-center justify-between gap-2">
-          <StepButton label="Previous day" direction="previous" onClick={() => go(addDays(date, -1))} />
+          <StepButton
+            label="Previous day"
+            direction="previous"
+            onClick={() => go(addDays(date, -1))}
+          />
           <h2 className="min-w-0 text-center text-2xl font-semibold tracking-tight text-ink">
             {formatWeekdayDay(date)}
             {relative && (
@@ -272,7 +276,12 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
         aria-label={item.text}
         className="pointer-events-none absolute top-1/2 right-10 flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 opacity-0 shadow-sm group-hover:pointer-events-auto group-hover:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100"
       >
-        <MoveButton label="Move up" direction="up" disabled={!canMoveUp} onClick={() => onMove(-1)} />
+        <MoveButton
+          label="Move up"
+          direction="up"
+          disabled={!canMoveUp}
+          onClick={() => onMove(-1)}
+        />
         <MoveButton
           label="Move down"
           direction="down"

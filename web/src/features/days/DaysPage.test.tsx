@@ -352,7 +352,10 @@ describe('DaysPage: items', () => {
     renderDays('/days?date=2026-12-12');
 
     server.set([item('i-new', 'Buy flowers')]);
-    await user.type(await screen.findByRole('textbox', { name: 'Add a to-do' }), 'Buy flowers{Enter}');
+    await user.type(
+      await screen.findByRole('textbox', { name: 'Add a to-do' }),
+      'Buy flowers{Enter}',
+    );
 
     expect(await screen.findByRole('checkbox', { name: 'Buy flowers' })).toBeInTheDocument();
     expect(calls(fetchMock, 'POST /api/days/2026-12-12/items')).toEqual([{ text: 'Buy flowers' }]);
@@ -547,6 +550,28 @@ describe('DaysPage: order', () => {
     expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
+  });
+
+  it('puts the old order back at once when saving fails, without waiting for the reload', async () => {
+    const user = userEvent.setup();
+    let reload: (response: Response) => void = () => {};
+    let loads = 0;
+    mockApi({
+      [dayUrl('2026-12-07')]: () =>
+        ++loads === 1
+          ? jsonResponse(200, day('2026-12-07', OWN))
+          : new Promise<Response>((resolve) => (reload = resolve)),
+      [reorderUrl]: jsonResponse(400, { error: 'invalid_reorder' }),
+    });
+    renderDays('/days?date=2026-12-07');
+    const group = await screen.findByRole('group', { name: 'Call supplier' });
+
+    await user.click(within(group).getByRole('button', { name: 'Move down' }));
+
+    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBe(2));
+    expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
+    reload(jsonResponse(200, day('2026-12-07', OWN)));
   });
 
   it('says the same when the order cannot be saved for another reason', async () => {
