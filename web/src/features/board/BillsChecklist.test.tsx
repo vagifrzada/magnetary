@@ -2,7 +2,7 @@ import type { ChecklistItem } from '@board/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT, type Route } from '../../test-utils';
 import {
   AZN_ACCOUNT,
   boardRoutes,
@@ -328,6 +328,21 @@ describe('BillsChecklist', () => {
 
       expect(within(sheet).getByText('Enter an amount like 12.50.')).toBeInTheDocument();
       expect(amount).toHaveAttribute('aria-invalid', 'true');
+      expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
+      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(0);
+    });
+
+    it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(boardRoutes());
+      renderBoard();
+      const sheet = await openPaySheet(user, 'Claude');
+      const amount = within(sheet).getByRole('textbox', { name: 'Amount in USD' });
+      await user.clear(amount);
+      await user.paste(TOO_LARGE_AMOUNT);
+
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+
       expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
       expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(0);
     });

@@ -21,10 +21,11 @@ import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { parseAmountInput } from '../../lib/moneyInput';
+import { useAllCategories } from '../../lib/queries';
 import { OFFLINE_ERROR } from '../../lib/sheetErrors';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { LoadError, Section, SkeletonRows } from '../board/parts';
-import { useAllCategories, useCreateCategory, useUpdateCategory } from './hooks';
+import { useCreateCategory, useUpdateCategory } from './hooks';
 
 /** What to change in the category sheet: a category to edit, or 'new'. */
 type Target = CategoryView | 'new';

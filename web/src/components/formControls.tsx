@@ -1,16 +1,21 @@
-import { useId, type ReactNode } from 'react';
+import type { Currency } from '@board/shared';
+import {
+  useId,
+  type ComponentProps,
+  type ReactNode,
+  type Ref,
+  type SelectHTMLAttributes,
+} from 'react';
 
 // The fields and buttons the sheets share. Every field has a visible label, an optional hint on the
 // right of it (a currency code, say) and an error under it; both are read out with the field.
 
-const FIELD_CLASS =
-  'mt-1.5 block h-12 w-full rounded-xl border bg-surface px-3.5 text-base text-ink placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian';
+const CONTROL =
+  'block w-full rounded-xl border border-caspian/55 bg-surface px-3.5 text-ink placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian disabled:opacity-50 aria-invalid:border-pomegranate';
+const REGULAR = 'h-12 text-base';
 
-function borderFor(error: string | null | undefined): string {
-  return error ? 'border-pomegranate' : 'border-caspian/55';
-}
-
-type ControlProps = {
+/** What `Field` hands its control so the label, hint and error are tied to it. */
+export type ControlProps = {
   id: string;
   'aria-invalid': true | undefined;
   'aria-describedby': string | undefined;
@@ -24,7 +29,7 @@ type FieldProps = {
 };
 
 /** The label, hint and error around one control, wired to it with `for` and `aria-describedby`. */
-function Field({ label, hint, error, children }: FieldProps) {
+export function Field({ label, hint, error, children }: FieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
@@ -42,16 +47,99 @@ function Field({ label, hint, error, children }: FieldProps) {
           </span>
         )}
       </div>
-      {children({
-        id,
-        'aria-invalid': error ? true : undefined,
-        'aria-describedby': describedBy || undefined,
-      })}
+      <div className="mt-1.5">
+        {children({
+          id,
+          'aria-invalid': error ? true : undefined,
+          'aria-describedby': describedBy || undefined,
+        })}
+      </div>
       {error && (
         <p id={errorId} className="mt-1.5 text-sm text-pomegranate">
           {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/** A text box in the shared look; `className` adds to it. */
+export function TextInput({ className = '', ...props }: ComponentProps<'input'>) {
+  return <input {...props} className={`${CONTROL} ${REGULAR} ${className}`} />;
+}
+
+type AmountInputProps = ControlProps & {
+  value: string;
+  onChange: (value: string) => void;
+  onBlur?: () => void;
+  /** The currency the amount is typed in, shown at the end of the field. */
+  currency: Currency;
+  disabled?: boolean;
+  inputRef?: Ref<HTMLInputElement>;
+};
+
+/** A money field: decimal keypad on a phone, the currency code at its end. */
+export function AmountInput({
+  value,
+  onChange,
+  onBlur,
+  currency,
+  disabled,
+  inputRef,
+  ...control
+}: AmountInputProps) {
+  return (
+    <div className="relative">
+      <TextInput
+        {...control}
+        ref={inputRef}
+        type="text"
+        inputMode="decimal"
+        autoComplete="off"
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onBlur}
+        className="num pr-14"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-medium text-ink/65"
+      >
+        {currency}
+      </span>
+    </div>
+  );
+}
+
+/** A select with its own chevron, so it looks the same on every phone. `compact` is for filters. */
+export function Select({
+  children,
+  compact = false,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+  return (
+    <div className="relative">
+      <select
+        {...props}
+        className={`${CONTROL} ${compact ? 'h-11 text-sm' : REGULAR} appearance-none pr-10`}
+      >
+        {children}
+      </select>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 20 20"
+        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-caspian"
+      >
+        <path
+          d="m5 8 5 5 5-5"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
     </div>
   );
 }
@@ -82,7 +170,7 @@ export function TextField({
   return (
     <Field label={label} hint={hint} error={error}>
       {(control) => (
-        <input
+        <TextInput
           {...control}
           type="text"
           value={value}
@@ -90,7 +178,7 @@ export function TextField({
           inputMode={inputMode}
           placeholder={placeholder}
           autoComplete="off"
-          className={`${FIELD_CLASS} ${borderFor(error)}${numeric ? ' num' : ''}`}
+          className={numeric ? 'num' : ''}
         />
       )}
     </Field>
@@ -112,34 +200,13 @@ export function SelectField({ label, value, onChange, options, hint, error }: Se
   return (
     <Field label={label} hint={hint} error={error}>
       {(control) => (
-        <div className="relative">
-          <select
-            {...control}
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${FIELD_CLASS} ${borderFor(error)} appearance-none pr-10`}
-          >
-            {options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-caspian"
-          >
-            <path
-              d="m5 8 5 5 5-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </div>
+        <Select {...control} value={value} onChange={(event) => onChange(event.target.value)}>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </Select>
       )}
     </Field>
   );

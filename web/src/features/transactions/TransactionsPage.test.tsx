@@ -2,7 +2,7 @@ import type { TransactionView } from '@board/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   ALL_ACCOUNTS,
@@ -731,6 +731,21 @@ describe('TransactionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    });
+
+    it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(transactionsRoutes(ROWS));
+      renderPage();
+      await user.click(await row(/Groceries/));
+      const amount = await screen.findByLabelText('Amount');
+      await user.clear(amount);
+      await user.paste(TOO_LARGE_AMOUNT);
+
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
+      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
     });
 
     it('asks for a date when it is cleared and sends nothing', async () => {

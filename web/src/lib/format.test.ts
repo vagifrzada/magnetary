@@ -1,5 +1,13 @@
+import type { AccountView } from '@board/shared';
 import { describe, expect, it } from 'vitest';
-import { formatDay, formatMonthName, formatSpentOfLimit } from './format';
+import {
+  accountLabel,
+  formatDay,
+  formatDayHeading,
+  formatMonthName,
+  formatMonthYear,
+  formatSpentOfLimit,
+} from './format';
 
 describe('formatDay', () => {
   it('writes a date as a short month and day', () => {
@@ -9,10 +17,24 @@ describe('formatDay', () => {
   });
 });
 
+describe('formatDayHeading', () => {
+  it('writes a date with its weekday', () => {
+    expect(formatDayHeading('2026-12-08')).toBe('Tue, Dec 8');
+    expect(formatDayHeading('2027-01-01')).toBe('Fri, Jan 1');
+  });
+});
+
 describe('formatMonthName', () => {
   it('writes a month by its full name', () => {
     expect(formatMonthName('2026-12')).toBe('December');
     expect(formatMonthName('2027-01')).toBe('January');
+  });
+});
+
+describe('formatMonthYear', () => {
+  it('writes a month by its full name and year', () => {
+    expect(formatMonthYear('2026-12')).toBe('December 2026');
+    expect(formatMonthYear('2027-01')).toBe('January 2027');
   });
 });
 
@@ -27,5 +49,24 @@ describe('formatSpentOfLimit', () => {
 
   it('groups thousands', () => {
     expect(formatSpentOfLimit(123456, 150000, 'AZN')).toBe('1,234.56 / 1,500.00 ₼');
+  });
+});
+
+describe('accountLabel', () => {
+  const account = (name: string): AccountView => ({
+    id: 'acc',
+    name,
+    type: 'bank',
+    currency: 'USD',
+    balanceMinor: 0,
+    archived: false,
+  });
+
+  it('adds the currency to a name that does not say it', () => {
+    expect(accountLabel(account('Cash'))).toBe('Cash (USD)');
+  });
+
+  it('keeps a name that already says the currency', () => {
+    expect(accountLabel(account('Kapital USD'))).toBe('Kapital USD');
   });
 });

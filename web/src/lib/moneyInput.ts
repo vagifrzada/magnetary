@@ -1,5 +1,8 @@
 import { parseMoneyInput } from '@board/shared';
 
+/** What an amount field says when its text is no amount. */
+export const AMOUNT_MESSAGE = 'Enter an amount like 12.50.';
+
 /** Whatever `parseMoneyInput` makes of the text, with an amount too large to store counted as invalid. */
 function parseUnsigned(raw: string): string | null {
   try {

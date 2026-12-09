@@ -19,12 +19,12 @@ import {
 } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { useCurrency } from '../../lib/currency';
+import { accountLabel } from '../../lib/format';
 import { parseAmountInput } from '../../lib/moneyInput';
+import { useAccounts, useAllCategories } from '../../lib/queries';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { useAccounts } from '../../lib/queries';
-import { accountLabel } from '../board/PayBillSheet';
 import { LoadError } from '../board/parts';
-import { useAllCategories, useCreateBill, useUpdateBill } from './hooks';
+import { useCreateBill, useUpdateBill } from './hooks';
 
 type BillSheetProps = {
   open: boolean;

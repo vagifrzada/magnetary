@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
-import { describeSaveError, fieldIssues } from './sheetErrors';
+import { describeDeleteError, describeSaveError, fieldIssues } from './sheetErrors';
 
 const FIELDS = ['name', 'amount'] as const;
 
@@ -80,5 +80,14 @@ describe('describeSaveError', () => {
       "Couldn't save. Try again.",
     );
     expect(describeSaveError(new Error('boom'), FIELDS).general).toBe("Couldn't save. Try again.");
+  });
+});
+
+describe('describeDeleteError', () => {
+  it('says the app is offline for a network failure and could not delete otherwise', () => {
+    expect(describeDeleteError(new ApiError(0, 'network'))).toBe(
+      "You're offline. Try again when you're back online.",
+    );
+    expect(describeDeleteError(new ApiError(500, 'internal'))).toBe("Couldn't delete. Try again.");
   });
 });

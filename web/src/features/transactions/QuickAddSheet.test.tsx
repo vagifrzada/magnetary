@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   ACCOUNTS,
@@ -455,6 +455,21 @@ describe('QuickAddSheet', () => {
       expect(amount).toHaveFocus();
     });
 
+    it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      const amount = await findAmount();
+      await user.click(amount);
+      await user.paste(TOO_LARGE_AMOUNT);
+      await user.click(chip('Groceries'));
+
+      await user.click(save());
+
+      expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
+      expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
+    });
+
     it('clears the message once a good amount is typed', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
@@ -833,6 +848,24 @@ describe('QuickAddSheet', () => {
         expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
       });
 
+      it('says it could not save when a validation answer names a field the sheet does not show', async () => {
+        const user = userEvent.setup();
+        mockApi(
+          quickAddRoutes({
+            [URLS.create]: jsonResponse(400, {
+              error: 'validation',
+              issues: [{ path: ['accountId'], message: 'Invalid UUID' }],
+            }),
+          }),
+        );
+        renderQuickAdd();
+        await fill(user, '12.50', 'Groceries');
+
+        await user.click(save());
+
+        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+      });
+
       it('clears the message when something is changed', async () => {
         const user = userEvent.setup();
         mockApi(quickAddRoutes({ [URLS.create]: jsonResponse(500, { error: 'internal' }) }));
@@ -962,6 +995,24 @@ describe('QuickAddSheet', () => {
       const paid = screen.getByLabelText('Amount paid');
       expect(paid).toHaveAttribute('aria-invalid', 'true');
       expect(screen.getAllByText('Enter an amount like 12.50.')).toHaveLength(1);
+      expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
+    });
+
+    it('shows the inline message for a pasted amount paid too large to store', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
+      renderQuickAdd();
+      await fill(user, '17', 'Groceries');
+      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.selectOptions(screen.getByLabelText('Currency'), 'EUR');
+      await user.click(screen.getByLabelText('Amount paid'));
+      await user.paste(TOO_LARGE_AMOUNT);
+
+      await user.click(save());
+
+      expect(screen.getByLabelText('Amount paid')).toHaveAccessibleDescription(
+        'Enter an amount like 12.50.',
+      );
       expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
     });
   });

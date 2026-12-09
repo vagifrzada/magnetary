@@ -3,10 +3,10 @@ import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'rea
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SelectField, SubmitButton, TextField } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
-import { parseAmountInput } from '../../lib/moneyInput';
+import { accountLabel } from '../../lib/format';
+import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
 import { bakuDate } from '../../lib/today';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { accountLabel } from '../board/PayBillSheet';
 import { useCryptoMove, useTransfer } from './hooks';
 
 type MoveMoneySheetProps = {
@@ -37,7 +37,6 @@ const KNOWN = {
   account_archived: { message: 'This account is archived.' },
   not_found: { message: 'That account no longer exists.' },
 };
-const AMOUNT_ERROR = 'Enter an amount like 12.50.';
 
 function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved: () => void }) {
   const [selected, setSelected] = useState<TabId>('between');
@@ -146,8 +145,8 @@ function TransferForm({ accounts, onSaved }: TabProps) {
     const amountOut = parseAmountInput(sent);
     const amountIn = sameCurrency ? amountOut : parseAmountInput(received);
     const found: Record<string, string> = {};
-    if (amountOut === null) found.amountOut = AMOUNT_ERROR;
-    if (amountIn === null) found.amountIn = AMOUNT_ERROR;
+    if (amountOut === null) found.amountOut = AMOUNT_MESSAGE;
+    if (amountIn === null) found.amountIn = AMOUNT_MESSAGE;
     errors.check(found);
     if (amountOut === null || amountIn === null) return;
 
@@ -242,7 +241,7 @@ function CryptoTab({
     event.preventDefault();
     if (sending.current) return;
     const amount = parseAmountInput(typed);
-    errors.check(amount === null ? { amount: AMOUNT_ERROR } : {});
+    errors.check(amount === null ? { amount: AMOUNT_MESSAGE } : {});
     if (amount === null) return;
 
     sending.current = true;

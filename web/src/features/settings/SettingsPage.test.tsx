@@ -2,7 +2,7 @@ import type { BillView, CategoryView } from '@board/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT, type Route } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   BILLS,
@@ -551,7 +551,7 @@ describe('Edit category', () => {
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
   });
 
-  it.each(['abc', '0', '1.234', '-5'])(
+  it.each(['abc', '0', '1.234', '-5', TOO_LARGE_AMOUNT])(
     'rejects the limit %s and clears the message when it is fixed',
     async (typed) => {
       const user = userEvent.setup();
@@ -1107,6 +1107,23 @@ describe('New bill', () => {
     );
     expect(within(dialog).getByLabelText('Due day')).toHaveAccessibleDescription(
       'Enter a day from 1 to 31.',
+    );
+    expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
+  });
+
+  it('shows the inline message for a pasted amount too large to store', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(server().routes);
+    renderSettings();
+    const dialog = await openNew(user);
+    await fillClaude(user, dialog);
+    await user.clear(within(dialog).getByLabelText('Amount'));
+    await user.paste(TOO_LARGE_AMOUNT);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+
+    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription(
+      'Enter an amount like 100.00.',
     );
     expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
   });

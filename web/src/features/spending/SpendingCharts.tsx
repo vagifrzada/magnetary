@@ -1,10 +1,10 @@
 import { formatMoney } from '@board/shared';
 import { useId } from 'react';
+import { formatMonthYear } from '../../lib/format';
 import {
   CATEGORY_COLORS,
   foldCategories,
   formatFullDate,
-  formatMonthYear,
   formatShortMonth,
   linePath,
   stackColumns,

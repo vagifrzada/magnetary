@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
+import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
   accountsServer,
@@ -746,6 +746,22 @@ describe('Set balance', () => {
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
 
+  it('shows the inline message for a pasted balance too large to store', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(accountsServer().routes);
+    renderAccounts();
+    const dialog = await openSetBalance(user, 'Pocket cash');
+    await user.click(within(dialog).getByLabelText('Real balance'));
+    await user.paste(TOO_LARGE_AMOUNT);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+
+    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription(
+      'Enter an amount like 1450.00.',
+    );
+    expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
+  });
+
   it.each([
     [
       '409 account_archived',
@@ -980,6 +996,23 @@ describe('Move money', () => {
     );
     expect(within(dialog).getByLabelText('Received')).toHaveAccessibleDescription(
       'AZN Enter an amount like 12.50.',
+    );
+    expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
+  });
+
+  it('shows the inline message for a pasted amount too large to store', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(accountsServer().routes);
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+    await user.click(within(dialog).getByLabelText('Sent'));
+    await user.paste(TOO_LARGE_AMOUNT);
+    await user.type(within(dialog).getByLabelText('Received'), '17');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription(
+      'USD Enter an amount like 12.50.',
     );
     expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
   });

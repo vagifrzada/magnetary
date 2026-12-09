@@ -58,3 +58,10 @@ export function describeSaveError(
   }
   return { fields: {}, general: GENERIC_SAVE_ERROR };
 }
+
+/** The line under a sheet's Delete button after a failed delete. */
+export function describeDeleteError(error: unknown): string {
+  return error instanceof ApiError && error.status === 0
+    ? OFFLINE_ERROR
+    : "Couldn't delete. Try again.";
+}

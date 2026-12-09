@@ -69,6 +69,21 @@ export function useCategories() {
   });
 }
 
+/** Every category, archived ones too, and the system one that corrections are filed under. */
+export function useAllCategories() {
+  return useQuery({
+    queryKey: [...queryKeys.categories, 'all'],
+    queryFn: () => api<CategoryView[]>('/api/categories?all=1'),
+  });
+}
+
+/** Money moved: the board, the account balances and the transaction lists are reloaded. */
+export function invalidateMoney(client: QueryClient): void {
+  for (const queryKey of [['board'], queryKeys.accounts, ['transactions']]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
 // Mutations. Each one refreshes its own list once it settles; paying a bill refreshes the board too.
 
 function refresh(client: QueryClient, key: QueryKey): void {

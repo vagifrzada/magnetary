@@ -8,7 +8,7 @@ import type {
 } from '@board/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
-import { queryKeys } from '../../lib/queries';
+import { invalidateMoney, queryKeys } from '../../lib/queries';
 
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
@@ -26,22 +26,12 @@ export function useAccountsList(currency: DisplayCurrency) {
   });
 }
 
-/** Changing money moves the net worth, the account balances and the transaction lists. */
-function useRefreshMoney() {
-  const client = useQueryClient();
-  return () => {
-    for (const queryKey of [['board'], queryKeys.accounts, ['transactions']]) {
-      void client.invalidateQueries({ queryKey });
-    }
-  };
-}
-
 export function useCreateAccount() {
-  const refreshMoney = useRefreshMoney();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: AccountCreate) =>
       api<AccountView>('/api/accounts', { method: 'POST', body }),
-    onSuccess: refreshMoney,
+    onSuccess: () => invalidateMoney(client),
   });
 }
 
@@ -60,27 +50,27 @@ export function useArchiveAccount() {
 }
 
 export function useSetBalance(accountId: string) {
-  const refreshMoney = useRefreshMoney();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: SetBalance) =>
       api<unknown>(`/api/accounts/${accountId}/set-balance`, { method: 'POST', body }),
-    onSuccess: refreshMoney,
+    onSuccess: () => invalidateMoney(client),
   });
 }
 
 export function useTransfer() {
-  const refreshMoney = useRefreshMoney();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: TransferCreate) => api<unknown>('/api/transfers', { method: 'POST', body }),
-    onSuccess: refreshMoney,
+    onSuccess: () => invalidateMoney(client),
   });
 }
 
 export function useCryptoMove() {
-  const refreshMoney = useRefreshMoney();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: CryptoMoveCreate) =>
       api<unknown>('/api/crypto-moves', { method: 'POST', body }),
-    onSuccess: refreshMoney,
+    onSuccess: () => invalidateMoney(client),
   });
 }

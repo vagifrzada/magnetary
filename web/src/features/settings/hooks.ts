@@ -10,14 +10,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { queryKeys } from '../../lib/queries';
 
-/** Every category, archived ones too; the screens pick the groups they need. */
-export function useAllCategories() {
-  return useQuery({
-    queryKey: [...queryKeys.categories, 'all'],
-    queryFn: () => api<CategoryView[]>('/api/categories?all=1'),
-  });
-}
-
 export function useBills() {
   return useQuery({
     queryKey: ['bills'],

@@ -3,23 +3,12 @@ import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from 'mot
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useToast } from '../../components/Toast';
+import { formatDayHeading } from '../../lib/format';
 import { useDay } from '../../lib/queries';
 import { useToday } from '../../lib/useToday';
 import { AddTodo, NoteField, TodoRow } from '../board/TodayList';
 import { LoadError, Section, SkeletonRows } from '../board/parts';
 import { useReorderDay } from './hooks';
-
-const dateFormatter = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-
-/** '2026-12-07' → 'Mon, Dec 7' */
-function formatWeekdayDay(date: string): string {
-  return dateFormatter.format(new Date(`${date}T00:00:00Z`));
-}
 
 /** The date if it is a real calendar day written as YYYY-MM-DD, else null. */
 function validDate(value: string | null): string | null {
@@ -60,7 +49,7 @@ export function DaysPage() {
             onClick={() => go(addDays(date, -1))}
           />
           <h2 className="min-w-0 text-center text-2xl font-semibold tracking-tight text-ink">
-            {formatWeekdayDay(date)}
+            {formatDayHeading(date)}
             {relative && (
               <span className="block text-base font-medium text-ink/65">{relative}</span>
             )}
