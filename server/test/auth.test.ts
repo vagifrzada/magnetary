@@ -201,6 +201,28 @@ describe('sessions and the password', () => {
     expect((await request(restarted).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
   });
 
+  it('removes the sessions of an old password at login, so putting the old hash back does not revive them', async () => {
+    const { app, deps } = await setup();
+    const oldCookie = await loginCookie(app);
+    const newHash = await hashPassword('another-pass', 4);
+    const underNew = createApp({ ...deps, passwordHash: newHash });
+    expect((await request(underNew).post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
+
+    const rows = await deps.db.select().from(sessions);
+    expect(rows.map((row) => row.passwordFingerprint)).toEqual([passwordFingerprint(newHash)]);
+
+    const underOld = createApp({ ...deps });
+    expect((await request(underOld).get('/api/auth/me').set('cookie', oldCookie)).status).toBe(401);
+  });
+
+  it('keeps the other sessions of the current password when someone logs in', async () => {
+    const { app, deps } = await setup();
+    const first = await loginCookie(app);
+    await loginCookie(app);
+    expect(await deps.db.select().from(sessions)).toHaveLength(2);
+    expect((await request(app).get('/api/auth/me').set('cookie', first)).status).toBe(200);
+  });
+
   it('lets the owner log in again under the new password', async () => {
     const { deps } = await setup();
     const newHash = await hashPassword('another-pass', 4);

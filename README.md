@@ -57,7 +57,8 @@ file.
 A login lasts 90 days. Changing the password ends every session: put the new hash in
 `BOARD_PASSWORD_HASH`, restart the server, and everybody (including you) logs in again with the new
 password. Each session remembers a short fingerprint of the hash it was made under, and the server
-rejects a session whose fingerprint no longer matches.
+rejects a session whose fingerprint no longer matches. The next login deletes those old sessions, so
+putting an old hash back does not bring them to life.
 
 To log everybody out without changing the password (a lost phone, say):
 

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt, lte } from 'drizzle-orm';
+import { and, eq, gt, lte, ne, or } from 'drizzle-orm';
 import type { RequestHandler } from 'express';
 import type { AppDeps } from '../app';
 import type { Db } from '../db/client';
@@ -22,13 +22,19 @@ export function passwordFingerprint(passwordHash: string): string {
   return createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);
 }
 
-/** Starts a session and returns its token for the cookie. Expired sessions are swept on the way. */
+/**
+ * Starts a session and returns its token for the cookie. Expired sessions, and those made under another
+ * password, are swept on the way, so putting an old password hash back never revives them.
+ */
 export async function createSession(db: Db, now: Date, passwordHash: string): Promise<string> {
   const token = randomBytes(32).toString('base64url');
-  await db.delete(sessions).where(lte(sessions.expiresAt, now));
+  const fingerprint = passwordFingerprint(passwordHash);
+  await db
+    .delete(sessions)
+    .where(or(lte(sessions.expiresAt, now), ne(sessions.passwordFingerprint, fingerprint)));
   await db.insert(sessions).values({
     tokenHash: hashToken(token),
-    passwordFingerprint: passwordFingerprint(passwordHash),
+    passwordFingerprint: fingerprint,
     expiresAt: new Date(now.getTime() + SESSION_TTL_MS),
   });
   return token;
