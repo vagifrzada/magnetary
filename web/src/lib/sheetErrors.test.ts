@@ -40,7 +40,7 @@ describe('describeSaveError', () => {
     const error = new ApiError(400, 'validation', [{ path: ['other'], message: 'x' }]);
     expect(describeSaveError(error, FIELDS)).toEqual({
       fields: {},
-      general: "Couldn't save. Try again.",
+      general: 'Couldn’t save. Try again.',
     });
   });
 
@@ -68,26 +68,26 @@ describe('describeSaveError', () => {
 
   it('says the app is offline for a network failure and rates are missing for a 503', () => {
     expect(describeSaveError(new ApiError(0, 'network'), FIELDS).general).toBe(
-      "You're offline. Try again when you're back online.",
+      'You’re offline. Try again when you’re back online.',
     );
     expect(describeSaveError(new ApiError(503, 'rates_missing'), FIELDS).general).toBe(
-      "Exchange rates aren't loaded yet. Try again in a minute.",
+      'Exchange rates aren’t loaded yet. Try again in a minute.',
     );
   });
 
   it('uses the generic message for anything else', () => {
     expect(describeSaveError(new ApiError(500, 'internal'), FIELDS).general).toBe(
-      "Couldn't save. Try again.",
+      'Couldn’t save. Try again.',
     );
-    expect(describeSaveError(new Error('boom'), FIELDS).general).toBe("Couldn't save. Try again.");
+    expect(describeSaveError(new Error('boom'), FIELDS).general).toBe('Couldn’t save. Try again.');
   });
 });
 
 describe('describeDeleteError', () => {
   it('says the app is offline for a network failure and could not delete otherwise', () => {
     expect(describeDeleteError(new ApiError(0, 'network'))).toBe(
-      "You're offline. Try again when you're back online.",
+      'You’re offline. Try again when you’re back online.',
     );
-    expect(describeDeleteError(new ApiError(500, 'internal'))).toBe("Couldn't delete. Try again.");
+    expect(describeDeleteError(new ApiError(500, 'internal'))).toBe('Couldn’t delete. Try again.');
   });
 });

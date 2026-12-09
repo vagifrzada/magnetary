@@ -1,8 +1,8 @@
 import { ApiError } from './api';
 
-export const GENERIC_SAVE_ERROR = "Couldn't save. Try again.";
-export const OFFLINE_ERROR = "You're offline. Try again when you're back online.";
-export const RATES_MISSING_ERROR = "Exchange rates aren't loaded yet. Try again in a minute.";
+export const GENERIC_SAVE_ERROR = 'Couldn’t save. Try again.';
+export const OFFLINE_ERROR = 'You’re offline. Try again when you’re back online.';
+export const RATES_MISSING_ERROR = 'Exchange rates aren’t loaded yet. Try again in a minute.';
 
 /** What to say for a server error code that a sheet knows about; `field` puts it next to that field. */
 export type KnownErrors = Record<string, { message: string; field?: string }>;
@@ -63,5 +63,5 @@ export function describeSaveError(
 export function describeDeleteError(error: unknown): string {
   return error instanceof ApiError && error.status === 0
     ? OFFLINE_ERROR
-    : "Couldn't delete. Try again.";
+    : 'Couldn’t delete. Try again.';
 }

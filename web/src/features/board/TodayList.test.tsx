@@ -29,7 +29,7 @@ async function findToday() {
 }
 
 describe('TodayList', () => {
-  it("lists today's to-dos and tags a carried one with the day it came from", async () => {
+  it('lists today’s to-dos and tags a carried one with the day it came from', async () => {
     mockApi(boardRoutes());
     renderBoard();
 
@@ -72,14 +72,14 @@ describe('TodayList', () => {
     renderBoard();
 
     const today = await findToday();
-    expect(await within(today).findByText("Couldn't load this section.")).toBeInTheDocument();
+    expect(await within(today).findByText('Couldn’t load this section.')).toBeInTheDocument();
     expect(await screen.findByRole('region', { name: 'Net worth' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
 
     await user.click(within(today).getByRole('button', { name: 'Try again' }));
 
     expect(await within(today).findByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(within(today).queryByText("Couldn't load this section.")).not.toBeInTheDocument();
+    expect(within(today).queryByText('Couldn’t load this section.')).not.toBeInTheDocument();
   });
 
   it('says how to start when the day has no to-dos', async () => {
@@ -218,7 +218,7 @@ describe('TodayList', () => {
 
       await user.click(gym);
 
-      expect(await screen.findByText("Couldn't update the to-do. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
       await waitFor(() =>
         expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute(
           'aria-checked',
@@ -325,7 +325,7 @@ describe('TodayList', () => {
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
-      expect(await screen.findByText("Couldn't delete the to-do. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t delete the to-do. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeEnabled();
     });
@@ -413,7 +413,7 @@ describe('TodayList', () => {
 
       await user.type(input, 'Buy milk{Enter}');
 
-      expect(await screen.findByText("Couldn't add the to-do. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t add the to-do. Try again.')).toBeInTheDocument();
       expect(input).toHaveValue('Buy milk');
       expect(screen.queryByRole('checkbox', { name: 'Buy milk' })).not.toBeInTheDocument();
     });
@@ -425,7 +425,7 @@ describe('TodayList', () => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
     }
 
-    it("shows the day's note", async () => {
+    it('shows the day’s note', async () => {
       mockApi(boardRoutes());
       renderBoard();
 
@@ -468,7 +468,7 @@ describe('TodayList', () => {
       await vi.advanceTimersByTimeAsync(600);
 
       await vi.waitFor(() =>
-        expect(screen.getByText("Couldn't save the note. Try again.")).toBeInTheDocument(),
+        expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument(),
       );
       expect(note).toHaveValue('Call Murad');
     });

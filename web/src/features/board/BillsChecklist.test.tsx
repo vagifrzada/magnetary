@@ -140,7 +140,7 @@ describe('BillsChecklist', () => {
     renderBoard();
 
     const bills = await findBills();
-    expect(await within(bills).findByText("Couldn't load this section.")).toBeInTheDocument();
+    expect(await within(bills).findByText('Couldn’t load this section.')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Limits' })).toBeInTheDocument();
 
@@ -182,7 +182,7 @@ describe('BillsChecklist', () => {
       ).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)']);
     });
 
-    it("prefills the bill's own account", async () => {
+    it('prefills the bill’s own account', async () => {
       const user = userEvent.setup();
       mockApi(boardRoutes());
       renderBoard();
@@ -204,7 +204,7 @@ describe('BillsChecklist', () => {
       expect(within(sheet).getByRole('combobox', { name: 'Paid from' })).toHaveValue('acc-azn');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in AZN' });
       expect(amount).toHaveValue('');
-      expect(amount).toHaveAttribute('placeholder', "Converted at today's rate");
+      expect(amount).toHaveAttribute('placeholder', 'Converted at today’s rate');
     });
 
     it('refills the amount when an account in the bill currency is picked', async () => {
@@ -333,7 +333,7 @@ describe('BillsChecklist', () => {
       const sheet = await openPaySheet(user, 'Internet');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in USD' });
       expect(amount).toHaveValue('');
-      expect(amount).toHaveAttribute('placeholder', "Converted at today's rate");
+      expect(amount).toHaveAttribute('placeholder', 'Converted at today’s rate');
 
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
@@ -433,8 +433,8 @@ describe('BillsChecklist', () => {
 
     it.each([
       [409, 'already_paid', 'This bill is already marked paid.'],
-      [503, 'rates_missing', "Exchange rates aren't loaded yet. Enter the amount yourself."],
-      [500, 'internal', "Couldn't mark it paid. Try again."],
+      [503, 'rates_missing', 'Exchange rates aren’t loaded yet. Enter the amount yourself.'],
+      [500, 'internal', 'Couldn’t mark it paid. Try again.'],
     ])(
       'keeps the sheet open and explains a %i %s under the button',
       async (status, code, message) => {
@@ -496,7 +496,7 @@ describe('BillsChecklist', () => {
       renderBoard();
 
       const sheet = await openPaySheet(user, 'Claude');
-      expect(await within(sheet).findByText("Couldn't load your accounts.")).toBeInTheDocument();
+      expect(await within(sheet).findByText('Couldn’t load your accounts.')).toBeInTheDocument();
       serverUp = true;
       await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
 
@@ -568,7 +568,7 @@ describe('BillsChecklist', () => {
 
       await user.click(spotify);
 
-      expect(await screen.findByText("Couldn't undo the payment. Try again.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t undo the payment. Try again.')).toBeInTheDocument();
       await waitFor(() =>
         expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute(
           'aria-checked',

@@ -40,7 +40,7 @@ export function SpendingPage() {
       ) : spending.isError ? (
         <Section title="By category">
           <LoadError
-            message={loadErrorMessage(spending.error, "Couldn't load spending.")}
+            message={loadErrorMessage(spending.error, 'Couldn’t load spending.')}
             onRetry={() => void spending.refetch()}
             retrying={spending.isFetching}
           />
@@ -60,7 +60,7 @@ export function SpendingPage() {
           <NetWorthLine data={networth.data} />
         ) : networth.isError ? (
           <LoadError
-            message={loadErrorMessage(networth.error, "Couldn't load net worth history.")}
+            message={loadErrorMessage(networth.error, 'Couldn’t load net worth history.')}
             onRetry={() => void networth.refetch()}
             retrying={networth.isFetching}
           />

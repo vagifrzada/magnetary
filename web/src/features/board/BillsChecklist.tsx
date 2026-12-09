@@ -49,7 +49,7 @@ export function BillsChecklist({ month, today, comingUp }: BillsChecklistProps) 
         )
       ) : checklist.isError ? (
         <LoadError
-          message="Couldn't load this section."
+          message="Couldn’t load this section."
           onRetry={() => void checklist.refetch()}
           retrying={checklist.isFetching}
         />
@@ -81,7 +81,7 @@ function BillRow({ bill, month, overdue, paidFrom, onPay }: BillRowProps) {
       onPay(bill);
       return;
     }
-    unpay.mutate(bill.billId, { onError: () => toast("Couldn't undo the payment. Try again.") });
+    unpay.mutate(bill.billId, { onError: () => toast('Couldn’t undo the payment. Try again.') });
   }
 
   // The stored payment is an expense, so its amount is negative; the row shows what left the account.

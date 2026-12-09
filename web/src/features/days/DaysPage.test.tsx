@@ -259,14 +259,14 @@ describe('DaysPage: states', () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(500, { error: 'internal' }) });
     renderDays();
 
-    expect(await screen.findByText("Couldn't load this day.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load this day.')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
 
     mockApi({ [dayUrl(TODAY)]: server.route });
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load this day.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this day.')).not.toBeInTheDocument();
   });
 
   it('shows the board copy for an empty today', async () => {
@@ -388,7 +388,7 @@ describe('DaysPage: items', () => {
 
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
-    expect(await screen.findByText("Couldn't update the to-do. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked(),
     );
@@ -622,7 +622,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
@@ -643,7 +643,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(loads).toBe(2));
     expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
     reload(jsonResponse(200, day('2026-12-07', OWN)));
@@ -660,7 +660,7 @@ describe('DaysPage: order', () => {
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    expect(await screen.findByText("Couldn't save the order. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
 });

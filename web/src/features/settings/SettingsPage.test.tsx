@@ -25,7 +25,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const OFFLINE = "You're offline. Try again when you're back online.";
+const OFFLINE = 'You’re offline. Try again when you’re back online.';
 
 type User = ReturnType<typeof userEvent.setup>;
 
@@ -58,12 +58,12 @@ function server() {
 }
 
 const FAILURES: [string, Route, string][] = [
-  ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+  ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
   ['a network failure', new Error('offline'), OFFLINE],
   [
     '503 rates_missing',
     jsonResponse(503, { error: 'rates_missing' }),
-    "Exchange rates aren't loaded yet. Try again in a minute.",
+    'Exchange rates aren’t loaded yet. Try again in a minute.',
   ],
 ];
 
@@ -102,14 +102,14 @@ describe('SettingsPage states', () => {
     );
     renderSettings();
 
-    expect(await screen.findByText("Couldn't load your categories.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
     expect(await findRow('Claude')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your bills.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load your bills.')).not.toBeInTheDocument();
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await findRow('Groceries')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your categories.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load your categories.')).not.toBeInTheDocument();
   });
 
   it('says the bills did not load, keeps the categories, and loads them on Try again', async () => {
@@ -123,13 +123,13 @@ describe('SettingsPage states', () => {
     );
     renderSettings();
 
-    expect(await screen.findByText("Couldn't load your bills.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your bills.')).toBeInTheDocument();
     expect(await findRow('Groceries')).toBeInTheDocument();
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await findRow('Claude')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your bills.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load your bills.')).not.toBeInTheDocument();
   });
 
   it('says both did not load when the network fails', async () => {
@@ -141,8 +141,8 @@ describe('SettingsPage states', () => {
     );
     renderSettings();
 
-    expect(await screen.findByText("Couldn't load your categories.")).toBeInTheDocument();
-    expect(await screen.findByText("Couldn't load your bills.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your bills.')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
   });
 
@@ -278,7 +278,7 @@ describe('Categories and limits list', () => {
     await user.click(await screen.findByRole('button', { name: 'Unarchive Gifts' }));
 
     expect(await within(await findRow('Gifts')).findByRole('alert')).toHaveTextContent(
-      "Couldn't unarchive. Try again.",
+      'Couldn’t unarchive. Try again.',
     );
   });
 
@@ -620,7 +620,7 @@ describe('Edit category', () => {
     [
       '400 system_category',
       jsonResponse(400, { error: 'system_category' }),
-      "That category can't be changed.",
+      'That category can’t be changed.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That category no longer exists.'],
     ...FAILURES,
@@ -648,11 +648,11 @@ describe('Edit category', () => {
     const dialog = await openEdit(user, 'Groceries');
 
     await user.click(within(dialog).getByRole('button', { name: 'Archive category' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove limit' }));
     await waitFor(() =>
-      expect(within(dialog).getByRole('alert')).toHaveTextContent("Couldn't save. Try again."),
+      expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t save. Try again.'),
     );
   });
 
@@ -1060,7 +1060,7 @@ describe('New bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
     expect(within(dialog).getByLabelText('Due month')).toHaveAccessibleDescription(
-      "Pick the month it's due.",
+      'Pick the month it’s due.',
     );
     expect(within(dialog).getByLabelText('Due month')).toBeInvalid();
     expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
@@ -1273,7 +1273,7 @@ describe('New bill', () => {
     renderSettings();
     const dialog = await openNew(user);
 
-    expect(await within(dialog).findByText("Couldn't load your accounts.")).toBeInTheDocument();
+    expect(await within(dialog).findByText('Couldn’t load your accounts.')).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Name')).toBeInTheDocument();
     failing = false;
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
@@ -1295,7 +1295,7 @@ describe('New bill', () => {
     await findRow('Claude');
     const dialog = await openSheet(user, 'New bill', 'New bill');
 
-    expect(await within(dialog).findByText("Couldn't load your categories.")).toBeInTheDocument();
+    expect(await within(dialog).findByText('Couldn’t load your categories.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Add bill' })).not.toBeInTheDocument();
     failing = false;
     await user.click(within(dialog).getByRole('button', { name: 'Try again' }));
@@ -1421,7 +1421,7 @@ describe('Edit bill', () => {
     await user.click(within(dialog).getByRole('radio', { name: 'Yearly' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(within(dialog).getByLabelText('Due month')).toHaveAccessibleDescription(
-      "Pick the month it's due.",
+      'Pick the month it’s due.',
     );
     expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(0);
 
@@ -1732,7 +1732,7 @@ describe('Typing while a save is in flight', () => {
       pending.resolve(jsonResponse(500, { error: 'internal' }));
 
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        "Couldn't save. Try again.",
+        'Couldn’t save. Try again.',
       );
       expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: button }));
@@ -1775,7 +1775,7 @@ describe('Log out', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Log out' }));
 
-    expect(await screen.findByText("Couldn't log out. Try again.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t log out. Try again.')).toBeInTheDocument();
     expect(screen.queryByText('Login page')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
   });

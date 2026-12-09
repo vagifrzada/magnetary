@@ -536,14 +536,14 @@ describe('SpendingPage: loading and errors', () => {
     mockApi(routes({ [SPENDING_USD]: jsonResponse(500, { error: 'internal' }) }));
     renderSpending();
 
-    expect(await screen.findByText("Couldn't load spending.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load spending.')).toBeInTheDocument();
     expect(await screen.findByRole('img', { name: /Net worth/ })).toBeInTheDocument();
 
     mockApi(routes());
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load spending.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load spending.')).not.toBeInTheDocument();
   });
 
   it('asks the owner to wait when exchange rates are missing', async () => {
@@ -556,7 +556,7 @@ describe('SpendingPage: loading and errors', () => {
     renderSpending();
 
     expect(
-      await screen.findAllByText("Exchange rates aren't loaded yet. Try again in a minute."),
+      await screen.findAllByText('Exchange rates aren’t loaded yet. Try again in a minute.'),
     ).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
   });
@@ -568,7 +568,7 @@ describe('SpendingPage: loading and errors', () => {
 
     const section = await screen.findByRole('region', { name: 'Net worth' });
     expect(
-      await within(section).findByText("Couldn't load net worth history."),
+      await within(section).findByText('Couldn’t load net worth history.'),
     ).toBeInTheDocument();
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
     const second = mockApi(routes());
@@ -584,6 +584,6 @@ describe('SpendingPage: loading and errors', () => {
     mockApi(routes({ [SPENDING_USD]: new Error('offline') }));
     renderSpending();
 
-    expect(await screen.findByText("Couldn't load spending.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load spending.')).toBeInTheDocument();
   });
 });

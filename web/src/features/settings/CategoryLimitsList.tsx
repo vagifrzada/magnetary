@@ -63,7 +63,7 @@ export function CategoryLimitsList() {
       {categories.data === undefined ? (
         categories.isError ? (
           <LoadError
-            message="Couldn't load your categories."
+            message="Couldn’t load your categories."
             onRetry={() => void categories.refetch()}
             retrying={categories.isFetching}
           />
@@ -139,7 +139,7 @@ export function CategoryLimitsList() {
 function unarchiveError(error: unknown): string {
   return error instanceof ApiError && error.status === 0
     ? OFFLINE_ERROR
-    : "Couldn't unarchive. Try again.";
+    : 'Couldn’t unarchive. Try again.';
 }
 
 type CategoryGroupProps = {
@@ -194,7 +194,7 @@ const LIMIT_CURRENCIES = DISPLAY_CURRENCIES.map((code) => ({ value: code, label:
 const FIELDS = ['name', 'limitAmount'];
 const KNOWN = {
   duplicate_name: { message: 'A category with that name already exists.', field: 'name' },
-  system_category: { message: "That category can't be changed." },
+  system_category: { message: 'That category can’t be changed.' },
   not_found: { message: 'That category no longer exists.' },
 };
 

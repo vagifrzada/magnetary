@@ -124,7 +124,7 @@ export function TransactionsPage() {
 
       {failed.length > 0 ? (
         <LoadError
-          message="Couldn't load your transactions."
+          message="Couldn’t load your transactions."
           onRetry={() => failed.forEach((query) => void query.refetch())}
           retrying={failed.some((query) => query.isFetching)}
         />

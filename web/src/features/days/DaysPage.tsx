@@ -118,7 +118,7 @@ function DayList({ date, today }: { date: string; today: string }) {
         <DayContent date={date} today={today} items={day.data.items} note={day.data.note} />
       ) : day.isError ? (
         <LoadError
-          message="Couldn't load this day."
+          message="Couldn’t load this day."
           onRetry={() => void day.refetch()}
           retrying={day.isFetching}
         />
@@ -193,7 +193,7 @@ function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
     }
     setPending(next);
     reorder.mutate(next, {
-      onError: () => toast("Couldn't save the order. Try again."),
+      onError: () => toast('Couldn’t save the order. Try again.'),
       onSettled: () => setPending(null),
     });
   }

@@ -33,7 +33,7 @@ function LogOut() {
     } catch (error) {
       // A 401 means the session had already ended, which is all logging out asks for.
       if (!(error instanceof ApiError && error.status === 401)) {
-        toast("Couldn't log out. Try again.");
+        toast('Couldn’t log out. Try again.');
         setPending(false);
         return;
       }

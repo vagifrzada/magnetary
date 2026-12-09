@@ -40,7 +40,7 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
         {accounts.data === undefined ? (
           accounts.isError ? (
             <LoadError
-              message="Couldn't load your accounts."
+              message="Couldn’t load your accounts."
               onRetry={() => void accounts.refetch()}
               retrying={accounts.isFetching}
             />
@@ -76,9 +76,9 @@ function payErrorMessage(error: Error): string {
   if (error instanceof ApiError && error.code === 'already_paid')
     return 'This bill is already marked paid.';
   if (error instanceof ApiError && error.code === 'rates_missing') {
-    return "Exchange rates aren't loaded yet. Enter the amount yourself.";
+    return 'Exchange rates aren’t loaded yet. Enter the amount yourself.';
   }
-  return "Couldn't mark it paid. Try again.";
+  return 'Couldn’t mark it paid. Try again.';
 }
 
 type PayFormProps = {
@@ -154,7 +154,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
         onChange={typeAmount}
         error={amountError}
         inputMode="decimal"
-        placeholder={account.currency === bill.currency ? undefined : "Converted at today's rate"}
+        placeholder={account.currency === bill.currency ? undefined : 'Converted at today’s rate'}
         numeric
       />
       <SubmitButton pending={pay.isPending} label="Mark paid" pendingLabel="Marking paid…" />

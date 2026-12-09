@@ -26,7 +26,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const OFFLINE = "You're offline. Try again when you're back online.";
+const OFFLINE = 'You’re offline. Try again when you’re back online.';
 const ANY_ID = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
 /** The ids the next new records get, in order. */
@@ -82,19 +82,19 @@ describe('AccountsPage states', () => {
     });
     renderAccounts();
 
-    expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
     failing = false;
     await user.click(screen.getByRole('button', { name: 'Try again' }));
 
     expect(await findRow('Kapital USD')).toBeInTheDocument();
-    expect(screen.queryByText("Couldn't load your accounts.")).not.toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load your accounts.')).not.toBeInTheDocument();
   });
 
   it('says the same when the network fails', async () => {
     mockApi({ [URLS.listUsd]: new Error('offline') });
     renderAccounts();
 
-    expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+    expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
@@ -295,7 +295,7 @@ describe('Archive and Unarchive', () => {
     const row = await findRow('Old wallet');
 
     await user.click(within(row).getByRole('button', { name: 'Archive Old wallet' }));
-    expect(await within(row).findByRole('alert')).toHaveTextContent("Couldn't archive. Try again.");
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Couldn’t archive. Try again.');
 
     failure = new Error('offline');
     await user.click(within(row).getByRole('button', { name: 'Archive Old wallet' }));
@@ -385,7 +385,7 @@ describe('Archive and Unarchive', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Unarchive Revolut EUR' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't unarchive. Try again.");
+    expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t unarchive. Try again.');
   });
 });
 
@@ -549,7 +549,7 @@ describe('New account', () => {
     await user.type(within(dialog).getByLabelText('Name'), 'Jar');
     await user.click(within(dialog).getByRole('button', { name: 'Add account' }));
 
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
     expect(screen.getByRole('dialog', { name: 'New account' })).toBeInTheDocument();
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Jar');
   });
@@ -787,7 +787,7 @@ describe('Set balance', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
     const user = userEvent.setup();
@@ -1061,7 +1061,7 @@ describe('Move money', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])(
     'keeps the sheet open and explains a failed transfer (%s)',
@@ -1147,7 +1147,7 @@ describe('Move money', () => {
     await user.type(within(dialog).getByLabelText('Amount'), '300');
 
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Saved')).toBeInTheDocument();
@@ -1351,7 +1351,7 @@ describe('Move money', () => {
       'This account is archived.',
     ],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ['500', jsonResponse(500, { error: 'internal' }), "Couldn't save. Try again."],
+    ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
   ])(
     'keeps the sheet open and explains a failed crypto move (%s)',
@@ -1525,7 +1525,7 @@ describe('Typing while a save is in flight', () => {
       pending.resolve(jsonResponse(500, { error: 'internal' }));
 
       expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        "Couldn't save. Try again.",
+        'Couldn’t save. Try again.',
       );
       expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: button }));

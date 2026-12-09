@@ -654,7 +654,7 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
         expect(screen.getByRole('dialog')).toBeInTheDocument();
         expect(save()).toBeEnabled();
         expect(onClose).not.toHaveBeenCalled();
@@ -685,7 +685,7 @@ describe('QuickAddSheet', () => {
         await user.click(save());
 
         expect(await screen.findByRole('alert')).toHaveTextContent(
-          "You're offline. Try again when you're back online.",
+          'You’re offline. Try again when you’re back online.',
         );
 
         await user.click(save());
@@ -798,11 +798,11 @@ describe('QuickAddSheet', () => {
 
       it.each([
         [409, 'account_archived', 'This account is archived.'],
-        [404, 'not_found', "That account doesn't exist anymore. Pick another."],
-        [400, 'unknown_category', "That category isn't available. Pick another."],
-        [400, 'category_kind_mismatch', "That category isn't available. Pick another."],
-        [503, 'rates_missing', "Exchange rates aren't loaded yet. Try again in a minute."],
-        [500, 'internal', "Couldn't save. Try again."],
+        [404, 'not_found', 'That account doesn’t exist anymore. Pick another.'],
+        [400, 'unknown_category', 'That category isn’t available. Pick another.'],
+        [400, 'category_kind_mismatch', 'That category isn’t available. Pick another.'],
+        [503, 'rates_missing', 'Exchange rates aren’t loaded yet. Try again in a minute.'],
+        [500, 'internal', 'Couldn’t save. Try again.'],
       ])('explains a %i %s answer', async (status, code, message) => {
         const user = userEvent.setup();
         mockApi(quickAddRoutes({ [URLS.create]: jsonResponse(status, { error: code }) }));
@@ -874,7 +874,7 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       });
 
       it('says it could not save when a validation answer names a field the sheet does not show', async () => {
@@ -892,7 +892,7 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't save. Try again.");
+        expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       });
 
       it('clears the message when something is changed', async () => {
@@ -1093,7 +1093,7 @@ describe('QuickAddSheet', () => {
       );
       renderQuickAdd();
 
-      expect(await screen.findByText("Couldn't load your accounts.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByLabelText('Amount')).toBeInTheDocument();
@@ -1112,7 +1112,7 @@ describe('QuickAddSheet', () => {
       );
       renderQuickAdd();
 
-      expect(await screen.findByText("Couldn't load your categories.")).toBeInTheDocument();
+      expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
       await user.click(screen.getByRole('button', { name: 'Try again' }));
 
       expect(await screen.findByLabelText('Amount')).toBeInTheDocument();

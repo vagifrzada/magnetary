@@ -84,8 +84,8 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
         <LoadError
           message={
             accounts.data === undefined
-              ? "Couldn't load your accounts."
-              : "Couldn't load your categories."
+              ? 'Couldn’t load your accounts.'
+              : 'Couldn’t load your categories.'
           }
           onRetry={() => void failed.refetch()}
           retrying={failed.isFetching}

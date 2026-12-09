@@ -51,7 +51,7 @@ export function TodayList({ date }: { date: string }) {
         </>
       ) : day.isError ? (
         <LoadError
-          message="Couldn't load this section."
+          message="Couldn’t load this section."
           onRetry={() => void day.refetch()}
           retrying={day.isFetching}
         />
@@ -76,7 +76,7 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
           onToggle={() =>
             toggle.mutate(
               { id: item.id, done: !item.done },
-              { onError: () => toast("Couldn't update the to-do. Try again.") },
+              { onError: () => toast('Couldn’t update the to-do. Try again.') },
             )
           }
         />
@@ -110,7 +110,7 @@ function DeleteTodo({ item }: { item: DayItemView }) {
     setAsked(false);
     remove.mutate(item.id, {
       onSuccess: () => toast('To-do deleted'),
-      onError: () => toast("Couldn't delete the to-do. Try again."),
+      onError: () => toast('Couldn’t delete the to-do. Try again.'),
       onSettled: () => {
         sending.current = false;
       },
@@ -161,7 +161,7 @@ export function AddTodo({ date }: { date: string }) {
     sending.current = true;
     add.mutate(trimmed, {
       onSuccess: () => setText(''),
-      onError: () => toast("Couldn't add the to-do. Try again."),
+      onError: () => toast('Couldn’t add the to-do. Try again.'),
       onSettled: () => {
         sending.current = false;
       },
@@ -220,7 +220,7 @@ export function NoteField({
   const save = useCallback(() => {
     clearTimeout(timer.current);
     if (unsaved.current === null) return;
-    mutate(unsaved.current, { onError: () => toast("Couldn't save the note. Try again.") });
+    mutate(unsaved.current, { onError: () => toast('Couldn’t save the note. Try again.') });
     unsaved.current = null;
   }, [mutate, toast]);
 

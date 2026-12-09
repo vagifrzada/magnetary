@@ -98,7 +98,7 @@ describe('router', () => {
     renderAt('/accounts');
 
     expect(
-      await screen.findByRole('heading', { name: "Can't reach the server" }),
+      await screen.findByRole('heading', { name: 'Can’t reach the server' }),
     ).toBeInTheDocument();
     expect(screen.getByText('Check your connection and try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -111,7 +111,7 @@ describe('router', () => {
     renderAt('/');
 
     expect(
-      await screen.findByRole('heading', { name: "Can't reach the server" }),
+      await screen.findByRole('heading', { name: 'Can’t reach the server' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
@@ -130,7 +130,7 @@ describe('router', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
     expect(
-      screen.queryByRole('heading', { name: "Can't reach the server" }),
+      screen.queryByRole('heading', { name: 'Can’t reach the server' }),
     ).not.toBeInTheDocument();
   });
 
@@ -143,7 +143,7 @@ describe('router', () => {
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', { name: 'Try again' })).toBeEnabled();
-    expect(screen.getByRole('heading', { name: "Can't reach the server" })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Can’t reach the server' })).toBeInTheDocument();
   });
 
   it('sends the visitor to the login page when Try again finds the session expired', async () => {

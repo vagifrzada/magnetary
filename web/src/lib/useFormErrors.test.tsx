@@ -51,7 +51,7 @@ describe('useFormErrors', () => {
     act(() => result.current.errors.changed('name'));
     await act(async () => settle(new ApiError(500, 'internal')));
 
-    await waitFor(() => expect(result.current.errors.general).toBe("Couldn't save. Try again."));
+    await waitFor(() => expect(result.current.errors.general).toBe('Couldn’t save. Try again.'));
   });
 
   it('clears an old failure when the person types after it', async () => {

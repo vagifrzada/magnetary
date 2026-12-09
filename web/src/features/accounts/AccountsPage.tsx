@@ -61,7 +61,7 @@ export function AccountsPage() {
       {accounts === undefined ? (
         list.isError ? (
           <LoadError
-            message="Couldn't load your accounts."
+            message="Couldn’t load your accounts."
             onRetry={() => void list.refetch()}
             retrying={list.isFetching}
           />
@@ -115,7 +115,7 @@ function archiveError(error: unknown, verb: 'archive' | 'unarchive'): string {
     if (error.code === 'balance_not_zero') return 'Set the balance to 0 before archiving.';
     if (error.status === 0) return OFFLINE_ERROR;
   }
-  return `Couldn't ${verb}. Try again.`;
+  return `Couldn’t ${verb}. Try again.`;
 }
 
 type AccountRowProps = {
