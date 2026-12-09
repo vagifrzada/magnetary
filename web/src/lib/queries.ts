@@ -9,6 +9,7 @@ import type {
   DisplayCurrency,
 } from '@board/shared';
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -31,6 +32,8 @@ export function useBoard(currency: DisplayCurrency) {
   return useQuery({
     queryKey: queryKeys.board(currency),
     queryFn: () => api<BoardView>(`/api/board?currency=${currency}`),
+    // The numbers roll from the old currency's board to the new one instead of blanking.
+    placeholderData: keepPreviousData,
   });
 }
 
@@ -66,11 +69,16 @@ export function useCategories() {
   });
 }
 
-// Mutations. Each one refreshes the board and its own list once it settles.
+// Mutations. Each one refreshes its own list once it settles; paying a bill refreshes the board too.
 
 function refresh(client: QueryClient, key: QueryKey): void {
-  void client.invalidateQueries({ queryKey: ['board'] });
   void client.invalidateQueries({ queryKey: key });
+}
+
+/** Bills feed the board's limits, left to spend and bill count, so paying or unpaying refreshes it too. */
+function refreshWithBoard(client: QueryClient, key: QueryKey): void {
+  void client.invalidateQueries({ queryKey: ['board'] });
+  refresh(client, key);
 }
 
 /** Shows a change in the cache at once and hands back what to restore if the request fails. */
@@ -146,7 +154,7 @@ export function usePayBill(month: string) {
         items?.map((item) => (item.billId === paid.billId ? paid : item)),
       ),
     // Also after a failure: "already paid" means the list on screen is out of date.
-    onSettled: () => refresh(client, key),
+    onSettled: () => refreshWithBoard(client, key),
   });
 }
 
@@ -161,6 +169,6 @@ export function useUnpayBill(month: string) {
         items.map((item) => (item.billId === billId ? { ...item, paid: null } : item)),
       ),
     onError: (_error, _billId, snapshot) => client.setQueryData(key, snapshot?.previous),
-    onSettled: () => refresh(client, key),
+    onSettled: () => refreshWithBoard(client, key),
   });
 }

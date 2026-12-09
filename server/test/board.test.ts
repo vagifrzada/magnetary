@@ -475,12 +475,58 @@ describe('GET /api/board', () => {
       expect((await board(ctx, 'AZN')).netWorth.changeMonthMinor).toBeNull();
     });
 
-    it('is null when the only snapshot is not on the last day of the previous month', async () => {
+    it('is null when the only snapshots are outside the previous month', async () => {
       const ctx = await setup();
       await createAccount(ctx);
-      await snapshot(ctx, '2026-11-29', 1000);
+      await snapshot(ctx, '2026-10-31', 1000);
       await snapshot(ctx, '2026-12-01', 1000);
       expect((await board(ctx, 'AZN')).netWorth.changeMonthMinor).toBeNull();
+    });
+
+    it('uses the latest snapshot of the previous month when the last day was missed', async () => {
+      const ctx = await setup();
+      await addRates(ctx);
+      await createAccount(ctx, { openingBalance: '340.00' });
+      await snapshot(ctx, '2026-11-28', 15000);
+      expect((await board(ctx, 'USD')).netWorth.changeMonthMinor).toBe(5000);
+    });
+
+    it('prefers the later of two snapshots in the previous month', async () => {
+      const ctx = await setup();
+      await addRates(ctx);
+      await createAccount(ctx, { openingBalance: '340.00' });
+      await snapshot(ctx, '2026-11-28', 15000);
+      await snapshot(ctx, '2026-11-30', 18000);
+      expect((await board(ctx, 'USD')).netWorth.changeMonthMinor).toBe(2000);
+    });
+
+    it('does not use a snapshot of an earlier month when the previous month has none', async () => {
+      const ctx = await setup();
+      await addRates(ctx);
+      await createAccount(ctx, { openingBalance: '340.00' });
+      await snapshot(ctx, '2026-10-31', 15000);
+      expect((await board(ctx, 'USD')).netWorth.changeMonthMinor).toBeNull();
+    });
+
+    it('never uses a snapshot of the current month, even next to an older one', async () => {
+      const ctx = await setup();
+      await addRates(ctx);
+      await createAccount(ctx, { openingBalance: '340.00' });
+      await snapshot(ctx, '2026-11-20', 15000);
+      await snapshot(ctx, '2026-12-01', 19000);
+      expect((await board(ctx, 'USD')).netWorth.changeMonthMinor).toBe(5000);
+    });
+
+    it('converts an earlier snapshot of the previous month at its own date', async () => {
+      const ctx = await setup();
+      await addRates(ctx, [
+        { date: '2026-11-28', aznPerUnit: 1.6 },
+        { date: '2026-11-30', aznPerUnit: 1.65 },
+        { date: '2026-12-01', aznPerUnit: 1.7 },
+      ]);
+      await createAccount(ctx, { openingBalance: '340.00' });
+      await snapshot(ctx, '2026-11-28', 10000);
+      expect((await board(ctx, 'AZN')).netWorth.changeMonthMinor).toBe(34000 - 16000);
     });
 
     it('is the current total minus the 2026-11-30 snapshot, in USD', async () => {

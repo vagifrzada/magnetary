@@ -1,5 +1,5 @@
 import type { ChecklistItem } from '@board/shared';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi, type Route } from '../../test-utils';
@@ -330,6 +330,29 @@ describe('BillsChecklist', () => {
       expect(amount).toHaveAttribute('aria-invalid', 'true');
       expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
       expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(0);
+    });
+
+    it('sends one payment when Mark paid is tapped twice in the same tick', async () => {
+      const user = userEvent.setup();
+      const pay = deferred();
+      const fetchMock = mockApi(
+        boardRoutes({ 'POST /api/bills/bill-claude/pay': () => pay.promise }),
+      );
+      renderBoard();
+      const sheet = await openPaySheet(user, 'Claude');
+      const button = within(sheet).getByRole('button', { name: 'Mark paid' });
+
+      fireEvent.click(button);
+      fireEvent.click(button);
+
+      await waitFor(() =>
+        expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(1),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(1);
+      pay.resolve(jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }));
+      expect(await screen.findByText('Marked paid')).toBeInTheDocument();
+      expect(screen.queryByText('This bill is already marked paid.')).not.toBeInTheDocument();
     });
 
     it('keeps Mark paid from sending twice while a payment is on its way', async () => {

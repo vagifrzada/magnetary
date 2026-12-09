@@ -16,13 +16,24 @@ export type Config = {
   secureCookies: boolean;
 };
 
+/** Throws when `timeZone` is not an IANA zone the runtime knows. */
+function assertTimeZone(timeZone: string): void {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone });
+  } catch {
+    throw new Error(`APP_TZ "${timeZone}" is not a valid time zone.`);
+  }
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   loadEnv();
   if (!env.DATABASE_URL) throw new Error('DATABASE_URL is not set. Copy .env.example to .env.');
+  const appTz = env.APP_TZ || 'Asia/Baku';
+  assertTimeZone(appTz);
   return {
     databaseUrl: env.DATABASE_URL,
     passwordHash: env.BOARD_PASSWORD_HASH ?? '',
-    appTz: env.APP_TZ || 'Asia/Baku',
+    appTz,
     port: Number(env.PORT || 4000),
     secureCookies: env.COOKIE_SECURE === 'true',
   };

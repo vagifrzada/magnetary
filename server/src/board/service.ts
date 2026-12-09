@@ -1,11 +1,18 @@
-import { addDays, lastDayOfMonth, monthOf, type BoardView, type CategoryView, type DisplayCurrency } from '@board/shared';
-import { and, asc, eq, gte, lte } from 'drizzle-orm';
+import { addDays, lastDayOfMonth, monthOf, type AccountView, type BoardView, type CategoryView, type DisplayCurrency } from '@board/shared';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { toAccountView, transactionTotals } from '../accounts/service';
 import { checklistFor } from '../bills/service';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
 import { loadRateBook } from '../fx/store';
 import { comingUp, computeLimits, leftToSpend, netWorth } from './compute';
+
+/** Every non-archived account with its current balance: opening balance plus its transactions. */
+export async function activeAccountViews(db: Db): Promise<AccountView[]> {
+  const totals = await transactionTotals(db);
+  const rows = await db.select().from(accounts).where(eq(accounts.archived, false));
+  return rows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
+}
 
 /** The board for the month `today` falls in, with every amount in `currency`. */
 export async function boardFor(db: Db, today: string, currency: DisplayCurrency): Promise<BoardView> {
@@ -54,16 +61,19 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
 
   const limits = computeLimits({ categories: categoryViews, expenses, unpaidBills, rates, today });
 
-  const totals = await transactionTotals(db);
-  const accountRows = await db.select().from(accounts).where(eq(accounts.archived, false));
-  const accountViews = accountRows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
-  const worth = netWorth(accountViews, rates, currency, today);
+  const worth = netWorth(await activeAccountViews(db), rates, currency, today);
 
-  // The snapshot of the last day of the previous month, valued in the display currency at its own date.
-  const snapshotDate = addDays(`${month}-01`, -1);
-  const [snapshot] = await db.select().from(networthSnapshots).where(eq(networthSnapshots.date, snapshotDate));
+  // The latest snapshot of the previous month (the last day's 23:55 run may have been missed), valued in the
+  // display currency at its own date.
+  const previousMonth = monthOf(addDays(`${month}-01`, -1));
+  const [snapshot] = await db
+    .select()
+    .from(networthSnapshots)
+    .where(and(gte(networthSnapshots.date, `${previousMonth}-01`), lte(networthSnapshots.date, `${previousMonth}-${lastDayOfMonth(previousMonth)}`)))
+    .orderBy(desc(networthSnapshots.date))
+    .limit(1);
   const changeMonthMinor = snapshot
-    ? worth.totalMinor - rates.convert(snapshot.totalUsdMinor, 'USD', currency, snapshotDate)
+    ? worth.totalMinor - rates.convert(snapshot.totalUsdMinor, 'USD', currency, snapshot.date)
     : null;
 
   return {
