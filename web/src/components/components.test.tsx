@@ -212,15 +212,19 @@ describe('WovenBar', () => {
 
     // However slow the machine, at no moment is a stitch further in than the one to its left.
     const outOfOrder: number[][] = [];
+    // And the stitches really are staggered: at some moment the first is clearly ahead of the last.
+    let staggered = false;
     await waitFor(
       () => {
         const now = opacities();
         if (now.some((opacity, i) => i > 0 && opacity > now[i - 1]!)) outOfOrder.push(now);
+        if (now[0]! > now.at(-1)! + 0.05) staggered = true;
         expect(now.every((opacity) => opacity === 1)).toBe(true);
       },
       { timeout: 3000, interval: 10 },
     );
     expect(outOfOrder).toEqual([]);
+    expect(staggered).toBe(true);
   });
 
   it('shows the segments at once under reduced motion even when asked to knit', () => {
