@@ -130,6 +130,7 @@ export type TransactionPatch = z.infer<typeof TransactionPatch>;
 
 export const TransferCreate = z
   .object({
+    id: Uuid.optional(),
     fromAccountId: Uuid,
     toAccountId: Uuid,
     amountOut: PositiveMoneyString,
@@ -145,6 +146,7 @@ export const TransferCreate = z
 export type TransferCreate = z.infer<typeof TransferCreate>;
 
 export const CryptoMoveCreate = z.object({
+  id: Uuid.optional(),
   accountId: Uuid,
   direction: z.enum(['from_crypto', 'to_crypto']),
   amount: PositiveMoneyString,

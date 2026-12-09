@@ -8,7 +8,7 @@ import {
   type TransactionView,
   type TransferCreate,
 } from '@board/shared';
-import { and, desc, eq, gte, lte } from 'drizzle-orm';
+import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../db/client';
 import { accounts, categories, transactions } from '../db/schema';
@@ -79,12 +79,34 @@ async function replay(db: Db, id: string, wanted: NewTransaction): Promise<Trans
   return toTransactionView(existing, (await getAccountOrThrow(db, existing.accountId)).currency);
 }
 
+/**
+ * Inserts `row`. When it carries an id that was posted before, answers with the stored row (`created` false)
+ * if the content matches, and 409 `id_conflict` if it does not.
+ */
+async function insertOnce(db: Db, row: NewTransaction): Promise<{ view: TransactionView; created: boolean }> {
+  const { id } = row;
+  if (id) {
+    const repeated = await replay(db, id, row);
+    if (repeated) return { view: repeated, created: false };
+  }
+  try {
+    return { view: await insertTransaction(db, row), created: true };
+  } catch (error) {
+    // A twin request with the same id won the race between the check above and the insert.
+    if (id && error instanceof HttpError && error.code === 'id_conflict') {
+      const repeated = await replay(db, id, row);
+      if (repeated) return { view: repeated, created: false };
+    }
+    throw error;
+  }
+}
+
 /** An expense or income. `created` is false when the same id was posted before with the same body. */
 export async function createExpenseOrIncome(
   db: Db,
   input: TransactionCreate,
 ): Promise<{ view: TransactionView; created: boolean }> {
-  const row: NewTransaction = {
+  return insertOnce(db, {
     id: input.id,
     accountId: input.accountId,
     kind: input.kind,
@@ -94,55 +116,72 @@ export async function createExpenseOrIncome(
     categoryId: input.categoryId,
     date: input.date,
     note: input.note ?? '',
-  };
-  if (input.id) {
-    const repeated = await replay(db, input.id, row);
-    if (repeated) return { view: repeated, created: false };
-  }
-  try {
-    return { view: await insertTransaction(db, row), created: true };
-  } catch (error) {
-    // A twin request with the same id won the race between the check above and the insert.
-    if (input.id && error instanceof HttpError && error.code === 'id_conflict') {
-      const repeated = await replay(db, input.id, row);
-      if (repeated) return { view: repeated, created: false };
-    }
-    throw error;
-  }
-}
-
-/** Two rows that share a transfer group, written in one database transaction. */
-export async function createTransfer(
-  db: Db,
-  input: TransferCreate,
-): Promise<{ out: TransactionView; in: TransactionView }> {
-  const amountOut = amountToMinor(input.amountOut, 'amountOut');
-  const amountIn = amountToMinor(input.amountIn, 'amountIn');
-  const transferGroupId = randomUUID();
-  const note = input.note ?? '';
-  return db.transaction(async (tx) => {
-    const out = await insertTransaction(tx, {
-      accountId: input.fromAccountId,
-      kind: 'transfer',
-      amountMinor: -amountOut,
-      date: input.date,
-      note,
-      transferGroupId,
-    });
-    const incoming = await insertTransaction(tx, {
-      accountId: input.toAccountId,
-      kind: 'transfer',
-      amountMinor: amountIn,
-      date: input.date,
-      note,
-      transferGroupId,
-    });
-    return { out, in: incoming };
   });
 }
 
-export async function createCryptoMove(db: Db, input: CryptoMoveCreate): Promise<TransactionView> {
-  return insertTransaction(db, {
+type TransferPair = { out: TransactionView; in: TransactionView };
+
+/** What a repeated transfer POST answers: the stored pair if the body matches it, else 409. */
+async function replayTransfer(db: DbExecutor, groupId: string, wanted: [NewTransaction, NewTransaction]): Promise<TransferPair | null> {
+  const rows = await db.select().from(transactions).where(eq(transactions.transferGroupId, groupId));
+  if (rows.length === 0) return null;
+  const out = rows.find((row) => row.amountMinor < 0);
+  const incoming = rows.find((row) => row.amountMinor > 0);
+  if (rows.length !== 2 || !out || !incoming || !sameContent(out, wanted[0]) || !sameContent(incoming, wanted[1])) {
+    throw new HttpError(409, 'id_conflict');
+  }
+  return {
+    out: toTransactionView(out, (await getAccountOrThrow(db, out.accountId)).currency),
+    in: toTransactionView(incoming, (await getAccountOrThrow(db, incoming.accountId)).currency),
+  };
+}
+
+/**
+ * Two rows that share a transfer group, written in one database transaction. The client `id` is the group id:
+ * posting the same id and body again answers with the stored pair (`created` false).
+ */
+export async function createTransfer(
+  db: Db,
+  input: TransferCreate,
+): Promise<{ view: TransferPair; created: boolean }> {
+  const transferGroupId = input.id ?? randomUUID();
+  const note = input.note ?? '';
+  const outRow: NewTransaction = {
+    accountId: input.fromAccountId,
+    kind: 'transfer',
+    amountMinor: -amountToMinor(input.amountOut, 'amountOut'),
+    date: input.date,
+    note,
+    transferGroupId,
+  };
+  const inRow: NewTransaction = {
+    accountId: input.toAccountId,
+    kind: 'transfer',
+    amountMinor: amountToMinor(input.amountIn, 'amountIn'),
+    date: input.date,
+    note,
+    transferGroupId,
+  };
+  return db.transaction(async (tx) => {
+    if (input.id) {
+      // Twin requests with the same id queue here, so the second one finds the first one's rows.
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${input.id}))`);
+      const repeated = await replayTransfer(tx, input.id, [outRow, inRow]);
+      if (repeated) return { view: repeated, created: false };
+    }
+    const out = await insertTransaction(tx, outRow);
+    const incoming = await insertTransaction(tx, inRow);
+    return { view: { out, in: incoming }, created: true };
+  });
+}
+
+/** A move to or from crypto. `created` is false when the same id was posted before with the same body. */
+export async function createCryptoMove(
+  db: Db,
+  input: CryptoMoveCreate,
+): Promise<{ view: TransactionView; created: boolean }> {
+  return insertOnce(db, {
+    id: input.id,
     accountId: input.accountId,
     kind: input.direction,
     amountMinor: signedAmount(input.direction, input.amount),

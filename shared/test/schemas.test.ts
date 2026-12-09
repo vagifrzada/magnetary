@@ -195,6 +195,11 @@ describe('TransferCreate', () => {
     expect(ok(TransferCreate, transfer)).toBe(true);
   });
 
+  it('takes an optional client id, which must be a uuid', () => {
+    expect(ok(TransferCreate, { ...transfer, id: uuidB })).toBe(true);
+    expect(ok(TransferCreate, { ...transfer, id: 'not-a-uuid' })).toBe(false);
+  });
+
   it('rejects a transfer to the same account', () => {
     const result = TransferCreate.safeParse({ ...transfer, toAccountId: uuidA });
     expect(result.success).toBe(false);
@@ -208,6 +213,12 @@ describe('CryptoMoveCreate', () => {
     expect(ok(CryptoMoveCreate, move)).toBe(true);
     expect(ok(CryptoMoveCreate, { ...move, direction: 'to_crypto', note: 'To Phantom' })).toBe(true);
     expect(ok(CryptoMoveCreate, { ...move, direction: 'income' })).toBe(false);
+  });
+
+  it('takes an optional client id, which must be a uuid', () => {
+    const move = { accountId: uuidA, direction: 'to_crypto', amount: '5', date: '2026-12-08' };
+    expect(ok(CryptoMoveCreate, { ...move, id: uuidB })).toBe(true);
+    expect(ok(CryptoMoveCreate, { ...move, id: 'nope' })).toBe(false);
   });
 });
 

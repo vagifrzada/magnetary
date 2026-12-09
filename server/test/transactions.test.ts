@@ -436,6 +436,110 @@ describe('POST /api/transfers', () => {
   });
 });
 
+describe('POST /api/transfers with a client id', () => {
+  async function twoAccounts(ctx: Ctx) {
+    const azn = await createAccount(ctx.agent, { name: 'Kapital AZN', openingBalance: '1500.00' });
+    const usd = await createAccount(ctx.agent, { name: 'Wise USD', currency: 'USD', openingBalance: '0.00' });
+    return { azn, usd };
+  }
+  const transferBody = (from: string, to: string, extra: Record<string, unknown> = {}) => ({
+    fromAccountId: from,
+    toAccountId: to,
+    amountOut: '170',
+    amountIn: '100',
+    date: TEST_TODAY,
+    note: 'top up',
+    ...extra,
+  });
+
+  it('uses the id as the transfer group id', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const id = randomUUID();
+    const res = await ctx.agent.post('/api/transfers').send(transferBody(azn.id, usd.id, { id }));
+    expect(res.status).toBe(201);
+    expect(res.body.out.transferGroupId).toBe(id);
+    expect(res.body.in.transferGroupId).toBe(id);
+  });
+
+  it('answers 200 with the same pair and creates nothing when the same body is posted again', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    const first = await ctx.agent.post('/api/transfers').send(body);
+    const second = await ctx.agent.post('/api/transfers').send(body);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(2);
+    expect(await balanceOf(ctx.deps.db, azn.id)).toBe(150000 - 17000);
+  });
+
+  it('answers 200 for a repeat even after an account was archived', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    await ctx.agent.post('/api/transfers').send(body).expect(201);
+    await archive(ctx, usd.id);
+    await ctx.agent.post('/api/transfers').send(body).expect(200);
+  });
+
+  it.each([
+    ['another amount going out', { amountOut: '171' }],
+    ['another amount coming in', { amountIn: '101' }],
+    ['another date', { date: '2026-12-01' }],
+    ['another note', { note: 'else' }],
+  ])('answers 409 id_conflict and changes nothing when the same id comes with %s', async (_name, change) => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    await ctx.agent.post('/api/transfers').send(body).expect(201);
+    const res = await ctx.agent.post('/api/transfers').send({ ...body, ...change });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('id_conflict');
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(2);
+  });
+
+  it('answers 409 id_conflict when the same id comes with the accounts swapped', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    await ctx.agent.post('/api/transfers').send(body).expect(201);
+    const res = await ctx.agent.post('/api/transfers').send({ ...body, fromAccountId: usd.id, toAccountId: azn.id });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('id_conflict');
+  });
+
+  it('creates one pair when the same id is posted twice at the same time', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    const [a, b] = await Promise.all([
+      ctx.agent.post('/api/transfers').send(body),
+      ctx.agent.post('/api/transfers').send(body),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(a.body).toEqual(b.body);
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(2);
+  });
+
+  it('lets the id be used again once the transfer was deleted', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const body = transferBody(azn.id, usd.id, { id: randomUUID() });
+    const first = await ctx.agent.post('/api/transfers').send(body).expect(201);
+    await ctx.agent.delete(`/api/transactions/${first.body.out.id}`).expect(204);
+    await ctx.agent.post('/api/transfers').send(body).expect(201);
+  });
+
+  it('rejects an id that is not a uuid with 400', async () => {
+    const ctx = await setup();
+    const { azn, usd } = await twoAccounts(ctx);
+    const res = await ctx.agent.post('/api/transfers').send(transferBody(azn.id, usd.id, { id: 'abc' }));
+    expect(res.status).toBe(400);
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
+  });
+});
+
 describe('POST /api/crypto-moves', () => {
   it('records from_crypto as +169000 with no category', async () => {
     const ctx = await setup();
@@ -502,6 +606,94 @@ describe('POST /api/crypto-moves', () => {
       .send({ accountId: account.id, direction: 'to_crypto', amount: '1.00', date: TEST_TODAY, ...extra });
     expect(res.status).toBe(400);
     expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
+  });
+});
+
+describe('POST /api/crypto-moves with a client id', () => {
+  const moveBody = (accountId: string, extra: Record<string, unknown> = {}) => ({
+    accountId,
+    direction: 'to_crypto',
+    amount: '300.00',
+    date: TEST_TODAY,
+    ...extra,
+  });
+
+  it('uses the id as the transaction id', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const id = randomUUID();
+    const res = await ctx.agent.post('/api/crypto-moves').send(moveBody(account.id, { id }));
+    expect(res.status).toBe(201);
+    expect(res.body.id).toBe(id);
+  });
+
+  it('answers 200 with the same row and creates nothing when the same body is posted again', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const body = moveBody(account.id, { id: randomUUID() });
+    const first = await ctx.agent.post('/api/crypto-moves').send(body);
+    const second = await ctx.agent.post('/api/crypto-moves').send(body);
+    expect(second.status).toBe(200);
+    expect(second.body).toEqual(first.body);
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(1);
+    expect(await balanceOf(ctx.deps.db, account.id)).toBe(150000 - 30000);
+  });
+
+  it('answers 200 for a repeat even after the account was archived', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const body = moveBody(account.id, { id: randomUUID() });
+    await ctx.agent.post('/api/crypto-moves').send(body).expect(201);
+    await archive(ctx, account.id);
+    await ctx.agent.post('/api/crypto-moves').send(body).expect(200);
+  });
+
+  it.each([
+    ['another amount', { amount: '301.00' }],
+    ['another direction', { direction: 'from_crypto' }],
+    ['another date', { date: '2026-12-01' }],
+    ['another note', { note: 'else' }],
+  ])('answers 409 id_conflict and changes nothing when the same id comes with %s', async (_name, change) => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const body = moveBody(account.id, { id: randomUUID() });
+    await ctx.agent.post('/api/crypto-moves').send(body).expect(201);
+    const res = await ctx.agent.post('/api/crypto-moves').send({ ...body, ...change });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('id_conflict');
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(1);
+  });
+
+  it('answers 409 id_conflict when the id belongs to an expense', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const id = randomUUID();
+    await ctx.agent
+      .post('/api/transactions')
+      .send(expenseBody(account.id, await categoryId(ctx, 'Groceries'), { id }))
+      .expect(201);
+    const res = await ctx.agent.post('/api/crypto-moves').send(moveBody(account.id, { id }));
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe('id_conflict');
+  });
+
+  it('creates one row when the same id is posted twice at the same time', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const body = moveBody(account.id, { id: randomUUID() });
+    const [a, b] = await Promise.all([
+      ctx.agent.post('/api/crypto-moves').send(body),
+      ctx.agent.post('/api/crypto-moves').send(body),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(1);
+  });
+
+  it('rejects an id that is not a uuid with 400', async () => {
+    const ctx = await setup();
+    const account = await createAccount(ctx.agent);
+    const res = await ctx.agent.post('/api/crypto-moves').send(moveBody(account.id, { id: 'abc' }));
+    expect(res.status).toBe(400);
   });
 });
 

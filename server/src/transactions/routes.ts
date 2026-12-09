@@ -28,11 +28,13 @@ export function transactionsRouter(deps: AppDeps): Router {
   });
 
   router.post('/transfers', async (req, res) => {
-    res.status(201).json(await createTransfer(db, TransferCreate.parse(req.body)));
+    const { view, created } = await createTransfer(db, TransferCreate.parse(req.body));
+    res.status(created ? 201 : 200).json(view);
   });
 
   router.post('/crypto-moves', async (req, res) => {
-    res.status(201).json(await createCryptoMove(db, CryptoMoveCreate.parse(req.body)));
+    const { view, created } = await createCryptoMove(db, CryptoMoveCreate.parse(req.body));
+    res.status(created ? 201 : 200).json(view);
   });
 
   router.patch('/transactions/:id', async (req, res) => {
