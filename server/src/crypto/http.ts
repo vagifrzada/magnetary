@@ -1,7 +1,7 @@
 import { ProviderError } from './types';
 
 type Sleep = (ms: number) => Promise<void>;
-type Limiter = <T>(fn: () => Promise<T>) => Promise<T>;
+export type Limiter = <T>(fn: () => Promise<T>) => Promise<T>;
 
 const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
