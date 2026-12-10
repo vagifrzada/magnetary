@@ -100,7 +100,7 @@ web/src/features/crypto/*            crypto section, add wallet sheet, wallet pa
   export class ProviderError extends Error {}     // message is user-facing, never contains a key
   ```
   `cursor` is opaque to the caller; `done` means the provider has caught up to the chain head; the caller persists `cursor` after every page and passes it back next time.
-- `server/src/crypto/http.ts`: `createLimiter(minIntervalMs: number, sleep?: (ms: number) => Promise<void>): <T>(fn: () => Promise<T>) => Promise<T>` (calls run one after another, spaced by at least `minIntervalMs`); `fetchJson(fetchImpl, url, init, { limiter, sleep?, maxTries = 5 }): Promise<unknown>` — retries HTTP 429 and 5xx with backoff `500 ms × 2^n` or `Retry-After` seconds, throws `ProviderError` with a message that has the URL's query string and any `/v2/<key>` path segment stripped.
+- `server/src/crypto/http.ts`: `createLimiter(minIntervalMs: number, sleep?: (ms: number) => Promise<void>): <T>(fn: () => Promise<T>) => Promise<T>` (calls run one after another, spaced by at least `minIntervalMs`); `fetchJson(fetchImpl, url, init, { limiter, sleep?, maxTries = 5, parse = JSON.parse }): Promise<unknown>` — `parse(text)` turns the body into a value, so a caller can keep integers above 2^53 as strings before `JSON.parse` sees them (Task 4); retries HTTP 429 and 5xx with backoff `500 ms × 2^n` or `Retry-After` seconds, throws `ProviderError` with a message that has the URL's query string and any `/v2/<key>` path segment stripped.
 
 - [ ] **Step 1: Write failing tests**
 
@@ -151,6 +151,11 @@ it('retries a 429 with Retry-After and strips the key from errors', async () => 
   expect(failing).toHaveBeenCalledTimes(5);
 });
 it('spaces calls by the minimum interval', async () => { /* fake clock: two calls 0 ms apart → second waits 450 */ });
+it('hands the raw body to a custom parse', async () => {
+  const fake = vi.fn(async () => new Response('{"lamports":12345678901234567890}'));
+  const parse = (text: string) => JSON.parse(text.replace(/"lamports":(\d+)/, '"lamports":"$1"'));
+  expect(await fetchJson(fake, 'https://x.test', {}, { limiter: createLimiter(0), parse })).toEqual({ lamports: '12345678901234567890' });
+});
 ```
 Also extend `config.test.ts` (keys default to null, URLs default as in Global Constraints, `HELIUS_API_KEY=''` is null) and `constraints.test.ts` (`wallet_transfers` rejects direction `'sideways'`; the duplicate `(wallet_id, chain, tx_id, seq)` is rejected; `token_modes` rejects `'auto'`).
 
@@ -256,7 +261,7 @@ it('prices history at the requested moment within six hours', async () => { /* f
 
 **Interfaces:**
 - `createSolanaProvider({ fetchImpl, rpcUrl, apiKey, dasLimiter, rpcLimiter }): ChainProvider` (JSON-RPC `POST ${rpcUrl}/?api-key=${apiKey}`; DAS calls go through `dasLimiter`, the rest through `rpcLimiter`) (throws `MissingKeyError('Add HELIUS_API_KEY to .env to sync Solana wallets.')` from every method when `apiKey` is null).
-- `holdings`: `searchAssets` (`tokenType: 'fungible'`, `options.showNativeBalance: true`, `limit: 1000`, page until fewer than `limit`) → native SOL from `nativeBalance.lamports` (decimals 9, symbol SOL) when it is non-zero, plus each item `{ token: id, symbol: token_info.symbol ?? content.metadata.symbol ?? '', name: content.metadata.name ?? '', decimals, amountRaw }`. When `nativeBalance` is absent, call `getBalance` instead. Parse the body so `token_info.balance` and `lamports` keep every digit (e.g. a reviver-free regex that quotes those two fields before `JSON.parse`).
+- `holdings`: `searchAssets` (`tokenType: 'fungible'`, `options.showNativeBalance: true`, `limit: 1000`, page until fewer than `limit`) → native SOL from `nativeBalance.lamports` (decimals 9, symbol SOL) when it is non-zero, plus each item `{ token: id, symbol: token_info.symbol ?? content.metadata.symbol ?? '', name: content.metadata.name ?? '', decimals, amountRaw }`. When `nativeBalance` is absent, call `getBalance` instead. Every Helius call passes `fetchJson` a `parse` (exported as `heliusParse` for tests) that quotes the integer values of `balance` and `lamports` with a regex before `JSON.parse`, so they keep every digit.
 - `historyPage(address, 'solana', cursor)`: `getTransactionsForAddress` with `transactionDetails 'full'`, `encoding 'jsonParsed'`, `maxSupportedTransactionVersion 0`, `sortOrder 'asc'`, `limit 100`, `filters { status: 'any', tokenAccounts: 'balanceChanged' }`; cursor forms: `null` (from the start), `page:<paginationToken>`, `slot:<n>` (adds `filters.slot = { gt: n }`). Returns `done: true` and cursor `slot:<last slot seen>` (or the incoming `slot:` cursor when nothing new) when `paginationToken` is null.
 - Per transaction (pure `solanaLedger(tx, address): ChainTransfer[]`, exported for tests): native delta = `post − pre` lamports of the wallet's account index, plus `meta.fee` added back when `accountKeys[0]` is the wallet (the fee is gas, not an outflow; see the ROI line in Global Constraints), one entry `seq 'native'` when the result is non-zero; token deltas summed per mint over `pre/postTokenBalances` whose `owner` is the wallet, one entry per non-zero mint with `seq` = mint; direction by sign, `amountRaw` absolute; `at` from `blockTime` (ISO; a null `blockTime` skips the transaction). `txId` = first signature.
 - A Helius JSON-RPC `error` object becomes `ProviderError` with the copy `Helius refused the request: <error.message>`.
