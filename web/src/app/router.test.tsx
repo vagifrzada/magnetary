@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
+import { SOL_WALLET, walletsServer } from '../features/crypto/cryptoFixtures';
 import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
 import {
@@ -71,6 +72,20 @@ describe('router', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
     for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+
+  it('shows a wallet’s page under /accounts/wallets/:id inside the app shell', async () => {
+    const wallets = walletsServer([SOL_WALLET]);
+    mockApi({
+      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      ...emptyBoardRoutes(),
+      ...wallets.routes,
+    });
+
+    renderAt(`/accounts/wallets/${SOL_WALLET.id}`);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Main Solana' })).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 
   it('sends a visitor without a session from a protected page to the login page', async () => {

@@ -1,0 +1,114 @@
+import type {
+  DisplayCurrency,
+  TokenModePut,
+  WalletCreate,
+  WalletDetailView,
+  WalletPatch,
+  WalletView,
+} from '@board/shared';
+import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
+import { api } from '../../lib/api';
+import { useCurrency } from '../../lib/currency';
+import { queryKeys } from '../../lib/queries';
+
+/** How often a wallet that is still syncing is asked about again. */
+const POLL_MS = 2000;
+
+/** The wallets with the currency their money is in, so an old list never wears a new symbol. */
+export type WalletsList = { currency: DisplayCurrency; wallets: WalletView[] };
+export type WalletDetail = WalletDetailView & { currency: DisplayCurrency };
+
+function isSyncing(wallet: WalletView): boolean {
+  return wallet.chains.some((chain) => chain.status === 'queued' || chain.status === 'syncing');
+}
+
+/** Once the last wallet has finished syncing, what it found changes the net worth, so the board reloads. */
+function useReloadBoardWhenSyncDone(syncing: boolean | undefined, client: QueryClient): void {
+  const wasSyncing = useRef(false);
+  useEffect(() => {
+    if (wasSyncing.current && syncing === false) void client.invalidateQueries({ queryKey: ['board'] });
+    wasSyncing.current = syncing === true;
+  }, [syncing, client]);
+}
+
+/**
+ * Every wallet, archived ones too, with its money in the selected currency. While any chain is queued or
+ * syncing the list is asked again every 2 seconds; when the last one is done the board reloads.
+ */
+export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
+  const { currency } = useCurrency();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: [...queryKeys.wallets, currency],
+    queryFn: async (): Promise<WalletsList> => ({
+      currency,
+      wallets: await api<WalletView[]>(`/api/wallets?currency=${currency}`),
+    }),
+    enabled,
+    // The values roll over to the other currency instead of blanking.
+    placeholderData: keepPreviousData,
+    refetchInterval: (state) => (state.state.data?.wallets.some(isSyncing) ? POLL_MS : false),
+  });
+  useReloadBoardWhenSyncDone(query.data?.wallets.some(isSyncing), client);
+  return query;
+}
+
+/** One wallet with its tokens, polled while it syncs like the list. */
+export function useWallet(id: string) {
+  const { currency } = useCurrency();
+  const client = useQueryClient();
+  const query = useQuery({
+    queryKey: [...queryKeys.wallet(id), currency],
+    queryFn: async (): Promise<WalletDetail> => ({
+      currency,
+      ...(await api<WalletDetailView>(`/api/wallets/${id}?currency=${currency}`)),
+    }),
+    placeholderData: keepPreviousData,
+    refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
+  });
+  useReloadBoardWhenSyncDone(query.data && isSyncing(query.data.wallet), client);
+  return query;
+}
+
+/** A wallet's value moves the net worth, and a change on one page shows on the other, so all three reload. */
+function reloadWallets(client: QueryClient): void {
+  for (const queryKey of [queryKeys.wallets, ['wallet'], ['board']]) {
+    void client.invalidateQueries({ queryKey });
+  }
+}
+
+export function useAddWallet() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: WalletCreate) => api<WalletView>('/api/wallets', { method: 'POST', body }),
+    onSuccess: () => reloadWallets(client),
+  });
+}
+
+export function useRefreshWallet() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<WalletView>(`/api/wallets/${id}/refresh`, { method: 'POST' }),
+    onSuccess: () => reloadWallets(client),
+  });
+}
+
+/** Renames, archives or unarchives a wallet. */
+export function usePatchWallet() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: WalletPatch }) =>
+      api<WalletView>(`/api/wallets/${id}`, { method: 'PATCH', body: patch }),
+    onSuccess: () => reloadWallets(client),
+  });
+}
+
+/** Hides a token from every wallet, or shows it again. */
+export function useTokenMode() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TokenModePut) => api<void>('/api/token-modes', { method: 'PUT', body }),
+    onSuccess: () => reloadWallets(client),
+  });
+}

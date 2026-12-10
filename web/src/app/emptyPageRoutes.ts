@@ -5,6 +5,8 @@ export function emptyAccountsAndSettingsRoutes(): Record<string, Route> {
   return {
     'GET /api/accounts?all=1&currency=USD': jsonResponse(200, []),
     'GET /api/accounts?all=1&currency=AZN': jsonResponse(200, []),
+    'GET /api/wallets?currency=USD': jsonResponse(200, []),
+    'GET /api/wallets?currency=AZN': jsonResponse(200, []),
     'GET /api/categories?all=1': jsonResponse(200, []),
     'GET /api/bills': jsonResponse(200, []),
   };

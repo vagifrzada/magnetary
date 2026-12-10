@@ -8,6 +8,7 @@ import {
 import { LoginPage } from '../features/auth/LoginPage';
 import { AccountsPage } from '../features/accounts/AccountsPage';
 import { BoardPage } from '../features/board/BoardPage';
+import { WalletPage } from '../features/crypto/WalletPage';
 import { DaysPage } from '../features/days/DaysPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { SpendingPage } from '../features/spending/SpendingPage';
@@ -49,6 +50,7 @@ export const routes: RouteObject[] = [
           { path: '/transactions', element: <TransactionsPage /> },
           { path: '/days', element: <DaysPage /> },
           { path: '/accounts', element: <AccountsPage /> },
+          { path: '/accounts/wallets/:id', element: <WalletPage /> },
           { path: '/spending', element: <SpendingPage /> },
           { path: '/settings', element: <SettingsPage /> },
         ],

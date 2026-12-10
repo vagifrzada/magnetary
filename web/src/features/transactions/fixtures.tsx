@@ -144,6 +144,7 @@ export function quickAddRoutes(overrides: Record<string, Route> = {}): Record<st
   return {
     [URLS.accounts]: jsonResponse(200, ACCOUNTS),
     [URLS.categories]: jsonResponse(200, CATEGORIES),
+    'GET /api/wallets?currency=USD': jsonResponse(200, []),
     ...overrides,
   };
 }

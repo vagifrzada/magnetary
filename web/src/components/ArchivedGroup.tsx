@@ -2,12 +2,14 @@ import { useId, useState, type ReactNode } from 'react';
 
 type ArchivedGroupProps = {
   count: number;
+  /** What the fold is called; "Archived" unless the rows are hidden for another reason. */
+  label?: string;
   /** The archived rows (list items); they are only rendered while the group is open. */
   children: ReactNode;
 };
 
 /** The "Archived (n)" fold under a list: closed until opened, and a real button for the keyboard. */
-export function ArchivedGroup({ count, children }: ArchivedGroupProps) {
+export function ArchivedGroup({ count, label = 'Archived', children }: ArchivedGroupProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
 
@@ -34,7 +36,7 @@ export function ArchivedGroup({ count, children }: ArchivedGroupProps) {
             strokeLinejoin="round"
           />
         </svg>
-        {`Archived (${count})`}
+        {`${label} (${count})`}
       </button>
       <ul id={listId} hidden={!open}>
         {open && children}

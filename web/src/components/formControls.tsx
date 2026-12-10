@@ -260,12 +260,18 @@ const BUTTON_CLASS =
 export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-caspian text-surface active:bg-caspian/90`;
 export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} border border-caspian/60 text-caspian active:bg-caspian/10`;
 
-type PrimaryButtonProps = { pending: boolean; label: string; pendingLabel: string };
+type PrimaryButtonProps = {
+  pending: boolean;
+  label: string;
+  pendingLabel: string;
+  /** Held back while the form cannot be sent, whatever is pending. */
+  disabled?: boolean;
+};
 
 /** The sheet's one main action: it says what it is doing while it works and can't be tapped twice. */
-export function SubmitButton({ pending, label, pendingLabel }: PrimaryButtonProps) {
+export function SubmitButton({ pending, label, pendingLabel, disabled = false }: PrimaryButtonProps) {
   return (
-    <button type="submit" disabled={pending} className={`mt-2 ${PRIMARY_BUTTON_CLASS}`}>
+    <button type="submit" disabled={pending || disabled} className={`mt-2 ${PRIMARY_BUTTON_CLASS}`}>
       {pending ? pendingLabel : label}
     </button>
   );

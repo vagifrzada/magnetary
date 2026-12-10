@@ -3,6 +3,7 @@ import {
   type CategoryView,
   type Currency,
   type TransactionCreate,
+  type WalletView,
 } from '@board/shared';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
@@ -26,6 +27,7 @@ import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useToday } from '../../lib/useToday';
 import { LoadError } from '../board/parts';
+import { useWallets } from '../crypto/hooks';
 import { CREATE_ERRORS } from './errors';
 import { CategoryChips, OtherCurrency } from './fields';
 import { useCreateTransaction } from './hooks';
@@ -76,6 +78,8 @@ type BodyProps = { kind: Kind; onKindChange: (kind: Kind) => void; onClose: () =
 function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
   const accounts = useAccounts();
   const categories = useCategories();
+  // Only income can go into a wallet, so the wallets are not asked for while an expense is typed.
+  const wallets = useWallets({ enabled: kind === 'income' });
 
   if (accounts.data === undefined || categories.data === undefined) {
     const failed = accounts.data === undefined ? accounts : categories;
@@ -119,6 +123,7 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
       kind={kind}
       onKindChange={onKindChange}
       accounts={accounts.data}
+      wallets={wallets.data?.wallets.filter((wallet) => !wallet.archived) ?? []}
       categories={categories.data}
       onClose={onClose}
     />
@@ -140,9 +145,20 @@ function startingAccount(accounts: AccountView[]): AccountView {
   return accounts.find((account) => account.id === lastId) ?? accounts[0]!;
 }
 
-type FormProps = BodyProps & { accounts: AccountView[]; categories: CategoryView[] };
+/** Where the money goes: an account, or an income-only wallet. */
+type Destination = { id: string; label: string; currency: Currency };
 
-function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: FormProps) {
+/** A wallet's account is always in USD, which is what its income is typed in. */
+const WALLET_CURRENCY: Currency = 'USD';
+
+type FormProps = BodyProps & {
+  accounts: AccountView[];
+  /** The wallets that are not archived. */
+  wallets: WalletView[];
+  categories: CategoryView[];
+};
+
+function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClose }: FormProps) {
   const toast = useToast();
   const today = useToday().date;
   const create = useCreateTransaction();
@@ -163,8 +179,15 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
 
-  // The chosen account could have been archived while the sheet was open.
-  const account = accounts.find((candidate) => candidate.id === accountChoice) ?? accounts[0]!;
+  // Wallets follow the accounts, and only on Income. The chosen one could have been archived while the sheet was
+  // open, or be a wallet when the sheet goes back to Expense; the first account stands in then.
+  const destinations: Destination[] = [
+    ...accounts.map((option) => ({ id: option.id, label: accountLabel(option), currency: option.currency })),
+    ...(kind === 'income'
+      ? wallets.map((wallet) => ({ id: wallet.id, label: `${wallet.label} · wallet`, currency: WALLET_CURRENCY }))
+      : []),
+  ];
+  const account = destinations.find((candidate) => candidate.id === accountChoice) ?? destinations[0]!;
   const moreId = useId();
 
   useEffect(() => amountInput.current?.focus(), []);
@@ -191,7 +214,7 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
 
   function changeAccount(next: string) {
     setAccountChoice(next);
-    const nextCurrency = accounts.find((candidate) => candidate.id === next)?.currency;
+    const nextCurrency = destinations.find((candidate) => candidate.id === next)?.currency;
     if (currency === nextCurrency) {
       setCurrency('');
       setPaid('');
@@ -234,7 +257,8 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
           sending.current = false;
         },
         onSuccess: () => {
-          writeStorage(LAST_ACCOUNT_KEY, account.id);
+          // A wallet only takes income, so it is never the account the next expense starts on.
+          if (accounts.some((option) => option.id === account.id)) writeStorage(LAST_ACCOUNT_KEY, account.id);
           rememberCategory(categoryId);
           toast(kind === 'expense' ? 'Expense added' : 'Income added');
           onClose();
@@ -306,9 +330,9 @@ function QuickAddForm({ kind, onKindChange, accounts, categories, onClose }: For
             value={account.id}
             onChange={(event) => changeAccount(event.target.value)}
           >
-            {accounts.map((option) => (
+            {destinations.map((option) => (
               <option key={option.id} value={option.id}>
-                {accountLabel(option)}
+                {option.label}
               </option>
             ))}
           </Select>

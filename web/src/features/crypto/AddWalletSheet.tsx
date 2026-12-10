@@ -1,0 +1,129 @@
+import { FAMILY_NAMES, WALLET_FAMILIES, looksLikeSecret, normalizeAddress, type WalletFamily } from '@board/shared';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { BottomSheet } from '../../components/BottomSheet';
+import { Field, SaveAlert, Segmented, SubmitButton, TextField, TextInput } from '../../components/formControls';
+import { useToast } from '../../components/Toast';
+import type { KnownErrors } from '../../lib/sheetErrors';
+import { useFormErrors } from '../../lib/useFormErrors';
+import { useAddWallet } from './hooks';
+
+type AddWalletSheetProps = { open: boolean; onClose: () => void };
+
+/** Follows a public address on Solana or Ethereum. */
+export function AddWalletSheet({ open, onClose }: AddWalletSheetProps) {
+  return (
+    <BottomSheet open={open} onClose={onClose} title="Add wallet">
+      <AddWalletForm onAdded={onClose} />
+    </BottomSheet>
+  );
+}
+
+const SECRET_ERROR = 'That looks like a private key or seed phrase. Never share it. Paste the public address instead.';
+const ADDRESS_HELP = 'Public address only. The app never asks for a private key or seed phrase.';
+
+const FAMILY_OPTIONS = WALLET_FAMILIES.map((family) => ({ value: family, label: FAMILY_NAMES[family] }));
+const FIELDS = ['label', 'address'];
+const KNOWN_ERRORS: KnownErrors = {
+  wallet_exists: { message: 'That wallet is already on the board.', field: 'address' },
+  looks_like_secret: { message: SECRET_ERROR, field: 'address' },
+};
+
+function AddWalletForm({ onAdded }: { onAdded: () => void }) {
+  const [label, setLabel] = useState('');
+  const [family, setFamily] = useState<WalletFamily>('solana');
+  const [address, setAddress] = useState('');
+  // Why the address field was just emptied, until the person types again.
+  const [refusedSecret, setRefusedSecret] = useState(false);
+  const create = useAddWallet();
+  const errors = useFormErrors(create, FIELDS, KNOWN_ERRORS);
+  const toast = useToast();
+  const helpId = useId();
+  // A ref, not the mutation state: a second tap can land before React has re-rendered.
+  const sending = useRef(false);
+
+  /** A secret is wiped the moment it is typed or pasted, so it never sits in state, let alone in a request. */
+  function changeAddress(value: string) {
+    errors.changed('address');
+    if (looksLikeSecret(value)) {
+      setAddress('');
+      setRefusedSecret(true);
+      return;
+    }
+    setAddress(value);
+    setRefusedSecret(false);
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current || refusedSecret) return;
+    const trimmedLabel = label.trim();
+    const trimmedAddress = address.trim();
+    const found: Record<string, string> = {};
+    if (trimmedLabel === '') found.label = 'Enter a name.';
+    else if (trimmedLabel.length > 60) found.label = 'Use 60 characters or fewer.';
+    if (trimmedAddress === '') found.address = 'Paste the public address.';
+    else if (normalizeAddress(family, trimmedAddress) === null) {
+      found.address = `Enter a valid ${FAMILY_NAMES[family]} address.`;
+    }
+    if (!errors.check(found)) return;
+
+    sending.current = true;
+    create.mutate(
+      { label: trimmedLabel, family, address: trimmedAddress },
+      {
+        onSettled: () => {
+          sending.current = false;
+        },
+        onSuccess: () => {
+          toast('Wallet added');
+          onAdded();
+        },
+      },
+    );
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <TextField
+        label="Label"
+        value={label}
+        onChange={(value) => {
+          setLabel(value);
+          errors.changed('label');
+        }}
+        error={errors.fieldError('label')}
+      />
+      <Segmented
+        legend="Network"
+        value={family}
+        onChange={(value) => {
+          setFamily(value as WalletFamily);
+          errors.changed('address');
+        }}
+        options={FAMILY_OPTIONS}
+      />
+      <div>
+        <Field label="Address" error={refusedSecret ? SECRET_ERROR : errors.fieldError('address')}>
+          {(control) => (
+            <TextInput
+              {...control}
+              aria-describedby={[control['aria-describedby'], helpId].filter(Boolean).join(' ')}
+              type="text"
+              value={address}
+              onChange={(event) => changeAddress(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          )}
+        </Field>
+        <p id={helpId} className="mt-1.5 text-sm text-ink/65">
+          {ADDRESS_HELP}
+        </p>
+      </div>
+      <SubmitButton pending={create.isPending} disabled={refusedSecret} label="Save" pendingLabel="Saving…" />
+      <SaveAlert message={errors.general} />
+    </form>
+  );
+}

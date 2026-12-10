@@ -7,6 +7,7 @@ import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { OFFLINE_ERROR } from '../../lib/sheetErrors';
 import { LoadError, SkeletonRows } from '../board/parts';
+import { CryptoSection } from '../crypto/CryptoSection';
 import { AccountSheet } from './AccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
 import { MoveMoneySheet } from './MoveMoneySheet';
@@ -93,15 +94,13 @@ export function AccountsPage() {
             </p>
           )}
 
-          {accounts.length === 0 && (
-            <p className="px-2 text-base text-ink/65">Crypto wallets arrive in the next update.</p>
-          )}
-
           {archived.length > 0 && (
             <ArchivedGroup count={archived.length}>{archived.map(row)}</ArchivedGroup>
           )}
         </>
       )}
+
+      <CryptoSection />
 
       <AccountSheet open={newOpen} onClose={() => setNewOpen(false)} />
       <SetBalanceSheet account={settingBalance} onClose={() => setBalanceFor(null)} />

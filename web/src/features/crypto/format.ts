@@ -1,0 +1,83 @@
+import { formatMoney, type DisplayCurrency, type RoiView, type WalletChainView } from '@board/shared';
+
+const DUST = '<0.000001';
+const MAX_DECIMALS = 6;
+
+/**
+ * A token amount for a list: thousands separators and at most 6 decimals, cut off rather than rounded so
+ * the figure never shows more than the wallet holds. The amount is a plain decimal string and is never
+ * turned into a number, so the digits of a very large balance stay exact.
+ */
+export function formatTokenAmount(amount: string): string {
+  const [whole = '0', fraction = ''] = amount.split('.');
+  const kept = fraction.slice(0, MAX_DECIMALS).replace(/0+$/, '');
+  const hasWhole = /[1-9]/.test(whole);
+  if (!hasWhole && kept === '') return /[1-9]/.test(fraction) ? DUST : '0';
+  const grouped = whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return kept === '' ? grouped : `${grouped}.${kept}`;
+}
+
+const percentFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+
+/** A fraction as a percentage with at most one decimal: 0.125 → '12.5%'. */
+export function formatPercent(fraction: number): string {
+  const rounded = Math.round(fraction * 1000) / 10;
+  return `${percentFormatter.format(rounded === 0 ? 0 : rounded)}%`;
+}
+
+/** A gain with its sign: '+$123.45'. A loss carries its own minus. */
+export function formatGain(minor: number, currency: DisplayCurrency): string {
+  return `${minor > 0 ? '+' : ''}${formatMoney(minor, currency)}`;
+}
+
+/** '+$123.45 · 12.5%', or a dash when nothing came in and a return would mean nothing. */
+export function formatRoi(roi: RoiView, currency: DisplayCurrency): { text: string; negative: boolean } {
+  if (roi.roiPct === null) return { text: '—', negative: false };
+  return {
+    text: `${formatGain(roi.roiMinor, currency)} · ${formatPercent(roi.roiPct)}`,
+    negative: roi.roiMinor < 0,
+  };
+}
+
+/** '0x1234…5678': enough of an address to recognise it. */
+export function shortAddress(address: string): string {
+  return address.length <= 12 ? address : `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const DAY_MS = 24 * HOUR_MS;
+
+function syncedAgo(lastSyncedAt: string, nowMs: number): string {
+  const age = nowMs - Date.parse(lastSyncedAt);
+  if (age < MINUTE_MS) return 'Synced just now';
+  if (age < HOUR_MS) return `Synced ${Math.floor(age / MINUTE_MS)} min ago`;
+  if (age < DAY_MS) return `Synced ${Math.floor(age / HOUR_MS)} h ago`;
+  return `Synced ${Math.floor(age / DAY_MS)} d ago`;
+}
+
+/** What one chain of a wallet is doing, in a few words. */
+export function chainStatusLine(chain: WalletChainView, nowMs: number): string {
+  switch (chain.status) {
+    case 'error':
+      return chain.error ?? 'Couldn’t sync.';
+    case 'queued':
+      return 'Waiting to sync';
+    case 'syncing':
+      if (chain.historyDone) return 'Syncing…';
+      return `Loading history… ${chain.transfers.toLocaleString('en-US')} ${chain.transfers === 1 ? 'transfer' : 'transfers'}`;
+    case 'ok':
+      return chain.lastSyncedAt === null ? 'Waiting to sync' : syncedAgo(chain.lastSyncedAt, nowMs);
+  }
+}
+
+/** The one line for a wallet's row: a problem first, then work in progress, then how fresh the data is. */
+export function walletStatusLine(chains: WalletChainView[], nowMs: number): string {
+  const first = (status: WalletChainView['status']) => chains.find((chain) => chain.status === status);
+  const unsynced = chains.find((chain) => chain.lastSyncedAt === null);
+  const picked = first('error') ?? first('syncing') ?? first('queued') ?? unsynced;
+  if (picked) return chainStatusLine(picked, nowMs);
+  // Every chain has synced, so the line tells how old the oldest sync is.
+  const [oldest] = [...chains].sort((a, b) => Date.parse(a.lastSyncedAt!) - Date.parse(b.lastSyncedAt!));
+  return oldest ? chainStatusLine(oldest, nowMs) : 'Waiting to sync';
+}

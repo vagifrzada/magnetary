@@ -79,6 +79,7 @@ describe('AccountsPage states', () => {
     mockApi({
       [URLS.listUsd]: () =>
         failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [KAPITAL_USD]),
+      [URLS.walletsUsd]: jsonResponse(200, []),
     });
     renderAccounts();
 
@@ -91,7 +92,7 @@ describe('AccountsPage states', () => {
   });
 
   it('says the same when the network fails', async () => {
-    mockApi({ [URLS.listUsd]: new Error('offline') });
+    mockApi({ [URLS.listUsd]: new Error('offline'), [URLS.walletsUsd]: jsonResponse(200, []) });
     renderAccounts();
 
     expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
@@ -102,6 +103,7 @@ describe('AccountsPage states', () => {
     const fetchMock = mockApi({
       [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
       'GET /api/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
+      [URLS.walletsUsd]: jsonResponse(200, []),
     });
     renderAccounts();
 
@@ -114,24 +116,28 @@ describe('AccountsPage states', () => {
     expect(requestsTo(fetchMock, 'GET /api/accounts?all=1')).toHaveLength(1);
   });
 
-  it('tells a new owner what to do and shows the crypto placeholder when there are no accounts', async () => {
-    mockApi({ [URLS.listUsd]: jsonResponse(200, []) });
+  it('tells a new owner what to do, for accounts and for wallets, when there are none', async () => {
+    mockApi({ [URLS.listUsd]: jsonResponse(200, []), [URLS.walletsUsd]: jsonResponse(200, []) });
     renderAccounts();
 
     expect(
       await screen.findByText('No accounts yet. Add your first bank account or cash.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Crypto wallets arrive in the next update.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('No wallets yet. Add a public address to follow its balance.'),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New account' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move money' })).not.toBeInTheDocument();
   });
 
-  it('leaves out the crypto placeholder once there are accounts', async () => {
+  it('shows the crypto section below the accounts', async () => {
     mockApi(accountsServer().routes);
     renderAccounts();
 
-    await findRow('Kapital USD');
-    expect(screen.queryByText('Crypto wallets arrive in the next update.')).not.toBeInTheDocument();
+    const accountRow = await findRow('Kapital USD');
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Crypto' });
+    expect(accountRow.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await screen.findByRole('listitem', { name: 'Main Solana' })).toBeInTheDocument();
   });
 
   it('still asks for a first account when only archived ones exist, with the archived group below', async () => {
@@ -142,7 +148,6 @@ describe('AccountsPage states', () => {
       await screen.findByText('No accounts yet. Add your first bank account or cash.'),
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Archived (1)' })).toBeInTheDocument();
-    expect(screen.queryByText('Crypto wallets arrive in the next update.')).not.toBeInTheDocument();
   });
 });
 

@@ -2,11 +2,13 @@ import type { AccountView, DisplayCurrency } from '@board/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
+import { MemoryRouter } from 'react-router';
 import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { jsonResponse, type Route } from '../../test-utils';
+import { SOL_WALLET, walletsServer } from '../crypto/cryptoFixtures';
 import { AccountsPage } from './AccountsPage';
 
 // Shared fixtures for the accounts tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -56,6 +58,8 @@ export const ACCOUNTS = [KAPITAL_USD, CASH_AZN, OLD_WALLET, REVOLUT_EUR];
 export const URLS = {
   listUsd: 'GET /api/accounts?all=1&currency=USD',
   listAzn: 'GET /api/accounts?all=1&currency=AZN',
+  walletsUsd: 'GET /api/wallets?currency=USD',
+  walletsAzn: 'GET /api/wallets?currency=AZN',
   create: 'POST /api/accounts',
   transfer: 'POST /api/transfers',
   cryptoMove: 'POST /api/crypto-moves',
@@ -77,13 +81,19 @@ function withDisplay(account: AccountView, currency: DisplayCurrency): AccountVi
 /** The accounts list routes (both display currencies), reflecting what a test changes, as the server would. */
 export function accountsServer(initial: AccountView[] = ACCOUNTS) {
   let accounts = initial;
+  const wallets = walletsServer([SOL_WALLET]);
   const list = (currency: DisplayCurrency) => () =>
     jsonResponse(
       200,
       accounts.map((account) => withDisplay(account, currency)),
     );
   return {
-    routes: { [URLS.listUsd]: list('USD'), [URLS.listAzn]: list('AZN') } as Record<string, Route>,
+    routes: {
+      [URLS.listUsd]: list('USD'),
+      [URLS.listAzn]: list('AZN'),
+      // The crypto section under the accounts asks for its own list.
+      ...wallets.routes,
+    } as Record<string, Route>,
     update(id: string, change: Partial<AccountView>) {
       accounts = accounts.map((account) =>
         account.id === id ? { ...account, ...change } : account,
@@ -95,7 +105,7 @@ export function accountsServer(initial: AccountView[] = ACCOUNTS) {
   };
 }
 
-/** The accounts page with the providers the app shell gives it, plus the currency switch from the top bar. */
+/** The accounts page with the shell's providers and a router for its links, plus the currency switch. */
 export function renderAccounts() {
   const client = createQueryClient();
   // Retries would only slow the error tests down; the retry rule itself is tested with the query client.
@@ -106,7 +116,10 @@ export function renderAccounts() {
         <MotionConfig reducedMotion="user">
           <ToastProvider>
             <CurrencySwitch />
-            <AccountsPage />
+            {/* The wallet rows are links to their pages. */}
+            <MemoryRouter>
+              <AccountsPage />
+            </MemoryRouter>
           </ToastProvider>
         </MotionConfig>
       </CurrencyProvider>

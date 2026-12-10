@@ -2,8 +2,10 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LAST_ACCOUNT_KEY } from '../../lib/storage';
 import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
+import { OLD_WALLET, SOL_WALLET } from '../crypto/cryptoFixtures';
 import {
   ACCOUNTS,
   CASH,
@@ -178,6 +180,80 @@ describe('QuickAddSheet', () => {
       kind: 'income',
       amount: '2000.00',
       categoryId: SALARY.id,
+    });
+  });
+
+  describe('wallets', () => {
+    const WALLETS = 'GET /api/wallets?currency=USD';
+    const options = (select: HTMLElement) =>
+      within(select)
+        .getAllByRole('option')
+        .map((option) => option.textContent);
+
+    it('lists the wallets after the accounts on Income and posts the wallet’s id', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        quickAddRoutes({
+          [WALLETS]: jsonResponse(200, [SOL_WALLET, OLD_WALLET]),
+          [URLS.create]: CREATED,
+        }),
+      );
+      renderQuickAdd();
+      await findAmount();
+
+      await user.click(screen.getByRole('button', { name: 'Income' }));
+      await screen.findByRole('option', { name: 'Main Solana · wallet' });
+
+      const paidInto = screen.getByLabelText('Paid into');
+      expect(options(paidInto)).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)', 'Main Solana · wallet']);
+      await user.selectOptions(paidInto, 'Main Solana · wallet');
+      await user.type(screen.getByLabelText('Amount'), '75');
+      await user.click(chip('Salary'));
+      await user.click(save());
+
+      expect(await screen.findByText('Income added')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
+        accountId: SOL_WALLET.id,
+        kind: 'income',
+        amount: '75.00',
+        categoryId: SALARY.id,
+      });
+      // A wallet cannot be paid from, so the next expense still starts on the last bank or cash account.
+      expect(window.localStorage.getItem(LAST_ACCOUNT_KEY)).toBeNull();
+    });
+
+    it('does not ask for the wallets or list them on Expense', async () => {
+      const fetchMock = mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(200, [SOL_WALLET]) }));
+      renderQuickAdd();
+      await findAmount();
+
+      expect(options(screen.getByLabelText('Paid from'))).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)']);
+      expect(requestsTo(fetchMock, WALLETS)).toHaveLength(0);
+    });
+
+    it('falls back to the first account when a chosen wallet is left behind for Expense', async () => {
+      const user = userEvent.setup();
+      mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(200, [SOL_WALLET]) }));
+      renderQuickAdd();
+      await findAmount();
+      await user.click(screen.getByRole('button', { name: 'Income' }));
+      await screen.findByRole('option', { name: 'Main Solana · wallet' });
+      await user.selectOptions(screen.getByLabelText('Paid into'), 'Main Solana · wallet');
+
+      await user.click(screen.getByRole('button', { name: 'Expense' }));
+
+      expect(screen.getByLabelText('Paid from')).toHaveDisplayValue('Kapital USD');
+    });
+
+    it('still lists the accounts when the wallets cannot be loaded', async () => {
+      const user = userEvent.setup();
+      mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(500, { error: 'boom' }) }));
+      renderQuickAdd();
+      await findAmount();
+
+      await user.click(screen.getByRole('button', { name: 'Income' }));
+
+      expect(options(screen.getByLabelText('Paid into'))).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)']);
     });
   });
 

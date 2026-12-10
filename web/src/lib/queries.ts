@@ -24,6 +24,10 @@ export const queryKeys = {
   checklist: (month: string) => ['checklist', month] as const,
   accounts: ['accounts'] as const,
   categories: ['categories'] as const,
+  /** Every wallet list; its keys continue with the display currency. */
+  wallets: ['wallets'] as const,
+  /** One wallet's page; its keys continue with the display currency. */
+  wallet: (id: string) => ['wallet', id] as const,
 };
 
 // Queries
