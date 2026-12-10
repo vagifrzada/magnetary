@@ -1,0 +1,109 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "data": [
+      {
+        "slot": 315073428,
+        "transactionIndex": 42,
+        "blockTime": 1736159420,
+        "transaction": {
+          "signatures": ["sigReceivedUsdc"],
+          "message": {
+            "accountKeys": [
+              { "pubkey": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", "signer": true, "writable": true },
+              { "pubkey": "3emsAVdmGKERbHjmGfQ6oZ1e35dkf5iYcS6U4CPKFVaa", "signer": false, "writable": true },
+              { "pubkey": "5nwPfj4Pq3eZ1wFEmpPCSr9HoFTLmnpZSZ6eCuBYCnmj", "signer": false, "writable": true },
+              { "pubkey": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "signer": false, "writable": false }
+            ]
+          }
+        },
+        "meta": {
+          "err": null,
+          "fee": 5000,
+          "preBalances": [10000000, 2039280, 2039280, 1],
+          "postBalances": [9995000, 2039280, 2039280, 1],
+          "preTokenBalances": [
+            {
+              "accountIndex": 1,
+              "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "owner": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+              "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "uiTokenAmount": { "amount": "5000000", "decimals": 6, "uiAmountString": "5" }
+            },
+            {
+              "accountIndex": 2,
+              "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+              "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "uiTokenAmount": { "amount": "1500000", "decimals": 6, "uiAmountString": "1.5" }
+            }
+          ],
+          "postTokenBalances": [
+            {
+              "accountIndex": 1,
+              "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "owner": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+              "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "uiTokenAmount": { "amount": "3000000", "decimals": 6, "uiAmountString": "3" }
+            },
+            {
+              "accountIndex": 2,
+              "mint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+              "programId": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "uiTokenAmount": { "amount": "3500000", "decimals": 6, "uiAmountString": "3.5" }
+            }
+          ]
+        }
+      },
+      {
+        "slot": 315073500,
+        "transactionIndex": 7,
+        "blockTime": 1736159460,
+        "transaction": {
+          "signatures": ["sigSentSol"],
+          "message": {
+            "accountKeys": [
+              { "pubkey": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "signer": true, "writable": true },
+              { "pubkey": "HN7cABqLq46Es1jh92dQQisAq662SmxELLLsHHe4YWrH", "signer": false, "writable": true },
+              { "pubkey": "11111111111111111111111111111111", "signer": false, "writable": false }
+            ]
+          }
+        },
+        "meta": {
+          "err": null,
+          "fee": 5000,
+          "preBalances": [10000000, 2000000, 1],
+          "postBalances": [8995000, 3000000, 1],
+          "preTokenBalances": [],
+          "postTokenBalances": []
+        }
+      },
+      {
+        "slot": 315073600,
+        "transactionIndex": 3,
+        "blockTime": 1736159500,
+        "transaction": {
+          "signatures": ["sigFailed"],
+          "message": {
+            "accountKeys": [
+              { "pubkey": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "signer": true, "writable": true },
+              { "pubkey": "HN7cABqLq46Es1jh92dQQisAq662SmxELLLsHHe4YWrH", "signer": false, "writable": true },
+              { "pubkey": "11111111111111111111111111111111", "signer": false, "writable": false }
+            ]
+          }
+        },
+        "meta": {
+          "err": { "InstructionError": [0, { "Custom": 1 }] },
+          "fee": 5000,
+          "preBalances": [8995000, 3000000, 1],
+          "postBalances": [8990000, 3000000, 1],
+          "preTokenBalances": [],
+          "postTokenBalances": []
+        }
+      }
+    ],
+    "paginationToken": "315073600:3"
+  }
+}

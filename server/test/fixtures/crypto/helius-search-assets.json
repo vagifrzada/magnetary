@@ -1,0 +1,36 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "total": 2,
+    "limit": 1000,
+    "page": 1,
+    "items": [
+      {
+        "id": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+        "interface": "FungibleToken",
+        "content": { "metadata": { "name": "Jito Staked SOL", "symbol": "jito" } },
+        "token_info": {
+          "symbol": "JitoSOL",
+          "balance": 9007199254740993,
+          "decimals": 9,
+          "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "associated_token_address": "H7iLu4DPFpzEx1AGN8BCN7Qg966YFndt781p6ukhgki9",
+          "price_info": { "price_per_token": 56.47943, "total_price": 2015.68, "currency": "USDC" }
+        }
+      },
+      {
+        "id": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+        "interface": "FungibleToken",
+        "content": { "metadata": { "name": "USD Coin", "symbol": "USDC" } },
+        "token_info": {
+          "balance": 1234567,
+          "decimals": 6,
+          "token_program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "associated_token_address": "5nwPfj4Pq3eZ1wFEmpPCSr9HoFTLmnpZSZ6eCuBYCnmj"
+        }
+      }
+    ],
+    "nativeBalance": { "lamports": 1500000000, "price_per_sol": 145.3, "total_price": 217.9 }
+  }
+}
