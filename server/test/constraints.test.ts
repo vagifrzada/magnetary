@@ -124,7 +124,10 @@ describe('bills due-date constraints', () => {
   });
 
   it('rejects a due month outside 1 to 12', async () => {
-    await rejects(ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }), 'bills_due_month_range');
+    await rejects(
+      ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }),
+      'bills_due_month_range',
+    );
   });
 });
 

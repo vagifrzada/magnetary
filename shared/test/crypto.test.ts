@@ -48,6 +48,8 @@ describe('normalizeAddress', () => {
 });
 
 describe('looksLikeSecret', () => {
+  const WORDS = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+
   it.each([
     ['twelve words', 'abandon ability able about above absent absorb abstract absurd abuse access accident'],
     ['24 words over lines', Array(24).fill('legal').join('\n')],
@@ -55,6 +57,11 @@ describe('looksLikeSecret', () => {
     ['0x + 64 hex', '0x' + '1a'.repeat(32)],
     ['solana secret', '4'.repeat(88)],
     ['json keypair', JSON.stringify(Array.from({ length: 64 }, (_, i) => i))],
+    ['numbered 12 words over lines', WORDS.map((word, i) => `${i + 1}. ${word}`).join('\n')],
+    ['numbered 12 words on one line', WORDS.map((word, i) => `${i + 1}. ${word}`).join(' ')],
+    ['1) numbered 12 words', WORDS.map((word, i) => `${i + 1}) ${word}`).join(' ')],
+    ['bare numbered 12 words', WORDS.map((word, i) => `${i + 1} ${word}`).join(' ')],
+    ['comma-separated 12 words', WORDS.join(', ')],
   ])('spots a secret: %s', (_, text) => expect(looksLikeSecret(text)).toBe(true));
 
   it.each(['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', SOL, 'my main wallet'])('does not flag %s', (text) =>
@@ -89,6 +96,17 @@ describe('WalletCreate', () => {
     );
     expect(WalletCreate.safeParse({ label: 'x', family: 'solana', address: 'nope' }).error?.issues[0]?.message).toBe(
       'Enter a valid Solana address.',
+    );
+  });
+
+  it('turns a secret away even when the family is invalid', () => {
+    const result = WalletCreate.safeParse({
+      label: 'x',
+      family: 'bitcoin',
+      address: Array(12).fill('legal').join(' '),
+    });
+    expect(result.error?.issues.find((issue) => issue.path[0] === 'address')?.message).toBe(
+      'That looks like a private key or seed phrase. Paste the public address instead.',
     );
   });
 

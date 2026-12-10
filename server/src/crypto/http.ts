@@ -26,9 +26,25 @@ function safeUrl(url: string): string {
   return url.split(/[?#]/)[0]!.replace(/\/v2\/[^/]+/, '/v2');
 }
 
-function retryDelay(response: Response | null, attempt: number): number {
+/** The longest `Retry-After` it will sit out. A longer ask would stall the whole sync queue. */
+const MAX_RETRY_AFTER_SECONDS = 60;
+
+function retryDelay(response: Response | null, attempt: number, where: string): number {
   const seconds = Number(response?.headers.get('retry-after'));
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 500 * 2 ** attempt;
+  if (!Number.isFinite(seconds) || seconds <= 0) return 500 * 2 ** attempt;
+  if (seconds > MAX_RETRY_AFTER_SECONDS) {
+    throw new ProviderError(`The provider at ${where} asked to wait too long. Try again later.`);
+  }
+  return seconds * 1000;
+}
+
+/** Frees the connection of a reply whose body is not going to be read. A failure to cancel is not worth reporting. */
+async function discardBody(response: Response): Promise<void> {
+  try {
+    await response.body?.cancel();
+  } catch {
+    // The reply is already being dropped.
+  }
 }
 
 export type FetchJsonOptions = {
@@ -58,18 +74,28 @@ export async function fetchJson(
     } catch {
       failure = `Couldn’t reach the provider at ${where}.`;
     }
+    let text: string | null = null;
     if (response?.ok) {
       try {
-        return parse(await response.text());
+        text = await response.text();
+      } catch {
+        failure = `Couldn’t reach the provider at ${where}.`;
+        response = null;
+      }
+    }
+    if (text !== null) {
+      try {
+        return parse(text);
       } catch {
         throw new ProviderError(`The provider at ${where} sent a reply that isn’t valid JSON.`);
       }
     }
     if (response) {
+      await discardBody(response);
       failure = `The provider at ${where} answered with HTTP ${response.status}.`;
       if (response.status !== 429 && response.status < 500) throw new ProviderError(failure);
     }
-    if (attempt < maxTries - 1) await sleep(retryDelay(response, attempt));
+    if (attempt < maxTries - 1) await sleep(retryDelay(response, attempt, where));
   }
   throw new ProviderError(failure);
 }

@@ -28,12 +28,14 @@ const HEX_KEY = /^(0x)?[0-9a-fA-F]{64}$/;
 // A base58 Solana secret key is 87 or 88 characters. A public address is at most 44.
 const BASE58_SECRET = /^[1-9A-HJ-NP-Za-km-z]{64,}$/;
 const BYTE_ARRAY = /^\[\s*\d{1,3}(\s*,\s*\d{1,3}){31,}\s*\]$/;
+// The "1." or "1)" a numbered seed phrase puts in front of each word.
+const LIST_NUMBER = /^\d+[.)]?$/;
 
 /** True when the text looks like a private key or a seed phrase, so the app never takes it in. */
 export function looksLikeSecret(text: string): boolean {
   const trimmed = text.trim();
   if (HEX_KEY.test(trimmed) || BASE58_SECRET.test(trimmed) || BYTE_ARRAY.test(trimmed)) return true;
-  const words = trimmed.split(/\s+/);
+  const words = trimmed.split(/[\s,]+/).filter((token) => token !== '' && !LIST_NUMBER.test(token));
   return words.length >= 12 && words.every((word) => /^[a-zA-Z]+$/.test(word));
 }
 

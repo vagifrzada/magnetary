@@ -215,13 +215,16 @@ const WalletLabel = z.string().trim().min(1).max(60);
 
 const SECRET_MESSAGE = 'That looks like a private key or seed phrase. Paste the public address instead.';
 
-// Only a public address is ever accepted: a secret is turned away before the address is even checked.
+// Only a public address is ever accepted. The secret check sits on the field so it runs even when another field is
+// invalid; the address format is checked once the whole object is valid.
 export const WalletCreate = z
-  .strictObject({ label: WalletLabel, family: z.enum(WALLET_FAMILIES), address: z.string() })
+  .strictObject({
+    label: WalletLabel,
+    family: z.enum(WALLET_FAMILIES),
+    address: z.string().refine((address) => !looksLikeSecret(address), SECRET_MESSAGE),
+  })
   .superRefine((value, ctx) => {
-    if (looksLikeSecret(value.address)) {
-      ctx.addIssue({ code: 'custom', message: SECRET_MESSAGE, path: ['address'] });
-    } else if (normalizeAddress(value.family, value.address) === null) {
+    if (!looksLikeSecret(value.address) && normalizeAddress(value.family, value.address) === null) {
       ctx.addIssue({
         code: 'custom',
         message: `Enter a valid ${FAMILY_NAMES[value.family]} address.`,
