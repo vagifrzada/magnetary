@@ -143,7 +143,12 @@ npm run e2e
 `npm run e2e` resets its own database (`board_test_e2e`, created if missing), stores fixed exchange
 rates for today, builds the web app and starts it on port 5273 with the API on port 4100 and
 `BOARD_JOBS=off`. It then runs the specs in `web/e2e/` on an iPhone 13 screen three times: Chromium,
-Chromium with reduced motion, and WebKit. Both servers stop when the run ends.
+Chromium with reduced motion, and WebKit. The servers stop when the run ends.
+
+The crypto wallets sync against a third server on port 4200, `server/scripts/crypto-stub.ts`, which answers
+for Helius, Alchemy and DefiLlama from the recorded fixtures in `server/test/fixtures/crypto/`. The API
+runs with dummy keys and the stub's URLs, which win over anything in `.env`, so the run never calls a
+live provider or uses a real key. A request the stub has no fixture for is a 404 that names it.
 
 The reset script empties every table, so it refuses any database whose name does not start with
 `board_test` or whose host is not `localhost` or `127.0.0.1`. The run reads `E2E_DATABASE_URL` and never

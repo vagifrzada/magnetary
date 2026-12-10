@@ -9,6 +9,9 @@ export const E2E_DATABASE_URL =
 
 export const API_PORT = 4100;
 export const WEB_PORT = 5273;
+/** The fixture server standing in for Helius, Alchemy and DefiLlama (server/scripts/crypto-stub.ts). */
+export const STUB_PORT = 4200;
+export const STUB_URL = `http://localhost:${STUB_PORT}`;
 
 /** A password for this test run only, and its bcrypt hash (cost 4, so logging in stays fast). */
 export const E2E_PASSWORD = 'e2e-pass';
