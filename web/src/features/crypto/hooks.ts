@@ -54,7 +54,10 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
   return query;
 }
 
-/** One wallet with its tokens, polled while it syncs like the list. */
+/**
+ * One wallet with its tokens, polled while it syncs like the list. The previous answer stays up while the other
+ * currency loads, never while another wallet does: its name and Archive button would sit on the wrong page.
+ */
 export function useWallet(id: string) {
   const { currency } = useCurrency();
   const client = useQueryClient();
@@ -64,7 +67,7 @@ export function useWallet(id: string) {
       currency,
       ...(await api<WalletDetailView>(`/api/wallets/${id}?currency=${currency}`)),
     }),
-    placeholderData: keepPreviousData,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
     refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
   });
   useReloadBoardWhenSyncDone(query.data && isSyncing(query.data.wallet), client);

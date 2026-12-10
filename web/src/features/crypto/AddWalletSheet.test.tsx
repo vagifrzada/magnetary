@@ -151,16 +151,29 @@ describe('AddWalletSheet', () => {
     expect(within(dialog).queryByText('That wallet is already on the board.')).not.toBeInTheDocument();
   });
 
-  it('shows the server’s refusal of a secret in the same words, and keeps no value in the field', async () => {
+  it('shows the server’s refusal of a secret in the same words, empties the field and stops Save', async () => {
     const user = userEvent.setup();
-    setup({ [URLS.create]: jsonResponse(400, { error: 'looks_like_secret' }) });
+    const { fetchMock } = setup({ [URLS.create]: jsonResponse(400, { error: 'looks_like_secret' }) });
     const dialog = await openSheet(user);
     await user.type(within(dialog).getByLabelText('Label'), 'Sneaky');
-    await user.type(within(dialog).getByLabelText('Address'), SOL_ADDRESS);
+    const address = within(dialog).getByLabelText('Address');
+    await user.type(address, SOL_ADDRESS);
 
     await user.click(save(dialog));
 
     expect(await within(dialog).findByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(address).toHaveValue('');
+    expect(address).toBeInvalid();
+    expect(save(dialog)).toBeDisabled();
+    expect(document.body.innerHTML).not.toContain(SOL_ADDRESS);
+    // Nothing more can be sent until the owner pastes a public address.
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(requestsTo(fetchMock, URLS.create)).toHaveLength(1);
+    await user.click(address);
+    await user.paste(ETH_ADDRESS);
+    expect(address).toHaveValue(ETH_ADDRESS);
+    expect(within(dialog).queryByText(SECRET_ERROR)).not.toBeInTheDocument();
+    expect(save(dialog)).toBeEnabled();
   });
 
   it('shows a server message about the address next to it', async () => {
@@ -239,7 +252,7 @@ describe('AddWalletSheet secret guard', () => {
     expect(requestsTo(fetchMock, URLS.create)).toHaveLength(0);
   });
 
-  it('refuses a hex private key typed or pasted, as it does a phrase', async () => {
+  it('refuses a hex private key typed, and one pasted, as it does a phrase', async () => {
     const user = userEvent.setup();
     const { fetchMock } = setup();
     const dialog = await openSheet(user);
@@ -247,6 +260,76 @@ describe('AddWalletSheet secret guard', () => {
     const address = within(dialog).getByLabelText('Address');
 
     await user.type(address, HEX_KEY);
+
+    expect(address).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+
+    await user.click(address);
+    await user.paste(HEX_KEY);
+
+    expect(address).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+  });
+
+  it.each([
+    ['12 words', PHRASE],
+    ['24 words', `${PHRASE} ${PHRASE}`],
+  ])('keeps the refusal up while a %s phrase is typed to its last letter', async (_, phrase) => {
+    const user = userEvent.setup();
+    const { fetchMock } = setup();
+    const dialog = await openSheet(user);
+    await user.type(within(dialog).getByLabelText('Label'), 'Main');
+    const address = within(dialog).getByLabelText('Address');
+
+    await user.type(address, phrase);
+
+    expect(address).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    expect(document.body.textContent).not.toContain('least');
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+  });
+
+  it.each([
+    ['a seed phrase', PHRASE],
+    ['a hex key', HEX_KEY],
+    ['a bare hex key', HEX_KEY.slice(2)],
+  ])('empties a field holding an address when %s is pasted into it', async (_, secret) => {
+    const user = userEvent.setup();
+    const { fetchMock } = setup();
+    const dialog = await openSheet(user);
+    await user.type(within(dialog).getByLabelText('Label'), 'Main');
+    const address = within(dialog).getByLabelText('Address');
+    await user.type(address, SOL_ADDRESS);
+    expect(address).toHaveValue(SOL_ADDRESS);
+
+    await user.click(address);
+    await user.paste(secret);
+
+    expect(address).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(save(dialog)).toBeDisabled();
+    expect(document.body.innerHTML).not.toContain(SOL_ADDRESS);
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+  });
+
+  it.each([
+    ['an address then a phrase, no space', `${SOL_ADDRESS}${PHRASE}`],
+    ['an address then a phrase', `${SOL_ADDRESS} ${PHRASE}`],
+    ['an address then a hex key', `${ETH_ADDRESS}${HEX_KEY}`],
+    ['an x then a hex key', `x${HEX_KEY.slice(2)}`],
+  ])('empties the field when its value becomes %s by any other means than a paste', async (_, value) => {
+    const user = userEvent.setup();
+    const { fetchMock } = setup();
+    const dialog = await openSheet(user);
+    const address = within(dialog).getByLabelText('Address');
+
+    fireEvent.change(address, { target: { value } });
 
     expect(address).toHaveValue('');
     expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
@@ -263,7 +346,11 @@ describe('AddWalletSheet secret guard', () => {
     await user.paste(PHRASE);
     expect(save(dialog)).toBeDisabled();
 
-    await user.type(within(dialog).getByLabelText('Address'), SOL_ADDRESS);
+    // Keys typed after the refusal are dropped, so what is left of a phrase cannot pile up; a paste gets through.
+    await user.type(within(dialog).getByLabelText('Address'), 'abc');
+    expect(within(dialog).getByLabelText('Address')).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    await user.paste(SOL_ADDRESS);
 
     expect(within(dialog).queryByText(SECRET_ERROR)).not.toBeInTheDocument();
     expect(save(dialog)).toBeEnabled();

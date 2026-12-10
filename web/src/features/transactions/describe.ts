@@ -1,4 +1,5 @@
-import type { AccountView, CategoryView, TransactionView, TxKind } from '@board/shared';
+import type { AccountView, CategoryView, TransactionView, TxKind, WalletView } from '@board/shared';
+import { walletLabel } from '../crypto/format';
 
 /** What a kind is called in a button or a toast: "Delete expense", "Crypto move deleted". */
 export const KIND_NOUN: Record<TxKind, string> = {
@@ -27,6 +28,18 @@ export function isEditable(transaction: TransactionView): boolean {
 
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A wallet as the account its income was filed into: a wallet's id is its account's id. */
+export function walletAsAccount(wallet: WalletView): AccountView {
+  return {
+    id: wallet.id,
+    name: walletLabel(wallet),
+    type: 'wallet',
+    currency: 'USD',
+    balanceMinor: wallet.valueMinor,
+    archived: wallet.archived,
+  };
 }
 
 export type Lookups = {

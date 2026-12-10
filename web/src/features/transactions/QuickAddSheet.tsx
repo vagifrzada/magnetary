@@ -27,6 +27,7 @@ import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useToday } from '../../lib/useToday';
 import { LoadError } from '../board/parts';
+import { walletLabel } from '../crypto/format';
 import { useWallets } from '../crypto/hooks';
 import { CREATE_ERRORS } from './errors';
 import { CategoryChips, OtherCurrency } from './fields';
@@ -184,7 +185,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
   const destinations: Destination[] = [
     ...accounts.map((option) => ({ id: option.id, label: accountLabel(option), currency: option.currency })),
     ...(kind === 'income'
-      ? wallets.map((wallet) => ({ id: wallet.id, label: `${wallet.label} · wallet`, currency: WALLET_CURRENCY }))
+      ? wallets.map((wallet) => ({ id: wallet.id, label: walletLabel(wallet), currency: WALLET_CURRENCY }))
       : []),
   ];
   const account = destinations.find((candidate) => candidate.id === accountChoice) ?? destinations[0]!;

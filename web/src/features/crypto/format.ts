@@ -1,4 +1,9 @@
-import { formatMoney, type DisplayCurrency, type RoiView, type WalletChainView } from '@board/shared';
+import { formatMoney, type DisplayCurrency, type RoiView, type WalletChainView, type WalletView } from '@board/shared';
+
+/** A wallet where an account is named, so it is never mistaken for a bank or cash account: 'Main Solana · wallet'. */
+export function walletLabel(wallet: Pick<WalletView, 'label'>): string {
+  return `${wallet.label} · wallet`;
+}
 
 const DUST = '<0.000001';
 const MAX_DECIMALS = 6;

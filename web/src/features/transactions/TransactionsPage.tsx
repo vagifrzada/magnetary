@@ -14,7 +14,8 @@ import { formatDayHeading, formatMonthName, formatMonthYear } from '../../lib/fo
 import { useAllCategories } from '../../lib/queries';
 import { useToday } from '../../lib/useToday';
 import { LoadError } from '../board/parts';
-import { KIND_OPTIONS, transactionLabel, type Lookups } from './describe';
+import { useWallets } from '../crypto/hooks';
+import { KIND_OPTIONS, transactionLabel, walletAsAccount, type Lookups } from './describe';
 import { useAllAccounts, useTransactions, type TransactionFilters } from './hooks';
 import { TransactionForm } from './TransactionForm';
 
@@ -60,15 +61,23 @@ export function TransactionsPage() {
   const { currency } = useCurrency();
   const list = useTransactions(filters, currency);
   const accounts = useAllAccounts();
+  const wallets = useWallets();
   const categories = useAllCategories();
   const [selected, setSelected] = useState<TransactionView | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
   const hasFilters = Boolean(filters.accountId || filters.categoryId || filters.kind);
   const failed = [list, accounts, categories].filter((query) => query.isError);
+  // Income can be filed into a wallet, which the accounts list leaves out. A wallets list that fails to load is
+  // not worth an error here: its rows are then called "Unknown account".
+  const walletsSettled = wallets.data !== undefined || wallets.isError;
+  const everyAccount = useMemo(
+    () => (accounts.data ? [...accounts.data, ...(wallets.data?.wallets ?? []).map(walletAsAccount)] : undefined),
+    [accounts.data, wallets.data],
+  );
   const lookups: Lookups | null =
-    list.data && accounts.data && categories.data
-      ? { accounts: accounts.data, categories: categories.data, rows: list.data }
+    list.data && everyAccount && walletsSettled && categories.data
+      ? { accounts: everyAccount, categories: categories.data, rows: list.data }
       : null;
 
   function setFilters(next: Partial<TransactionFilters>) {
@@ -98,7 +107,7 @@ export function TransactionsPage() {
           value={filters.accountId ?? ''}
           onChange={(accountId) => setFilters({ accountId: accountId || undefined })}
           allLabel="All accounts"
-          options={(accounts.data ?? []).map((account) => ({
+          options={(everyAccount ?? []).map((account) => ({
             value: account.id,
             label: account.archived ? `${account.name} (archived)` : account.name,
           }))}
@@ -147,7 +156,7 @@ export function TransactionsPage() {
         open={sheetOpen}
         transaction={selected}
         label={selected && lookups ? transactionLabel(selected, lookups) : ''}
-        account={accounts.data?.find((account) => account.id === selected?.accountId)}
+        account={everyAccount?.find((account) => account.id === selected?.accountId)}
         categories={categories.data ?? []}
         onClose={() => setSheetOpen(false)}
       />

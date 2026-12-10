@@ -1,8 +1,9 @@
-import { FAMILY_NAMES, WALLET_FAMILIES, looksLikeSecret, normalizeAddress, type WalletFamily } from '@board/shared';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { FAMILY_NAMES, WALLET_FAMILIES, containsSecret, normalizeAddress, type WalletFamily } from '@board/shared';
+import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Field, SaveAlert, Segmented, SubmitButton, TextField, TextInput } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
+import { ApiError } from '../../lib/api';
 import type { KnownErrors } from '../../lib/sheetErrors';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useAddWallet } from './hooks';
@@ -28,11 +29,13 @@ const KNOWN_ERRORS: KnownErrors = {
   looks_like_secret: { message: SECRET_ERROR, field: 'address' },
 };
 
+const isAddress = (value: string) => WALLET_FAMILIES.some((family) => normalizeAddress(family, value) !== null);
+
 function AddWalletForm({ onAdded }: { onAdded: () => void }) {
   const [label, setLabel] = useState('');
   const [family, setFamily] = useState<WalletFamily>('solana');
   const [address, setAddress] = useState('');
-  // Why the address field was just emptied, until the person types again.
+  // Why the address field was emptied. It lasts until a valid address is pasted in.
   const [refusedSecret, setRefusedSecret] = useState(false);
   const create = useAddWallet();
   const errors = useFormErrors(create, FIELDS, KNOWN_ERRORS);
@@ -41,16 +44,34 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
 
-  /** A secret is wiped the moment it is typed or pasted, so it never sits in state, let alone in a request. */
-  function changeAddress(value: string) {
+  /** Empties the field and keeps the warning up, so the secret is gone from state and the screen. */
+  function refuseSecret() {
     errors.changed('address');
-    if (looksLikeSecret(value)) {
-      setAddress('');
-      setRefusedSecret(true);
+    setAddress('');
+    setRefusedSecret(true);
+  }
+
+  /**
+   * A secret anywhere in the value is wiped the moment it is typed or pasted, so it never sits in state, let alone
+   * in a request. While the refusal stands only a valid address is taken, so the rest of a phrase typed on after
+   * the wipe cannot pile up in the field.
+   */
+  function changeAddress(value: string) {
+    if (containsSecret(value)) {
+      refuseSecret();
       return;
     }
+    if (refusedSecret && !isAddress(value)) return;
+    errors.changed('address');
     setAddress(value);
     setRefusedSecret(false);
+  }
+
+  /** What is pasted is tested on its own, so a secret pasted behind an address is caught as it lands. */
+  function pasteIntoAddress(event: ClipboardEvent<HTMLInputElement>) {
+    if (!containsSecret(event.clipboardData.getData('text'))) return;
+    event.preventDefault();
+    refuseSecret();
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -71,6 +92,9 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
     create.mutate(
       { label: trimmedLabel, family, address: trimmedAddress },
       {
+        onError: (error) => {
+          if (error instanceof ApiError && error.code === 'looks_like_secret') refuseSecret();
+        },
         onSettled: () => {
           sending.current = false;
         },
@@ -111,6 +135,7 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
               type="text"
               value={address}
               onChange={(event) => changeAddress(event.target.value)}
+              onPaste={pasteIntoAddress}
               autoComplete="off"
               autoCapitalize="off"
               autoCorrect="off"

@@ -1,4 +1,4 @@
-import type { AccountView, CategoryView, DisplayCurrency, TransactionView } from '@board/shared';
+import type { AccountView, CategoryView, DisplayCurrency, TransactionView, WalletView } from '@board/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
@@ -89,9 +89,8 @@ let counter = 0;
 
 export function transaction(overrides: Partial<TransactionView> = {}): TransactionView {
   counter += 1;
-  const account = overrides.accountId
-    ? ALL_ACCOUNTS.find((candidate) => candidate.id === overrides.accountId)!
-    : KAPITAL_AZN;
+  // An account that is not here is a wallet: the test says its currency.
+  const account = ALL_ACCOUNTS.find((candidate) => candidate.id === overrides.accountId) ?? KAPITAL_AZN;
   return {
     id: uuid(1000 + counter),
     accountId: account.id,
@@ -139,6 +138,14 @@ export const URLS = {
   remove: (id: string) => `DELETE /api/transactions/${id}`,
 } as const;
 
+/** The wallets the transactions page names its rows with, in both currencies. */
+export function walletRoutes(wallets: WalletView[]): Record<string, Route> {
+  return {
+    'GET /api/wallets?currency=USD': jsonResponse(200, wallets),
+    'GET /api/wallets?currency=AZN': jsonResponse(200, wallets),
+  };
+}
+
 /** The lookups the quick add sheet makes when it opens. */
 export function quickAddRoutes(overrides: Record<string, Route> = {}): Record<string, Route> {
   return {
@@ -159,6 +166,7 @@ export function transactionsRoutes(
     [listUrl({ currency: 'AZN' })]: jsonResponse(200, rows),
     [URLS.allAccounts]: jsonResponse(200, ALL_ACCOUNTS),
     [URLS.allCategories]: jsonResponse(200, ALL_CATEGORIES),
+    ...walletRoutes([]),
     ...overrides,
   };
 }
@@ -171,6 +179,7 @@ export function emptyTransactionsRoutes(): Record<string, Route> {
     [listUrl({ month, currency: 'AZN' })]: jsonResponse(200, []),
     [URLS.allAccounts]: jsonResponse(200, ALL_ACCOUNTS),
     [URLS.allCategories]: jsonResponse(200, ALL_CATEGORIES),
+    ...walletRoutes([]),
   };
 }
 

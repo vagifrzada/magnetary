@@ -7,6 +7,7 @@ import {
   FAMILY_NAMES,
   NATIVE_SYMBOL,
   WALLET_FAMILIES,
+  containsSecret,
   isTokenVisible,
   looksLikeSecret,
   normalizeAddress,
@@ -67,6 +68,40 @@ describe('looksLikeSecret', () => {
   it.each(['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', SOL, 'my main wallet'])('does not flag %s', (text) =>
     expect(looksLikeSecret(text)).toBe(false),
   );
+});
+
+describe('containsSecret', () => {
+  const WORDS = 'abandon ability able about above absent absorb abstract absurd abuse access accident'.split(' ');
+  const PHRASE = WORDS.join(' ');
+  const ETH = '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48';
+  const HEX = '1a'.repeat(32);
+
+  it.each([
+    ['an address then a phrase', `${SOL} ${PHRASE}`],
+    ['an address with a phrase right behind it', `${SOL}${PHRASE}`],
+    ['an address then a 0x hex key', `${ETH} 0x${HEX}`],
+    ['an address then a hex key, no space', `${ETH}0x${HEX}`],
+    ['an x then a hex key', `x${HEX}`],
+    ['an address then a bare hex key', `${ETH} ${HEX}`],
+    ['a phrase with text around it', `my seed is: ${PHRASE}, thanks`],
+    ['a quoted phrase', `"${PHRASE}"`],
+    ['a numbered list after an address', `${SOL}\n${WORDS.map((word, i) => `${i + 1}. ${word}`).join('\n')}`],
+    ['an address then a base58 secret', `${SOL} ${'4'.repeat(88)}`],
+    ['an address then a json keypair', `${SOL} ${JSON.stringify(Array.from({ length: 64 }, (_, i) => i))}`],
+    ['the whole value being a phrase', PHRASE],
+  ])('spots a secret: %s', (_, text) => expect(containsSecret(text)).toBe(true));
+
+  it.each([
+    ['a lone EVM address', ETH],
+    ['a lone Solana address', SOL],
+    ['a label', 'my main wallet'],
+    ['eleven words', WORDS.slice(0, 11).join(' ')],
+    [
+      'an address between words',
+      `${PHRASE.split(' ').slice(0, 6).join(' ')} ${SOL} ${PHRASE.split(' ').slice(6).join(' ')}`,
+    ],
+    ['an empty string', ''],
+  ])('does not flag %s', (_, text) => expect(containsSecret(text)).toBe(false));
 });
 
 describe('isTokenVisible', () => {

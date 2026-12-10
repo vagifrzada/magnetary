@@ -39,6 +39,33 @@ export function looksLikeSecret(text: string): boolean {
   return words.length >= 12 && words.every((word) => /^[a-zA-Z]+$/.test(word));
 }
 
+const HEX_RUN = /[0-9a-fA-F]{64}/;
+const BASE58_RUN = /[1-9A-HJ-NP-Za-km-z]{64,}/;
+const BYTE_ARRAY_RUN = /\[\s*\d{1,3}(\s*,\s*\d{1,3}){31,}\s*\]/;
+
+/**
+ * True when a private key or seed phrase sits anywhere in the text, with an address or other words around it:
+ * 12 alphabetic words in a row, a run of 64 hex characters or of 64 base58 characters, or a list of 32 or more
+ * bytes. A word glued to the end or the start of another token still counts.
+ */
+export function containsSecret(text: string): boolean {
+  if (HEX_RUN.test(text) || BASE58_RUN.test(text) || BYTE_ARRAY_RUN.test(text)) return true;
+  let run = 0;
+  for (const raw of text.split(/[\s,]+/)) {
+    const token = raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '');
+    if (token === '' || LIST_NUMBER.test(token)) continue;
+    if (/^[A-Za-z]+$/.test(token)) {
+      run += 1;
+    } else {
+      if (/^[A-Za-z]/.test(token)) run += 1;
+      if (run >= 12) return true;
+      run = /[A-Za-z]$/.test(token) ? 1 : 0;
+    }
+    if (run >= 12) return true;
+  }
+  return false;
+}
+
 export const TOKEN_MODES = ['auto', 'hidden', 'shown'] as const;
 export type TokenMode = (typeof TOKEN_MODES)[number];
 

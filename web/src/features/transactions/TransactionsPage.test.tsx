@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi, TOO_LARGE_AMOUNT } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
+import { OLD_WALLET, SOL_WALLET } from '../crypto/cryptoFixtures';
 import {
   ALL_ACCOUNTS,
   ALL_CATEGORIES,
   CASH,
   EATING_OUT,
+  FREELANCE,
   GROCERIES,
   KAPITAL_AZN,
   KAPITAL_USD,
@@ -24,6 +26,7 @@ import {
   transactionsRoutes,
   UNRECORDED,
   URLS,
+  walletRoutes,
 } from './fixtures';
 import { TransactionsPage } from './TransactionsPage';
 
@@ -239,6 +242,54 @@ describe('TransactionsPage', () => {
       expect(within(old).getByText('-3.00 EUR')).toBeInTheDocument();
     });
 
+    it('names the wallet an income row was filed into, archived ones too', async () => {
+      mockApi(
+        transactionsRoutes(
+          [
+            transaction({
+              accountId: SOL_WALLET.id,
+              kind: 'income',
+              currency: 'USD',
+              amountMinor: 5000,
+              categoryId: SALARY.id,
+            }),
+            transaction({
+              accountId: OLD_WALLET.id,
+              kind: 'income',
+              currency: 'USD',
+              amountMinor: 700,
+              categoryId: FREELANCE.id,
+            }),
+          ],
+          walletRoutes([SOL_WALLET, OLD_WALLET]),
+        ),
+      );
+      renderPage();
+
+      const salary = await row(/Salary/);
+      expect(within(salary).getByText('Main Solana · wallet')).toBeInTheDocument();
+      expect(within(await row(/Freelance/)).getByText('Old wallet · wallet')).toBeInTheDocument();
+      expect(screen.queryByText('Unknown account')).not.toBeInTheDocument();
+    });
+
+    it('still lists everything when the wallets cannot be loaded, naming a wallet row as unknown', async () => {
+      const missingRates = jsonResponse(503, { error: 'rates_missing' });
+      mockApi(
+        transactionsRoutes(
+          [
+            GROCERIES_TODAY,
+            transaction({ accountId: SOL_WALLET.id, kind: 'income', currency: 'USD', categoryId: SALARY.id }),
+          ],
+          { 'GET /api/wallets?currency=USD': missingRates },
+        ),
+      );
+      renderPage();
+
+      expect(within(await row(/Salary/)).getByText('Unknown account')).toBeInTheDocument();
+      expect(within(await row(/Groceries/)).getByText('Kapital AZN')).toBeInTheDocument();
+      expect(screen.queryByText('Couldn’t load your transactions.')).not.toBeInTheDocument();
+    });
+
     it('opens a row from the keyboard', async () => {
       const user = userEvent.setup();
       mockApi(transactionsRoutes(ROWS));
@@ -449,6 +500,47 @@ describe('TransactionsPage', () => {
       expect(screen.queryByRole('button', { name: /Eating out/ })).not.toBeInTheDocument();
     });
 
+    it('lists the wallets after the accounts and filters by one', async () => {
+      const user = userEvent.setup();
+      const income = transaction({
+        accountId: SOL_WALLET.id,
+        kind: 'income',
+        currency: 'USD',
+        amountMinor: 5000,
+        categoryId: SALARY.id,
+      });
+      const fetchMock = mockApi(
+        transactionsRoutes(ROWS, {
+          ...walletRoutes([SOL_WALLET, OLD_WALLET]),
+          [listUrl({ accountId: SOL_WALLET.id })]: jsonResponse(200, [income]),
+        }),
+      );
+      const { router } = renderPage();
+      await row(/Groceries/);
+
+      await waitFor(() =>
+        expect(
+          within(screen.getByLabelText('Account'))
+            .getAllByRole('option')
+            .map((option) => option.textContent),
+        ).toEqual([
+          'All accounts',
+          ...ALL_ACCOUNTS.map((a) => (a.archived ? `${a.name} (archived)` : a.name)),
+          'Main Solana · wallet',
+          'Old wallet · wallet (archived)',
+        ]),
+      );
+      await user.selectOptions(screen.getByLabelText('Account'), SOL_WALLET.id);
+
+      expect(await row(/Salary/)).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Groceries/ })).not.toBeInTheDocument();
+      expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
+        `/api/transactions?month=2026-12&accountId=${SOL_WALLET.id}&currency=USD`,
+      );
+      expect(router.state.location.search).toBe(`?accountId=${SOL_WALLET.id}`);
+      expect(screen.getByLabelText('Account')).toHaveValue(SOL_WALLET.id);
+    });
+
     it('offers every account and category, archived and system ones included, and the kinds in plain words', async () => {
       mockApi(transactionsRoutes(ROWS));
       renderPage();
@@ -549,6 +641,31 @@ describe('TransactionsPage', () => {
       expect(within(dialog).queryByRole('combobox', { name: 'Paid from' })).not.toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'Expense' })).not.toBeInTheDocument();
       await waitFor(() => expect(within(dialog).getByLabelText('Amount')).toHaveFocus());
+    });
+
+    it('shows the wallet an income row was filed into as its account', async () => {
+      const user = userEvent.setup();
+      mockApi(
+        transactionsRoutes(
+          [
+            transaction({
+              accountId: SOL_WALLET.id,
+              kind: 'income',
+              currency: 'USD',
+              amountMinor: 5000,
+              categoryId: SALARY.id,
+            }),
+          ],
+          walletRoutes([SOL_WALLET]),
+        ),
+      );
+      renderPage();
+
+      await user.click(await row(/Salary/));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Edit income' });
+      expect(within(dialog).getByText('Main Solana · wallet')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Unknown account')).not.toBeInTheDocument();
     });
 
     it('sends only what changed, then closes with a toast and reloads the list', async () => {

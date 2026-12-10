@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi } from '../../test-utils';
 import { deferred, requestsTo } from '../board/boardFixtures';
 import {
+  ETH_WALLET,
   noAccountsRoutes,
   NOW,
   OLD_WALLET,
@@ -318,6 +319,43 @@ describe('WalletPage', () => {
     await user.click(await screen.findByRole('link', { name: 'Accounts' }));
 
     expect(router.state.location.pathname).toBe('/accounts');
+  });
+
+  it('never shows another wallet in place of the one that is loading', async () => {
+    const pending = deferred();
+    const server = walletsServer([SOL_WALLET, ETH_WALLET]);
+    mockApi({
+      ...noAccountsRoutes(),
+      ...server.routes,
+      [URLS.detail(ETH_WALLET.id)]: () => pending.promise,
+    });
+    const { router, container } = renderCrypto(PAGE);
+    await screen.findByRole('heading', { name: 'Main Solana' });
+    expect(screen.getByRole('button', { name: 'Archive wallet' })).toBeInTheDocument();
+
+    await act(() => router.navigate(`/accounts/wallets/${ETH_WALLET.id}`));
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Main Solana' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive wallet' })).not.toBeInTheDocument();
+    pending.resolve(jsonResponse(200, { wallet: ETH_WALLET, tokens: [] }));
+    expect(await screen.findByRole('heading', { name: 'Cold storage' })).toBeInTheDocument();
+  });
+
+  it('keeps the same wallet up while it reloads in the other currency', async () => {
+    const user = userEvent.setup();
+    const pending = deferred();
+    const server = walletsServer([SOL_WALLET]);
+    mockApi({ ...noAccountsRoutes(), ...server.routes, [URLS.detail(SOL_WALLET.id, 'AZN')]: () => pending.promise });
+    renderCrypto(PAGE);
+    await screen.findByRole('heading', { name: 'Main Solana' });
+
+    await user.click(screen.getByRole('button', { name: 'AZN' }));
+
+    expect(screen.getByRole('heading', { name: 'Main Solana' })).toBeInTheDocument();
+    expect(screen.getByLabelText('$1,250.00')).toBeInTheDocument();
+    pending.resolve(jsonResponse(200, { wallet: { ...SOL_WALLET, valueMinor: 212500 }, tokens: [] }));
+    expect(await screen.findByLabelText('2,125.00 ₼')).toBeInTheDocument();
   });
 
   it('shows a skeleton with the page busy while it loads', async () => {
