@@ -1,10 +1,12 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, inArray, or } from 'drizzle-orm';
 import cron from 'node-cron';
 import type { AppDeps } from '../app';
 import { activeAccountViews } from '../board/service';
 import { netWorth } from '../board/compute';
+import type { PriceClient } from '../crypto/prices';
+import { refreshPrices, type SyncQueue } from '../crypto/sync';
 import type { Db } from '../db/client';
-import { fxRates, networthSnapshots } from '../db/schema';
+import { accounts, fxRates, networthSnapshots, walletChains } from '../db/schema';
 import type { RateBook } from '../fx/ratebook';
 import { loadRateBook, syncRates } from '../fx/store';
 import { cryptoUsdMinor } from '../wallets/service';
@@ -44,19 +46,40 @@ async function logged(label: string, job: () => Promise<void>): Promise<void> {
   }
 }
 
+/** Wallets whose history is not fully loaded or whose last run was cut short, so a restart picks them up again. */
+async function unfinishedWalletIds(db: Db): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ id: walletChains.walletId })
+    .from(walletChains)
+    .innerJoin(accounts, eq(accounts.id, walletChains.walletId))
+    .where(
+      and(
+        eq(accounts.archived, false),
+        or(eq(walletChains.historyDone, false), inArray(walletChains.status, ['queued', 'syncing'])),
+      ),
+    );
+  return rows.map(({ id }) => id);
+}
+
 /**
  * Registers the daily jobs (rates 10:15, snapshot 23:55, in `timezone`) and runs both once now: the rates only
  * when there is no row for today yet. While there is no rate row at all (a first run that started offline), the
- * rates sync is also retried every 5 minutes until it succeeds. A failing job (or its startup run) is logged and never crashes the server.
+ * rates sync is also retried every 5 minutes until it succeeds. With `options.crypto` it also registers the wallet
+ * sync (every six hours) and the hourly price refresh, and queues the wallets that did not finish before the last
+ * restart. A failing job (or its startup run) is logged and never crashes the server.
  * Only a failure to register the schedules (for example an invalid time zone) rejects, so the caller must catch it.
  */
 export async function startJobs(
   deps: AppDeps,
   schedule: Schedule = cron.schedule,
-  options: { timezone?: string; fetchTimeoutMs?: number } = {},
+  options: {
+    timezone?: string;
+    fetchTimeoutMs?: number;
+    crypto?: { queue: Pick<SyncQueue, 'enqueue' | 'enqueueAll'>; prices: PriceClient };
+  } = {},
 ): Promise<void> {
   const { db, clock } = deps;
-  const { timezone = DEFAULT_TIMEZONE, fetchTimeoutMs = FETCH_TIMEOUT_MS } = options;
+  const { timezone = DEFAULT_TIMEZONE, fetchTimeoutMs = FETCH_TIMEOUT_MS, crypto } = options;
   const fetchImpl = withTimeout(deps.fetchImpl, fetchTimeoutMs);
 
   const syncToday = async () => {
@@ -90,5 +113,13 @@ export async function startJobs(
         }),
       { timezone },
     );
+  });
+
+  if (!crypto) return;
+  const { queue, prices } = crypto;
+  schedule('0 */6 * * *', () => logged('wallet sync', async () => queue.enqueueAll()), { timezone });
+  schedule('7 * * * *', () => logged('price refresh', () => refreshPrices(db, prices)), { timezone });
+  await logged('wallet sync resume', async () => {
+    for (const id of await unfinishedWalletIds(db)) queue.enqueue(id);
   });
 }

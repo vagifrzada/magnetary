@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixedClock } from '../src/clock';
-import { accounts, fxRates, networthSnapshots, transactions } from '../src/db/schema';
+import { priceId } from '../src/crypto/prices';
+import { accounts, fxRates, networthSnapshots, transactions, walletChains } from '../src/db/schema';
 import { startJobs, takeSnapshot, withTimeout } from '../src/jobs';
 import { createRateBook } from '../src/fx/ratebook';
 import { resetDb, testDeps } from './helpers';
@@ -400,6 +401,91 @@ describe('startJobs', () => {
       await expect(registered[1].fn()).resolves.toBeUndefined();
       expect(errorLog).toHaveBeenCalledWith(expect.stringMatching(/^\[jobs\] snapshot/), expect.any(Error));
     });
+  });
+});
+
+describe('startJobs with crypto', () => {
+  const fakeCrypto = () => ({
+    queue: { enqueue: vi.fn<(walletId: string) => void>(), enqueueAll: vi.fn<() => void>() },
+    prices: { current: vi.fn(async () => new Map<string, number>()), historical: vi.fn(async () => new Map<string, number>()) },
+  });
+
+  async function addChain(
+    db: Awaited<ReturnType<typeof testDeps>>['db'],
+    label: string,
+    chain: { status: 'queued' | 'syncing' | 'ok' | 'error'; historyDone: boolean },
+    archived = false,
+  ) {
+    const id = await seedWallet(db, { label, address: `addr-${label}`, archived });
+    await db.update(walletChains).set(chain).where(eq(walletChains.walletId, id));
+    return id;
+  }
+
+  it('registers the wallet sync every six hours and the price refresh hourly, in Asia/Baku', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    const { registered, schedule } = recorder();
+    await startJobs(deps, schedule, { crypto: fakeCrypto() });
+    expect(registered.map(({ expression, options }) => [expression, options])).toEqual([
+      ['15 10 * * *', { timezone: 'Asia/Baku' }],
+      ['55 23 * * *', { timezone: 'Asia/Baku' }],
+      ['0 */6 * * *', { timezone: 'Asia/Baku' }],
+      ['7 * * * *', { timezone: 'Asia/Baku' }],
+    ]);
+  });
+
+  it('queues every non-archived wallet on the six hour tick', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    const crypto = fakeCrypto();
+    const { registered, schedule } = recorder();
+    await startJobs(deps, schedule, { crypto });
+    await registered[2]!.fn();
+    expect(crypto.queue.enqueueAll).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-prices the held tokens on the hourly tick', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    await seedWallet(deps.db, { tokens: [{ token: 'native', symbol: 'SOL' }] });
+    const crypto = fakeCrypto();
+    const { registered, schedule } = recorder();
+    await startJobs(deps, schedule, { crypto });
+    await registered[3]!.fn();
+    expect(crypto.prices.current).toHaveBeenCalledWith([priceId('solana', 'native')]);
+  });
+
+  it('logs a failing price refresh and does not reject', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    await seedWallet(deps.db, { tokens: [{ token: 'native', symbol: 'SOL' }] });
+    const crypto = fakeCrypto();
+    crypto.prices.current.mockRejectedValue(new Error('llama is down'));
+    const { registered, schedule } = recorder();
+    await startJobs(deps, schedule, { crypto });
+    errorLog.mockClear();
+    await expect(registered[3]!.fn()).resolves.toBeUndefined();
+    expect(errorLog).toHaveBeenCalledWith(expect.stringMatching(/^\[jobs\] price refresh/), expect.any(Error));
+  });
+
+  it('at startup queues only wallets with unfinished history or an unfinished run, never archived ones', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    const midBackfill = await addChain(deps.db, 'backfill', { status: 'ok', historyDone: false });
+    const queued = await addChain(deps.db, 'queued', { status: 'queued', historyDone: true });
+    const syncing = await addChain(deps.db, 'syncing', { status: 'syncing', historyDone: true });
+    await addChain(deps.db, 'finished', { status: 'ok', historyDone: true });
+    await addChain(deps.db, 'failed', { status: 'error', historyDone: true });
+    await addChain(deps.db, 'archived', { status: 'syncing', historyDone: false }, true);
+    const crypto = fakeCrypto();
+    await startJobs(deps, recorder().schedule, { crypto });
+
+    expect(crypto.queue.enqueue.mock.calls.map(([id]) => id).sort()).toEqual([midBackfill, queued, syncing].sort());
+    expect(crypto.queue.enqueueAll).not.toHaveBeenCalled();
+  });
+
+  it('queues a wallet once even when it has several unfinished chains', async () => {
+    const deps = await testDeps({ fetchImpl: valyutaFetch() });
+    const id = await addChain(deps.db, 'two', { status: 'queued', historyDone: false });
+    await deps.db.insert(walletChains).values({ walletId: id, chain: 'ethereum', status: 'queued' });
+    const crypto = fakeCrypto();
+    await startJobs(deps, recorder().schedule, { crypto });
+    expect(crypto.queue.enqueue.mock.calls).toEqual([[id]]);
   });
 });
 

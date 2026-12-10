@@ -50,7 +50,62 @@ file.
 | `APP_TZ` | The time zone that decides what "today" is. Default `Asia/Baku`. |
 | `PORT` | The API port. Default `4000`. |
 | `COOKIE_SECURE` | `true` behind HTTPS, `false` on localhost. |
-| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15) and the net worth snapshot (23:55). The end-to-end run uses it so it never calls out to the internet. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
+| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15), the net worth snapshot (23:55), the wallet sync (every six hours) and the crypto price refresh (hourly). The end-to-end run uses it so it never calls out to the internet on its own. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
+| `HELIUS_API_KEY` | Syncs Solana wallets. Optional: without it Solana wallets show an error and nothing else is affected. |
+| `ALCHEMY_API_KEY` | Syncs Ethereum wallets. Optional, the same way. |
+| `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE`, `LLAMA_URL` | Base URLs of the three services, for tests only. The defaults are the real ones. |
+
+### Crypto wallets
+
+The Crypto section follows public addresses, read-only. The app never asks for, takes or stores a private key or a
+seed phrase, and it refuses text that looks like one.
+
+Two free keys are needed, one for each family of chains:
+
+1. Helius (Solana): sign up at helius.dev, create a project and copy its API key.
+2. Alchemy (Ethereum): sign up at alchemy.com, create an app on Ethereum Mainnet and copy its API key.
+
+Put them in `.env`; the lines are already in `.env.example`:
+
+```
+HELIUS_API_KEY=...
+ALCHEMY_API_KEY=...
+```
+
+The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Adding another Ethereum-style
+chain later means adding it to `EVM_CHAINS` in `shared/src/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
+`ALCHEMY_SLUG` in `server/src/crypto/evm.ts` and to the price prefixes in `server/src/crypto/prices.ts`; giving the
+add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
+`docs/superpowers/research/2026-12-10-crypto-data-sources.md` has the Alchemy names and the free-tier gaps of each chain
+(no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).
+
+Wallets sync one at a time, every six hours and whenever one is added or refreshed by hand. A new wallet loads its
+history page by page (at most 50 pages per run, the rest on the next run), so it shows "Loading history…" until it is
+done; after a restart the sync resumes from where it stopped. Token prices are refreshed every hour. A failed sync keeps the last values and shows its
+reason on the wallet.
+
+ROI per wallet: `in` is the USD value of the tokens that arrived, priced when they arrived, and `net in` is `in` minus
+the USD value of the tokens that left, priced when they left. ROI in dollars is the current value minus `net in`, and ROI
+in percent is that divided by `in` (empty when `in` is 0). Gas is not counted as money out, because it already lowers
+the balance. A transfer between two wallets on the board counts as out of one and in to the other, so moving money
+between your own wallets leaves each ROI as it was. Tokens you hid and transfers with no price at the time are left out.
+
+#### The probe script
+
+```sh
+npm run crypto:probe -w server -- solana <address>
+npm run crypto:probe -w server -- ethereum <address> --record /tmp/eth
+```
+
+It uses the keys in `.env`, reads the holdings and up to three pages of history of that one address, and prints them
+with USD values. It never writes to the database. For Solana it also says whether Helius returned the native balance
+with the token list, whether `getTransactionsForAddress` answers on your plan, and whether it accepted
+`maxSupportedTransactionVersion: 0`. A refusal is printed as a message, not a stack trace.
+
+With `--record <dir>` it writes every raw response to `<dir>/<n>-<method>.json`, with the keys removed. To turn a
+recording into a test fixture, copy the file into `server/test/fixtures/crypto/` under the name the test reads (for
+example `1-searchAssets.json` becomes `helius-search-assets.json`), and check that the address and amounts in it are
+ones you are happy to commit.
 
 ### Passwords and sessions
 
@@ -106,5 +161,4 @@ npx tsx web/scripts/check-font.ts       # the font has the Azerbaijani letters a
 
 ## What comes next
 
-Crypto wallets (an address and a chain, holdings pulled from the chain, per-wallet ROI) arrive in
-plan 2. Deploying to a server comes in plan 3.
+Deploying to a server comes in plan 3.

@@ -2,9 +2,16 @@ import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
+import { createEvmProvider } from './crypto/evm';
+import { createLimiter } from './crypto/http';
+import { createPriceClient } from './crypto/prices';
+import { createSolanaProvider } from './crypto/solana';
+import { createSyncQueue } from './crypto/sync';
 import { createDb, runMigrations } from './db/client';
 import { seedDefaults } from './db/seed';
-import { startJobs } from './jobs';
+import { startJobs, withTimeout } from './jobs';
+
+const CRYPTO_FETCH_TIMEOUT_MS = 30_000;
 
 const config = loadConfig();
 if (!config.passwordHash) {
@@ -17,22 +24,52 @@ await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
 
 await seedDefaults(db);
 
+// The timeout keeps a hung provider from stalling the sync queue, which runs one wallet at a time. The limiter intervals
+// stay well under the providers' free tiers.
+const cryptoFetch = withTimeout(fetch, CRYPTO_FETCH_TIMEOUT_MS);
+const clock = systemClock(config.appTz);
+const prices = createPriceClient(cryptoFetch, config.llamaUrl, createLimiter(300));
+const syncQueue = createSyncQueue({
+  db,
+  clock,
+  prices,
+  providers: {
+    solana: createSolanaProvider({
+      fetchImpl: cryptoFetch,
+      rpcUrl: config.heliusRpcUrl,
+      apiKey: config.heliusApiKey,
+      dasLimiter: createLimiter(600),
+      rpcLimiter: createLimiter(150),
+    }),
+    evm: createEvmProvider({
+      fetchImpl: cryptoFetch,
+      urlTemplate: config.alchemyUrlTemplate,
+      apiKey: config.alchemyApiKey,
+      db,
+      transfersLimiter: createLimiter(450),
+      rpcLimiter: createLimiter(100),
+    }),
+  },
+});
+
 const deps = {
   db,
-  clock: systemClock(config.appTz),
+  clock,
   passwordHash: config.passwordHash,
   secureCookies: config.secureCookies,
   fetchImpl: fetch,
+  enqueueSync: syncQueue.enqueue,
 };
 const app = createApp(deps);
 
-// BOARD_JOBS=off skips the rates sync and the net worth snapshots, so the end-to-end run never calls out to the internet.
+// BOARD_JOBS=off skips the rates sync, the net worth snapshots and the scheduled wallet sync and price refresh, so the
+// end-to-end run never calls out to the internet on its own. A wallet added or refreshed by hand is still synced.
 if (process.env.BOARD_JOBS === 'off') {
-  console.log('Jobs are off (BOARD_JOBS=off): no rates sync or net worth snapshots.');
+  console.log('Jobs are off (BOARD_JOBS=off): no rates sync, net worth snapshots, wallet sync or price refresh.');
 } else {
   // Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
   // a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
-  startJobs(deps, undefined, { timezone: config.appTz }).catch((error) => {
+  startJobs(deps, undefined, { timezone: config.appTz, crypto: { queue: syncQueue, prices } }).catch((error) => {
     console.error('jobs: failed to start', error);
     process.exit(1);
   });

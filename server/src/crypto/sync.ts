@@ -1,0 +1,265 @@
+import { CHAINS, type Chain } from '@board/shared';
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import type { Clock } from '../clock';
+import type { Db } from '../db/client';
+import { accounts, tokenMeta, walletChains, walletTokens, walletTransfers, wallets } from '../db/schema';
+import { priceId, type PriceClient } from './prices';
+import { MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer } from './types';
+import { usdMinorOf } from './units';
+
+/** Most history pages one run reads; the rest waits for the next run, so one big wallet does not hold up the queue. */
+const MAX_HISTORY_PAGES = 50;
+/** Most transfers or token ids priced in one call. */
+const PRICE_BATCH = 100;
+const GENERIC_ERROR = 'Couldn’t sync. Try again later.';
+
+export type SyncProviders = { solana: ChainProvider; evm: ChainProvider };
+
+export type SyncQueue = {
+  /** Queues a wallet. A wallet that is already queued or running is not queued twice. */
+  enqueue(walletId: string): void;
+  /** Queues every non-archived wallet. */
+  enqueueAll(): void;
+  /** Resolves when nothing is queued or running. */
+  idle(): Promise<void>;
+};
+
+export type SyncDeps = {
+  db: Db;
+  providers: SyncProviders;
+  prices: PriceClient;
+  clock: Clock;
+  /** Where unexpected failures go; they are never shown to the user. Default `console.error`. */
+  log?: (message: string, error: unknown) => void;
+};
+
+/** The text a chain row shows: a provider's own message, or a generic one for anything unexpected. */
+function messageOf(error: unknown): string {
+  return error instanceof MissingKeyError || error instanceof ProviderError ? error.message : GENERIC_ERROR;
+}
+
+/** Re-prices every stored token, `PRICE_BATCH` ids per call. A token with no price gets null price and value. */
+export async function refreshPrices(db: Db, prices: PriceClient): Promise<void> {
+  const rows = await db.select().from(walletTokens);
+  const ids = [...new Set(rows.map((row) => priceId(row.chain, row.token)))];
+  for (let start = 0; start < ids.length; start += PRICE_BATCH) {
+    const chunk = new Set(ids.slice(start, start + PRICE_BATCH));
+    const quotes = await prices.current([...chunk]);
+    for (const row of rows) {
+      const id = priceId(row.chain, row.token);
+      if (!chunk.has(id)) continue;
+      const price = quotes.get(id);
+      await db
+        .update(walletTokens)
+        .set({
+          priceUsd: price ?? null,
+          valueUsdMinor: price === undefined ? null : usdMinorOf(row.amountRaw, row.decimals, price),
+        })
+        .where(
+          and(
+            eq(walletTokens.walletId, row.walletId),
+            eq(walletTokens.chain, row.chain),
+            eq(walletTokens.token, row.token),
+          ),
+        );
+    }
+  }
+}
+
+export function createSyncQueue({
+  db,
+  providers,
+  prices,
+  clock,
+  log = (m, e) => console.error(m, e),
+}: SyncDeps): SyncQueue {
+  const setChain = (walletId: string, chain: Chain, values: Partial<typeof walletChains.$inferInsert>) =>
+    db
+      .update(walletChains)
+      .set(values)
+      .where(and(eq(walletChains.walletId, walletId), eq(walletChains.chain, chain)));
+
+  /** Replaces what the chain holds with what the provider reports now, priced. A failure before the write keeps the old rows. */
+  async function syncHoldings(provider: ChainProvider, walletId: string, address: string, chain: Chain) {
+    const holdings = await provider.holdings(address, chain);
+    const quotes = await prices.current(holdings.map((holding) => priceId(chain, holding.token)));
+    const updatedAt = clock.now();
+    const rows = holdings.map((holding) => {
+      const price = quotes.get(priceId(chain, holding.token));
+      return {
+        walletId,
+        chain,
+        ...holding,
+        priceUsd: price ?? null,
+        valueUsdMinor: price === undefined ? null : usdMinorOf(holding.amountRaw, holding.decimals, price),
+        updatedAt,
+      };
+    });
+    await db.transaction(async (tx) => {
+      await tx.delete(walletTokens).where(and(eq(walletTokens.walletId, walletId), eq(walletTokens.chain, chain)));
+      if (rows.length > 0) await tx.insert(walletTokens).values(rows);
+    });
+  }
+
+  /** Fills a blank symbol from what the wallet holds now, else from the token cache; with neither it stays blank. */
+  async function withSymbols(walletId: string, chain: Chain, transfers: ChainTransfer[]): Promise<ChainTransfer[]> {
+    const blank = [...new Set(transfers.filter((t) => t.symbol === '').map((t) => t.token))];
+    if (blank.length === 0) return transfers;
+    const cached = await db
+      .select({ token: tokenMeta.token, symbol: tokenMeta.symbol })
+      .from(tokenMeta)
+      .where(and(eq(tokenMeta.chain, chain), inArray(tokenMeta.token, blank)));
+    const held = await db
+      .select({ token: walletTokens.token, symbol: walletTokens.symbol })
+      .from(walletTokens)
+      .where(
+        and(eq(walletTokens.walletId, walletId), eq(walletTokens.chain, chain), inArray(walletTokens.token, blank)),
+      );
+    // `held` comes last, so it wins over the cache.
+    const symbols = new Map(
+      [...cached, ...held].filter((row) => row.symbol !== '').map((row) => [row.token, row.symbol]),
+    );
+    return transfers.map((t) => (t.symbol === '' ? { ...t, symbol: symbols.get(t.token) ?? '' } : t));
+  }
+
+  /** Stores history page by page, saving the cursor with each page, until the provider is caught up or the page limit. */
+  async function syncHistory(
+    provider: ChainProvider,
+    walletId: string,
+    address: string,
+    chain: Chain,
+    startCursor: string | null,
+  ) {
+    let cursor = startCursor;
+    for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
+      const result = await provider.historyPage(address, chain, cursor);
+      const transfers = await withSymbols(walletId, chain, result.transfers);
+      await db.transaction(async (tx) => {
+        if (transfers.length > 0) {
+          // Providers re-read the block or slot they stopped at, so repeats are expected.
+          await tx
+            .insert(walletTransfers)
+            .values(transfers.map((t) => ({ ...t, walletId, chain, at: new Date(t.at) })))
+            .onConflictDoNothing();
+        }
+        await tx
+          .update(walletChains)
+          .set(result.done ? { cursor: result.cursor, historyDone: true } : { cursor: result.cursor })
+          .where(and(eq(walletChains.walletId, walletId), eq(walletChains.chain, chain)));
+      });
+      if (result.done) return;
+      cursor = result.cursor;
+    }
+  }
+
+  /** Prices the chain's pending transfers at their time. One that has no price is marked missing and not asked again. */
+  async function priceTransfers(walletId: string, chain: Chain) {
+    for (;;) {
+      const batch = await db
+        .select()
+        .from(walletTransfers)
+        .where(
+          and(
+            eq(walletTransfers.walletId, walletId),
+            eq(walletTransfers.chain, chain),
+            eq(walletTransfers.priceStatus, 'pending'),
+          ),
+        )
+        .orderBy(asc(walletTransfers.at))
+        .limit(PRICE_BATCH);
+      if (batch.length === 0) return;
+      const keyOf = (t: (typeof batch)[number]) => `${priceId(chain, t.token)}@${t.at.toISOString()}`;
+      const quotes = await prices.historical(
+        batch.map((t) => ({ id: priceId(chain, t.token), at: t.at.toISOString() })),
+      );
+      await db.transaction(async (tx) => {
+        for (const t of batch) {
+          const price = quotes.get(keyOf(t));
+          await tx
+            .update(walletTransfers)
+            .set(
+              price === undefined
+                ? { priceStatus: 'missing' }
+                : { priceStatus: 'priced', usdMinor: usdMinorOf(t.amountRaw, t.decimals, price) },
+            )
+            .where(eq(walletTransfers.id, t.id));
+        }
+      });
+    }
+  }
+
+  async function syncWallet(walletId: string) {
+    const [wallet] = await db
+      .select({ family: wallets.family, address: wallets.address })
+      .from(wallets)
+      .where(eq(wallets.accountId, walletId));
+    if (!wallet) return;
+    const provider = wallet.family === 'solana' ? providers.solana : providers.evm;
+    const rows = (await db.select().from(walletChains).where(eq(walletChains.walletId, walletId))).sort(
+      (a, b) => CHAINS.indexOf(a.chain) - CHAINS.indexOf(b.chain),
+    );
+    for (const { chain, cursor } of rows) {
+      await setChain(walletId, chain, { status: 'syncing' });
+      try {
+        await syncHoldings(provider, walletId, wallet.address, chain);
+        await syncHistory(provider, walletId, wallet.address, chain, cursor);
+        await priceTransfers(walletId, chain);
+        await setChain(walletId, chain, { status: 'ok', lastSyncedAt: clock.now(), error: null });
+      } catch (error) {
+        const message = messageOf(error);
+        if (message === GENERIC_ERROR) log(`[sync] ${chain} sync failed`, error);
+        await setChain(walletId, chain, { status: 'error', error: message });
+      }
+    }
+  }
+
+  // Wallets wait here, and stay in `known` until their run is over.
+  const waiting: string[] = [];
+  const known = new Set<string>();
+  const loading = new Set<Promise<void>>();
+  let draining = false;
+  let drain: Promise<void> = Promise.resolve();
+
+  async function work() {
+    try {
+      for (let walletId = waiting.shift(); walletId !== undefined; walletId = waiting.shift()) {
+        try {
+          await syncWallet(walletId);
+        } catch (error) {
+          log('[sync] wallet sync failed', error);
+        } finally {
+          known.delete(walletId);
+        }
+      }
+    } finally {
+      draining = false;
+    }
+  }
+
+  function enqueue(walletId: string) {
+    if (known.has(walletId)) return;
+    known.add(walletId);
+    waiting.push(walletId);
+    if (draining) return;
+    draining = true;
+    drain = work();
+  }
+
+  function enqueueAll() {
+    const load: Promise<void> = db
+      .select({ id: wallets.accountId })
+      .from(wallets)
+      .innerJoin(accounts, eq(accounts.id, wallets.accountId))
+      .where(eq(accounts.archived, false))
+      .then((rows) => rows.forEach(({ id }) => enqueue(id)))
+      .catch((error) => log('[sync] could not list the wallets to sync', error))
+      .finally(() => loading.delete(load));
+    loading.add(load);
+  }
+
+  async function idle() {
+    while (draining || loading.size > 0) await Promise.all([drain, ...loading]);
+  }
+
+  return { enqueue, enqueueAll, idle };
+}
