@@ -13,6 +13,7 @@ import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
 import { reportsRouter } from './reports/routes';
 import { transactionsRouter } from './transactions/routes';
+import { walletsRouter } from './wallets/routes';
 
 export type AppDeps = {
   db: Db;
@@ -20,6 +21,8 @@ export type AppDeps = {
   passwordHash: string;
   secureCookies: boolean;
   fetchImpl: typeof fetch;
+  /** Queues a wallet for syncing; the server entry point wires it, tests leave it out. */
+  enqueueSync?: (walletId: string) => void;
 };
 
 export function createApp(deps: AppDeps): express.Express {
@@ -47,6 +50,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/api/bills', billsRouter(deps));
   app.use('/api/board', boardRouter(deps));
   app.use('/api', reportsRouter(deps));
+  app.use('/api', walletsRouter(deps));
   app.use('/api', () => {
     throw new HttpError(404, 'not_found');
   });

@@ -71,15 +71,18 @@ export function comingUp(items: ChecklistItem[], today: string): ComingUpItem[] 
     .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
 }
 
-/** Non-archived accounts in the display currency at today's rate. Crypto holdings are not tracked yet. */
+/** Non-archived bank and cash accounts plus the crypto value (USD cents), in the display currency at today's rate. */
 export function netWorth(
   accounts: AccountView[],
   rates: RateBook,
   display: DisplayCurrency,
   today: string,
-): { totalMinor: number; banksMinor: number; cryptoMinor: 0 } {
+  cryptoUsdMinor: number,
+): { totalMinor: number; banksMinor: number; cryptoMinor: number } {
   const banksMinor = accounts
     .filter((a) => !a.archived)
     .reduce((sum, a) => sum + rates.convert(a.balanceMinor, a.currency, display, today), 0);
-  return { totalMinor: banksMinor, banksMinor, cryptoMinor: 0 };
+  // No crypto needs no rate, so a board of AZN accounts keeps working before the first rates arrive.
+  const cryptoMinor = cryptoUsdMinor === 0 ? 0 : rates.convert(cryptoUsdMinor, 'USD', display, today);
+  return { totalMinor: banksMinor + cryptoMinor, banksMinor, cryptoMinor };
 }

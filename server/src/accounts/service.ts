@@ -19,6 +19,12 @@ export async function getAccountOrThrow(db: DbExecutor, id: string): Promise<Acc
   return row;
 }
 
+/** Wallets are renamed, archived and read through /api/wallets; everything else on /api/accounts is for bank and cash. */
+export function requireManualAccount(account: AccountRow): AccountRow {
+  if (account.type === 'wallet') throw new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
+  return account;
+}
+
 /** The opening balance plus every signed transaction amount, in the account's minor units. */
 export async function balanceOf(db: DbExecutor, accountId: string): Promise<number> {
   const account = await getAccountOrThrow(db, accountId);

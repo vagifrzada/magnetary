@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
 import { seedDefaults } from '../src/db/seed';
 import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const MONTH = '2026-12';
@@ -730,5 +731,32 @@ describe('PATCH /api/bills/:id', () => {
   it('answers 400 for an id that is not a uuid', async () => {
     const ctx = await setup();
     expect((await ctx.agent.patch('/api/bills/nope').send({ name: 'x' })).status).toBe(400);
+  });
+});
+
+describe('bills and wallet accounts', () => {
+  const NOT_MANUAL = { error: 'not_a_manual_account', details: 'Pick a bank or cash account.' };
+
+  it('refuses a wallet as the default account of a new or edited bill', async () => {
+    const ctx = await setup();
+    const walletId = await seedWallet(ctx.deps.db);
+    const created = await postBill(ctx, { accountId: walletId });
+    expect(created.status).toBe(400);
+    expect(created.body).toEqual(NOT_MANUAL);
+
+    const id = await newBill(ctx);
+    const patched = await ctx.agent.patch(`/api/bills/${id}`).send({ accountId: walletId });
+    expect(patched.status).toBe(400);
+    expect(patched.body).toEqual(NOT_MANUAL);
+  });
+
+  it('refuses to pay a bill from a wallet and records no expense', async () => {
+    const ctx = await setup();
+    const walletId = await seedWallet(ctx.deps.db);
+    const id = await newBill(ctx);
+    const res = await ctx.agent.post(`/api/bills/${id}/pay`).send({ accountId: walletId, month: MONTH });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(NOT_MANUAL);
+    expect(await ctx.deps.db.select().from(transactions)).toEqual([]);
   });
 });

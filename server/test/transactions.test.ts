@@ -7,7 +7,9 @@ import { createApp } from '../src/app';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
 import { getUnrecordedId, seedDefaults } from '../src/db/seed';
 import { insertTransaction } from '../src/transactions/service';
+import { cryptoUsdMinor } from '../src/wallets/service';
 import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -1145,6 +1147,81 @@ describe('balances', () => {
     expect(await balanceOf(ctx.deps.db, usd.id)).toBe(5000 + 10000 + 2500);
     const list = await ctx.agent.get('/api/accounts');
     expect(list.body.map((a: { balanceMinor: number }) => a.balanceMinor)).toEqual([81750, 17500]);
+  });
+});
+
+describe('wallet accounts', () => {
+  const INCOME_ONLY = { error: 'wallet_income_only', details: 'Only income can be recorded against a wallet.' };
+  const NOT_MANUAL = { error: 'not_a_manual_account', details: 'Pick a bank or cash account.' };
+
+  async function walletSetup() {
+    const ctx = await setup();
+    const walletId = await seedWallet(ctx.deps.db, { tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 }] });
+    return { ctx, walletId, bank: await createAccount(ctx.agent) };
+  }
+
+  it('takes income, and the wallet value does not move', async () => {
+    const { ctx, walletId } = await walletSetup();
+    const res = await ctx.agent
+      .post('/api/transactions')
+      .send({ accountId: walletId, kind: 'income', amount: '250.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ accountId: walletId, kind: 'income', amountMinor: 25000, currency: 'USD' });
+    expect(await cryptoUsdMinor(ctx.deps.db)).toBe(10000);
+    expect((await ctx.agent.get(`/api/wallets/${walletId}`)).body.wallet.valueMinor).toBe(10000);
+  });
+
+  it('lets an income on a wallet be edited and deleted, and an archived wallet refuses new income', async () => {
+    const { ctx, walletId } = await walletSetup();
+    const created = await ctx.agent
+      .post('/api/transactions')
+      .send({ accountId: walletId, kind: 'income', amount: '250.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
+    const patched = await ctx.agent.patch(`/api/transactions/${created.body.id}`).send({ amount: '300.00', note: 'airdrop' });
+    expect(patched.status).toBe(200);
+    expect(patched.body).toMatchObject({ amountMinor: 30000, note: 'airdrop' });
+    expect((await ctx.agent.delete(`/api/transactions/${created.body.id}`)).status).toBe(204);
+
+    await archive(ctx, walletId);
+    const again = await ctx.agent
+      .post('/api/transactions')
+      .send({ accountId: walletId, kind: 'income', amount: '1.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
+    expect(again.status).toBe(409);
+    expect(again.body.error).toBe('account_archived');
+  });
+
+  it('refuses an expense with 400 wallet_income_only and stores nothing', async () => {
+    const { ctx, walletId } = await walletSetup();
+    const res = await ctx.agent.post('/api/transactions').send(expenseBody(walletId, await categoryId(ctx, 'Groceries')));
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual(INCOME_ONLY);
+    expect(await ctx.deps.db.select().from(transactions)).toEqual([]);
+  });
+
+  it('refuses a transfer in either direction with 400 not_a_manual_account and stores nothing', async () => {
+    const { ctx, walletId, bank } = await walletSetup();
+    for (const [fromAccountId, toAccountId] of [
+      [bank.id, walletId],
+      [walletId, bank.id],
+    ]) {
+      const res = await ctx.agent
+        .post('/api/transfers')
+        .send({ fromAccountId, toAccountId, amountOut: '10', amountIn: '10', date: TEST_TODAY });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(NOT_MANUAL);
+    }
+    expect(await ctx.deps.db.select().from(transactions)).toEqual([]);
+  });
+
+  it('refuses a move to or from crypto with 400 not_a_manual_account and stores nothing', async () => {
+    const { ctx, walletId } = await walletSetup();
+    for (const direction of ['to_crypto', 'from_crypto']) {
+      const res = await ctx.agent
+        .post('/api/crypto-moves')
+        .send({ accountId: walletId, direction, amount: '10.00', date: TEST_TODAY });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual(NOT_MANUAL);
+    }
+    expect(await ctx.deps.db.select().from(transactions)).toEqual([]);
   });
 });
 

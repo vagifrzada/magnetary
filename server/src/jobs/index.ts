@@ -7,6 +7,7 @@ import type { Db } from '../db/client';
 import { fxRates, networthSnapshots } from '../db/schema';
 import type { RateBook } from '../fx/ratebook';
 import { loadRateBook, syncRates } from '../fx/store';
+import { cryptoUsdMinor } from '../wallets/service';
 
 const DEFAULT_TIMEZONE = 'Asia/Baku';
 const FETCH_TIMEOUT_MS = 10_000;
@@ -23,10 +24,11 @@ export function withTimeout(fetchImpl: typeof fetch, ms: number = FETCH_TIMEOUT_
   return (input, init) => fetchImpl(input, { ...init, signal: AbortSignal.timeout(ms) });
 }
 
-/** Stores today's net worth in USD (non-archived accounts, crypto 0). Calling it again the same day overwrites. */
+/** Stores today's net worth in USD: non-archived bank and cash accounts plus the wallets' crypto. A second call the same day overwrites. */
 export async function takeSnapshot(db: Db, rates: RateBook, today: string): Promise<void> {
-  const { totalMinor, banksMinor } = netWorth(await activeAccountViews(db), rates, 'USD', today);
-  const values = { totalUsdMinor: totalMinor, banksUsdMinor: banksMinor, cryptoUsdMinor: 0 };
+  const crypto = await cryptoUsdMinor(db);
+  const { totalMinor, banksMinor } = netWorth(await activeAccountViews(db), rates, 'USD', today, crypto);
+  const values = { totalUsdMinor: totalMinor, banksUsdMinor: banksMinor, cryptoUsdMinor: crypto };
   await db
     .insert(networthSnapshots)
     .values({ date: today, ...values })

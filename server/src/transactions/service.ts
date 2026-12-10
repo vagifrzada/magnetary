@@ -47,11 +47,17 @@ export async function requireOpenAccount(db: DbExecutor, accountId: string): Pro
 
 /**
  * Inserts one row and returns its view. Reusable inside a database transaction (bill payment does).
- * The account must exist and be active, and an expense or income needs a category of its own kind.
+ * The account must exist and be active, and an expense or income needs a category of its own kind. A wallet takes
+ * income only.
  * A row whose id already exists is a 409 `id_conflict`.
  */
 export async function insertTransaction(db: DbExecutor, row: NewTransaction): Promise<TransactionView> {
   const account = await requireOpenAccount(db, row.accountId);
+  if (account.type === 'wallet' && row.kind !== 'income') {
+    throw row.kind === 'expense'
+      ? new HttpError(400, 'wallet_income_only', 'Only income can be recorded against a wallet.')
+      : new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
+  }
   if (row.kind === 'expense' || row.kind === 'income') await requireCategoryOfKind(db, row.categoryId, row.kind);
   const [inserted] = await db.insert(transactions).values(row).onConflictDoNothing({ target: transactions.id }).returning();
   if (!inserted) throw new HttpError(409, 'id_conflict');

@@ -6,6 +6,7 @@ import { createApp } from '../src/app';
 import { accounts, fxRates, transactions } from '../src/db/schema';
 import { getUnrecordedId, seedDefaults } from '../src/db/seed';
 import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
@@ -344,6 +345,52 @@ describe('POST /api/accounts/:id/set-balance', () => {
     expect((await agent.post(url).send({ balance: '10.00' })).status).toBe(400);
     expect((await agent.post(url).send({ balance: '10.00', date: '2026-13-40' })).status).toBe(400);
     expect((await agent.post(url).send({ balance: '10.005', date: TEST_TODAY })).status).toBe(400);
+  });
+});
+
+describe('wallet accounts', () => {
+  const MESSAGE = 'Pick a bank or cash account.';
+
+  it('are absent from the account list, archived or not, and the list still needs no rates', async () => {
+    const { deps, agent } = await setup();
+    await createAccount(agent, { name: 'Bank' });
+    await seedWallet(deps.db, { label: 'Phantom' });
+    await seedWallet(deps.db, { label: 'Old wallet', address: '0x0000000000000000000000000000000000000001', family: 'evm', archived: true });
+    for (const path of ['/api/accounts', '/api/accounts?all=1', '/api/accounts?currency=AZN']) {
+      const res = await agent.get(path);
+      expect(res.status).toBe(200);
+      expect(res.body.map((a: { name: string }) => a.name)).toEqual(['Bank']);
+    }
+  });
+
+  it('cannot be created through the account route', async () => {
+    const { agent } = await setup();
+    const res = await agent
+      .post('/api/accounts')
+      .send({ name: 'Sneaky', type: 'wallet', currency: 'USD', openingBalance: '0.00' });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('validation');
+  });
+
+  it('cannot be renamed or archived through the account route', async () => {
+    const { deps, agent } = await setup();
+    const id = await seedWallet(deps.db, { label: 'Phantom' });
+    for (const body of [{ name: 'Renamed' }, { archived: true }, {}]) {
+      const res = await agent.patch(`/api/accounts/${id}`).send(body);
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'not_a_manual_account', details: MESSAGE });
+    }
+    const [row] = await deps.db.select().from(accounts).where(eq(accounts.id, id));
+    expect(row).toMatchObject({ name: 'Phantom', archived: false });
+  });
+
+  it('cannot have its balance set, and nothing is recorded', async () => {
+    const { deps, agent } = await setup();
+    const id = await seedWallet(deps.db);
+    const res = await agent.post(`/api/accounts/${id}/set-balance`).send({ balance: '10.00', date: TEST_TODAY });
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: 'not_a_manual_account', details: MESSAGE });
+    expect(await deps.db.select().from(transactions)).toEqual([]);
   });
 });
 

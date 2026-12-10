@@ -7,7 +7,7 @@ import {
   type ChecklistItem,
 } from '@board/shared';
 import { and, asc, desc, eq } from 'drizzle-orm';
-import type { DbExecutor } from '../accounts/service';
+import { requireManualAccount, type DbExecutor } from '../accounts/service';
 import type { Db } from '../db/client';
 import { accounts, bills, transactions } from '../db/schema';
 import { HttpError, isUniqueViolation } from '../errors';
@@ -47,7 +47,7 @@ export async function listBills(db: Db): Promise<BillView[]> {
 
 export async function createBill(db: Db, input: BillCreate): Promise<BillView> {
   await requireCategoryOfKind(db, input.categoryId, 'expense');
-  if (input.accountId) await requireOpenAccount(db, input.accountId);
+  if (input.accountId) requireManualAccount(await requireOpenAccount(db, input.accountId));
   const [row] = await db
     .insert(bills)
     .values({
@@ -72,7 +72,7 @@ export async function patchBill(db: Db, id: string, patch: BillPatch): Promise<B
     dueMonth: patch.dueMonth === undefined ? bill.dueMonth : patch.dueMonth,
   });
   if (patch.categoryId !== undefined) await requireCategoryOfKind(db, patch.categoryId, 'expense');
-  if (patch.accountId) await requireOpenAccount(db, patch.accountId);
+  if (patch.accountId) requireManualAccount(await requireOpenAccount(db, patch.accountId));
 
   const changes: Partial<typeof bills.$inferInsert> = {};
   if (patch.name !== undefined) changes.name = patch.name;
@@ -135,7 +135,7 @@ export async function payBill(db: Db, id: string, body: BillPay, today: string):
   try {
     return await db.transaction(async (tx) => {
       const bill = await getBillOrThrow(tx, id);
-      const account = await requireOpenAccount(tx, body.accountId);
+      const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
       const dueDate = occurrence(bill, body.month);
       if (!dueDate) throw new HttpError(400, 'not_due_this_month');
       const date = body.date ?? (dueDate < today ? dueDate : today);

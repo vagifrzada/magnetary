@@ -1,17 +1,33 @@
-import { addDays, lastDayOfMonth, monthOf, type AccountView, type BoardView, type CategoryView, type DisplayCurrency } from '@board/shared';
-import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
+import {
+  addDays,
+  lastDayOfMonth,
+  MANUAL_ACCOUNT_TYPES,
+  monthOf,
+  type AccountView,
+  type BoardView,
+  type CategoryView,
+  type DisplayCurrency,
+} from '@board/shared';
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
 import { toAccountView, transactionTotals } from '../accounts/service';
 import { checklistFor } from '../bills/service';
 import { toCategoryView } from '../categories/view';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
 import { loadRateBook } from '../fx/store';
+import { cryptoUsdMinor } from '../wallets/service';
 import { comingUp, computeLimits, leftToSpend, netWorth } from './compute';
 
-/** Every non-archived account with its current balance: opening balance plus its transactions. */
+/**
+ * Every non-archived bank and cash account with its current balance: opening balance plus its transactions. A wallet
+ * is left out: it counts toward net worth only through its tokens (`cryptoUsdMinor`).
+ */
 export async function activeAccountViews(db: Db): Promise<AccountView[]> {
   const totals = await transactionTotals(db);
-  const rows = await db.select().from(accounts).where(eq(accounts.archived, false));
+  const rows = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.archived, false), inArray(accounts.type, [...MANUAL_ACCOUNT_TYPES])));
   return rows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
 }
 
@@ -54,7 +70,7 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
 
   const limits = computeLimits({ categories: categoryViews, expenses, unpaidBills, rates, today });
 
-  const worth = netWorth(await activeAccountViews(db), rates, currency, today);
+  const worth = netWorth(await activeAccountViews(db), rates, currency, today, await cryptoUsdMinor(db));
 
   // The latest snapshot of the previous month (the last day's 23:55 run may have been missed), valued in the
   // display currency at its own date.

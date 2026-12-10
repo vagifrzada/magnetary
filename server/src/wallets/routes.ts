@@ -1,0 +1,124 @@
+import {
+  DISPLAY_CURRENCIES,
+  EVM_CHAINS,
+  SECRET_MESSAGE,
+  TokenModePut,
+  WalletCreate,
+  WalletPatch,
+  looksLikeSecret,
+  type Chain,
+  type DisplayCurrency,
+} from '@board/shared';
+import { and, eq, ne } from 'drizzle-orm';
+import { Router } from 'express';
+import { z } from 'zod';
+import type { AppDeps } from '../app';
+import { accounts, tokenModes, walletChains, wallets } from '../db/schema';
+import { HttpError, isUniqueViolation } from '../errors';
+import { loadRateBook } from '../fx/store';
+import { walletDetail, walletViews } from './service';
+
+const IdParam = z.uuid();
+const CurrencyQuery = z.object({ currency: z.enum(DISPLAY_CURRENCIES).default('USD') });
+
+/** Mounted at /api; owns /wallets and /token-modes. */
+export function walletsRouter(deps: AppDeps): Router {
+  const { db, clock } = deps;
+  const router = Router();
+
+  /** One wallet's view with its money in `currency`. */
+  async function viewOf(id: string, currency: DisplayCurrency) {
+    return (await walletDetail(db, id, await loadRateBook(db), currency, clock.today())).wallet;
+  }
+
+  router.get('/wallets', async (req, res) => {
+    const { currency } = CurrencyQuery.parse(req.query);
+    res.json(await walletViews(db, await loadRateBook(db), currency, clock.today(), { includeArchived: true }));
+  });
+
+  router.post('/wallets', async (req, res) => {
+    // A secret is refused whatever else is wrong with the body, and is never echoed back or logged.
+    const address = (req.body as { address?: unknown } | undefined)?.address;
+    if (typeof address === 'string' && looksLikeSecret(address))
+      throw new HttpError(400, 'looks_like_secret', SECRET_MESSAGE);
+    const body = WalletCreate.parse(req.body);
+    const { currency } = CurrencyQuery.parse(req.query);
+    const chains: readonly Chain[] = body.family === 'solana' ? ['solana'] : EVM_CHAINS;
+
+    let id: string;
+    try {
+      id = await db.transaction(async (tx) => {
+        const [account] = await tx
+          .insert(accounts)
+          .values({
+            name: body.label,
+            type: 'wallet',
+            currency: 'USD',
+            openingBalanceMinor: 0,
+            openedOn: clock.today(),
+          })
+          .returning({ id: accounts.id });
+        await tx.insert(wallets).values({ accountId: account!.id, family: body.family, address: body.address });
+        await tx.insert(walletChains).values(chains.map((chain) => ({ walletId: account!.id, chain })));
+        return account!.id;
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new HttpError(409, 'wallet_exists', 'That wallet is already on the board.');
+      throw error;
+    }
+    deps.enqueueSync?.(id);
+    res.status(201).json(await viewOf(id, currency));
+  });
+
+  router.get('/wallets/:id', async (req, res) => {
+    const { currency } = CurrencyQuery.parse(req.query);
+    res.json(await walletDetail(db, IdParam.parse(req.params.id), await loadRateBook(db), currency, clock.today()));
+  });
+
+  // A wallet is renamed and archived here, never through /api/accounts, so the account name and the label stay equal.
+  router.patch('/wallets/:id', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    const body = WalletPatch.parse(req.body);
+    const { currency } = CurrencyQuery.parse(req.query);
+    const [wallet] = await db.select({ id: wallets.accountId }).from(wallets).where(eq(wallets.accountId, id));
+    if (!wallet) throw new HttpError(404, 'not_found');
+    const changes: Partial<typeof accounts.$inferInsert> = {};
+    if (body.label !== undefined) changes.name = body.label;
+    if (body.archived !== undefined) changes.archived = body.archived;
+    if (Object.keys(changes).length > 0) await db.update(accounts).set(changes).where(eq(accounts.id, id));
+    res.json(await viewOf(id, currency));
+  });
+
+  router.post('/wallets/:id/refresh', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    const { currency } = CurrencyQuery.parse(req.query);
+    const [wallet] = await db
+      .select({ archived: accounts.archived })
+      .from(wallets)
+      .innerJoin(accounts, eq(accounts.id, wallets.accountId))
+      .where(eq(wallets.accountId, id));
+    if (!wallet) throw new HttpError(404, 'not_found');
+    if (wallet.archived) throw new HttpError(409, 'wallet_archived');
+    await db
+      .update(walletChains)
+      .set({ status: 'queued' })
+      .where(and(eq(walletChains.walletId, id), ne(walletChains.status, 'syncing')));
+    deps.enqueueSync?.(id);
+    res.status(202).json(await viewOf(id, currency));
+  });
+
+  router.put('/token-modes', async (req, res) => {
+    const { chain, token, mode } = TokenModePut.parse(req.body);
+    if (mode === 'auto') {
+      await db.delete(tokenModes).where(and(eq(tokenModes.chain, chain), eq(tokenModes.token, token)));
+    } else {
+      await db
+        .insert(tokenModes)
+        .values({ chain, token, mode })
+        .onConflictDoUpdate({ target: [tokenModes.chain, tokenModes.token], set: { mode } });
+    }
+    res.status(204).end();
+  });
+
+  return router;
+}

@@ -213,7 +213,7 @@ export type BillPay = z.infer<typeof BillPay>;
 
 const WalletLabel = z.string().trim().min(1).max(60);
 
-const SECRET_MESSAGE = 'That looks like a private key or seed phrase. Paste the public address instead.';
+export const SECRET_MESSAGE ='That looks like a private key or seed phrase. Paste the public address instead.';
 
 // Only a public address is ever accepted. The secret check sits on the field so it runs even when another field is
 // invalid; the address format is checked once the whole object is valid.

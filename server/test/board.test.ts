@@ -6,6 +6,7 @@ import { accounts, categories, fxRates, networthSnapshots } from '../src/db/sche
 import { seedDefaults } from '../src/db/seed';
 import { fixedClock } from '../src/clock';
 import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { seedWallet } from './wallet-fixtures';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
@@ -432,6 +433,52 @@ describe('GET /api/board', () => {
     await createAccount(ctx, { name: 'Cash', type: 'cash', openingBalance: '17.00' });
     expect((await board(ctx, 'USD')).netWorth).toEqual({ totalMinor: 14000, banksMinor: 14000, cryptoMinor: 0, changeMonthMinor: null });
     expect((await board(ctx, 'AZN')).netWorth).toEqual({ totalMinor: 23800, banksMinor: 23800, cryptoMinor: 0, changeMonthMinor: null });
+  });
+
+  it('adds the wallets\' visible tokens as crypto, in the display currency, and leaves the banks alone', async () => {
+    const ctx = await setup();
+    await addRates(ctx);
+    await createAccount(ctx, { openingBalance: '170.00' });
+    await seedWallet(ctx.deps.db, {
+      tokens: [
+        { token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 },
+        { token: 'spam', symbol: 'SPAM', valueUsdMinor: null },
+      ],
+    });
+    // Old wallets and their tokens no longer count.
+    await seedWallet(ctx.deps.db, {
+      label: 'Old',
+      family: 'evm',
+      address: '0x0000000000000000000000000000000000000001',
+      archived: true,
+      tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
+    });
+    expect((await board(ctx, 'AZN')).netWorth).toEqual({ totalMinor: 34000, banksMinor: 17000, cryptoMinor: 17000, changeMonthMinor: null });
+    expect((await board(ctx, 'USD')).netWorth).toEqual({ totalMinor: 20000, banksMinor: 10000, cryptoMinor: 10000, changeMonthMinor: null });
+  });
+
+  it('does not count a wallet as a bank account: income recorded against it changes nothing', async () => {
+    const ctx = await setup();
+    await addRates(ctx);
+    const walletId = await seedWallet(ctx.deps.db, { tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 }] });
+    const before = (await board(ctx, 'AZN')).netWorth;
+    expect(before).toEqual({ totalMinor: 17000, banksMinor: 0, cryptoMinor: 17000, changeMonthMinor: null });
+    const salary = await createCategory(ctx, 'Airdrops', { kind: 'income' });
+    const res = await ctx.agent
+      .post('/api/transactions')
+      .send({ accountId: walletId, kind: 'income', amount: '500.00', categoryId: salary, date: '2026-12-02' });
+    expect(res.status).toBe(201);
+    expect((await board(ctx, 'AZN')).netWorth).toEqual(before);
+  });
+
+  it('measures the change since last month against a snapshot that includes crypto', async () => {
+    const ctx = await setup();
+    await addRates(ctx);
+    await seedWallet(ctx.deps.db, { tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 15000 }] });
+    await ctx.deps.db
+      .insert(networthSnapshots)
+      .values({ date: '2026-11-30', totalUsdMinor: 10000, banksUsdMinor: 0, cryptoUsdMinor: 10000 });
+    expect((await board(ctx, 'USD')).netWorth.changeMonthMinor).toBe(5000);
   });
 
   it('excludes an archived account from net worth', async () => {

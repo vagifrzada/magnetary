@@ -6,6 +6,7 @@ import { accounts, fxRates, networthSnapshots, transactions } from '../src/db/sc
 import { startJobs, takeSnapshot, withTimeout } from '../src/jobs';
 import { createRateBook } from '../src/fx/ratebook';
 import { resetDb, testDeps } from './helpers';
+import { seedWallet } from './wallet-fixtures';
 
 const TODAY = '2026-12-08';
 const cbarXml = readFileSync(new URL('./fixtures/cbar-2026-12-04.xml', import.meta.url), 'utf8');
@@ -70,6 +71,30 @@ describe('takeSnapshot', () => {
     await takeSnapshot(db, rates, TODAY);
     expect(await db.select().from(networthSnapshots)).toEqual([
       { date: TODAY, totalUsdMinor: 22000, banksUsdMinor: 22000, cryptoUsdMinor: 0 },
+    ]);
+  });
+
+  it('stores the wallets\' crypto value on its own and adds it to the total, not to the banks', async () => {
+    const { db } = await testDeps();
+    await addAccount(db, { openingBalanceMinor: 12000 });
+    const walletId = await seedWallet(db, {
+      tokens: [
+        { token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 },
+        { token: 'spam', symbol: 'SPAM', valueUsdMinor: null },
+      ],
+    });
+    await seedWallet(db, {
+      label: 'Old',
+      family: 'evm',
+      address: '0x0000000000000000000000000000000000000001',
+      archived: true,
+      tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
+    });
+    // Income recorded against a wallet is not bank money.
+    await db.insert(transactions).values({ accountId: walletId, kind: 'income', amountMinor: 50000, date: '2026-12-02' });
+    await takeSnapshot(db, rates, TODAY);
+    expect(await db.select().from(networthSnapshots)).toEqual([
+      { date: TODAY, totalUsdMinor: 22000, banksUsdMinor: 12000, cryptoUsdMinor: 10000 },
     ]);
   });
 
