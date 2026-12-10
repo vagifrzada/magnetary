@@ -1,11 +1,17 @@
+import type { Chain, TokenMode, WalletFamily } from './crypto';
 import type { Currency, DisplayCurrency, LimitState } from './money';
 
 // The pgEnums in server/src/db/schema.ts are built from these tuples, so they are the single source.
 export const CATEGORY_KINDS = ['expense', 'income', 'system'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
 
-export const ACCOUNT_TYPES = ['bank', 'cash'] as const;
+export const ACCOUNT_TYPES = ['bank', 'cash', 'wallet'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];
+// The types a person can create by hand; a wallet account is made by adding a wallet.
+export const MANUAL_ACCOUNT_TYPES = ['bank', 'cash'] as const;
+
+export const SYNC_STATUSES = ['queued', 'syncing', 'ok', 'error'] as const;
+export type SyncStatus = (typeof SYNC_STATUSES)[number];
 
 export const TX_KINDS = ['expense', 'income', 'transfer', 'correction', 'from_crypto', 'to_crypto'] as const;
 export type TxKind = (typeof TX_KINDS)[number];
@@ -143,3 +149,48 @@ export type NetworthPoint = {
   date: string;
   totalMinor: number;
 };
+
+// Crypto wallets. Money fields are integer minor units in the requested display currency.
+
+export type WalletChainView = {
+  chain: Chain;
+  status: SyncStatus;
+  error: string | null;
+  lastSyncedAt: string | null;
+  historyDone: boolean;
+  transfers: number;
+};
+
+export type RoiView = {
+  inMinor: number;
+  netInMinor: number;
+  roiMinor: number;
+  /** A fraction (0.125 is 12.5 %), or null when nothing came in. */
+  roiPct: number | null;
+};
+
+export type WalletView = {
+  id: string;
+  label: string;
+  family: WalletFamily;
+  address: string;
+  archived: boolean;
+  chains: WalletChainView[];
+  valueMinor: number;
+  roi: RoiView;
+  hiddenCount: number;
+};
+
+export type TokenView = {
+  chain: Chain;
+  token: string;
+  symbol: string;
+  name: string;
+  amount: string;
+  priceUsd: number | null;
+  valueMinor: number | null;
+  mode: TokenMode;
+  visible: boolean;
+};
+
+export type WalletDetailView = { wallet: WalletView; tokens: TokenView[] };

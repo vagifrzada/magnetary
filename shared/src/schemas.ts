@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { CURRENCIES, DISPLAY_CURRENCIES } from './money';
-import { ACCOUNT_TYPES, BILL_CADENCES, TX_KINDS } from './types';
+import { CHAINS, FAMILY_NAMES, TOKEN_MODES, WALLET_FAMILIES, looksLikeSecret, normalizeAddress } from './crypto';
+import { BILL_CADENCES, MANUAL_ACCOUNT_TYPES, TX_KINDS } from './types';
 
 export const MoneyString = z.string().regex(/^-?\d+(\.\d{1,2})?$/, 'Use a number with up to 2 decimals.');
 export const PositiveMoneyString = z
@@ -60,7 +61,7 @@ const AccountName = z.string().trim().min(1).max(60);
 
 export const AccountCreate = z.object({
   name: AccountName,
-  type: z.enum(ACCOUNT_TYPES),
+  type: z.enum(MANUAL_ACCOUNT_TYPES),
   currency: CurrencyCode,
   openingBalance: MoneyString,
 });
@@ -207,6 +208,39 @@ export const BillPay = z.object({
   date: IsoDate.optional(),
 });
 export type BillPay = z.infer<typeof BillPay>;
+
+// Crypto wallets
+
+const WalletLabel = z.string().trim().min(1).max(60);
+
+const SECRET_MESSAGE = 'That looks like a private key or seed phrase. Paste the public address instead.';
+
+// Only a public address is ever accepted: a secret is turned away before the address is even checked.
+export const WalletCreate = z
+  .strictObject({ label: WalletLabel, family: z.enum(WALLET_FAMILIES), address: z.string() })
+  .superRefine((value, ctx) => {
+    if (looksLikeSecret(value.address)) {
+      ctx.addIssue({ code: 'custom', message: SECRET_MESSAGE, path: ['address'] });
+    } else if (normalizeAddress(value.family, value.address) === null) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `Enter a valid ${FAMILY_NAMES[value.family]} address.`,
+        path: ['address'],
+      });
+    }
+  })
+  .transform((value) => ({ ...value, address: normalizeAddress(value.family, value.address)! }));
+export type WalletCreate = z.infer<typeof WalletCreate>;
+
+export const WalletPatch = z.strictObject({ label: WalletLabel, archived: z.boolean() }).partial();
+export type WalletPatch = z.infer<typeof WalletPatch>;
+
+export const TokenModePut = z.object({
+  chain: z.enum(CHAINS),
+  token: z.string().min(1).max(100),
+  mode: z.enum(TOKEN_MODES),
+});
+export type TokenModePut = z.infer<typeof TokenModePut>;
 
 // Query strings
 

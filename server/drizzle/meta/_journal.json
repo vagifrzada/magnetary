@@ -15,6 +15,13 @@
       "when": 1796802883368,
       "tag": "0001_session_password_fingerprint",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796935060850,
+      "tag": "0002_crypto_wallets",
+      "breakpoints": true
     }
   ]
 }

@@ -12,7 +12,7 @@ import { useAccountsList, useArchiveAccount } from './hooks';
 import { MoveMoneySheet } from './MoveMoneySheet';
 import { SetBalanceSheet } from './SetBalanceSheet';
 
-const TYPE_LABEL: Record<AccountView['type'], string> = { bank: 'Bank account', cash: 'Cash' };
+const TYPE_LABEL: Record<AccountView['type'], string> = { bank: 'Bank account', cash: 'Cash', wallet: 'Crypto wallet' };
 
 export function AccountsPage() {
   const { currency } = useCurrency();

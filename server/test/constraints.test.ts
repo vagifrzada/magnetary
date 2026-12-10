@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { accounts, bills, categories, transactions } from '../src/db/schema';
+import { accounts, bills, categories, tokenModes, transactions, walletTransfers, wallets } from '../src/db/schema';
 import { resetDb, testDeps } from './helpers';
 
 async function setup() {
@@ -124,9 +124,95 @@ describe('bills due-date constraints', () => {
   });
 
   it('rejects a due month outside 1 to 12', async () => {
+    await rejects(ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }), 'bills_due_month_range');
+  });
+});
+
+describe('wallet constraints', () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
+  beforeEach(async () => {
+    ctx = await setup();
+    await ctx.db.insert(wallets).values({ accountId: ctx.account.id, family: 'solana', address: 'addr' });
+  });
+
+  const transfer = (overrides: Partial<typeof walletTransfers.$inferInsert> = {}) => ({
+    walletId: ctx.account.id,
+    chain: 'solana' as const,
+    txId: 'tx1',
+    seq: '0',
+    token: 'native',
+    symbol: 'SOL',
+    decimals: 9,
+    direction: 'in' as const,
+    amountRaw: '1000000000',
+    at: new Date('2026-12-08T10:00:00Z'),
+    ...overrides,
+  });
+
+  it('accepts a transfer that starts as pending', async () => {
+    const [row] = await ctx.db.insert(walletTransfers).values(transfer()).returning();
+    expect(row?.priceStatus).toBe('pending');
+    expect(row?.usdMinor).toBeNull();
+  });
+
+  it('rejects a transfer direction other than in or out', async () => {
     await rejects(
-      ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }),
-      'bills_due_month_range',
+      ctx.db.insert(walletTransfers).values(transfer({ direction: 'sideways' as 'in' })),
+      'wallet_transfers_direction',
+    );
+  });
+
+  it('rejects a transfer price status other than pending, priced or missing', async () => {
+    await rejects(
+      ctx.db.insert(walletTransfers).values(transfer({ priceStatus: 'guessed' as 'pending' })),
+      'wallet_transfers_price_status',
+    );
+  });
+
+  it('rejects the same transfer twice', async () => {
+    await ctx.db.insert(walletTransfers).values(transfer());
+    const error = await ctx.db
+      .insert(walletTransfers)
+      .values(transfer())
+      .then(
+        () => undefined,
+        (e: unknown) => e as { cause?: { code?: string } },
+      );
+    expect(error?.cause?.code).toBe('23505');
+    await ctx.db.insert(walletTransfers).values(transfer({ seq: '1' }));
+  });
+
+  it('rejects a second wallet with the same family and address', async () => {
+    const [other] = await ctx.db
+      .insert(accounts)
+      .values({ name: 'Other', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
+      .returning();
+    const error = await ctx.db
+      .insert(wallets)
+      .values({ accountId: other!.id, family: 'solana', address: 'addr' })
+      .then(
+        () => undefined,
+        (e: unknown) => e as { cause?: { code?: string } },
+      );
+    expect(error?.cause?.code).toBe('23505');
+  });
+
+  it('rejects a wallet family that is not solana or evm', async () => {
+    const [other] = await ctx.db
+      .insert(accounts)
+      .values({ name: 'Other', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
+      .returning();
+    await rejects(
+      ctx.db.insert(wallets).values({ accountId: other!.id, family: 'bitcoin' as 'evm', address: 'x' }),
+      'wallets_family',
+    );
+  });
+
+  it('rejects a token mode of auto, since no row means auto', async () => {
+    await ctx.db.insert(tokenModes).values({ chain: 'solana', token: 'native', mode: 'hidden' });
+    await rejects(
+      ctx.db.insert(tokenModes).values({ chain: 'solana', token: 'mint', mode: 'auto' as 'hidden' }),
+      'token_modes_mode',
     );
   });
 });
