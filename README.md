@@ -80,8 +80,9 @@ add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM 
 (no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).
 
 Wallets sync one at a time, every six hours and whenever one is added or refreshed by hand. A new wallet loads its
-history page by page (at most 50 pages per run, the rest on the next run), so it shows "Loading history…" until it is
-done; after a restart the sync resumes from where it stopped. Token prices are refreshed every hour. A failed sync keeps the last values and shows its
+history page by page. A run reads at most 50 pages; a chain with history left goes back to "Waiting to sync" and the
+wallet joins the back of the queue, so other wallets take their turn and it shows "Loading history…" while it runs, until
+the history is done. After a restart the sync resumes from where it stopped. Token prices are refreshed every hour. A failed sync keeps the last values and shows its
 reason on the wallet.
 
 ROI per wallet: `in` is the USD value of the tokens that arrived, priced when they arrived, and `net in` is `in` minus

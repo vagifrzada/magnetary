@@ -355,22 +355,83 @@ describe('history', () => {
     expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual([null, 'c1', 'c1', 'c2']);
   });
 
-  it('reads at most 50 pages in a run and carries on from its cursor in the next', async () => {
-    let page = 0;
+  it('reads at most 50 pages in a run and carries on from its cursor in the next run', async () => {
+    let calls = 0;
     const solana = fakeProvider();
-    solana.historyPage.mockImplementation(async () => ({ transfers: [transfer()], cursor: `p${++page}`, done: false }));
+    solana.historyPage.mockImplementation(async () => ({
+      transfers: [transfer()],
+      cursor: `p${++calls}`,
+      done: calls === 51,
+    }));
     const { db, queue } = await setup({ solana });
     const id = await newWallet(db);
 
     await run(queue, id);
-    expect(solana.historyPage).toHaveBeenCalledTimes(50);
-    expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', cursor: 'p50', historyDone: false });
 
-    solana.historyPage.mockClear();
-    solana.historyPage.mockResolvedValue({ transfers: [], cursor: 'p51', done: true });
+    expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual([
+      null,
+      ...Array.from({ length: 50 }, (_, i) => `p${i + 1}`),
+    ]);
+    expect(await chainRow(db, id, 'solana')).toMatchObject({
+      status: 'ok',
+      error: null,
+      cursor: 'p51',
+      historyDone: true,
+    });
+    expect(await db.select().from(walletTransfers)).toHaveLength(51);
+  });
+
+  it('leaves a chain that hit the page limit queued, behind the wallets that wait, until its history is done', async () => {
+    const other = 'So11111111111111111111111111111111111111112';
+    const order: string[] = [];
+    let bigRuns = 0;
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const solana = fakeProvider();
+    // The big wallet's first run never reports done; its second finishes.
+    solana.historyPage.mockImplementation(async (address) =>
+      address === SOL_ADDRESS && bigRuns < 2 ? { transfers: [], cursor: 'more', done: false } : onePage([]),
+    );
+    solana.holdings.mockImplementation(async (address) => {
+      order.push(address === other ? 'small' : `big${++bigRuns}`);
+      if (address === other) await gate;
+      return [];
+    });
+    const { db, queue } = await setup({ solana });
+    const big = await newWallet(db, 'solana', SOL_ADDRESS);
+    const small = await newWallet(db, 'solana', other);
+
+    queue.enqueue(big);
+    await vi.waitFor(() => expect(order).toEqual(['big1']));
+    queue.enqueue(small);
+    await vi.waitFor(() => expect(order).toEqual(['big1', 'small']));
+    // The big wallet waits its turn: not ok, not an error, still loading its history.
+    expect(await chainRow(db, big, 'solana')).toMatchObject({
+      status: 'queued',
+      error: null,
+      cursor: 'more',
+      historyDone: false,
+    });
+    release();
+    await queue.idle();
+
+    expect(order).toEqual(['big1', 'small', 'big2']);
+    expect(await chainRow(db, big, 'solana')).toMatchObject({ status: 'ok', historyDone: true });
+    expect(await chainRow(db, small, 'solana')).toMatchObject({ status: 'ok', historyDone: true });
+  });
+
+  it('ends a run that reaches done within the page limit ok', async () => {
+    const solana = fakeProvider();
+    let page = 0;
+    solana.historyPage.mockImplementation(async () => {
+      page += 1;
+      return { transfers: [], cursor: `p${page}`, done: page === 50 };
+    });
+    const { db, queue } = await setup({ solana });
+    const id = await newWallet(db);
     await run(queue, id);
-    expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual(['p50']);
-    expect(await chainRow(db, id, 'solana')).toMatchObject({ historyDone: true });
+    expect(solana.historyPage).toHaveBeenCalledTimes(50);
+    expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', historyDone: true, error: null });
   });
 
   it('keeps asking from the stored cursor on later runs once history is done', async () => {
@@ -692,8 +753,57 @@ describe('refreshPrices', () => {
       )[0];
     expect(await value(solWallet, 'native')).toEqual({ priceUsd: 150, valueUsdMinor: 30000 });
     expect(await value(ethWallet, 'native')).toEqual({ priceUsd: 3000, valueUsdMinor: 300000 });
-    // No quote any more: the price and value are cleared, as a sync does.
-    expect(await value(solWallet, USDC_MINT)).toEqual({ priceUsd: null, valueUsdMinor: null });
+    // No quote this hour: the stored price and value stay; only a full sync may clear them.
+    expect(await value(solWallet, USDC_MINT)).toEqual({ priceUsd: 1, valueUsdMinor: 500 });
+  });
+
+  it('leaves every row unchanged when the price call fails', async () => {
+    const { db } = await setup();
+    await seedWallet(db, {
+      family: 'solana',
+      address: SOL_ADDRESS,
+      tokens: [
+        { token: 'native', symbol: 'SOL', decimals: 9, amountRaw: '2000000000', priceUsd: 100, valueUsdMinor: 20000 },
+      ],
+    });
+    const prices = fakePrices();
+    prices.current.mockRejectedValue(new ProviderError('DefiLlama answered with HTTP 500.'));
+
+    await expect(refreshPrices(db, prices)).rejects.toThrow('DefiLlama answered with HTTP 500.');
+
+    expect(
+      await db
+        .select({ priceUsd: walletTokens.priceUsd, valueUsdMinor: walletTokens.valueUsdMinor })
+        .from(walletTokens),
+    ).toEqual([{ priceUsd: 100, valueUsdMinor: 20000 }]);
+  });
+
+  it('leaves a row alone when its amount changed while the prices were fetched', async () => {
+    const { db } = await setup();
+    const id = await seedWallet(db, {
+      family: 'solana',
+      address: SOL_ADDRESS,
+      tokens: [
+        { token: 'native', symbol: 'SOL', decimals: 9, amountRaw: '2000000000', priceUsd: 100, valueUsdMinor: 20000 },
+        { token: USDC_MINT, symbol: 'USDC', decimals: 6, amountRaw: '5000000', priceUsd: 1, valueUsdMinor: 500 },
+      ],
+    });
+    const prices = fakePrices({ [SOL]: 150, [USDC]: 1 });
+    // A sync commits a new SOL amount (with its own value) while the price call is in flight.
+    prices.current.mockImplementation(async (ids) => {
+      await db
+        .update(walletTokens)
+        .set({ amountRaw: '4000000000', valueUsdMinor: 40000 })
+        .where(and(eq(walletTokens.walletId, id), eq(walletTokens.token, 'native')));
+      return new Map(ids.map((tokenId) => [tokenId, tokenId === SOL ? 150 : 1]));
+    });
+
+    await refreshPrices(db, prices);
+
+    const rows = await db.select().from(walletTokens).where(eq(walletTokens.walletId, id));
+    const byToken = Object.fromEntries(rows.map((row) => [row.token, row]));
+    expect(byToken['native']).toMatchObject({ amountRaw: '4000000000', priceUsd: 100, valueUsdMinor: 40000 });
+    expect(byToken[USDC_MINT]).toMatchObject({ priceUsd: 1, valueUsdMinor: 500 });
   });
 
   it('asks for 100 ids per call and the same token held twice once', async () => {
