@@ -74,7 +74,7 @@ Stack options:
 - **Manual** (`bank`, `cash`): name, currency, and an opening balance. You can create as many as you want.
 - **Set balance**: type the real number, and the app records the difference as a correction in the system category
   **Unrecorded**, so the history still adds up (my call).
-- **Crypto wallet**: address + chain (Solana, or EVM chains picked from a list), plus a label. Its balance always comes from the chain.
+- **Crypto wallet**: address + chain (Solana or Ethereum for now; other EVM chains can be added later), plus a label. Its balance always comes from the chain.
 
 ### Transactions
 - Quick add: amount → category (recent ones first) → **paid from** (account; remembers the last one used) → save.
@@ -111,8 +111,11 @@ Stack options:
 - Wallet list: label, chain, value in the selected currency, per-wallet ROI ($ and %), last synced. Clicking a wallet opens its token holdings.
 - Data: **Helius** for Solana (its own API key, separate from chimpit.fun's), an EVM provider (Alchemy preferred; builder verifies
   free tier and chains), and **DefiLlama** for current and historical prices. Builder verifies all of them against current docs.
-- **Per-wallet ROI**: `net_in = Σ USD in at arrival − Σ USD out at departure` (gas counts as out, and transfers between
-  tracked wallets are ignored); `ROI $ = current value − net_in`; `ROI % = ROI $ / Σ USD in`.
+- **Per-wallet ROI**: `net_in = Σ USD in at arrival − Σ USD out at departure`; `ROI $ = current value − net_in`;
+  `ROI % = ROI $ / Σ USD in`. Gas is not counted as out: it already lowers the balance, so it shows as a loss through
+  the value. A transfer between two tracked wallets counts as out of one and in to the other at the same price, so the
+  sender keeps its gain and the receiver gets a real cost basis. (Changed from the first draft, which counted gas as out
+  and ignored transfers between tracked wallets; approved 2026-12-11.)
 - Spam filter: tokens with no price are hidden, and you can hide or unhide tokens by hand.
 - Sync every 6 hours plus a Refresh button. The first sync loads the full history, slowly enough to stay inside free limits, and resumes if interrupted.
 
@@ -208,5 +211,5 @@ how Refresh reports progress.
 - Manual end-to-end check (`npm run dev` on a phone-sized viewport): create Kapital and Cash accounts, set a balance,
   add expenses paid from each, switch USD/AZN at the top and check the totals, set a limit in USD and another in AZN,
   tick a bill, add today's to-dos and leave one open, then check it carries over to the next day. Add one real Solana and one
-  EVM public address and compare holdings and value with an explorer.
+  Ethereum public address and compare holdings and value with an explorer.
 - Playwright smoke test of quick add and ticking a to-do on a mobile viewport.
