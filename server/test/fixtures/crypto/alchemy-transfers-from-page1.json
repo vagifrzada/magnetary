@@ -1,0 +1,45 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "pageKey": "page-key-1",
+    "transfers": [
+      {
+        "category": "external",
+        "blockNum": "0x100",
+        "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "uniqueId": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:external",
+        "from": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "to": "0x28c6c06298d514db089934071355e5743bf21d60",
+        "value": 0.5,
+        "asset": "ETH",
+        "rawContract": {
+          "value": "0x6f05b59d3b20000",
+          "address": null,
+          "decimal": "0x12"
+        },
+        "metadata": {
+          "blockTimestamp": "2026-08-06T12:34:56.000Z"
+        }
+      },
+      {
+        "category": "erc20",
+        "blockNum": "0x200",
+        "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "uniqueId": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:log:5",
+        "from": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "to": "0x28c6c06298d514db089934071355e5743bf21d60",
+        "value": 10,
+        "asset": "USDC",
+        "rawContract": {
+          "value": "0x989680",
+          "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "decimal": "0x6"
+        },
+        "metadata": {
+          "blockTimestamp": "2026-08-07T12:34:56.000Z"
+        }
+      }
+    ]
+  }
+}

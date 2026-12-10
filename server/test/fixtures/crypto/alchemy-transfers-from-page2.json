@@ -1,0 +1,44 @@
+{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "transfers": [
+      {
+        "category": "erc20",
+        "blockNum": "0x200",
+        "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "uniqueId": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb:log:5",
+        "from": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "to": "0x28c6c06298d514db089934071355e5743bf21d60",
+        "value": 10,
+        "asset": "USDC",
+        "rawContract": {
+          "value": "0x989680",
+          "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "decimal": "0x6"
+        },
+        "metadata": {
+          "blockTimestamp": "2026-08-07T12:34:56.000Z"
+        }
+      },
+      {
+        "category": "external",
+        "blockNum": "0x300",
+        "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "uniqueId": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc:external",
+        "from": "0xd8da6bf26964af9d7eed9e03e53415d37aa96045",
+        "to": "0x28c6c06298d514db089934071355e5743bf21d60",
+        "value": 0.25,
+        "asset": "ETH",
+        "rawContract": {
+          "value": "0x3782dace9d90000",
+          "address": null,
+          "decimal": "0x12"
+        },
+        "metadata": {
+          "blockTimestamp": "2026-08-08T12:34:56.000Z"
+        }
+      }
+    ]
+  }
+}
