@@ -24,6 +24,19 @@ function hexToBigInt(value: unknown, what: string): bigint {
 
 const toHex = (value: bigint): string => `0x${value.toString(16)}`;
 
+/** Postgres text cannot hold a NUL character, and a token’s own name or symbol can contain one. */
+const withoutNul = (text: string): string => text.replace(/\u0000/g, '');
+
+/** The decimals a row reports, or `undefined` when it has none, isn’t hex, or is outside 0 to `MAX_DECIMALS`. */
+function decimalsOf(value: unknown): number | undefined {
+  if (typeof value !== 'string' || !HEX_NUMBER.test(value)) return undefined;
+  const decimals = BigInt(value);
+  return decimals <= BigInt(MAX_DECIMALS) ? Number(decimals) : undefined;
+}
+
+/** Alchemy answered, but with an error or an empty result: the call itself worked, so the reply may be skipped. */
+class RefusedError extends ProviderError {}
+
 /** One row of `alchemy_getAssetTransfers`, with the fields this app reads. `value` is left out: it is a JS number. */
 export type AssetTransfer = {
   category: string;
@@ -61,18 +74,14 @@ export function evmLedger(
     if (!token || value == null || !at) return [];
     const amount = hexToBigInt(value, 'transfer amount');
     if (amount === 0n) return [];
-    const decimals = native
-      ? NATIVE_DECIMALS
-      : decimal != null
-        ? Number(hexToBigInt(decimal, 'token decimals'))
-        : decimalsByToken.get(token);
+    const decimals = native ? NATIVE_DECIMALS : (decimalsOf(decimal) ?? decimalsByToken.get(token));
     if (decimals === undefined) return [];
     return [
       {
         txId: transfer.hash,
         seq: transfer.uniqueId,
         token,
-        symbol: native ? NATIVE_SYMBOL[chain] : (transfer.asset ?? ''),
+        symbol: native ? NATIVE_SYMBOL[chain] : withoutNul(transfer.asset ?? ''),
         decimals,
         direction: from === self ? 'out' : 'in',
         amountRaw: amount.toString(),
@@ -172,15 +181,16 @@ export function createEvmProvider({
       const reason = String(body.error.message ?? 'no reason given')
         .split(key)
         .join('…');
-      throw new ProviderError(`Alchemy refused the request: ${reason}`);
+      throw new RefusedError(`Alchemy refused the request: ${reason}`);
     }
-    if (body.result == null) throw new ProviderError('Alchemy sent a reply without a result.');
+    if (body.result == null) throw new RefusedError('Alchemy sent a reply without a result.');
     return body.result;
   }
 
   /**
    * Name, symbol and decimals of each contract: from `token_meta` when it is there, else from Alchemy, which is then
-   * stored. A contract that reports no usable decimals is left out of the answer and is not stored.
+   * stored. A contract that Alchemy refuses or that reports no usable decimals is left out of the answer and is not
+   * stored. Any other failure, such as an HTTP error, fails the call.
    */
   async function tokenInfo(chain: Chain, contracts: string[]): Promise<Map<string, TokenInfo>> {
     const wanted = [...new Set(contracts)];
@@ -193,16 +203,21 @@ export function createEvmProvider({
     for (const { token, symbol, name, decimals } of rows) known.set(token, { symbol, name, decimals });
     for (const contract of wanted) {
       if (known.has(contract)) continue;
-      const meta = await call<{ name?: string | null; symbol?: string | null; decimals?: number | null }>(
-        chain,
-        'alchemy_getTokenMetadata',
-        [contract],
-        rpcLimiter,
-      );
+      let meta: { name?: unknown; symbol?: unknown; decimals?: unknown };
+      try {
+        meta = await call(chain, 'alchemy_getTokenMetadata', [contract], rpcLimiter);
+      } catch (error) {
+        if (error instanceof RefusedError) continue;
+        throw error;
+      }
       const { decimals } = meta;
       if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS)
         continue;
-      const info = { symbol: meta.symbol ?? '', name: meta.name ?? '', decimals };
+      const info = {
+        symbol: typeof meta.symbol === 'string' ? withoutNul(meta.symbol) : '',
+        name: typeof meta.name === 'string' ? withoutNul(meta.name) : '',
+        decimals,
+      };
       await db
         .insert(tokenMeta)
         .values({ chain, token: contract, ...info })
@@ -313,7 +328,7 @@ export function createEvmProvider({
     position = { ...position, [stream]: next };
 
     const unknownDecimals = result.transfers.flatMap(({ category, rawContract }) =>
-      category === 'erc20' && rawContract.decimal == null && rawContract.address
+      category === 'erc20' && decimalsOf(rawContract.decimal) === undefined && rawContract.address
         ? [rawContract.address.toLowerCase()]
         : [],
     );

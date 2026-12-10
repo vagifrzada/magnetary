@@ -208,6 +208,54 @@ describe('holdings', () => {
     expect(await db.select().from(tokenMeta).where(eq(tokenMeta.token, DAI))).toEqual([]);
   });
 
+  it('strips a NUL character from a token name and symbol before storing it, and still lists the token', async () => {
+    const { fetchImpl } = holdingsServer({
+      alchemy_getTokenMetadata: () => rpc({ name: 'US\u0000D Coin', symbol: 'SP\u0000AM\u0000', decimals: 6 }),
+    });
+    expect(await providerFor(fetchImpl).holdings(WALLET, 'ethereum')).toEqual([
+      ETH_HOLDING,
+      { ...USDC_HOLDING, symbol: 'SPAM', name: 'USD Coin' },
+    ]);
+    expect(await db.select().from(tokenMeta).where(eq(tokenMeta.token, USDC))).toEqual([
+      { chain: 'ethereum', token: USDC, symbol: 'SPAM', name: 'USD Coin', decimals: 6 },
+    ]);
+  });
+
+  it('leaves out a token whose metadata Alchemy refuses or answers with null, and lists the others', async () => {
+    for (const refusal of [
+      { jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Contract not supported' } },
+      { jsonrpc: '2.0', id: 1, result: null },
+    ]) {
+      const { fetchImpl } = holdingsServer({
+        alchemy_getTokenBalances: () =>
+          rpc({
+            address: WALLET,
+            tokenBalances: [
+              { contractAddress: DAI, tokenBalance: '0x01' },
+              { contractAddress: USDC, tokenBalance: '0x0f4240' },
+            ],
+          }),
+        alchemy_getTokenMetadata: ({ body }) =>
+          body.params[0] === DAI ? refusal : fixture('alchemy-token-metadata.json'),
+      });
+      expect(await providerFor(fetchImpl).holdings(WALLET, 'ethereum')).toEqual([ETH_HOLDING, USDC_HOLDING]);
+      expect(await db.select().from(tokenMeta).where(eq(tokenMeta.token, DAI))).toEqual([]);
+    }
+  });
+
+  it('still fails the call when the metadata request itself fails over HTTP', async () => {
+    const fetchImpl = vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      const { method } = JSON.parse(String(init!.body));
+      if (method === 'alchemy_getTokenMetadata') return new Response('denied', { status: 401 });
+      return reply(
+        method === 'eth_getBalance' ? fixture('alchemy-balance.json') : fixture('alchemy-token-balances.json'),
+      );
+    }) as unknown as typeof fetch;
+    const error = await failure(providerFor(fetchImpl).holdings(WALLET, 'ethereum'));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error.message).toContain('HTTP 401');
+  });
+
   it('sends every holdings call through the RPC limiter, not the transfers one', async () => {
     const { fetchImpl } = holdingsServer();
     const transfersLimiter = countingLimiter();
@@ -289,6 +337,21 @@ describe('evmLedger', () => {
     const bare = { ...inUsdc!, rawContract: { ...inUsdc!.rawContract, decimal: null } };
     expect(evmLedger([bare], WALLET, 'ethereum', new Map([[USDC, 6]]))).toMatchObject([{ decimals: 6 }]);
     expect(evmLedger([bare], WALLET, 'ethereum')).toEqual([]);
+  });
+
+  it('strips a NUL character from the asset symbol', () => {
+    const spam = { ...inUsdc!, asset: 'SP\u0000AM' };
+    expect(evmLedger([spam], WALLET, 'ethereum')).toMatchObject([{ symbol: 'SPAM' }]);
+  });
+
+  it('treats a decimals value outside 0 to 255, or not hex, as unknown', () => {
+    for (const decimal of ['0x100', `0x${'f'.repeat(40)}`, 'spam']) {
+      const spam = { ...inUsdc!, rawContract: { ...inUsdc!.rawContract, decimal } };
+      expect(evmLedger([spam], WALLET, 'ethereum')).toEqual([]);
+      expect(evmLedger([spam], WALLET, 'ethereum', new Map([[USDC, 6]]))).toMatchObject([{ decimals: 6 }]);
+    }
+    const edge = { ...inUsdc!, rawContract: { ...inUsdc!.rawContract, decimal: '0xff' } };
+    expect(evmLedger([edge], WALLET, 'ethereum')).toMatchObject([{ decimals: 255 }]);
   });
 
   it('skips a row with no block time and a row of another category', () => {
@@ -410,6 +473,37 @@ describe('historyPage', () => {
     const page = await provider.historyPage(WALLET, 'ethereum', cursor(HEAD, AFTER_HEAD, '0x0'));
     expect(page.transfers).toMatchObject([{ token: USDC, decimals: 6, amountRaw: '25000000' }]);
     await provider.historyPage(WALLET, 'ethereum', cursor(HEAD, AFTER_HEAD, '0x0'));
+    expect(calls.filter((call) => call.body.method === 'alchemy_getTokenMetadata')).toHaveLength(1);
+  });
+
+  it('keeps going past an ERC-20 row whose token metadata has a NUL, is refused, or reports no decimals', async () => {
+    const [template] = fixture('alchemy-transfers-to.json').result.transfers;
+    const row = (token: string, uniqueId: string) => ({
+      ...template,
+      uniqueId,
+      rawContract: { ...template.rawContract, address: token, decimal: null },
+    });
+    const { fetchImpl } = serverFor(({ body }) => {
+      if (body.method !== 'alchemy_getTokenMetadata')
+        return rpc({ transfers: [row(USDC, 'a'), row(DAI, 'b'), row(LINK, 'c')] });
+      if (body.params[0] === USDC) return rpc({ name: 'US\u0000D', symbol: 'US\u0000DC', decimals: 6 });
+      if (body.params[0] === DAI) return { jsonrpc: '2.0', id: 1, error: { code: -32602, message: 'Unsupported' } };
+      return rpc({ name: 'Spam', symbol: 'SPAM', decimals: null });
+    });
+    const page = await providerFor(fetchImpl).historyPage(WALLET, 'ethereum', cursor(HEAD, AFTER_HEAD, '0x0'));
+    expect(page.transfers).toMatchObject([{ seq: 'a', token: USDC, decimals: 6 }]);
+    expect(page.cursor).toBe(cursor(HEAD, AFTER_HEAD, AFTER_HEAD));
+  });
+
+  it('asks for the metadata of an ERC-20 row whose decimals are out of range', async () => {
+    const row = fixture('alchemy-transfers-to.json').result.transfers[0];
+    row.rawContract.decimal = '0x1000';
+    const { fetchImpl, calls } = serverFor(({ body }) => {
+      if (body.method === 'alchemy_getTokenMetadata') return fixture('alchemy-token-metadata.json');
+      return rpc({ transfers: [row] });
+    });
+    const page = await providerFor(fetchImpl).historyPage(WALLET, 'ethereum', cursor(HEAD, AFTER_HEAD, '0x0'));
+    expect(page.transfers).toMatchObject([{ token: USDC, decimals: 6 }]);
     expect(calls.filter((call) => call.body.method === 'alchemy_getTokenMetadata')).toHaveLength(1);
   });
 
