@@ -32,7 +32,7 @@ SELECT m."month", b."id", b."name", b."amount_minor", b."currency", b."category_
 	)
 FROM (SELECT DISTINCT "bill_month" AS "month" FROM "transactions" WHERE "bill_id" IS NOT NULL AND "bill_month" IS NOT NULL) m
 JOIN "bills" b ON (
-	(b."active_from" IS NOT NULL AND b."archived_at" IS NULL AND (b."cadence" = 'monthly' OR b."due_month" = substr(m."month", 6, 2)::int))
+	(b."active_from" IS NOT NULL AND b."active_from" <= to_date(m."month" || '-01', 'YYYY-MM-DD') AND b."archived_at" IS NULL AND (b."cadence" = 'monthly' OR b."due_month" = substr(m."month", 6, 2)::int))
 	OR EXISTS (SELECT 1 FROM "transactions" t WHERE t."bill_id" = b."id" AND t."bill_month" = m."month")
 );--> statement-breakpoint
 UPDATE "transactions" t SET "month_bill_id" = mb."id" FROM "month_bills" mb WHERE t."bill_id" = mb."bill_id" AND t."bill_month" = mb."month";

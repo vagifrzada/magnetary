@@ -11,6 +11,8 @@ const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+const E = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
+const F = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
 
 let db: Db;
 let pool: Pool;
@@ -35,7 +37,9 @@ beforeAll(async () => {
         values (${A}, 'A', 1000, 'USD', ${CATEGORY}, 'monthly', 31, null, '2026-10-01', null),
                (${B}, 'B', 2000, 'USD', ${CATEGORY}, 'yearly', 15, 11, '2026-10-01', null),
                (${C}, 'C', 3000, 'USD', ${CATEGORY}, 'monthly', 5, null, null, null),
-               (${D}, 'D', 4000, 'USD', ${CATEGORY}, 'monthly', 10, null, '2026-10-01', now())`,
+               (${D}, 'D', 4000, 'USD', ${CATEGORY}, 'monthly', 10, null, '2026-10-01', now()),
+               (${E}, 'E', 5000, 'USD', ${CATEGORY}, 'monthly', 3, null, '2026-11-01', null),
+               (${F}, 'F', 6000, 'USD', ${CATEGORY}, 'monthly', 4, null, '2027-01-01', null)`,
   );
   await pay(A, '2026-10', '2026-10-31');
   await pay(A, '2026-11', '2026-11-30');
@@ -72,6 +76,7 @@ describe('the month lists migration', () => {
       }),
     ]);
     expect((await rowsOf('2026-11')).map((row) => [row.bill, row.due_date, row.payments])).toEqual([
+      ['E', '2026-11-03', 0],
       ['C', '2026-11-05', 1],
       ['B', '2026-11-15', 0],
       ['A', '2026-11-30', 1],
@@ -80,6 +85,8 @@ describe('the month lists migration', () => {
     expect(rows.map((row) => row.month)).toEqual(['2026-10', '2026-11']);
     const { rows: archived } = await db.execute(sql`select 1 from month_bills where bill_id = ${D}`);
     expect(archived).toEqual([]);
+    const { rows: later } = await db.execute(sql`select 1 from month_bills where bill_id = ${F}`);
+    expect(later).toEqual([]);
   });
 
   it('links every bill payment to its month’s row and leaves other expenses alone', async () => {
@@ -98,8 +105,11 @@ describe('the month lists migration', () => {
 
   it('fills the current month on its first read', async () => {
     const view = await monthFor(db, '2026-12', '2026-12-08');
-    expect(view.bills.map((bill) => [bill.name, bill.dueDate, bill.preview])).toEqual([['A', '2026-12-31', false]]);
-    const { rows } = await db.execute(sql`select name from month_bills where month = '2026-12'`);
-    expect(rows).toEqual([{ name: 'A' }]);
+    expect(view.bills.map((bill) => [bill.name, bill.dueDate, bill.preview])).toEqual([
+      ['E', '2026-12-03', false],
+      ['A', '2026-12-31', false],
+    ]);
+    const { rows } = await db.execute(sql`select name from month_bills where month = '2026-12' order by due_date`);
+    expect(rows).toEqual([{ name: 'E' }, { name: 'A' }]);
   });
 });
