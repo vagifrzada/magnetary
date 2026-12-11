@@ -5,7 +5,7 @@ import { Outlet, ScrollRestoration } from 'react-router';
 import { BottomNav } from '../components/BottomNav';
 import { CurrencySwitch } from '../components/CurrencySwitch';
 import { ToastProvider } from '../components/Toast';
-import { QuickAddSheet } from '../modules/money/transactions/QuickAddSheet';
+import { QuickAddSheet } from '../modules/money/public';
 import { CurrencyProvider } from '../lib/currency';
 import { createQueryClient } from '../lib/queryClient';
 import { useToday } from '../lib/useToday';
