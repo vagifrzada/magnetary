@@ -6,15 +6,12 @@ import {
   type RouteObject,
 } from 'react-router';
 import { LoginPage } from '../features/auth/LoginPage';
-import { AccountsPage } from '../features/accounts/AccountsPage';
-import { BoardPage } from '../features/board/BoardPage';
-import { WalletPage } from '../features/crypto/WalletPage';
-import { DaysPage } from '../features/days/DaysPage';
-import { SettingsPage } from '../features/settings/SettingsPage';
-import { SpendingPage } from '../features/spending/SpendingPage';
-import { TransactionsPage } from '../features/transactions/TransactionsPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
+import { ModulesProvider } from '../modules/context';
+import { webModules } from '../modules';
+import type { WebModule } from '../modules/types';
 import { AppShell } from './AppShell';
+import { NotFoundPage } from './NotFoundPage';
 import { RootError } from './RootError';
 import { SessionError } from './SessionError';
 
@@ -30,34 +27,37 @@ async function requireSession(): Promise<{ reachable: boolean }> {
 }
 
 /** The app shell, or the error screen when the session check could not be answered. */
-function SessionGate() {
+function SessionGate({ modules }: { modules: readonly WebModule[] }) {
   const { reachable } = useLoaderData<typeof requireSession>();
-  return reachable ? <AppShell /> : <SessionError />;
+  return reachable ? (
+    <ModulesProvider modules={modules}>
+      <AppShell />
+    </ModulesProvider>
+  ) : (
+    <SessionError />
+  );
 }
 
-export const routes: RouteObject[] = [
-  {
-    // Any error no page handles ends here rather than on React Router's developer screen.
-    errorElement: <RootError />,
-    children: [
-      { path: '/login', element: <LoginPage /> },
-      {
-        element: <SessionGate />,
-        loader: requireSession,
-        HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
-        children: [
-          { path: '/', element: <BoardPage /> },
-          { path: '/transactions', element: <TransactionsPage /> },
-          { path: '/days', element: <DaysPage /> },
-          { path: '/accounts', element: <AccountsPage /> },
-          { path: '/accounts/wallets/:id', element: <WalletPage /> },
-          { path: '/spending', element: <SpendingPage /> },
-          { path: '/settings', element: <SettingsPage /> },
-        ],
-      },
-    ],
-  },
-];
+/** The login page, then every module's routes inside the session gate, and the not-found page for the rest. */
+export function createRoutes(modules: readonly WebModule[] = webModules): RouteObject[] {
+  return [
+    {
+      // Any error no page handles ends here rather than on React Router's developer screen.
+      errorElement: <RootError />,
+      children: [
+        { path: '/login', element: <LoginPage /> },
+        {
+          element: <SessionGate modules={modules} />,
+          loader: requireSession,
+          HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
+          children: [...modules.flatMap((module) => module.routes), { path: '*', element: <NotFoundPage /> }],
+        },
+      ],
+    },
+  ];
+}
+
+export const routes = createRoutes();
 
 /** A 401 from any later request sends the user back to the login page. */
 export function redirectToLoginOnUnauthorized(router: Pick<DataRouter, 'state' | 'navigate'>): void {

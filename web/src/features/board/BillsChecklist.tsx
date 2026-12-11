@@ -1,5 +1,5 @@
-import { formatMoney, type ChecklistItem, type ComingUpItem } from '@board/shared';
-import { useId, useState } from 'react';
+import { formatMoney, type ChecklistItem } from '@board/shared';
+import { useState } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay, formatMonthName } from '../../lib/format';
@@ -10,12 +10,10 @@ import { PayBillSheet } from './PayBillSheet';
 type BillsChecklistProps = {
   month: string;
   today: string;
-  /** Next month's bills that fall due soon; this month's are in the checklist itself. */
-  comingUp: ComingUpItem[];
 };
 
 /** This month's bills to tick off. Ticking one opens the pay sheet; unticking removes the payment. */
-export function BillsChecklist({ month, today, comingUp }: BillsChecklistProps) {
+export function BillsChecklist({ month, today }: BillsChecklistProps) {
   const checklist = useChecklist(month);
   const accounts = useAccounts();
   const [paying, setPaying] = useState<ChecklistItem | null>(null);
@@ -56,7 +54,6 @@ export function BillsChecklist({ month, today, comingUp }: BillsChecklistProps) 
       ) : (
         <SkeletonRows count={4} />
       )}
-      <ComingUp items={comingUp} />
       <PayBillSheet bill={paying} month={month} onClose={() => setPaying(null)} />
     </Section>
   );
@@ -106,33 +103,5 @@ function BillRow({ bill, month, overdue, paidFrom, onPay }: BillRowProps) {
         </span>
       }
     />
-  );
-}
-
-/** One quiet line per bill due early next month. */
-function ComingUp({ items }: { items: ComingUpItem[] }) {
-  const titleId = useId();
-  if (items.length === 0) return null;
-
-  return (
-    <div className="mt-4 px-2">
-      <h3 id={titleId} className="text-sm font-medium text-ink/72">
-        Coming up
-      </h3>
-      <ul aria-labelledby={titleId} className="mt-1">
-        {items.map((item) => (
-          <li
-            key={`${item.billId}-${item.dueDate}`}
-            className="flex items-baseline gap-3 py-1 text-sm"
-          >
-            <span className="num w-12 shrink-0 text-ink/72">{formatDay(item.dueDate)}</span>
-            <span className="min-w-0 flex-1 truncate text-ink">{item.name}</span>
-            <span className="num shrink-0 text-ink">
-              {formatMoney(item.amountMinor, item.currency)}
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }

@@ -96,7 +96,7 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
       'Limit 500.00 ₼',
     );
 
-    await goTo(page, 'Board');
+    await goTo(page, 'Home');
     const bar = page.getByRole('progressbar', { name: 'Groceries 12.50 / 500.00 ₼' });
     await expect(bar).toHaveAttribute('data-state', 'ok');
     await expect(bar).toHaveAttribute('aria-valuenow', '3');
@@ -233,7 +233,7 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
   });
 
   await test.step('tick a bill on the board', async () => {
-    await goTo(page, 'Board');
+    await goTo(page, 'Home');
     await page.getByRole('checkbox', { name: 'Claude' }).click();
     const sheet = page.getByRole('dialog', { name: 'Claude' });
     await whenStill(sheet);
@@ -243,8 +243,8 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expect(sheet).toBeHidden();
   });
 
-  await test.step('look at today in days', async () => {
-    await goTo(page, 'Days');
+  await test.step('look at today in the checklist', async () => {
+    await goTo(page, 'Checklist');
     await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toBeVisible();
     await expect(page.getByLabel('Note')).toHaveValue('Çay, şəkər, ğ, ı, ü');
     await expectFocusInClear(page.getByLabel('Note'));
@@ -306,7 +306,9 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
   });
 
   await test.step('look at spending', async () => {
-    await goTo(page, 'Spending');
+    await goTo(page, 'Expenses');
+    await page.getByRole('tab', { name: 'Analytics' }).click();
+    await expect(page).toHaveURL(/\/expenses\?tab=analytics$/);
     await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
     await shot('19-spending');
     await expectPhoneLayout(page);

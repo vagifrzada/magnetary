@@ -169,7 +169,7 @@ test('two wallets sync from the providers and move the net worth', async ({ page
   });
 
   await test.step('the board counts both wallets in its crypto part', async () => {
-    await goTo(page, 'Board');
+    await goTo(page, 'Home');
     await expect(netWorth).toContainText(`Banks ${money(10000)}`);
     await expect(netWorth).toContainText(`Crypto ${money(SOLANA_VALUE + ETHEREUM_VALUE)}`);
     await shot('crypto-05-board-net-worth');
@@ -244,7 +244,7 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await shot('crypto-07-wallet-hidden-token');
     await expectPhoneLayout(page);
 
-    await goTo(page, 'Board');
+    await goTo(page, 'Home');
     await expect(netWorth).toContainText(`Crypto ${money(SOLANA_VALUE + ETH_ONLY_VALUE)}`);
   });
 
@@ -296,7 +296,7 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await shot('crypto-10-accounts-archived-wallet');
     await expectPhoneLayout(page);
 
-    await goTo(page, 'Board');
+    await goTo(page, 'Home');
     await expect(netWorth).toContainText(`Crypto ${money(SOLANA_VALUE)}`);
     // The 25.00 of income went into the wallet's account, not a bank.
     await expect(netWorth).toContainText(`Banks ${money(10000)}`);

@@ -68,13 +68,13 @@ describe('AppShell', () => {
     renderApp();
 
     await user.click(await screen.findByRole('button', { name: 'AZN' }));
-    await user.click(screen.getByRole('link', { name: 'Days' }));
+    await user.click(screen.getByRole('link', { name: 'Checklist' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Days' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Checklist' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'AZN' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('has a bottom nav with Board, Transactions, Days, Accounts and More', async () => {
+  it('has a bottom nav with Home, Expenses, Checklist and More', async () => {
     renderApp();
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
@@ -82,7 +82,7 @@ describe('AppShell', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Board', 'Transactions', 'Days', 'Accounts']);
+    ).toEqual(['Home', 'Expenses', 'Checklist']);
     expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute(
       'aria-expanded',
       'false',
@@ -90,17 +90,15 @@ describe('AppShell', () => {
   });
 
   it('marks the current page in the nav', async () => {
-    renderApp('/transactions');
+    renderApp('/expenses');
 
-    await screen.findByRole('heading', { level: 1, name: 'Transactions' });
-    expect(screen.getByRole('link', { name: 'Transactions' })).toHaveAttribute(
-      'aria-current',
-      'page',
-    );
-    expect(screen.getByRole('link', { name: 'Board' })).not.toHaveAttribute('aria-current');
+    await screen.findByRole('heading', { level: 1, name: 'Expenses' });
+    expect(screen.getByRole('link', { name: 'Expenses' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('button', { name: 'More' })).not.toHaveAttribute('aria-current');
   });
 
-  it('keeps Accounts marked on a wallet page, which sits under it, and not Board', async () => {
+  it('marks More on a wallet page, which sits under Accounts, and not Home', async () => {
     const id = '00000000-0000-4000-8000-000000000a01';
     renderApp(`/accounts/wallets/${id}`, {
       [`GET /api/crypto/wallets/${id}?currency=USD`]: jsonResponse(404, { error: 'not_found' }),
@@ -108,50 +106,43 @@ describe('AppShell', () => {
 
     expect(await screen.findByText('That wallet isn’t on the board.')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
-    expect(within(nav).getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
-    expect(within(nav).getByRole('link', { name: 'Board' })).not.toHaveAttribute('aria-current');
+    expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'true');
+    expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');
   });
 
   it('moves between pages from the nav', async () => {
     const user = userEvent.setup();
     const router = renderApp();
 
-    await user.click(await screen.findByRole('link', { name: 'Accounts' }));
+    await user.click(await screen.findByRole('link', { name: 'Checklist' }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/accounts');
-    expect(await screen.findByText(NO_ACCOUNTS)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Checklist' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/checklist');
   });
 
-  it('opens Settings from More and shows its empty lists', async () => {
+  it.each([
+    ['Accounts', '/accounts', [NO_ACCOUNTS]],
+    ['Transactions', '/transactions', []],
+    ['Settings', '/settings', [NO_CATEGORIES, NO_BILLS]],
+  ])('opens %s from More, shows its empty lists and closes the menu', async (name, path, emptyLines) => {
     const user = userEvent.setup();
-    renderApp();
-
-    await user.click(await screen.findByRole('button', { name: 'More' }));
-    await user.click(screen.getByRole('link', { name: 'Settings' }));
-
-    expect(await screen.findByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    expect(await screen.findByText(NO_CATEGORIES)).toBeInTheDocument();
-    expect(await screen.findByText(NO_BILLS)).toBeInTheDocument();
-  });
-
-  it('opens Spending and Settings from More and closes the menu after choosing', async () => {
-    const user = userEvent.setup();
-    const router = renderApp();
+    const router = renderApp('/', name === 'Transactions' ? emptyTransactionsRoutes() : {});
     const more = await screen.findByRole('button', { name: 'More' });
-    expect(screen.queryByRole('link', { name: 'Spending' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
 
     await user.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
-    await user.click(screen.getByRole('link', { name: 'Spending' }));
+    expect(
+      screen.getAllByRole('link').map((link) => link.textContent),
+    ).toEqual(expect.arrayContaining(['Accounts', 'Transactions', 'Settings']));
+    await user.click(screen.getByRole('link', { name }));
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Spending' })).toBeInTheDocument();
-    expect(router.state.location.pathname).toBe('/spending');
-    await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
-    );
+    expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe(path);
+    for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
     expect(more).toHaveAttribute('aria-expanded', 'false');
+    expect(more).toHaveAttribute('aria-current', 'true');
   });
 
   it('closes the More menu on Escape and returns focus to the button', async () => {
@@ -163,7 +154,7 @@ describe('AppShell', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Spending' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
     );
     expect(more).toHaveFocus();
   });
@@ -176,7 +167,7 @@ describe('AppShell', () => {
     await user.click(screen.getByTestId('more-backdrop'));
 
     await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Spending' })).not.toBeInTheDocument(),
+      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
     );
   });
 
@@ -241,7 +232,7 @@ describe('AppShell', () => {
 
     it('opens the quick add sheet with the cursor in the amount field, from any page', async () => {
       const user = userEvent.setup();
-      renderAppWithAccount('/days');
+      renderAppWithAccount('/checklist');
 
       await user.click(await screen.findByRole('button', { name: 'Add expense' }));
 
@@ -280,12 +271,12 @@ describe('AppShell', () => {
       await waitFor(() => expect(listRequests()).toHaveLength(2));
     });
 
-    it('adds the expense on the Spending page and reloads spending and net worth behind the sheet', async () => {
+    it('adds the expense on Expenses → Analytics and reloads spending and net worth behind the sheet', async () => {
       const user = userEvent.setup();
       const month = bakuDate().slice(0, 7);
       const spendingUrl = '/api/expenses/spending?currency=USD&months=12';
       const networthUrl = '/api/money/networth?currency=USD&days=365';
-      const fetchMock = renderAppWithAccount('/spending', {
+      const fetchMock = renderAppWithAccount('/expenses?tab=analytics', {
         [`GET ${spendingUrl}`]: () =>
           jsonResponse(200, {
             months: monthsBack(month, 12),

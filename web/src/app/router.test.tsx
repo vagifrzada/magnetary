@@ -56,9 +56,9 @@ describe('router', () => {
   it.each([
     ['/', 'Board', []],
     ['/transactions', 'Transactions', []],
-    ['/days', 'Days', []],
+    ['/checklist', 'Checklist', []],
+    ['/expenses', 'Expenses', []],
     ['/accounts', 'Accounts', [NO_ACCOUNTS]],
-    ['/spending', 'Spending', []],
     ['/settings', 'Settings', [NO_CATEGORIES, NO_BILLS]],
   ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
@@ -73,6 +73,27 @@ describe('router', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
     for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
   });
+
+  it.each(['/days', '/spending', '/board', '/no-such-page'])(
+    'shows Page not found with a link to Home at %s',
+    async (path) => {
+      const user = userEvent.setup();
+      mockApi({
+        'GET /api/auth/me': jsonResponse(200, { ok: true }),
+        ...emptyBoardRoutes(),
+      });
+      const router = renderAt(path);
+
+      expect(await screen.findByRole('heading', { level: 1, name: 'Page not found' })).toBeInTheDocument();
+      expect(screen.getByText('There’s nothing at this address.')).toBeInTheDocument();
+      expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('link', { name: 'Go to Home' }));
+
+      expect(router.state.location.pathname).toBe('/');
+      expect(await screen.findByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument();
+    },
+  );
 
   it('shows a wallet’s page under /accounts/wallets/:id inside the app shell', async () => {
     const wallets = walletsServer([SOL_WALLET]);

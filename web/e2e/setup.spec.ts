@@ -53,7 +53,8 @@ test('a fresh install on a phone: the password and the empty screens', async ({
     ).toBeVisible();
     await shot('setup-3-transactions-empty');
     await expectPhoneLayout(page);
-    await goTo(page, 'Spending');
+    await goTo(page, 'Expenses');
+    await page.getByRole('tab', { name: 'Analytics' }).click();
     await expect(page.getByText('No spending this month yet.')).toBeVisible();
     await shot('setup-4-spending-empty');
     await expectPhoneLayout(page);

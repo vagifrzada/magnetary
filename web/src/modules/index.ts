@@ -1,0 +1,15 @@
+import { checklistModule } from './checklist';
+import { cryptoModule } from './crypto';
+import { expensesModule } from './expenses';
+import { homeModule } from './home';
+import { moneyModule } from './money';
+import type { WebModule } from './types';
+
+/** Every module the app runs. Adding one here adds its nav entry, More entries and routes. */
+export const webModules: readonly WebModule[] = [
+  homeModule,
+  expensesModule,
+  checklistModule,
+  moneyModule,
+  cryptoModule,
+];

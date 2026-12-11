@@ -322,34 +322,16 @@ describe('BoardPage loading and errors', () => {
   });
 });
 
-describe('BoardPage coming up', () => {
-  it('lists only next month’s bills, one line each', async () => {
+describe('BoardPage bills', () => {
+  it('lists no coming-up rows for next month, though the board still carries them', async () => {
     mockApi(boardRoutes());
     renderBoard();
 
-    const list = await screen.findByRole('list', { name: 'Coming up' });
-    const items = within(list).getAllByRole('listitem');
-    expect(items).toHaveLength(1);
-    expect(within(items[0]!).getByText('Jan 1')).toBeInTheDocument();
-    expect(within(items[0]!).getByText('Claude')).toBeInTheDocument();
-    expect(within(items[0]!).getByText('$100.00')).toBeInTheDocument();
-  });
-
-  it('is hidden when nothing is due next month', async () => {
-    const board = boardView();
-    mockApi(
-      boardRoutes({
-        [URLS.boardUsd]: jsonResponse(200, {
-          ...board,
-          comingUp: board.comingUp.filter((item) => item.dueDate.startsWith('2026-12')),
-        }),
-      }),
-    );
-    renderBoard();
-
     await findBand();
-    expect(screen.queryByRole('list', { name: 'Coming up' })).not.toBeInTheDocument();
+    await screen.findByRole('region', { name: 'December bills' });
     expect(screen.queryByText('Coming up')).not.toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Coming up' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Jan 1')).not.toBeInTheDocument();
   });
 });
 

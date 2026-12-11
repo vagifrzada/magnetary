@@ -40,10 +40,10 @@ export async function logIn(page: Page): Promise<void> {
   await expect(page.getByRole('heading', { name: 'Board' })).toBeAttached();
 }
 
-/** Goes to a page through the bottom nav, the way a thumb would (Spending and Settings sit under More). */
+/** Goes to a page through the bottom nav, the way a thumb would (Accounts, Transactions and Settings sit under More). */
 export async function goTo(page: Page, name: string): Promise<void> {
   const nav = page.getByRole('navigation', { name: 'Main' });
-  if (name === 'Spending' || name === 'Settings') {
+  if (name === 'Accounts' || name === 'Transactions' || name === 'Settings') {
     await nav.getByRole('button', { name: 'More' }).click();
   }
   await nav.getByRole('link', { name }).click();

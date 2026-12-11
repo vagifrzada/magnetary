@@ -12,7 +12,7 @@ import { TodayList } from './TodayList';
 /**
  * The home screen: net worth, today's to-dos and note, this month's bills and the category limits.
  * Today and the bills load on their own, so either can fail without taking the rest down. And when
- * the board itself fails, they stay usable: only the net worth band, limits and coming up need it.
+ * the board itself fails, they stay usable: only the net worth band and limits need it.
  */
 export function BoardPage() {
   const { currency } = useCurrency();
@@ -44,11 +44,7 @@ export function BoardPage() {
         <NetWorthBandSkeleton />
       )}
       <TodayList key={today} date={today} />
-      <BillsChecklist
-        month={monthOf(today)}
-        today={today}
-        comingUp={view ? view.comingUp.filter((item) => monthOf(item.dueDate) !== view.month) : []}
-      />
+      <BillsChecklist month={monthOf(today)} today={today} />
       {failed ? null : view ? (
         <LimitsList
           limits={view.limits}

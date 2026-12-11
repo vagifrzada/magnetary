@@ -16,7 +16,7 @@ function loadErrorMessage(error: unknown, fallback: string): string {
     : fallback;
 }
 
-/** Where the month went, month by month, and how net worth has moved. */
+/** Where the month went, month by month, and how net worth has moved: the Analytics tab of Expenses. */
 export function SpendingPage() {
   const { currency } = useCurrency();
   const spending = useSpending(currency);
@@ -26,7 +26,6 @@ export function SpendingPage() {
 
   return (
     <div className="flex flex-col gap-9">
-      <h1 className="sr-only">Spending</h1>
       {spending.data ? (
         <>
           <ByCategory data={spending.data} month={month} onMonth={setMonth} />

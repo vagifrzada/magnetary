@@ -49,7 +49,7 @@ function Where() {
   return <output data-testid="location">{pathname + search}</output>;
 }
 
-function renderDays(entry = '/days') {
+function renderDays(entry = '/checklist') {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(
@@ -92,6 +92,14 @@ async function findDay() {
 }
 
 describe('DaysPage: which day', () => {
+  it('is the Checklist page', async () => {
+    mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
+    renderDays();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Checklist' })).toBeInTheDocument();
+    await findDay();
+  });
+
   it('shows today when the address has no date', async () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
     renderDays();
@@ -102,7 +110,7 @@ describe('DaysPage: which day', () => {
 
   it('shows the day in the address, with a word for yesterday', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [CALL])) });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     const heading = await screen.findByRole('heading', { name: /Mon, Dec 7/ });
     expect(heading).toHaveTextContent('Yesterday');
@@ -114,13 +122,13 @@ describe('DaysPage: which day', () => {
       [dayUrl('2026-12-09')]: jsonResponse(200, day('2026-12-09')),
       [dayUrl('2026-12-01')]: jsonResponse(200, day('2026-12-01')),
     });
-    const first = renderDays('/days?date=2026-12-09');
+    const first = renderDays('/checklist?date=2026-12-09');
     expect(await screen.findByRole('heading', { name: /Wed, Dec 9/ })).toHaveTextContent(
       'Tomorrow',
     );
     first.unmount();
 
-    renderDays('/days?date=2026-12-01');
+    renderDays('/checklist?date=2026-12-01');
     const heading = await screen.findByRole('heading', { name: /Tue, Dec 1/ });
     expect(heading).not.toHaveTextContent(/Today|Yesterday|Tomorrow/);
   });
@@ -129,7 +137,7 @@ describe('DaysPage: which day', () => {
     'falls back to today for the date %j',
     async (bad) => {
       mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
-      renderDays(`/days?date=${bad}`);
+      renderDays(`/checklist?date=${bad}`);
 
       expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
       expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
@@ -148,16 +156,16 @@ describe('DaysPage: which day', () => {
 
     await user.click(screen.getByRole('button', { name: 'Previous day' }));
     expect(await screen.findByRole('heading', { name: /Mon, Dec 7/ })).toBeInTheDocument();
-    expect(location()).toBe('/days?date=2026-12-07');
+    expect(location()).toBe('/checklist?date=2026-12-07');
 
     await user.click(screen.getByRole('button', { name: 'Previous day' }));
     expect(await screen.findByRole('heading', { name: /Sun, Dec 6/ })).toBeInTheDocument();
-    expect(location()).toBe('/days?date=2026-12-06');
+    expect(location()).toBe('/checklist?date=2026-12-06');
 
     await user.click(screen.getByRole('button', { name: 'Next day' }));
     await user.click(screen.getByRole('button', { name: 'Next day' }));
     expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-    expect(location()).toBe('/days');
+    expect(location()).toBe('/checklist');
   });
 
   it('moves across a month and a year end', async () => {
@@ -166,7 +174,7 @@ describe('DaysPage: which day', () => {
       [dayUrl('2027-01-01')]: jsonResponse(200, day('2027-01-01')),
       [dayUrl('2026-12-31')]: jsonResponse(200, day('2026-12-31')),
     });
-    renderDays('/days?date=2027-01-01');
+    renderDays('/checklist?date=2027-01-01');
     await screen.findByRole('heading', { name: /Fri, Jan 1/ });
 
     await user.click(screen.getByRole('button', { name: 'Previous day' }));
@@ -186,7 +194,7 @@ describe('DaysPage: which day', () => {
     fireEvent.change(field, { target: { value: '2026-11-20' } });
 
     expect(await screen.findByRole('heading', { name: /Fri, Nov 20/ })).toBeInTheDocument();
-    expect(location()).toBe('/days?date=2026-11-20');
+    expect(location()).toBe('/checklist?date=2026-11-20');
     expect(screen.getByLabelText('Go to date')).toHaveValue('2026-11-20');
   });
 
@@ -200,7 +208,7 @@ describe('DaysPage: which day', () => {
       fireEvent.change(field, { target: { value } });
     }
 
-    expect(location()).toBe('/days');
+    expect(location()).toBe('/checklist');
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
       '/api/checklist/days/2026-12-08',
@@ -215,7 +223,7 @@ describe('DaysPage: which day', () => {
     fireEvent.change(field, { target: { value: '' } });
 
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-    expect(location()).toBe('/days');
+    expect(location()).toBe('/checklist');
   });
 });
 
@@ -280,7 +288,7 @@ describe('DaysPage: states', () => {
 
   it('says nothing was planned on an empty past day', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')) });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
     expect(screen.queryByText(/No to-dos yet/)).not.toBeInTheDocument();
@@ -288,7 +296,7 @@ describe('DaysPage: states', () => {
 
   it('invites planning on an empty future day', async () => {
     mockApi({ [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12')) });
-    renderDays('/days?date=2026-12-12');
+    renderDays('/checklist?date=2026-12-12');
 
     expect(await screen.findByText('Plan ahead: add to-dos for this day.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing was planned for this day.')).not.toBeInTheDocument();
@@ -296,7 +304,7 @@ describe('DaysPage: states', () => {
 
   it('keeps the planning line on a future day that has items', async () => {
     mockApi({ [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12', [CALL])) });
-    renderDays('/days?date=2026-12-12');
+    renderDays('/checklist?date=2026-12-12');
 
     expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
     expect(screen.getByText('Plan ahead: add to-dos for this day.')).toBeInTheDocument();
@@ -319,7 +327,7 @@ describe('DaysPage: items', () => {
       [dayUrl('2026-12-07')]: server.route,
       'PATCH /api/checklist/day-items/i-call': jsonResponse(200, { ...CALL, done: true }),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const box = await screen.findByRole('checkbox', { name: 'Call supplier' });
 
     server.set([{ ...CALL, done: true }, GYM]);
@@ -340,7 +348,7 @@ describe('DaysPage: items', () => {
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [{ ...CALL, done: true }])),
       'PATCH /api/checklist/day-items/i-call': jsonResponse(200, CALL),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
@@ -366,7 +374,7 @@ describe('DaysPage: items', () => {
       [dayUrl('2026-12-12')]: server.route,
       'POST /api/checklist/days/2026-12-12/items': jsonResponse(201, item('i-new', 'Buy flowers')),
     });
-    renderDays('/days?date=2026-12-12');
+    renderDays('/checklist?date=2026-12-12');
 
     server.set([item('i-new', 'Buy flowers')]);
     await user.type(
@@ -384,7 +392,7 @@ describe('DaysPage: items', () => {
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [CALL])),
       'PATCH /api/checklist/day-items/i-call': jsonResponse(500, { error: 'internal' }),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
@@ -406,7 +414,7 @@ describe('DaysPage: deleting', () => {
         return jsonResponse(204);
       },
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
     expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(0);
@@ -435,7 +443,7 @@ describe('DaysPage: deleting', () => {
         return jsonResponse(204);
       },
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
     await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
@@ -466,7 +474,7 @@ describe('DaysPage: focus after deleting', () => {
         ]),
       ),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
   }
 
   async function remove(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -503,7 +511,7 @@ describe('DaysPage: focus after deleting', () => {
 describe('DaysPage: the note', () => {
   it('shows the note of the viewed day', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], 'Parcel came')) });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Parcel came');
   });
@@ -513,7 +521,7 @@ describe('DaysPage: the note', () => {
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
       'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const note = await screen.findByRole('textbox', { name: 'Note' });
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
@@ -533,7 +541,7 @@ describe('DaysPage: the note', () => {
       [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
       'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), {
       target: { value: 'Call back' },
     });
@@ -564,7 +572,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-07')]: server.route,
       [reorderUrl]: jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     await screen.findByRole('checkbox', { name: 'Call supplier' });
 
     server.set([CARRIED, GYM, CALL, PACK]);
@@ -580,7 +588,7 @@ describe('DaysPage: order', () => {
   it('has no drop shadow on the Move buttons tray', async () => {
     const server = dayServer(day('2026-12-07', OWN));
     mockApi({ [dayUrl('2026-12-07')]: server.route });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     await screen.findByRole('checkbox', { name: 'Call supplier' });
 
     const group = screen.getByRole('group', { name: 'Call supplier' });
@@ -594,7 +602,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-07')]: server.route,
       [reorderUrl]: jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     await screen.findByRole('checkbox', { name: 'Pack parcels' });
 
     server.set([CALL, PACK, GYM]);
@@ -613,7 +621,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', OWN)),
       [reorderUrl]: jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const group = await screen.findByRole('group', { name: 'Call supplier' });
     const down = within(group).getByRole('button', { name: 'Move down' });
 
@@ -632,7 +640,7 @@ describe('DaysPage: order', () => {
 
   it('cannot move the first item up or the last item down', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', OWN)) });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     const first = await screen.findByRole('group', { name: 'Call supplier' });
     const last = screen.getByRole('group', { name: 'Pack parcels' });
@@ -644,7 +652,7 @@ describe('DaysPage: order', () => {
 
   it('gives carried items no move buttons, and a lone own item none either', async () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [CARRIED, CALL])) });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
 
     await screen.findByRole('checkbox', { name: 'Renew domain' });
     expect(screen.queryByRole('button', { name: /Move/ })).not.toBeInTheDocument();
@@ -657,7 +665,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12', [CALL, GYM])),
       'POST /api/checklist/days/2026-12-12/reorder': jsonResponse(204),
     });
-    renderDays('/days?date=2026-12-12');
+    renderDays('/checklist?date=2026-12-12');
 
     const group = await screen.findByRole('group', { name: 'Call supplier' });
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
@@ -676,7 +684,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-07')]: server.route,
       [reorderUrl]: jsonResponse(400, { error: 'invalid_reorder' }),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const group = await screen.findByRole('group', { name: 'Call supplier' });
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
@@ -697,7 +705,7 @@ describe('DaysPage: order', () => {
           : new Promise<Response>((resolve) => (reload = resolve)),
       [reorderUrl]: jsonResponse(400, { error: 'invalid_reorder' }),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const group = await screen.findByRole('group', { name: 'Call supplier' });
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
@@ -714,7 +722,7 @@ describe('DaysPage: order', () => {
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', OWN)),
       [reorderUrl]: new Error('offline'),
     });
-    renderDays('/days?date=2026-12-07');
+    renderDays('/checklist?date=2026-12-07');
     const group = await screen.findByRole('group', { name: 'Call supplier' });
 
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
