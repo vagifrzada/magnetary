@@ -1,3 +1,3 @@
-// What the legacy board may use from the expenses module until it is retired.
+// What other modules may use from the expenses module.
 export { checklistFor } from './bills/service';
 export { computeLimits } from './limits';

@@ -54,7 +54,7 @@ export function useArchiveAccount() {
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
       api<AccountView>(`/api/money/accounts/${id}`, { method: 'PATCH', body: { archived } }),
     onSuccess: () => {
-      for (const queryKey of [['board'], queryKeys.accounts]) {
+      for (const queryKey of [['home'], queryKeys.accounts]) {
         void client.invalidateQueries({ queryKey });
       }
     },

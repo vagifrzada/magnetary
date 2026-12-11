@@ -168,11 +168,11 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await shot('crypto-04b-accounts-end');
   });
 
-  await test.step('the board counts both wallets in its crypto part', async () => {
+  await test.step('Home counts both wallets in its net worth tile', async () => {
     await goTo(page, 'Home');
     await expect(netWorth).toContainText(`Banks ${money(10000)}`);
     await expect(netWorth).toContainText(`Crypto ${money(SOLANA_VALUE + ETHEREUM_VALUE)}`);
-    await shot('crypto-05-board-net-worth');
+    await shot('crypto-05-home-net-worth');
     await expectPhoneLayout(page);
   });
 

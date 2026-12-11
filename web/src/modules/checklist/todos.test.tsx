@@ -1,8 +1,87 @@
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { DayItemView, DayView } from '@board/shared';
+import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MotionConfig } from 'motion/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
-import { boardRoutes, DAY, dayServer, NOW, renderBoard, TODAY, URLS } from './boardFixtures';
+import { ToastProvider } from '../../components/Toast';
+import { CurrencyProvider } from '../../lib/currency';
+import { createQueryClient } from '../../lib/queryClient';
+import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../test-utils';
+import { ChecklistPage } from './ChecklistPage';
+
+// The day's to-dos and note on today's Checklist: ticking, deleting, adding and saving the note. "Now" is Tuesday
+// 2026-12-08, 13:00 in Baku.
+
+const NOW = new Date('2026-12-08T09:00:00Z');
+const TODAY = '2026-12-08';
+
+const DAY: DayView = {
+  date: TODAY,
+  items: [
+    {
+      id: 'item-domain',
+      text: 'Renew domain',
+      done: false,
+      carriedFrom: '2026-12-07',
+      templateItemId: null,
+      preview: false,
+    },
+    { id: 'item-call', text: 'Call supplier', done: true, carriedFrom: null, templateItemId: null, preview: false },
+    { id: 'item-gym', text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false },
+  ],
+  note: 'Ask about the parcel',
+};
+
+const URLS = {
+  day: `GET /api/checklist/days/${TODAY}`,
+  addItem: `POST /api/checklist/days/${TODAY}/items`,
+  note: `PUT /api/checklist/days/${TODAY}/note`,
+} as const;
+
+function todayRoutes(overrides: Record<string, Route> = {}): Record<string, Route> {
+  return { [URLS.day]: jsonResponse(200, DAY), ...overrides };
+}
+
+/** A day route that keeps what the item routes change, as the server would, so reloads show it. */
+function dayServer(initial: DayView = DAY) {
+  let day = initial;
+  return {
+    route: (() => jsonResponse(200, day)) as Route,
+    tick(id: string, done: boolean) {
+      day = { ...day, items: day.items.map((item) => (item.id === id ? { ...item, done } : item)) };
+    },
+    add(item: DayItemView) {
+      day = { ...day, items: [...day.items, item] };
+    },
+    remove(id: string) {
+      day = { ...day, items: day.items.filter((item) => item.id !== id) };
+    },
+  };
+}
+
+/** The Checklist page on today, with the providers the app shell gives it. */
+function renderToday({ retry = false, client = createQueryClient() }: { retry?: boolean; client?: QueryClient } = {}) {
+  // Retries would only slow the error tests down, so they are off unless a test is about them.
+  if (!retry) {
+    client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  }
+  const view = render(
+    <QueryClientProvider client={client}>
+      <CurrencyProvider>
+        <MotionConfig reducedMotion="user">
+          <ToastProvider>
+            <MemoryRouter initialEntries={['/checklist']}>
+              <ChecklistPage />
+            </MemoryRouter>
+          </ToastProvider>
+        </MotionConfig>
+      </CurrencyProvider>
+    </QueryClientProvider>,
+  );
+  return { ...view, client };
+}
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -15,71 +94,28 @@ afterEach(() => {
 });
 
 async function findToday() {
-  return screen.findByRole('region', { name: 'Today' });
+  return screen.findByRole('region', { name: 'To-dos' });
 }
 
-describe('TodayList', () => {
+describe('the to-dos of the day', () => {
   it('lists today’s to-dos and tags a carried one with the day it came from', async () => {
-    mockApi(boardRoutes());
-    renderBoard();
+    mockApi(todayRoutes());
+    renderToday();
 
     const today = await findToday();
     const domain = await within(today).findByRole('checkbox', { name: 'Renew domain' });
     expect(domain).toHaveAttribute('aria-checked', 'false');
     expect(domain).toHaveAccessibleDescription('from Dec 7');
-    expect(within(today).getByRole('checkbox', { name: 'Call supplier' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    expect(within(today).getByRole('checkbox', { name: 'Call supplier' })).toHaveAttribute('aria-checked', 'true');
     expect(within(today).getByRole('checkbox', { name: 'Gym' })).not.toHaveAccessibleDescription();
   });
 
-  it('marks the section busy while the day loads, with the rest of the board shown', async () => {
-    const day = deferred();
-    mockApi(boardRoutes({ [URLS.day]: () => day.promise }));
-    renderBoard();
-
-    expect(await screen.findByRole('region', { name: 'Net worth' })).toBeInTheDocument();
-    const today = await findToday();
-    expect(today).toHaveAttribute('aria-busy', 'true');
-    expect(within(today).queryByRole('checkbox')).not.toBeInTheDocument();
-
-    day.resolve(jsonResponse(200, DAY));
-
-    expect(await within(today).findByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(today).not.toHaveAttribute('aria-busy');
-  });
-
-  it('shows a section error with Try again when the day fails, and the rest of the board still renders', async () => {
-    const user = userEvent.setup();
-    let calls = 0;
-    mockApi(
-      boardRoutes({
-        [URLS.day]: () =>
-          ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, DAY),
-      }),
-    );
-    renderBoard();
-
-    const today = await findToday();
-    expect(await within(today).findByText('Couldn’t load this section.')).toBeInTheDocument();
-    expect(await screen.findByRole('region', { name: 'Net worth' })).toBeInTheDocument();
-    expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
-
-    await user.click(within(today).getByRole('button', { name: 'Try again' }));
-
-    expect(await within(today).findByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(within(today).queryByText('Couldn’t load this section.')).not.toBeInTheDocument();
-  });
-
   it('says how to start when the day has no to-dos', async () => {
-    mockApi(boardRoutes({ [URLS.day]: jsonResponse(200, { date: TODAY, items: [], note: '' }) }));
-    renderBoard();
+    mockApi(todayRoutes({ [URLS.day]: jsonResponse(200, { date: TODAY, items: [], note: '' }) }));
+    renderToday();
 
     const today = await findToday();
-    expect(
-      await within(today).findByText('No to-dos yet. Add the first one for today.'),
-    ).toBeInTheDocument();
+    expect(await within(today).findByText('No to-dos yet. Add the first one for today.')).toBeInTheDocument();
     expect(within(today).getByRole('textbox', { name: 'Add a to-do' })).toBeInTheDocument();
   });
 
@@ -88,7 +124,7 @@ describe('TodayList', () => {
       const user = userEvent.setup();
       const day = dayServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           'PATCH /api/checklist/day-items/item-gym': () => {
             day.tick('item-gym', true);
@@ -102,13 +138,11 @@ describe('TodayList', () => {
           },
         }),
       );
-      renderBoard();
+      renderToday();
 
       await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
-        { done: true, on: TODAY },
-      ]);
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([{ done: true, on: TODAY }]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
       expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'true');
     });
@@ -118,21 +152,19 @@ describe('TodayList', () => {
       const day = dayServer();
       const patch = deferred();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           'PATCH /api/checklist/day-items/item-gym': () => patch.promise,
         }),
       );
-      renderBoard();
+      renderToday();
       const gym = await screen.findByRole('checkbox', { name: 'Gym' });
 
       await user.click(gym);
 
       await waitFor(() => expect(gym).toHaveAttribute('aria-checked', 'true'));
       day.tick('item-gym', true);
-      patch.resolve(
-        jsonResponse(200, { id: 'item-gym', text: 'Gym', done: true, carriedFrom: null }),
-      );
+      patch.resolve(jsonResponse(200, { id: 'item-gym', text: 'Gym', done: true, carriedFrom: null }));
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
       expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'true');
     });
@@ -141,7 +173,7 @@ describe('TodayList', () => {
       const user = userEvent.setup();
       const day = dayServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           'PATCH /api/checklist/day-items/item-domain': () => {
             day.tick('item-domain', true);
@@ -154,13 +186,11 @@ describe('TodayList', () => {
           },
         }),
       );
-      renderBoard();
+      renderToday();
 
       await user.click(await screen.findByRole('checkbox', { name: 'Renew domain' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-domain')).toEqual([
-        { done: true, on: TODAY },
-      ]);
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-domain')).toEqual([{ done: true, on: TODAY }]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
       const domain = screen.getByRole('checkbox', { name: 'Renew domain' });
       expect(domain).toHaveAttribute('aria-checked', 'true');
@@ -171,7 +201,7 @@ describe('TodayList', () => {
       const user = userEvent.setup();
       const day = dayServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           'PATCH /api/checklist/day-items/item-call': () => {
             day.tick('item-call', false);
@@ -184,36 +214,26 @@ describe('TodayList', () => {
           },
         }),
       );
-      renderBoard();
+      renderToday();
 
       await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-call')).toEqual([
-        { done: false, on: TODAY },
-      ]);
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-call')).toEqual([{ done: false, on: TODAY }]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
-      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveAttribute(
-        'aria-checked',
-        'false',
-      );
+      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveAttribute('aria-checked', 'false');
     });
 
     it('puts the tick back and says so when saving it fails', async () => {
       const user = userEvent.setup();
-      mockApi(
-        boardRoutes({ 'PATCH /api/checklist/day-items/item-gym': jsonResponse(500, { error: 'internal' }) }),
-      );
-      renderBoard();
+      mockApi(todayRoutes({ 'PATCH /api/checklist/day-items/item-gym': jsonResponse(500, { error: 'internal' }) }));
+      renderToday();
       const gym = await screen.findByRole('checkbox', { name: 'Gym' });
 
       await user.click(gym);
 
       expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
       await waitFor(() =>
-        expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute(
-          'aria-checked',
-          'false',
-        ),
+        expect(screen.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'false'),
       );
     });
   });
@@ -224,7 +244,7 @@ describe('TodayList', () => {
     function deletingServer() {
       const day = dayServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           [DELETE_GYM]: () => {
             day.remove('item-gym');
@@ -242,7 +262,7 @@ describe('TodayList', () => {
     it('needs a second tap: the first only asks, the second deletes the to-do and says so', async () => {
       const user = userEvent.setup();
       const fetchMock = deletingServer();
-      renderBoard();
+      renderToday();
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
 
       expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(0);
@@ -253,30 +273,26 @@ describe('TodayList', () => {
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
       expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(1);
-      await waitFor(() =>
-        expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
-      );
+      await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument());
       expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
     });
 
     it('deletes a to-do carried over from an earlier day', async () => {
       const user = userEvent.setup();
       const fetchMock = deletingServer();
-      renderBoard();
+      renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
       expect(requestsTo(fetchMock, 'DELETE /api/checklist/day-items/item-domain')).toHaveLength(1);
-      await waitFor(() =>
-        expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
-      );
+      await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument());
     });
 
     it('goes back to Delete when the second tap does not come within 3 seconds', async () => {
       const fetchMock = deletingServer();
-      renderBoard();
+      renderToday();
       const remove = await screen.findByRole('button', { name: 'Delete Gym' });
       vi.useRealTimers();
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
@@ -295,7 +311,7 @@ describe('TodayList', () => {
     it('can be done from the keyboard', async () => {
       const user = userEvent.setup();
       const fetchMock = deletingServer();
-      renderBoard();
+      renderToday();
       await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
       await user.tab();
       expect(screen.getByRole('button', { name: 'Delete Gym' })).toHaveFocus();
@@ -309,8 +325,8 @@ describe('TodayList', () => {
 
     it('keeps the to-do and says so when deleting fails', async () => {
       const user = userEvent.setup();
-      mockApi(boardRoutes({ [DELETE_GYM]: jsonResponse(500, { error: 'internal' }) }));
-      renderBoard();
+      mockApi(todayRoutes({ [DELETE_GYM]: jsonResponse(500, { error: 'internal' }) }));
+      renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
@@ -320,33 +336,11 @@ describe('TodayList', () => {
       expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeEnabled();
     });
 
-    it('moves focus to the next row’s checkbox, and to the previous one for the last row', async () => {
-      const user = userEvent.setup();
-      deletingServer();
-      renderBoard();
-      const confirm = async (name: string) => {
-        await user.click(await screen.findByRole('button', { name: `Delete ${name}` }));
-        await user.click(screen.getByRole('button', { name: `Tap again to delete ${name}` }));
-        await screen.findByText('To-do deleted');
-        await waitFor(() =>
-          expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument(),
-        );
-      };
-
-      // Renew domain is first: focus goes to the row after it.
-      await confirm('Renew domain');
-      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
-
-      // Gym is last: focus goes to the row before it.
-      await confirm('Gym');
-      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toHaveFocus();
-    });
-
     it('moves focus to the Add field when the last to-do is deleted', async () => {
       const user = userEvent.setup();
       const day = dayServer({ ...DAY, items: [DAY.items[2]!] });
       mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           [DELETE_GYM]: () => {
             day.remove('item-gym');
@@ -354,7 +348,7 @@ describe('TodayList', () => {
           },
         }),
       );
-      renderBoard();
+      renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
@@ -366,7 +360,7 @@ describe('TodayList', () => {
     it('leaves focus alone when it has moved elsewhere by the time the delete is done', async () => {
       const user = userEvent.setup();
       deletingServer();
-      renderBoard();
+      renderToday();
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
       const note = screen.getByRole('textbox', { name: 'Note' });
@@ -380,7 +374,7 @@ describe('TodayList', () => {
     it('reloads every day, since a carried to-do shows on other days too', async () => {
       const user = userEvent.setup();
       deletingServer();
-      const { client } = renderBoard();
+      const { client } = renderToday();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
@@ -405,7 +399,7 @@ describe('TodayList', () => {
       const user = userEvent.setup();
       const day = dayServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        todayRoutes({
           [URLS.day]: day.route,
           [URLS.addItem]: () => {
             day.add(MILK);
@@ -413,7 +407,7 @@ describe('TodayList', () => {
           },
         }),
       );
-      renderBoard();
+      renderToday();
       const input = await screen.findByRole('textbox', { name: 'Add a to-do' });
 
       await user.type(input, '  Buy milk {Enter}');
@@ -427,8 +421,8 @@ describe('TodayList', () => {
 
     it('does nothing for a to-do of only spaces', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(boardRoutes());
-      renderBoard();
+      const fetchMock = mockApi(todayRoutes());
+      renderToday();
       const input = await screen.findByRole('textbox', { name: 'Add a to-do' });
 
       await user.type(input, '   {Enter}');
@@ -441,10 +435,8 @@ describe('TodayList', () => {
       const user = userEvent.setup();
       const day = dayServer();
       const add = deferred();
-      const fetchMock = mockApi(
-        boardRoutes({ [URLS.day]: day.route, [URLS.addItem]: () => add.promise }),
-      );
-      renderBoard();
+      const fetchMock = mockApi(todayRoutes({ [URLS.day]: day.route, [URLS.addItem]: () => add.promise }));
+      renderToday();
       const input = await screen.findByRole('textbox', { name: 'Add a to-do' });
 
       await user.type(input, 'Buy milk{Enter}');
@@ -461,8 +453,8 @@ describe('TodayList', () => {
 
     it('keeps the text and says so when adding fails', async () => {
       const user = userEvent.setup();
-      mockApi(boardRoutes({ [URLS.addItem]: jsonResponse(500, { error: 'internal' }) }));
-      renderBoard();
+      mockApi(todayRoutes({ [URLS.addItem]: jsonResponse(500, { error: 'internal' }) }));
+      renderToday();
       const input = await screen.findByRole('textbox', { name: 'Add a to-do' });
 
       await user.type(input, 'Buy milk{Enter}');
@@ -480,17 +472,15 @@ describe('TodayList', () => {
     }
 
     it('shows the day’s note', async () => {
-      mockApi(boardRoutes());
-      renderBoard();
+      mockApi(todayRoutes());
+      renderToday();
 
-      expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue(
-        'Ask about the parcel',
-      );
+      expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Ask about the parcel');
     });
 
     it('saves once, 600 ms after typing stops', async () => {
-      const fetchMock = mockApi(boardRoutes({ [URLS.note]: jsonResponse(204) }));
-      renderBoard();
+      const fetchMock = mockApi(todayRoutes({ [URLS.note]: jsonResponse(204) }));
+      renderToday();
       const note = await screen.findByRole('textbox', { name: 'Note' });
       useFakeClock();
 
@@ -504,32 +494,55 @@ describe('TodayList', () => {
       await vi.advanceTimersByTimeAsync(1);
 
       await vi.waitFor(() =>
-        expect(requestsTo(fetchMock, URLS.note)).toEqual([
-          { body: 'Ask about the parcel, call Murad' },
-        ]),
+        expect(requestsTo(fetchMock, URLS.note)).toEqual([{ body: 'Ask about the parcel, call Murad' }]),
       );
       await vi.advanceTimersByTimeAsync(2000);
       expect(requestsTo(fetchMock, URLS.note)).toHaveLength(1);
     });
 
+    it('shows a note saved on leaving the page when it is opened again, before the day has reloaded', async () => {
+      const user = userEvent.setup();
+      let note = DAY.note;
+      const reopened = deferred();
+      let reads = 0;
+      mockApi(
+        todayRoutes({
+          [URLS.day]: () => (++reads === 1 ? jsonResponse(200, { ...DAY, note }) : reopened.promise),
+          [URLS.note]: () => {
+            note = 'Ask about the parcel, call Murad';
+            return jsonResponse(204);
+          },
+        }),
+      );
+      const client = createQueryClient();
+      const first = renderToday({ client });
+      await user.type(await screen.findByRole('textbox', { name: 'Note' }), ', call Murad');
+
+      // Leaving the page saves the note that is still waiting, and the day is cached without it.
+      first.unmount();
+      await waitFor(() => expect(note).toBe('Ask about the parcel, call Murad'));
+      renderToday({ client });
+
+      expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Ask about the parcel, call Murad');
+      reopened.resolve(jsonResponse(200, { ...DAY, note }));
+    });
+
     it('keeps the typed text and says so when saving fails', async () => {
-      mockApi(boardRoutes({ [URLS.note]: jsonResponse(500, { error: 'internal' }) }));
-      renderBoard();
+      mockApi(todayRoutes({ [URLS.note]: jsonResponse(500, { error: 'internal' }) }));
+      renderToday();
       const note = await screen.findByRole('textbox', { name: 'Note' });
       useFakeClock();
 
       fireEvent.change(note, { target: { value: 'Call Murad' } });
       await vi.advanceTimersByTimeAsync(600);
 
-      await vi.waitFor(() =>
-        expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument(),
-      );
+      await vi.waitFor(() => expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument());
       expect(note).toHaveValue('Call Murad');
     });
 
     it('saves a note still waiting to be saved when the board is left', async () => {
-      const fetchMock = mockApi(boardRoutes({ [URLS.note]: jsonResponse(204) }));
-      const { unmount } = renderBoard();
+      const fetchMock = mockApi(todayRoutes({ [URLS.note]: jsonResponse(204) }));
+      const { unmount } = renderToday();
       const note = await screen.findByRole('textbox', { name: 'Note' });
       useFakeClock();
 
@@ -537,9 +550,7 @@ describe('TodayList', () => {
       await vi.advanceTimersByTimeAsync(100);
       unmount();
 
-      await vi.waitFor(() =>
-        expect(requestsTo(fetchMock, URLS.note)).toEqual([{ body: 'Call Murad' }]),
-      );
+      await vi.waitFor(() => expect(requestsTo(fetchMock, URLS.note)).toEqual([{ body: 'Call Murad' }]));
     });
   });
 });

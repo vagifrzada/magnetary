@@ -1,6 +1,5 @@
 import type { CategoryView } from '@board/shared';
 import { describe, expect, it } from 'vitest';
-import { leftToSpend } from '../src/board/compute';
 import { computeLimits } from '../src/modules/expenses/limits';
 import { createRateBook } from '../src/modules/money/fx/ratebook';
 
@@ -87,15 +86,6 @@ describe('computeLimits', () => {
         state: 'over',
       },
     ]);
-  });
-
-  it('left to spend sums the remaining amounts in the display currency and keeps negatives', () => {
-    expect(leftToSpend(limits, book, 'USD', TODAY)).toBe(3956);
-    expect(leftToSpend(limits, book, 'AZN', TODAY)).toBe(8000 - 1275);
-  });
-
-  it('left to spend is 0 without limits', () => {
-    expect(leftToSpend([], book, 'USD', TODAY)).toBe(0);
   });
 
   it('orders limits by category position, not by input order', () => {

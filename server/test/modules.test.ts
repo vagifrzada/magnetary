@@ -1,12 +1,16 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { HttpError } from '../src/errors';
+import { TILE_IDS } from '@board/shared';
 import { Router } from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { startModuleJobs } from '../src/jobs';
 import { serverModules } from '../src/modules';
+import { homeModule } from '../src/modules/home';
+import { loadTiles } from '../src/modules/home/routes';
 import { assertModules, bootModules, moduleDepsOf, seedModules } from '../src/modules/runtime';
 import type { ServerModule } from '../src/modules/types';
 import { loggedInAgent, resetDb, testDeps } from './helpers';
@@ -279,5 +283,63 @@ describe('module boundaries', () => {
       'alpha/module-index.ts imports beta',
       'alpha/schema-from-routes.ts imports beta/schema',
     ]);
+  });
+});
+
+describe('home tiles', () => {
+  const ctx = { today: '2026-12-08', currency: 'USD' } as const;
+  const tile = <T,>(id: string, load: () => Promise<T>): Pick<ServerModule, 'tiles'> => ({ tiles: [{ id, load }] });
+
+  it('turns a failing tile into an error for that tile only', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const boom = new Error('boom');
+    const modules = [
+      dummy({ id: 'good', ...tile('good-tile', async () => ({ n: 1 })) }),
+      dummy({ id: 'bad', ...tile('bad-tile', async () => Promise.reject(boom)) }),
+      dummy({ id: 'rates', ...tile('rates-tile', async () => Promise.reject(new HttpError(503, 'rates_missing'))) }),
+      dummy({ id: 'plain' }),
+      dummy({ id: 'last', ...tile('last-tile', async () => 'still here') }),
+    ];
+
+    expect(await loadTiles(await depsFor(modules), ctx)).toEqual({
+      'good-tile': { ok: true, data: { n: 1 } },
+      'bad-tile': { ok: false, error: 'failed' },
+      'rates-tile': { ok: false, error: 'rates_missing' },
+      'last-tile': { ok: true, data: 'still here' },
+    });
+    // Only the unexpected failure is logged; a coded one is an answer.
+    expect(errorLog.mock.calls).toEqual([['[home] tile bad-tile failed:', boom]]);
+  });
+
+  it('serves a dummy module’s tile with no other edits', async () => {
+    const seen: unknown[] = [];
+    const dummyWithTile = dummy({
+      tiles: [
+        {
+          id: 'dummy-tile',
+          load: async (_deps, tileCtx) => {
+            seen.push(tileCtx);
+            return { hello: 'world' };
+          },
+        },
+      ],
+    });
+    const agent = await loggedInAgent(createApp(await testDeps(), [homeModule, dummyWithTile]));
+
+    const res = await agent.get('/api/home?currency=AZN');
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      today: '2026-12-08',
+      currency: 'AZN',
+      tiles: { 'dummy-tile': { ok: true, data: { hello: 'world' } } },
+    });
+    expect(seen).toEqual([{ today: '2026-12-08', currency: 'AZN' }]);
+  });
+
+  it('has a provider for every tile id in TILE_IDS and no other', () => {
+    const ids = serverModules.flatMap((module) => (module.tiles ?? []).map((provider) => provider.id));
+    expect([...ids].sort()).toEqual([...TILE_IDS].sort());
+    expect(serverModules.at(-1)?.id).toBe('home');
   });
 });

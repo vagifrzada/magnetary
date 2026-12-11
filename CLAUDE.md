@@ -67,10 +67,10 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   its own sync queue and providers from its env keys. Tests use `testDeps()` from `server/test/helpers.ts`: a fixed
   clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call, and `testModules()`, the real registry with an inert
   crypto queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
-- **Each domain folder** (`accounts`, `transactions`, `board`, `categories`, `auth`,
+- **Each domain folder** (`accounts`, `transactions`, `categories`, `auth`,
   `wallets`) exports a `xxxRouter(deps)` factory. `server/src/modules/crypto` holds the wallet routes (under `/api/crypto`), the
   Helius, Alchemy and DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
-  unit tests: `board/compute.ts`, `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
+  unit tests: `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
   either the db or a transaction handle, so service functions compose inside `db.transaction`.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes
@@ -111,7 +111,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`.
 - **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is checked in the
   address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
-- **Only `expense` rows count** toward spending, limits and left to spend. Transfers, crypto moves and corrections never do.
+- **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
 - **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`). On the
@@ -126,7 +126,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `invalid_password` sends the user to `/login`.
 - **Queries.** Query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks live in its own
   `hooks.ts`. After any change that moves money,
-  call `invalidateMoney(client)`, which reloads the board, accounts, transactions, spending and net worth. `useDay` and
+  call `invalidateMoney(client)`, which reloads Home, accounts, transactions, spending and net worth. `useDay` and
   `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts` and
   test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,

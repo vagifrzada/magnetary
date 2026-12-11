@@ -1,15 +1,17 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TILE_IDS } from '@board/shared';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { RouteObject } from 'react-router';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoutes } from '../app/router';
-import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
+import { emptyHomeRoutes, emptyHomeView, jsonResponse, mockApi } from '../test-utils';
+import { tileSpecs } from './context';
 import { webModules } from './index';
-import type { WebModule } from './types';
+import { defineTile, type WebModule } from './types';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -155,6 +157,46 @@ describe('web module contract', () => {
     });
   });
 
+  it('has a tile spec for every tile id in TILE_IDS and no other', () => {
+    const ids = tileSpecs(webModules).map((spec) => spec.id);
+
+    expect([...ids].sort()).toEqual([...TILE_IDS].sort());
+  });
+
+  it('shows a dummy module’s tile on Home with no other edits', async () => {
+    const dummy: WebModule = {
+      id: 'dummy',
+      routes: [],
+      tiles: [
+        defineTile<{ word: string }>({
+          id: 'dummy-tile',
+          title: 'Dummy tile',
+          order: 25,
+          size: 'half',
+          Component: ({ data }) => <p>{data.word}</p>,
+        }),
+      ],
+    };
+    const view = emptyHomeView('USD');
+    mockApi({
+      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      ...emptyHomeRoutes(),
+      'GET /api/home?currency=USD': jsonResponse(200, {
+        ...view,
+        tiles: { ...view.tiles, 'dummy-tile': { ok: true, data: { word: 'hello from a new module' } } },
+      }),
+    });
+    const router = createMemoryRouter(createRoutes([...webModules, dummy]), { initialEntries: ['/'] });
+    render(<RouterProvider router={router} />);
+
+    const hello = await screen.findByText('hello from a new module');
+    // Between net worth (20) and crypto (80), where its order puts it.
+    const follows = (before: Element, after: Element) =>
+      Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(follows(await screen.findByRole('region', { name: 'Net worth' }), hello)).toBe(true);
+    expect(follows(hello, await screen.findByRole('region', { name: 'Crypto' }))).toBe(true);
+  });
+
   it('registers a dummy module’s nav entry, More entry and page with no other edits', async () => {
     const user = userEvent.setup();
     // Added after the real modules, so only the sort by `order` puts its entries in the middle.
@@ -164,7 +206,7 @@ describe('web module contract', () => {
       more: [{ label: 'Dummy more', to: '/dummy', order: 25 }],
       routes: [{ path: '/dummy', element: <h1>Dummy page</h1> }],
     };
-    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyBoardRoutes() });
+    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyHomeRoutes() });
     const router = createMemoryRouter(createRoutes([...webModules, dummy]), { initialEntries: ['/'] });
     render(<RouterProvider router={router} />);
 

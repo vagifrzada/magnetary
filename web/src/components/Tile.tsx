@@ -1,0 +1,54 @@
+import { useId, type ReactNode } from 'react';
+import { Link } from 'react-router';
+
+export type TileTone = 'plain' | 'white' | 'teal' | 'ink' | 'butter' | 'blush' | 'lilac' | 'mint';
+
+/* The tone sets the background and the text colour; the label sits under it at 72 % (75 % on the dark tiles). */
+const TONE: Record<TileTone, { surface: string; label: string }> = {
+  plain: { surface: 'text-ink', label: 'text-ink/72' },
+  white: { surface: 'bg-white text-ink', label: 'text-ink/72' },
+  teal: { surface: 'bg-teal text-white', label: 'text-white/75' },
+  ink: { surface: 'bg-ink text-white', label: 'text-white/75' },
+  butter: { surface: 'bg-butter text-ink', label: 'text-ink/72' },
+  blush: { surface: 'bg-blush text-ink', label: 'text-ink/72' },
+  lilac: { surface: 'bg-lilac text-ink', label: 'text-ink/72' },
+  mint: { surface: 'bg-mint text-ink', label: 'text-ink/72' },
+};
+
+type TileFrameProps = {
+  title: string;
+  /** Where the tile opens. The whole tile is the tap target; anything interactive inside it needs `relative z-10`. */
+  to?: string;
+  tone?: TileTone;
+  /** Added after the default shape (`rounded-[26px] p-3.5`); override it with the `!` modifier. */
+  className?: string;
+  children: ReactNode;
+};
+
+/** One tile of Home: a coloured, rounded section named by its title, which is a link when the tile opens a page. */
+export function TileFrame({ title, to, tone = 'white', className, children }: TileFrameProps) {
+  const titleId = useId();
+  const { surface, label } = TONE[tone];
+
+  return (
+    <section
+      aria-labelledby={titleId}
+      className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${className ?? ''}`}
+    >
+      <h2 id={titleId} className={`text-xs font-semibold ${label}`}>
+        {to === undefined ? (
+          title
+        ) : (
+          // The link's own box is 44 px tall, as a thumb needs; its stretched ::after makes the whole tile tappable.
+          <Link
+            to={to}
+            className="-my-3.5 inline-flex min-h-11 min-w-11 items-center outline-offset-4 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2 focus-visible:outline-current"
+          >
+            {title}
+          </Link>
+        )}
+      </h2>
+      {children}
+    </section>
+  );
+}

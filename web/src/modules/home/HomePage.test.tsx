@@ -1,0 +1,233 @@
+import type { HomeView, TileResult } from '@board/shared';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MotionConfig } from 'motion/react';
+import { MemoryRouter } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CurrencySwitch } from '../../components/CurrencySwitch';
+import { RollingNumber } from '../../components/RollingNumber';
+import { TileFrame } from '../../components/Tile';
+import { CurrencyProvider } from '../../lib/currency';
+import { createQueryClient } from '../../lib/queryClient';
+import { RATES_MISSING_ERROR } from '../../lib/sheetErrors';
+import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { ModulesProvider } from '../context';
+import { defineTile, type TileSpec, type WebModule } from '../types';
+import { HomePage } from './HomePage';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-08T09:00:00Z'));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+type Data = { minor: number };
+
+function box(id: string, title: string, order: number, size: TileSpec['size']): TileSpec {
+  return defineTile<Data>({
+    id,
+    title,
+    order,
+    size,
+    Component: ({ data, currency, today }) => (
+      <TileFrame title={title} tone="teal">
+        <RollingNumber minor={data.minor} currency={currency} />
+        <span>{today}</span>
+      </TileFrame>
+    ),
+  });
+}
+
+const ALPHA = box('alpha-tile', 'Alpha', 10, 'wide');
+const BETA = box('beta-tile', 'Beta', 20, 'half');
+const GAMMA = box('gamma-tile', 'Gamma', 30, 'tall');
+// Registered, but the server sent nothing for it.
+const DELTA = box('delta-tile', 'Delta', 25, 'half');
+const MODULES: WebModule[] = [{ id: 'dummy', routes: [], tiles: [GAMMA, DELTA, BETA, ALPHA] }];
+
+const ok = (minor: number): TileResult => ({ ok: true, data: { minor } });
+const URL_USD = 'GET /api/home?currency=USD';
+const URL_AZN = 'GET /api/home?currency=AZN';
+
+function view(over: Partial<HomeView> = {}): HomeView {
+  return {
+    today: '2026-12-08',
+    currency: 'USD',
+    tiles: { 'alpha-tile': ok(100000), 'beta-tile': ok(200000), 'gamma-tile': ok(300000) },
+    ...over,
+  };
+}
+
+function renderHome(modules: readonly WebModule[] = MODULES) {
+  const client = createQueryClient();
+  // Retries would only slow the error tests down.
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  return render(
+    <QueryClientProvider client={client}>
+      <CurrencyProvider>
+        <MotionConfig reducedMotion="user">
+          <ModulesProvider modules={modules}>
+            <MemoryRouter>
+              <CurrencySwitch />
+              <HomePage />
+            </MemoryRouter>
+          </ModulesProvider>
+        </MotionConfig>
+      </CurrencyProvider>
+    </QueryClientProvider>,
+  );
+}
+
+const tile = (name: string) => screen.findByRole('region', { name });
+
+describe('HomePage', () => {
+  it('shows each tile the server sent, in order, at its size', async () => {
+    mockApi({ [URL_USD]: jsonResponse(200, view()) });
+    renderHome();
+
+    await tile('Alpha');
+    expect(screen.getByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('region').map((region) => within(region).getAllByRole('heading')[0]!.textContent),
+    ).toEqual(['Alpha', 'Beta', 'Gamma']);
+    const cell = (name: string) => screen.getByRole('region', { name }).parentElement!;
+    expect(cell('Alpha')).toHaveClass('col-span-2');
+    expect(cell('Beta')).not.toHaveClass('col-span-2');
+    expect(cell('Beta')).not.toHaveClass('row-span-2');
+    expect(cell('Gamma')).toHaveClass('row-span-2');
+    expect(within(screen.getByRole('region', { name: 'Alpha' })).getByLabelText('$1,000.00')).toBeInTheDocument();
+    expect(screen.queryByText('Delta')).not.toBeInTheDocument();
+  });
+
+  it('shows plain placeholder tiles at each size, and the page busy, while Home loads', async () => {
+    const home = deferred();
+    mockApi({ [URL_USD]: () => home.promise });
+    const { container } = renderHome();
+
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    const cells = [...container.querySelectorAll('[data-tile-placeholder]')];
+    expect(cells).toHaveLength(4);
+    expect(cells.map((cell) => [cell.classList.contains('col-span-2'), cell.classList.contains('row-span-2')])).toEqual(
+      [
+        [true, false],
+        [false, false],
+        [false, false],
+        [false, true],
+      ],
+    );
+    expect(cells[0]).toHaveClass('bg-white');
+
+    home.resolve(jsonResponse(200, view()));
+
+    await tile('Alpha');
+    await waitFor(() => expect(container.querySelector('[aria-busy="true"]')).toBeNull());
+  });
+
+  it('shows Couldn’t load in a failed tile, keeps the others, and Try again asks again', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    const fetchMock = mockApi({
+      [URL_USD]: () =>
+        jsonResponse(
+          200,
+          view({
+            tiles: { ...view().tiles, 'beta-tile': ++calls === 1 ? { ok: false, error: 'failed' } : ok(250000) },
+          }),
+        ),
+    });
+    renderHome();
+
+    const failed = await tile('Beta');
+    expect(within(failed).getByText('Couldn’t load this tile.')).toBeInTheDocument();
+    expect(within(await tile('Alpha')).getByLabelText('$1,000.00')).toBeInTheDocument();
+    expect(within(await tile('Gamma')).getByLabelText('$3,000.00')).toBeInTheDocument();
+
+    await user.click(within(failed).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByLabelText('$2,500.00')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
+  });
+
+  it('shows the rates message in a tile that failed with rates_missing', async () => {
+    mockApi({
+      [URL_USD]: jsonResponse(
+        200,
+        view({ tiles: { ...view().tiles, 'beta-tile': { ok: false, error: 'rates_missing' } } }),
+      ),
+    });
+    renderHome();
+
+    expect(within(await tile('Beta')).getByText(RATES_MISSING_ERROR)).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
+  });
+
+  it('shows one error with Try again when Home cannot load', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    mockApi({
+      [URL_USD]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, view())),
+    });
+    renderHome();
+
+    expect(await screen.findByText('Couldn’t load Home.')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(1);
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await tile('Alpha');
+    expect(screen.queryByText('Couldn’t load Home.')).not.toBeInTheDocument();
+  });
+
+  it('keeps the tiles while the other currency loads, in the currency they came in', async () => {
+    const user = userEvent.setup();
+    const azn = deferred();
+    mockApi({ [URL_USD]: jsonResponse(200, view()), [URL_AZN]: () => azn.promise });
+    renderHome();
+    const alpha = await tile('Alpha');
+
+    await user.click(screen.getByRole('button', { name: 'AZN' }));
+
+    expect(within(alpha).getByLabelText('$1,000.00')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Alpha' })).toBe(alpha);
+    azn.resolve(jsonResponse(200, view({ currency: 'AZN', tiles: { ...view().tiles, 'alpha-tile': ok(170000) } })));
+
+    expect(await screen.findByLabelText('1,700.00 ₼')).toBeInTheDocument();
+    expect(screen.queryByLabelText('$1,000.00')).not.toBeInTheDocument();
+  });
+
+  it('asks again when the Baku date changes and shows no tile of the previous day meanwhile', async () => {
+    const next = deferred();
+    let calls = 0;
+    const fetchMock = mockApi({
+      [URL_USD]: () => (++calls === 1 ? jsonResponse(200, view()) : next.promise),
+    });
+    const { container } = renderHome();
+    expect(within(await tile('Alpha')).getByText('2026-12-08')).toBeInTheDocument();
+
+    // The phone wakes up the next morning in Baku.
+    vi.setSystemTime(new Date('2026-12-09T05:00:00Z'));
+    await waitFor(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
+    });
+
+    expect(screen.queryByRole('region')).not.toBeInTheDocument();
+    expect(screen.queryByText('2026-12-08')).not.toBeInTheDocument();
+    expect(container.querySelector('[aria-busy="true"]')).not.toBeNull();
+    next.resolve(
+      jsonResponse(200, view({ today: '2026-12-09', tiles: { ...view().tiles, 'alpha-tile': ok(555500) } })),
+    );
+
+    const alpha = await tile('Alpha');
+    expect(within(alpha).getByText('2026-12-09')).toBeInTheDocument();
+    expect(within(alpha).getByLabelText('$5,555.00')).toBeInTheDocument();
+  });
+});

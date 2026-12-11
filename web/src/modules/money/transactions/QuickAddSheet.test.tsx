@@ -704,7 +704,7 @@ describe('QuickAddSheet', () => {
       const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
       expect(keys).toEqual(
         expect.arrayContaining([
-          ['board'],
+          ['home'],
           ['accounts'],
           ['transactions'],
           ['spending'],

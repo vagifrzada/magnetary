@@ -6,7 +6,7 @@ import { MotionConfig } from 'motion/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
-import { CHECKLIST, NOW, URLS } from '../../features/board/boardFixtures';
+import { CHECKLIST, NOW, URLS } from './checklistFixtures';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { jsonResponse, listServer, mockApi, requestsTo, type Route } from '../../test-utils';

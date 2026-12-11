@@ -136,7 +136,7 @@ describe('Bills list', () => {
     expect(within(gym).getByText('Paused')).toBeInTheDocument();
   });
 
-  it('refreshes the board, the bills and the checklist after saving a bill', async () => {
+  it('refreshes Home, the bills and the checklist after saving a bill', async () => {
     const user = userEvent.setup();
     mockApi({
       ...server().routes,
@@ -152,7 +152,7 @@ describe('Bills list', () => {
 
     await screen.findByText('Bill saved');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(keys).toContainEqual(['board']);
+    expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['checklist']);
   });

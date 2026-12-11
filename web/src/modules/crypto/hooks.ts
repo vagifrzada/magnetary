@@ -24,18 +24,18 @@ function isSyncing(wallet: WalletView): boolean {
   return !wallet.archived && wallet.chains.some((chain) => chain.status === 'queued' || chain.status === 'syncing');
 }
 
-/** Once the last wallet has finished syncing, what it found changes the net worth, so the board reloads. */
-function useReloadBoardWhenSyncDone(syncing: boolean | undefined, client: QueryClient): void {
+/** Once the last wallet has finished syncing, what it found changes the net worth, so Home reloads. */
+function useReloadHomeWhenSyncDone(syncing: boolean | undefined, client: QueryClient): void {
   const wasSyncing = useRef(false);
   useEffect(() => {
-    if (wasSyncing.current && syncing === false) void client.invalidateQueries({ queryKey: ['board'] });
+    if (wasSyncing.current && syncing === false) void client.invalidateQueries({ queryKey: ['home'] });
     wasSyncing.current = syncing === true;
   }, [syncing, client]);
 }
 
 /**
  * Every wallet, archived ones too, with its money in the selected currency. While any chain is queued or
- * syncing the list is asked again every 2 seconds; when the last one is done the board reloads.
+ * syncing the list is asked again every 2 seconds; when the last one is done Home reloads.
  */
 export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
   const { currency } = useCurrency();
@@ -51,7 +51,7 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
     placeholderData: keepPreviousData,
     refetchInterval: (state) => (state.state.data?.wallets.some(isSyncing) ? POLL_MS : false),
   });
-  useReloadBoardWhenSyncDone(query.data?.wallets.some(isSyncing), client);
+  useReloadHomeWhenSyncDone(query.data?.wallets.some(isSyncing), client);
   return query;
 }
 
@@ -71,13 +71,13 @@ export function useWallet(id: string) {
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
     refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
   });
-  useReloadBoardWhenSyncDone(query.data && isSyncing(query.data.wallet), client);
+  useReloadHomeWhenSyncDone(query.data && isSyncing(query.data.wallet), client);
   return query;
 }
 
 /** A wallet's value moves the net worth, and a change on one page shows on the other, so all three reload. */
 function reloadWallets(client: QueryClient): void {
-  for (const queryKey of [queryKeys.wallets, ['wallet'], ['board']]) {
+  for (const queryKey of [queryKeys.wallets, ['wallet'], ['home']]) {
     void client.invalidateQueries({ queryKey });
   }
 }

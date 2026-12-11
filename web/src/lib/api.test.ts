@@ -64,7 +64,7 @@ describe('api', () => {
     setUnauthorizedHandler(handler);
     stubFetch(jsonResponse(401, { error: 'unauthorized' }));
 
-    const error = await failureOf(api('/api/board'));
+    const error = await failureOf(api('/api/ping'));
 
     expect(error.status).toBe(401);
     expect(error.code).toBe('unauthorized');
@@ -74,7 +74,7 @@ describe('api', () => {
   it('still throws on a 401 when no handler is set', async () => {
     stubFetch(jsonResponse(401, { error: 'unauthorized' }));
 
-    expect((await failureOf(api('/api/board'))).status).toBe(401);
+    expect((await failureOf(api('/api/ping'))).status).toBe(401);
   });
 
   it('does not call the handler for a wrong password at login', async () => {
@@ -108,7 +108,7 @@ describe('api', () => {
   it('gives an error with an unreadable body a generic code', async () => {
     stubFetch(new Response('<html>Bad gateway</html>', { status: 502 }));
 
-    const error = await failureOf(api('/api/board'));
+    const error = await failureOf(api('/api/ping'));
 
     expect(error.status).toBe(502);
     expect(error.code).toBe('unknown');
@@ -119,7 +119,7 @@ describe('api', () => {
     setUnauthorizedHandler(handler);
     stubFetch(new TypeError('Failed to fetch'));
 
-    const error = await failureOf(api('/api/board'));
+    const error = await failureOf(api('/api/ping'));
 
     expect(error.status).toBe(0);
     expect(error.code).toBe('network');
@@ -129,7 +129,7 @@ describe('api', () => {
   it('turns a success body that is not JSON into an ApiError', async () => {
     stubFetch(new Response('not json', { status: 200 }));
 
-    const error = await failureOf(api('/api/board'));
+    const error = await failureOf(api('/api/ping'));
 
     expect(error.status).toBe(200);
     expect(error.code).toBe('invalid_response');

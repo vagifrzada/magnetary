@@ -38,7 +38,7 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['patch', `/api/crypto/wallets/${someId}`],
   ['post', `/api/crypto/wallets/${someId}/refresh`],
   ['put', '/api/crypto/token-modes'],
-  ['get', '/api/board?currency=USD'],
+  ['get', '/api/home?currency=USD'],
   ['get', '/api/expenses/spending?currency=USD'],
   ['get', '/api/money/networth?currency=USD'],
   ['get', '/api/anything-else'],

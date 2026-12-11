@@ -256,7 +256,7 @@ describe('Archive and Unarchive', () => {
     await user.click(screen.getByRole('button', { name: 'Archive Old wallet' }));
     await screen.findByText('Account archived');
     const afterArchive = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(afterArchive).toContainEqual(['board']);
+    expect(afterArchive).toContainEqual(['home']);
     expect(afterArchive).toContainEqual(['accounts']);
 
     invalidate.mockClear();
@@ -264,7 +264,7 @@ describe('Archive and Unarchive', () => {
     await user.click(await screen.findByRole('button', { name: 'Unarchive Revolut EUR' }));
     await screen.findByText('Account unarchived');
     const afterUnarchive = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(afterUnarchive).toContainEqual(['board']);
+    expect(afterUnarchive).toContainEqual(['home']);
     expect(afterUnarchive).toContainEqual(['accounts']);
   });
 
@@ -749,7 +749,7 @@ describe('Set balance', () => {
 
     await screen.findByText('Balance set');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(keys).toContainEqual(['board']);
+    expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['accounts']);
   });
 
@@ -1002,7 +1002,7 @@ describe('Move money', () => {
 
     await screen.findByText('Transfer saved');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(keys).toContainEqual(['board']);
+    expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['accounts']);
     expect(keys).toContainEqual(['spending']);
     expect(keys).toContainEqual(['networth']);

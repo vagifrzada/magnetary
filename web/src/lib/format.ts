@@ -57,3 +57,18 @@ export function accountLabel(account: AccountView): string {
     ? account.name
     : `${account.name} (${account.currency})`;
 }
+
+const percentFormatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+
+/** A fraction as a signed percentage with at most one decimal and a typographic minus: 0.031 → '+3.1%'. */
+export function formatSignedPercent(fraction: number): string {
+  const rounded = Math.round(Math.abs(fraction) * 1000) / 10;
+  const sign = rounded === 0 ? '' : fraction < 0 ? '−' : '+';
+  return `${sign}${percentFormatter.format(rounded)}%`;
+}
+
+/** An amount with its sign, and a typographic minus: '+$374.00', '−374.00 ₼'. Zero has none. */
+export function formatSignedMoney(minor: number, currency: DisplayCurrency): string {
+  if (minor === 0) return formatMoney(0, currency);
+  return `${minor > 0 ? '+' : '−'}${formatMoney(Math.abs(minor), currency)}`;
+}

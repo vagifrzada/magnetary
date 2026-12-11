@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BoardQuery, IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
+import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
+import { HomeQuery } from '../src/modules/home';
 import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
 import { BillCreate, BillPatch, BillPay, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
 import {
@@ -280,10 +281,10 @@ describe('query schemas', () => {
     expect(ok(TransactionsQuery, { currency: 'EUR' })).toBe(false);
   });
 
-  it('needs a USD or AZN currency for the board', () => {
-    expect(ok(BoardQuery, { currency: 'USD' })).toBe(true);
-    expect(ok(BoardQuery, {})).toBe(false);
-    expect(ok(BoardQuery, { currency: 'EUR' })).toBe(false);
+  it('needs a USD or AZN currency for Home', () => {
+    expect(ok(HomeQuery, { currency: 'USD' })).toBe(true);
+    expect(ok(HomeQuery, {})).toBe(false);
+    expect(ok(HomeQuery, { currency: 'EUR' })).toBe(false);
   });
 
   it('defaults spending to 6 months and allows 1 to 24', () => {
