@@ -15,16 +15,11 @@ const MORE_LINKS = [
 ];
 
 const itemClass =
-  'flex flex-1 flex-col items-center gap-1.5 px-1 py-3 text-sm outline-offset-[-3px] focus-visible:outline-2 focus-visible:outline-seaglass';
+  'flex flex-1 flex-col items-center gap-1.5 px-1 pt-3 pb-2.5 text-[11px] font-semibold outline-offset-[-3px] focus-visible:outline-2 focus-visible:outline-teal';
 
-/** The carpet-row diamond that marks the current page. */
-function Diamond({ visible }: { visible: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={`size-1.5 rotate-45 bg-saffron ${visible ? '' : 'opacity-0'}`}
-    />
-  );
+/** The chip over each label: the current page's is butter. */
+function Chip({ current }: { current: boolean }) {
+  return <span aria-hidden="true" className={`h-8 w-8 rounded-[10px] ${current ? 'bg-butter' : 'bg-track'}`} />;
 }
 
 export function BottomNav() {
@@ -48,7 +43,7 @@ export function BottomNav() {
   return (
     <nav
       aria-label="Main"
-      className="fixed inset-x-0 bottom-0 z-40 bg-caspian pb-[env(safe-area-inset-bottom)] text-seaglass"
+      className="fixed inset-x-0 bottom-0 z-40 rounded-t-[26px] bg-white pb-[env(safe-area-inset-bottom)]"
     >
       <div className="mx-auto flex max-w-3xl">
         {MAIN_LINKS.map((link) => (
@@ -57,11 +52,11 @@ export function BottomNav() {
             to={link.to}
             end={link.to === '/'}
             onClick={() => setMoreOpen(false)}
-            className={({ isActive }) => `${itemClass} ${isActive ? 'font-semibold' : ''}`}
+            className={({ isActive }) => `${itemClass} ${isActive ? 'text-ink' : 'text-ink/72'}`}
           >
             {({ isActive }) => (
               <>
-                <Diamond visible={isActive} />
+                <Chip current={isActive} />
                 {link.label}
               </>
             )}
@@ -74,9 +69,9 @@ export function BottomNav() {
             aria-expanded={moreOpen}
             aria-controls={menuId}
             onClick={() => setMoreOpen((open) => !open)}
-            className={`${itemClass} ${moreActive ? 'font-semibold' : ''}`}
+            className={`${itemClass} ${moreActive ? 'text-ink' : 'text-ink/72'}`}
           >
-            <Diamond visible={moreActive} />
+            <Chip current={moreActive} />
             More
           </button>
           <AnimatePresence>
@@ -93,7 +88,7 @@ export function BottomNav() {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
                   transition={{ duration: 0.15 }}
-                  className="absolute right-2 bottom-full mb-2 w-44 rounded-2xl bg-surface p-1.5 text-ink shadow-lg"
+                  className="absolute right-2 bottom-full mb-2 w-44 rounded-[20px] bg-white p-1.5 text-ink ring-1 ring-ink/10"
                 >
                   {MORE_LINKS.map((link) => (
                     <NavLink
@@ -101,8 +96,8 @@ export function BottomNav() {
                       to={link.to}
                       onClick={() => setMoreOpen(false)}
                       className={({ isActive }) =>
-                        `block rounded-xl px-3 py-2.5 text-base outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-caspian ${
-                          isActive ? 'bg-seaglass font-semibold' : ''
+                        `block rounded-xl px-3 py-2.5 text-base outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal ${
+                          isActive ? 'bg-mist font-semibold' : ''
                         }`
                       }
                     >

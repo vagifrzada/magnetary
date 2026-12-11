@@ -64,12 +64,12 @@ function WalletRow({ wallet, currency }: { wallet: WalletView; currency: Display
     <li aria-label={wallet.label} className="border-b border-ink/10 last:border-b-0">
       <Link
         to={`/accounts/wallets/${wallet.id}`}
-        className="block min-h-14 px-2 py-3 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/5"
+        className="block min-h-14 px-2 py-3 outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <p className="truncate text-base font-medium text-ink">{wallet.label}</p>
-            <p className="text-sm text-ink/65">{FAMILY_NAMES[wallet.family]}</p>
+            <p className="text-sm text-ink/72">{FAMILY_NAMES[wallet.family]}</p>
           </div>
           <div className="max-w-[55%] shrink-0 text-right">
             <RollingNumber
@@ -77,10 +77,10 @@ function WalletRow({ wallet, currency }: { wallet: WalletView; currency: Display
               currency={currency}
               className="block truncate text-base font-semibold text-ink"
             />
-            <p className={`num truncate text-sm ${roi.negative ? 'text-pomegranate' : 'text-ink/65'}`}>{roi.text}</p>
+            <p className={`num truncate text-sm ${roi.negative ? 'text-pomegranate' : 'text-ink/72'}`}>{roi.text}</p>
           </div>
         </div>
-        <p className="mt-1 text-sm text-ink/65">{walletStatusLine(wallet.chains, Date.now())}</p>
+        <p className="mt-1 text-sm text-ink/72">{walletStatusLine(wallet.chains, Date.now())}</p>
       </Link>
     </li>
   );

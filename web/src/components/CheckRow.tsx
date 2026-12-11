@@ -29,15 +29,19 @@ export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps)
       aria-labelledby={labelId}
       aria-describedby={describedBy || undefined}
       onClick={onToggle}
-      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/5"
+      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
     >
       <span
         aria-hidden="true"
-        className={`relative size-6 shrink-0 rounded-md border-2 transition-colors duration-200 ${
-          checked ? 'border-caspian bg-caspian' : 'border-caspian/60 bg-surface'
+        className={`relative size-[22px] shrink-0 rounded-[7px] border-2 border-ink transition-colors duration-200 ${
+          checked ? 'bg-ink' : ''
         }`}
       >
-        <svg viewBox="0 0 20 20" fill="none" className="absolute inset-0 size-full text-surface">
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`absolute inset-0 size-full ${checked ? 'text-white' : 'text-transparent'}`}
+        >
           <motion.path
             d="M5 10.5 8.5 14 15 6.5"
             stroke="currentColor"
@@ -54,13 +58,13 @@ export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps)
         <span
           id={labelId}
           className={`text-base transition-colors duration-200 ${
-            checked ? 'text-ink/65 line-through decoration-ink/65' : 'text-ink'
+            checked ? 'text-ink/72 line-through decoration-ink/72' : 'text-ink'
           }`}
         >
           {label}
         </span>
         {tag && (
-          <span id={tagId} className="text-sm text-ink/65">
+          <span id={tagId} className="text-sm text-ink/72">
             {tag}
           </span>
         )}

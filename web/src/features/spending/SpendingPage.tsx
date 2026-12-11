@@ -94,7 +94,7 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
     <Section title="By category">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 pb-2">
         <div className="flex items-center gap-2">
-          <label htmlFor={pickerId} className="text-sm font-medium text-ink/65">
+          <label htmlFor={pickerId} className="text-sm font-medium text-ink/72">
             Month
           </label>
           {/* The shared select: Safari ignores the height of a select drawn natively. */}
@@ -118,7 +118,7 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
         )}
       </div>
       {rows.length === 0 ? (
-        <p className="px-2 py-3 text-base text-ink/65">No spending this month yet.</p>
+        <p className="px-2 py-3 text-base text-ink/72">No spending this month yet.</p>
       ) : (
         <ul aria-label="Spending by category">
           {rows.map((row) => (
@@ -127,12 +127,12 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
                 <span className="min-w-0 text-base text-ink">{row.name}</span>
                 <span className="num flex shrink-0 items-baseline gap-3 text-sm text-ink">
                   <span>{formatMoney(row.amount, data.currency)}</span>
-                  <span className="w-10 text-right text-ink/65">{share(row.amount, total)}</span>
+                  <span className="w-10 text-right text-ink/72">{share(row.amount, total)}</span>
                 </span>
               </div>
-              <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-caspian/10">
+              <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-teal/10">
                 <div
-                  className="h-full rounded-full bg-caspian"
+                  className="h-full rounded-full bg-teal"
                   style={{ width: `${(row.amount / largest) * 100}%` }}
                 />
               </div>
@@ -155,7 +155,7 @@ function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 
     <div
       role="radiogroup"
       aria-label="Months shown"
-      className="mx-2 inline-flex rounded-full bg-caspian/10 p-1"
+      className="mx-2 inline-flex rounded-full bg-teal/10 p-1"
     >
       {([6, 12] as const).map((count) => (
         <label key={count} className="relative">
@@ -166,7 +166,7 @@ function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 
             onChange={() => onChange(count)}
             className="peer sr-only"
           />
-          <span className="flex min-h-11 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-caspian transition-colors peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
+          <span className="flex min-h-11 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-teal transition-colors peer-checked:bg-teal peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
             {count} months
           </span>
         </label>

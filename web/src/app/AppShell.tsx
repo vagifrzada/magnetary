@@ -21,10 +21,10 @@ export function AppShell() {
         <MotionConfig reducedMotion="user">
           <ToastProvider>
             <div className="group/shell min-h-dvh">
-              <header className="sticky top-0 z-30 bg-seaglass/90 backdrop-blur">
+              <header className="sticky top-0 z-30 bg-mist/90 backdrop-blur">
                 <div className="mx-auto flex max-w-3xl items-center justify-between px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+                  <span className="num text-sm font-semibold text-ink">{today.label}</span>
                   <CurrencySwitch />
-                  <span className="num text-sm font-medium text-ink">{today.label}</span>
                 </div>
               </header>
               <main className="mx-auto max-w-3xl px-4 pt-4 pb-40">
@@ -34,7 +34,7 @@ export function AppShell() {
               <button
                 type="button"
                 onClick={() => setQuickAddOpen(true)}
-                className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 rounded-full bg-caspian px-5 py-3 text-base font-semibold text-surface shadow-lg ring-4 ring-seaglass outline-offset-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden focus-visible:outline-2 focus-visible:outline-caspian"
+                className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 rounded-full bg-teal px-5 py-3 text-base font-semibold text-white ring-4 ring-mist outline-offset-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden focus-visible:outline-2 focus-visible:outline-teal"
               >
                 <span aria-hidden="true" className="text-xl leading-none">
                   +

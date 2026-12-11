@@ -129,7 +129,7 @@ type AccountRowProps = {
 };
 
 const ROW_BUTTON =
-  'min-h-11 rounded-full px-3 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60';
+  'min-h-11 rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
 
 function AccountRow({
   account,
@@ -150,13 +150,13 @@ function AccountRow({
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="truncate text-base font-medium text-ink">{account.name}</p>
-          <p className="text-sm text-ink/65">{TYPE_LABEL[account.type]}</p>
+          <p className="text-sm text-ink/72">{TYPE_LABEL[account.type]}</p>
         </div>
         <div className="shrink-0 text-right">
           <p className="num text-base font-semibold text-ink">
             {formatMoney(account.balanceMinor, account.currency)}
           </p>
-          {converted && <p className="num text-sm text-ink/65">{converted}</p>}
+          {converted && <p className="num text-sm text-ink/72">{converted}</p>}
         </div>
       </div>
       <div className="-mx-3 mt-1 flex gap-1">

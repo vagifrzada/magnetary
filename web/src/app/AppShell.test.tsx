@@ -37,14 +37,14 @@ afterEach(() => {
 });
 
 describe('AppShell', () => {
-  it('shows the currency switch on the left and today in Baku on the right of the top bar', async () => {
+  it('shows today in Baku on the left and the currency switch on the right of the top bar', async () => {
     renderApp();
 
     const topBar = await screen.findByRole('banner');
     const switchGroup = within(topBar).getByRole('group', { name: 'Display currency' });
     const date = within(topBar).getByText('Tue, Dec 8');
     expect(
-      switchGroup.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING,
+      date.compareDocumentPosition(switchGroup) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 

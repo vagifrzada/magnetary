@@ -354,7 +354,7 @@ describe('BoardPage coming up', () => {
 });
 
 describe('BoardPage limits', () => {
-  it('draws a woven bar per limit, labelled with spent and limit in its own currency', async () => {
+  it('draws a limit bar per limit, labelled with spent and limit in its own currency', async () => {
     mockApi(boardRoutes());
     renderBoard();
 

@@ -56,7 +56,7 @@ export function BillsList() {
             </button>
           </div>
           {sorted.length === 0 ? (
-            <p className="px-2 py-3 text-base text-ink/65">
+            <p className="px-2 py-3 text-base text-ink/72">
               No bills yet. Add the ones you pay every month.
             </p>
           ) : (
@@ -71,23 +71,23 @@ export function BillsList() {
                     type="button"
                     aria-label={`Edit ${bill.name}`}
                     onClick={() => openSheet(bill)}
-                    className="flex min-h-14 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/5"
+                    className="flex min-h-14 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
                   >
                     <span className="min-w-0">
                       <span
-                        className={`block truncate text-base ${bill.active ? 'text-ink' : 'text-ink/65'}`}
+                        className={`block truncate text-base ${bill.active ? 'text-ink' : 'text-ink/72'}`}
                       >
                         {bill.name}
                       </span>
-                      <span className="block text-sm text-ink/65">{scheduleOf(bill)}</span>
+                      <span className="block text-sm text-ink/72">{scheduleOf(bill)}</span>
                     </span>
                     <span className="shrink-0 text-right">
                       <span
-                        className={`num block text-base ${bill.active ? 'text-ink' : 'text-ink/65'}`}
+                        className={`num block text-base ${bill.active ? 'text-ink' : 'text-ink/72'}`}
                       >
                         {formatMoney(bill.amountMinor, bill.currency)}
                       </span>
-                      {!bill.active && <span className="block text-sm text-ink/65">Paused</span>}
+                      {!bill.active && <span className="block text-sm text-ink/72">Paused</span>}
                     </span>
                   </button>
                 </li>

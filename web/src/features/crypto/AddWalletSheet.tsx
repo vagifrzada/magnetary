@@ -143,7 +143,7 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
             />
           )}
         </Field>
-        <p id={helpId} className="mt-1.5 text-sm text-ink/65">
+        <p id={helpId} className="mt-1.5 text-sm text-ink/72">
           {ADDRESS_HELP}
         </p>
       </div>

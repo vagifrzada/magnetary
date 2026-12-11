@@ -31,7 +31,7 @@ export function BillsChecklist({ month, today, comingUp }: BillsChecklistProps) 
     >
       {bills ? (
         bills.length === 0 ? (
-          <p className="px-2 py-3 text-base text-ink/65">No bills yet. Add them in Settings.</p>
+          <p className="px-2 py-3 text-base text-ink/72">No bills yet. Add them in Settings.</p>
         ) : (
           <ul>
             {bills.map((bill) => (
@@ -102,7 +102,7 @@ function BillRow({ bill, month, overdue, paidFrom, onPay }: BillRowProps) {
       meta={
         <span className="flex flex-col items-end">
           <span>{amount}</span>{' '}
-          <span className={overdue ? 'font-medium text-pomegranate' : 'text-ink/65'}>{detail}</span>
+          <span className={overdue ? 'font-medium text-pomegranate' : 'text-ink/72'}>{detail}</span>
         </span>
       }
     />
@@ -116,7 +116,7 @@ function ComingUp({ items }: { items: ComingUpItem[] }) {
 
   return (
     <div className="mt-4 px-2">
-      <h3 id={titleId} className="text-sm font-medium text-ink/65">
+      <h3 id={titleId} className="text-sm font-medium text-ink/72">
         Coming up
       </h3>
       <ul aria-labelledby={titleId} className="mt-1">
@@ -125,7 +125,7 @@ function ComingUp({ items }: { items: ComingUpItem[] }) {
             key={`${item.billId}-${item.dueDate}`}
             className="flex items-baseline gap-3 py-1 text-sm"
           >
-            <span className="num w-12 shrink-0 text-ink/65">{formatDay(item.dueDate)}</span>
+            <span className="num w-12 shrink-0 text-ink/72">{formatDay(item.dueDate)}</span>
             <span className="min-w-0 flex-1 truncate text-ink">{item.name}</span>
             <span className="num shrink-0 text-ink">
               {formatMoney(item.amountMinor, item.currency)}

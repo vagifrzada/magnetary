@@ -107,7 +107,7 @@ function Summary({
         </div>
       )}
       {transaction.kind === 'transfer' && (
-        <p className="text-base text-ink/65">Both sides of a transfer are deleted together.</p>
+        <p className="text-base text-ink/72">Both sides of a transfer are deleted together.</p>
       )}
       <DeleteAction transaction={transaction} onDeleted={onClose} />
     </div>
@@ -346,7 +346,7 @@ function DeleteAction({
         disabled={remove.isPending}
         className={`h-12 w-full rounded-full border text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-pomegranate disabled:opacity-60 ${
           asked
-            ? 'border-pomegranate bg-pomegranate text-surface'
+            ? 'border-pomegranate bg-pomegranate text-white'
             : 'border-pomegranate/60 text-pomegranate active:bg-pomegranate/10'
         }`}
       >

@@ -82,7 +82,7 @@ export function CategoryLimitsList() {
             </button>
           </div>
           {active.length === 0 && (
-            <p className="px-2 py-3 text-base text-ink/65">No categories yet.</p>
+            <p className="px-2 py-3 text-base text-ink/72">No categories yet.</p>
           )}
           <CategoryGroup
             title="Expenses"
@@ -103,13 +103,13 @@ export function CategoryLimitsList() {
                   className="border-b border-ink/10 px-2 py-2 last:border-b-0"
                 >
                   <div className="flex min-h-12 items-center justify-between gap-4">
-                    <span className="min-w-0 truncate text-base text-ink/65">{category.name}</span>
+                    <span className="min-w-0 truncate text-base text-ink/72">{category.name}</span>
                     <button
                       type="button"
                       aria-label={`Unarchive ${category.name}`}
                       disabled={update.isPending && update.variables?.id === category.id}
                       onClick={() => unarchive(category)}
-                      className="min-h-11 rounded-full border border-caspian/60 px-4 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60"
+                      className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
                     >
                       Unarchive
                     </button>
@@ -154,7 +154,7 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
 
   return (
     <div className="mt-3">
-      <h3 id={titleId} className="px-2 text-sm font-medium text-ink/65">
+      <h3 id={titleId} className="px-2 text-sm font-medium text-ink/72">
         {title}
       </h3>
       <ul aria-labelledby={titleId}>
@@ -168,11 +168,11 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
               type="button"
               aria-label={`Edit ${category.name}`}
               onClick={() => onEdit(category)}
-              className="flex min-h-12 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/5"
+              className="flex min-h-12 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
             >
               <span className="min-w-0 truncate text-base text-ink">{category.name}</span>
               {category.kind === 'expense' && (
-                <span className="num shrink-0 text-sm text-ink/65">
+                <span className="num shrink-0 text-sm text-ink/72">
                   {category.limitMinor === null || category.limitCurrency === null
                     ? 'No limit'
                     : `Limit ${formatMoney(category.limitMinor, category.limitCurrency)}`}

@@ -11,7 +11,7 @@ export function RootError() {
         type="button"
         // Going 0 steps through the history loads the page again.
         onClick={() => void navigate(0)}
-        className="rounded-full bg-caspian px-6 py-3 text-base font-semibold text-surface outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+        className="rounded-full bg-teal px-6 py-3 text-base font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
       >
         Reload
       </button>

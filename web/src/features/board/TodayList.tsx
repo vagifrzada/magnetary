@@ -27,7 +27,7 @@ export function TodayList({ date }: { date: string }) {
       {day.data ? (
         <>
           {day.data.items.length === 0 && (
-            <p className="px-2 py-3 text-base text-ink/65">
+            <p className="px-2 py-3 text-base text-ink/72">
               No to-dos yet. Add the first one for today.
             </p>
           )}
@@ -149,8 +149,8 @@ function DeleteTodo({ item }: { item: DayItemView }) {
       aria-label={asked ? `Tap again to delete ${item.text}` : `Delete ${item.text}`}
       className={`shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 disabled:opacity-60 ${
         asked
-          ? 'min-h-11 bg-pomegranate px-3 text-sm font-semibold text-surface focus-visible:outline-pomegranate'
-          : 'grid size-11 place-items-center text-ink/65 focus-visible:outline-caspian active:bg-caspian/10'
+          ? 'min-h-11 bg-pomegranate px-3 text-sm font-semibold text-white focus-visible:outline-pomegranate'
+          : 'grid size-11 place-items-center text-ink/72 focus-visible:outline-teal active:bg-teal/10'
       }`}
     >
       {asked ? (
@@ -195,11 +195,11 @@ export function AddTodo({ date }: { date: string }) {
   return (
     <form
       onSubmit={submit}
-      className="flex min-h-12 items-center gap-3 rounded-xl px-2 outline-offset-2 focus-within:outline-2 focus-within:outline-caspian"
+      className="flex min-h-12 items-center gap-3 rounded-xl px-2 outline-offset-2 focus-within:outline-2 focus-within:outline-teal"
     >
       <span
         aria-hidden="true"
-        className="grid size-6 shrink-0 place-items-center rounded-md border-2 border-dashed border-caspian/60 text-caspian"
+        className="grid size-6 shrink-0 place-items-center rounded-md border-2 border-dashed border-teal/60 text-teal"
       >
         <svg viewBox="0 0 20 20" className="size-3.5">
           <path
@@ -218,7 +218,7 @@ export function AddTodo({ date }: { date: string }) {
         onChange={(event) => setText(event.target.value)}
         maxLength={200}
         enterKeyHint="done"
-        className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink placeholder:text-ink/65 focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink placeholder:text-ink/72 focus:outline-none"
       />
     </form>
   );
@@ -259,7 +259,7 @@ export function NoteField({
 
   return (
     <div className="mt-4 px-2">
-      <label htmlFor={fieldId} className="text-sm font-medium text-ink/65">
+      <label htmlFor={fieldId} className="text-sm font-medium text-ink/72">
         Note
       </label>
       <textarea
@@ -269,7 +269,7 @@ export function NoteField({
         placeholder={placeholder}
         maxLength={5000}
         rows={2}
-        className="mt-1.5 block min-h-[4.5rem] w-full resize-none rounded-xl border border-caspian/60 bg-surface px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian"
+        className="mt-1.5 block min-h-[4.5rem] w-full resize-none rounded-xl border border-teal/60 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
       />
     </div>
   );

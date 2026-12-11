@@ -59,7 +59,7 @@ export function CategoryChips({
                   onChange={() => onChange(category.id)}
                   className="peer sr-only"
                 />
-                <span className="flex min-h-11 items-center rounded-full border border-caspian/55 bg-surface px-4 text-base text-ink select-none peer-checked:border-caspian peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
+                <span className="flex min-h-11 items-center rounded-full border border-teal/55 bg-white px-4 text-base text-ink select-none peer-checked:border-teal peer-checked:bg-teal peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
                   {category.name}
                 </span>
               </label>
@@ -69,7 +69,7 @@ export function CategoryChips({
             <button
               type="button"
               onClick={() => setExpanded(true)}
-              className="mt-1 inline-flex min-h-11 items-center rounded-full text-base font-medium text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+              className="mt-1 inline-flex min-h-11 items-center rounded-full text-base font-medium text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
             >
               More categories
             </button>

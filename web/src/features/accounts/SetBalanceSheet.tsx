@@ -77,7 +77,7 @@ function SetBalanceForm({ account, onSaved }: { account: AccountView; onSaved: (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <div>
         <p className="text-base font-medium text-ink">{account.name}</p>
-        <p className="mt-0.5 text-sm text-ink/65">
+        <p className="mt-0.5 text-sm text-ink/72">
           Current balance{' '}
           <span className="num text-ink">
             {formatMoney(account.balanceMinor, account.currency)}

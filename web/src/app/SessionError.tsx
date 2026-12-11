@@ -13,7 +13,7 @@ export function SessionError() {
         type="button"
         disabled={retrying}
         onClick={() => void revalidator.revalidate()}
-        className="rounded-full bg-caspian px-6 py-3 text-base font-semibold text-surface outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian disabled:opacity-60"
+        className="rounded-full bg-teal px-6 py-3 text-base font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal disabled:opacity-60"
       >
         {retrying ? 'Trying…' : 'Try again'}
       </button>

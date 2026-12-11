@@ -89,7 +89,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
         role="tablist"
         aria-label="Kind of move"
         onKeyDown={onKeyDown}
-        className="flex h-12 gap-1 rounded-full border border-caspian/55 bg-surface p-1"
+        className="flex h-12 gap-1 rounded-full border border-teal/55 bg-white p-1"
       >
         {TABS.map((tab, index) => {
           const active = tab.id === selected;
@@ -106,8 +106,8 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
               aria-controls={active ? panelId : undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => setSelected(tab.id)}
-              className={`-my-1 flex-auto whitespace-nowrap rounded-full border-y-4 border-transparent bg-clip-padding px-1.5 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
-                active ? 'bg-caspian text-surface' : 'text-ink'
+              className={`-my-1 flex-auto whitespace-nowrap rounded-full border-y-4 border-transparent bg-clip-padding px-1.5 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
+                active ? 'bg-teal text-white' : 'text-ink'
               }`}
             >
               {tab.label}

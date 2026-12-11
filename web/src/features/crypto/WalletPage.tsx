@@ -15,7 +15,7 @@ import { SECRET_ERROR, useWalletLabel } from './labelGuard';
 import { TokenList } from './TokenList';
 
 const LINK_CLASS =
-  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60';
+  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
 
 /** One wallet: what it holds and returned, how each chain is syncing, and its tokens. */
 export function WalletPage() {
@@ -86,20 +86,20 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
           </button>
         </div>
         <div className="-ml-3 flex flex-wrap items-center gap-x-1">
-          <span className="pl-3 text-sm text-ink/65">{FAMILY_NAMES[wallet.family]}</span>
-          <span className="num text-sm text-ink/65">{shortAddress(wallet.address)}</span>
+          <span className="pl-3 text-sm text-ink/72">{FAMILY_NAMES[wallet.family]}</span>
+          <span className="num text-sm text-ink/72">{shortAddress(wallet.address)}</span>
           <button type="button" onClick={() => void copyAddress()} className={LINK_CLASS}>
             Copy address
           </button>
         </div>
-        <RollingNumber minor={wallet.valueMinor} currency={currency} className="mt-2 text-3xl font-semibold text-ink" />
+        <RollingNumber minor={wallet.valueMinor} currency={currency} className="mt-2 text-3xl font-semibold wrap-anywhere text-ink" />
       </header>
 
       <div className="px-2">
         <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
           {rows.map((row) => (
             <div key={row.name} className="min-w-0">
-              <dt className="text-sm text-ink/65">{row.name}</dt>
+              <dt className="text-sm text-ink/72">{row.name}</dt>
               <dd className={`num truncate text-base font-medium ${row.negative ? 'text-pomegranate' : 'text-ink'}`}>
                 {row.value}
               </dd>
@@ -142,7 +142,7 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-base font-medium text-ink">{CHAIN_NAMES[chain.chain]}</p>
-          <p className={`text-sm break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/65'}`}>
+          <p className={`text-sm break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/72'}`}>
             {chainStatusLine(chain, Date.now())}
           </p>
         </div>
@@ -208,7 +208,7 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
   }
 
   const idle = wallet.archived
-    ? 'border-caspian/60 text-caspian active:bg-caspian/10 focus-visible:outline-caspian'
+    ? 'border-teal/60 text-teal active:bg-teal/10 focus-visible:outline-teal'
     : 'border-pomegranate/60 text-pomegranate active:bg-pomegranate/10 focus-visible:outline-pomegranate';
   const label = wallet.archived ? 'Unarchive wallet' : asked ? 'Tap again to archive' : 'Archive wallet';
 
@@ -219,7 +219,7 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
         onClick={press}
         disabled={patch.isPending}
         className={`h-12 w-full rounded-full border text-base font-semibold outline-offset-2 focus-visible:outline-2 disabled:opacity-60 ${
-          asked ? 'border-pomegranate bg-pomegranate text-surface focus-visible:outline-pomegranate' : idle
+          asked ? 'border-pomegranate bg-pomegranate text-white focus-visible:outline-pomegranate' : idle
         }`}
       >
         {label}

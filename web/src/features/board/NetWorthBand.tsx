@@ -13,11 +13,11 @@ type NetWorthBandProps = {
  * screens. Its hem is the carpet row of the limit bars, so the two read as one weave.
  */
 const BAND =
-  'relative -mx-4 -mt-4 overflow-hidden bg-caspian px-6 pt-6 pb-8 text-surface sm:mx-0 sm:mt-0 sm:rounded-3xl';
+  'relative -mx-4 -mt-4 overflow-hidden bg-teal px-6 pt-6 pb-8 text-white sm:mx-0 sm:mt-0 sm:rounded-3xl';
 
 function Hem() {
   return (
-    <span aria-hidden="true" className="woven absolute inset-x-0 bottom-0 h-2.5 bg-seaglass/30" />
+    <span aria-hidden="true" className="woven absolute inset-x-0 bottom-0 h-2.5 bg-mist/30" />
   );
 }
 
@@ -28,7 +28,7 @@ export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
 
   return (
     <section aria-labelledby={titleId} className={BAND}>
-      <h2 id={titleId} className="text-sm font-medium text-seaglass">
+      <h2 id={titleId} className="text-sm font-medium text-mist">
         Net worth
       </h2>
       <RollingNumber
@@ -37,24 +37,24 @@ export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
         className="mt-1.5 block text-[clamp(2.25rem,11.5vw,3rem)] leading-none font-semibold tracking-[-0.02em]"
       />
       {change !== null && (
-        <p className="mt-3 text-sm text-seaglass">
+        <p className="mt-3 text-sm text-mist">
           {change > 0 && <Direction glyph="▲" word="Up" />}
           {change < 0 && <Direction glyph="▼" word="Down" />}
           <RollingNumber
             minor={Math.abs(change)}
             currency={currency}
-            className="font-medium text-surface"
+            className="font-medium text-white"
           />{' '}
           this month
         </p>
       )}
-      <p className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-sm text-seaglass">
+      <p className="mt-5 flex flex-wrap gap-x-6 gap-y-1 text-sm text-mist">
         <span>
           Banks{' '}
           <RollingNumber
             minor={netWorth.banksMinor}
             currency={currency}
-            className="font-medium text-surface"
+            className="font-medium text-white"
           />
         </span>
         <span>
@@ -62,7 +62,7 @@ export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
           <RollingNumber
             minor={netWorth.cryptoMinor}
             currency={currency}
-            className="font-medium text-surface"
+            className="font-medium text-white"
           />
         </span>
       </p>
@@ -75,7 +75,7 @@ export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
 function Direction({ glyph, word }: { glyph: string; word: string }) {
   return (
     <>
-      <span aria-hidden="true" className="mr-1.5 text-[0.7em] text-surface">
+      <span aria-hidden="true" className="mr-1.5 text-[0.7em] text-white">
         {glyph}
       </span>
       <span className="sr-only">{word} </span>
@@ -87,9 +87,9 @@ function Direction({ glyph, word }: { glyph: string; word: string }) {
 export function NetWorthBandSkeleton() {
   return (
     <div aria-hidden="true" className={BAND}>
-      <div className="h-3.5 w-20 rounded-full bg-seaglass/15" />
-      <div className="mt-3 h-10 w-60 max-w-full rounded-lg bg-seaglass/15" />
-      <div className="mt-6 h-3.5 w-52 rounded-full bg-seaglass/15" />
+      <div className="h-3.5 w-20 rounded-full bg-mist/15" />
+      <div className="mt-3 h-10 w-60 max-w-full rounded-lg bg-mist/15" />
+      <div className="mt-6 h-3.5 w-52 rounded-full bg-mist/15" />
       <Hem />
     </div>
   );

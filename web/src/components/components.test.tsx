@@ -2,12 +2,11 @@ import { act, render, renderHook, screen, waitFor } from '@testing-library/react
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useKnitOnce } from '../lib/useKnitOnce';
 import { BottomSheet } from './BottomSheet';
 import { CheckRow } from './CheckRow';
+import { LimitBar } from './LimitBar';
 import { RollingNumber } from './RollingNumber';
 import { ToastProvider, useToast } from './Toast';
-import { WovenBar } from './WovenBar';
 
 /*
  * Motion reads `(prefers-reduced-motion)` once per module and then follows the query's change
@@ -130,17 +129,17 @@ describe('RollingNumber', () => {
   });
 });
 
-describe('WovenBar', () => {
+describe('LimitBar', () => {
   function bar() {
     return screen.getByRole('progressbar', { name: 'Groceries' });
   }
 
-  function segments() {
-    return [...bar().querySelectorAll<HTMLElement>('[data-part="segment"]')];
+  function fill() {
+    return bar().querySelector<HTMLElement>('[data-part="fill"]')!;
   }
 
   it('is a labelled progress bar from 0 to 100', () => {
-    render(<WovenBar spentMinor={10000} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={10000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('aria-valuemin', '0');
     expect(bar()).toHaveAttribute('aria-valuemax', '100');
@@ -149,128 +148,68 @@ describe('WovenBar', () => {
   });
 
   it('turns to the warning state at 84%', () => {
-    render(<WovenBar spentMinor={42000} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={42000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'warn');
     expect(bar()).toHaveAttribute('aria-valuenow', '84');
   });
 
   it('warns from exactly 80%', () => {
-    render(<WovenBar spentMinor={40000} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={40000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'warn');
     expect(bar()).toHaveAttribute('aria-valuenow', '80');
   });
 
   it('is over at 120% and clamps the value to 100', () => {
-    render(<WovenBar spentMinor={60000} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={60000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'over');
     expect(bar()).toHaveAttribute('aria-valuenow', '100');
   });
 
   it('clamps a spend ten times the limit to 100', () => {
-    render(<WovenBar spentMinor={500000} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={500000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('aria-valuenow', '100');
   });
 
   it('is ok and empty with no limit and nothing spent', () => {
-    render(<WovenBar spentMinor={0} limitMinor={0} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={0} limitMinor={0} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'ok');
     expect(bar()).toHaveAttribute('aria-valuenow', '0');
   });
 
   it('is over with a zero limit once anything is spent', () => {
-    render(<WovenBar spentMinor={100} limitMinor={0} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={100} limitMinor={0} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'over');
     expect(bar()).toHaveAttribute('aria-valuenow', '100');
   });
 
   it('stays at 0 when refunds make the spend negative', () => {
-    render(<WovenBar spentMinor={-2500} limitMinor={50000} knit={false} label="Groceries" />);
+    render(<LimitBar spentMinor={-2500} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('data-state', 'ok');
     expect(bar()).toHaveAttribute('aria-valuenow', '0');
   });
 
-  it('weaves the fill from 12 segments that are all visible when not knitting', () => {
-    render(<WovenBar spentMinor={42000} limitMinor={50000} knit={false} label="Groceries" />);
+  it('draws the fill at its width at once, with no knit-in', () => {
+    render(<LimitBar spentMinor={42000} limitMinor={50000} label="Groceries" />);
 
-    expect(segments()).toHaveLength(12);
-    segments().forEach((segment) => expect(segment.style.opacity).toBe('1'));
-  });
-
-  it('knits the segments in from left to right when asked', async () => {
-    render(<WovenBar spentMinor={42000} limitMinor={50000} knit label="Groceries" />);
-    const opacities = () => segments().map((segment) => Number(segment.style.opacity));
-
-    // Nothing is woven yet. Motion parks a not-yet-started fade at 0.001 rather than 0.
-    expect(Math.max(...opacities())).toBeLessThan(0.5);
-
-    // However slow the machine, at no moment is a stitch further in than the one to its left.
-    const outOfOrder: number[][] = [];
-    // And the stitches really are staggered: at some moment the first is clearly ahead of the last.
-    let staggered = false;
-    await waitFor(
-      () => {
-        const now = opacities();
-        if (now.some((opacity, i) => i > 0 && opacity > now[i - 1]!)) outOfOrder.push(now);
-        if (now[0]! > now.at(-1)! + 0.05) staggered = true;
-        expect(now.every((opacity) => opacity === 1)).toBe(true);
-      },
-      { timeout: 3000, interval: 10 },
-    );
-    expect(outOfOrder).toEqual([]);
-    expect(staggered).toBe(true);
-  });
-
-  it('shows the segments at once under reduced motion even when asked to knit', () => {
-    setReducedMotion(true);
-    render(<WovenBar spentMinor={42000} limitMinor={50000} knit label="Groceries" />);
-
-    segments().forEach((segment) => expect(segment.style.opacity).toBe('1'));
+    expect(fill().style.width).toBe('84%');
+    expect(bar().querySelectorAll('[data-part="segment"], [data-part="knot"]')).toHaveLength(0);
   });
 
   it.each([
-    ['ok', 10000, 'bg-caspian'],
-    ['warn', 42000, 'bg-saffron'],
+    ['ok', 10000, 'bg-teal'],
+    ['warn', 42000, 'bg-warn'],
     ['over', 60000, 'bg-pomegranate'],
-  ])('colors every segment for the %s state', (_state, spent, color) => {
-    render(<WovenBar spentMinor={spent} limitMinor={50000} knit={false} label="Groceries" />);
+  ])('colors the fill for the %s state', (_state, spent, color) => {
+    render(<LimitBar spentMinor={spent} limitMinor={50000} label="Groceries" />);
 
-    expect(segments()).toHaveLength(12);
-    segments().forEach((segment) => expect(segment).toHaveClass(color));
-  });
-
-  describe('knot', () => {
-    function knot() {
-      return bar().querySelector<HTMLElement>('[data-part="knot"]');
-    }
-
-    it('ends an over-limit bar when it is not knitting, already at full size', () => {
-      render(<WovenBar spentMinor={56000} limitMinor={50000} knit={false} label="Groceries" />);
-
-      expect(knot()).toBeInTheDocument();
-      expect(knot()?.style.transform ?? '').not.toContain('scale(0');
-    });
-
-    it('springs in from nothing while knitting', () => {
-      render(<WovenBar spentMinor={56000} limitMinor={50000} knit label="Groceries" />);
-
-      expect(knot()?.style.transform).toContain('scale(0');
-    });
-
-    it.each([
-      ['ok', 10000],
-      ['warn', 42000],
-    ])('is absent in the %s state', (_state, spent) => {
-      render(<WovenBar spentMinor={spent} limitMinor={50000} knit={false} label="Groceries" />);
-
-      expect(knot()).not.toBeInTheDocument();
-    });
+    expect(fill()).toHaveClass(color);
   });
 
   describe('value text', () => {
@@ -282,58 +221,17 @@ describe('WovenBar', () => {
       ['ok with no limit and no spend', 0, 0, '0% used'],
       ['ok with a refund', -2500, 50000, '0% used'],
     ])('reads %s as a sentence', (_name, spent, limit, text) => {
-      render(<WovenBar spentMinor={spent} limitMinor={limit} knit={false} label="Groceries" />);
+      render(<LimitBar spentMinor={spent} limitMinor={limit} label="Groceries" />);
 
       expect(bar()).toHaveAttribute('aria-valuetext', text);
     });
 
     it('keeps the real percent in the text while the value stays clamped to 100', () => {
-      render(<WovenBar spentMinor={56000} limitMinor={50000} knit={false} label="Groceries" />);
+      render(<LimitBar spentMinor={56000} limitMinor={50000} label="Groceries" />);
 
       expect(bar()).toHaveAttribute('aria-valuenow', '100');
       expect(bar()).toHaveAttribute('aria-valuetext', '112% used, over the limit');
     });
-  });
-});
-
-describe('useKnitOnce', () => {
-  afterEach(() => {
-    window.sessionStorage.clear();
-  });
-
-  it('returns true the first time in a session and false after that', () => {
-    const first = renderHook(() => useKnitOnce());
-    expect(first.result.current).toBe(true);
-
-    const second = renderHook(() => useKnitOnce());
-    expect(second.result.current).toBe(false);
-  });
-
-  it('remembers the knit in sessionStorage under board.knitted', () => {
-    renderHook(() => useKnitOnce());
-
-    expect(window.sessionStorage.getItem('board.knitted')).not.toBeNull();
-  });
-
-  it('keeps returning true while the first board stays on screen', () => {
-    const { result, rerender } = renderHook(() => useKnitOnce());
-
-    rerender();
-
-    expect(result.current).toBe(true);
-  });
-
-  it('returns false without crashing when sessionStorage is unavailable', () => {
-    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new Error('storage disabled');
-    });
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new Error('storage disabled');
-    });
-
-    const { result } = renderHook(() => useKnitOnce());
-
-    expect(result.current).toBe(false);
   });
 });
 
@@ -355,18 +253,15 @@ function contrastOf(foreground: string, alpha: number, background: string, again
 }
 
 describe('CheckRow', () => {
-  it('draws the unchecked box edge at 3:1 or more against surface and sea glass', () => {
+  it('draws the unchecked box edge in ink, at 3:1 or more against white, the page and the butter tile', () => {
     render(<CheckRow checked={false} onToggle={() => {}} label="Gym" />);
     const box = screen.getByRole('checkbox', { name: 'Gym' }).querySelector('span[aria-hidden]');
 
-    // The only visible edge of the control (WCAG 1.4.11): the box is filled with surface, so the
-    // border blends over surface, and the page behind it is surface or sea glass.
-    const alpha = /(?:^|\s)border-caspian\/(\d+)(?:\s|$)/.exec(box?.className ?? '')?.[1];
-    expect(alpha).toBeDefined();
-    const edge = (against: string) =>
-      contrastOf('#0E3B43', Number(alpha) / 100, '#F4F8F7', against);
-    expect(edge('#F4F8F7')).toBeGreaterThanOrEqual(3);
-    expect(edge('#DCEBE8')).toBeGreaterThanOrEqual(3);
+    // The only visible edge of the control (WCAG 1.4.11): a solid ink border, over whichever tile it sits on.
+    expect(box).toHaveClass('border-2', 'border-ink');
+    for (const background of ['#FFFFFF', '#EEF0F5', '#FFD95C']) {
+      expect(contrastOf('#18202B', 1, background, background)).toBeGreaterThanOrEqual(3);
+    }
   });
 
   it('is an unchecked checkbox named by its label that calls onToggle on click', async () => {

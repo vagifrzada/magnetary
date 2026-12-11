@@ -33,7 +33,7 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
 
   return (
     <>
-      <p className="num text-base text-ink/65">
+      <p className="num text-base text-ink/72">
         {formatMoney(bill.amountMinor, bill.currency)}, due {formatDay(bill.dueDate)}
       </p>
       <div className="mt-5">
@@ -45,7 +45,7 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
               retrying={accounts.isFetching}
             />
           ) : (
-            <p className="text-base text-ink/65">Loading your accounts…</p>
+            <p className="text-base text-ink/72">Loading your accounts…</p>
           )
         ) : accounts.data.length === 0 ? (
           <p className="text-base text-ink">Add an account in Accounts first.</p>

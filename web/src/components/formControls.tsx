@@ -11,7 +11,7 @@ import {
 // right of it (a currency code, say) and an error under it; both are read out with the field.
 
 const CONTROL =
-  'block w-full rounded-xl border border-caspian/55 bg-surface px-3.5 text-ink placeholder:text-ink/65 focus:border-caspian focus:outline-2 focus:-outline-offset-2 focus:outline-caspian disabled:opacity-50 aria-invalid:border-pomegranate';
+  'block w-full rounded-[14px] border border-teal/55 bg-white px-3.5 text-ink placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal disabled:opacity-50 aria-invalid:border-pomegranate';
 const REGULAR = 'h-12 text-base';
 
 /** What `Field` hands its control so the label, hint and error are tied to it. */
@@ -42,7 +42,7 @@ export function Field({ label, hint, error, children }: FieldProps) {
           {label}
         </label>
         {hint && (
-          <span id={hintId} className="num text-sm text-ink/65">
+          <span id={hintId} className="num text-sm text-ink/72">
             {hint}
           </span>
         )}
@@ -104,7 +104,7 @@ export function AmountInput({
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-medium text-ink/65"
+        className="pointer-events-none absolute top-1/2 right-3.5 -translate-y-1/2 text-sm font-medium text-ink/72"
       >
         {currency}
       </span>
@@ -129,7 +129,7 @@ export function Select({
       <svg
         aria-hidden="true"
         viewBox="0 0 20 20"
-        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-caspian"
+        className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-teal"
       >
         <path
           d="m5 8 5 5 5-5"
@@ -232,7 +232,7 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
       <div
         role="radiogroup"
         aria-labelledby={legendId}
-        className="mt-1.5 flex h-12 gap-1 rounded-full border border-caspian/55 bg-surface p-1"
+        className="mt-1.5 flex h-12 gap-1 rounded-full border border-teal/55 bg-white p-1"
       >
         {options.map((option) => (
           <label key={option.value} className="relative -my-1 flex-1 py-1">
@@ -244,7 +244,7 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-checked:bg-caspian peer-checked:text-surface peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-caspian">
+            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
               {option.label}
             </span>
           </label>
@@ -255,10 +255,10 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
 }
 
 const BUTTON_CLASS =
-  'h-12 rounded-full px-6 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian disabled:opacity-60';
+  'h-12 rounded-full px-6 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal disabled:opacity-60';
 
-export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-caspian text-surface active:bg-caspian/90`;
-export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} border border-caspian/60 text-caspian active:bg-caspian/10`;
+export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-teal text-white active:bg-teal/90`;
+export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-white text-ink ring-1 ring-ink/20 active:bg-mist`;
 
 type PrimaryButtonProps = {
   pending: boolean;

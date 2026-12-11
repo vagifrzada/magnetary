@@ -165,7 +165,7 @@ export function TransactionsPage() {
 }
 
 const ARROW_BUTTON =
-  'grid size-11 place-items-center rounded-full text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10';
+  'grid size-11 place-items-center rounded-full text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10';
 
 function MonthBar({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   return (
@@ -262,7 +262,7 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
         <button
           type="button"
           onClick={onClear}
-          className="min-h-11 rounded-full border border-caspian/60 px-4 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+          className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
         >
           Clear filters
         </button>
@@ -312,10 +312,10 @@ function Day({ date, rows, lookups, currency, onOpen }: DayGroupsProps & { date:
   const headingId = useId();
   return (
     <div>
-      <h2 id={headingId} className="mb-1 px-2 text-sm font-semibold text-ink/65">
+      <h2 id={headingId} className="mb-1 px-2 text-sm font-semibold text-ink/72">
         {formatDayHeading(date)}
       </h2>
-      <ul aria-labelledby={headingId} className="divide-y divide-caspian/15">
+      <ul aria-labelledby={headingId} className="divide-y divide-teal/15">
         {rows.map((row) => (
           <li key={row.id}>
             <Row row={row} lookups={lookups} currency={currency} onOpen={onOpen} />
@@ -341,13 +341,13 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
     <button
       type="button"
       onClick={() => onOpen(row)}
-      className="flex min-h-16 w-full items-center justify-between gap-4 rounded-xl px-2 py-2.5 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+      className="flex min-h-16 w-full items-center justify-between gap-4 rounded-xl px-2 py-2.5 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
     >
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-base font-medium text-ink">
           {transactionLabel(row, lookups)}
         </span>
-        <span className="flex flex-wrap gap-x-3 text-sm text-ink/65">
+        <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
           <span>{account?.name ?? 'Unknown account'}</span>
           {row.note && <span className="truncate">{row.note}</span>}
           {row.originalAmountMinor !== null && row.originalCurrency !== null && (
@@ -359,12 +359,12 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
       </span>
       <span className="num flex shrink-0 flex-col items-end">
         <span
-          className={`text-base font-semibold ${row.amountMinor > 0 ? 'text-caspian' : 'text-ink'}`}
+          className={`text-base font-semibold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}
         >
           {formatMoney(row.amountMinor, row.currency)}
         </span>
         {showDisplay && (
-          <span className="text-sm text-ink/65">{formatMoney(row.displayMinor!, currency)}</span>
+          <span className="text-sm text-ink/72">{formatMoney(row.displayMinor!, currency)}</span>
         )}
       </span>
     </button>

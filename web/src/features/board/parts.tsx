@@ -18,7 +18,7 @@ export function Section({ title, aside, busy = false, children }: SectionProps) 
         <h2 id={titleId} className="text-lg font-semibold text-ink">
           {title}
         </h2>
-        {aside && <p className="num text-sm text-ink/65">{aside}</p>}
+        {aside && <p className="num text-sm text-ink/72">{aside}</p>}
       </div>
       {children}
     </section>
@@ -56,7 +56,7 @@ export function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
         type="button"
         onClick={onRetry}
         disabled={retrying}
-        className="min-h-11 rounded-full border border-caspian/60 px-4 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60"
+        className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
       >
         {retrying ? 'Trying…' : 'Try again'}
       </button>

@@ -62,12 +62,12 @@ export function DaysPage() {
           <h2 className="min-w-0 text-center text-2xl font-semibold tracking-tight text-ink">
             {formatDayHeading(date)}
             {relative && (
-              <span className="block text-base font-medium text-ink/65">{relative}</span>
+              <span className="block text-base font-medium text-ink/72">{relative}</span>
             )}
           </h2>
           <StepButton label="Next day" direction="next" onClick={() => go(addDays(date, 1))} />
         </div>
-        <label className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/65">
+        <label className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/72">
           Go to date
           {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
           <input
@@ -79,7 +79,7 @@ export function DaysPage() {
               // Only a day from the year 2000 on is one to show.
               if (picked && picked >= FIRST_DAY) go(picked);
             }}
-            className="num min-h-11 rounded-xl border border-caspian/60 bg-surface px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-caspian"
+            className="num min-h-11 rounded-xl border border-teal/60 bg-white px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
           />
         </label>
       </div>
@@ -102,7 +102,7 @@ function StepButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-12 shrink-0 place-items-center rounded-full text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+      className="grid size-12 shrink-0 place-items-center rounded-full text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
     >
       <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
         <path
@@ -162,7 +162,7 @@ function DayContent({
 
   return (
     <>
-      {hint && <p className="px-2 py-3 text-base text-ink/65">{hint}</p>}
+      {hint && <p className="px-2 py-3 text-base text-ink/72">{hint}</p>}
       {carried.length > 0 && (
         <ul>
           {carried.map((item) => (
@@ -267,7 +267,7 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#F4F8F7' }}
+      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#FFFFFF' }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
       className="relative flex items-center rounded-xl"
     >
@@ -283,7 +283,7 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       <div
         role="group"
         aria-label={item.text}
-        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-surface p-0.5 shadow-sm not-focus-within:sr-only"
+        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 shadow-sm not-focus-within:sr-only"
       >
         <MoveButton
           label="Move up"
@@ -301,7 +301,7 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       <span
         aria-hidden="true"
         onPointerDown={(event) => controls.start(event)}
-        className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-caspian/60 active:cursor-grabbing"
+        className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-teal/60 active:cursor-grabbing"
       >
         <svg viewBox="0 0 20 20" className="size-5" fill="currentColor">
           {[5, 10, 15].map((y) => (
@@ -333,7 +333,7 @@ function MoveButton({
       aria-label={label}
       disabled={disabled}
       onClick={onClick}
-      className="grid size-9 place-items-center rounded-full text-caspian outline-offset-1 focus-visible:outline-2 focus-visible:outline-caspian enabled:active:bg-caspian/10 disabled:text-caspian/30"
+      className="grid size-9 place-items-center rounded-full text-teal outline-offset-1 focus-visible:outline-2 focus-visible:outline-teal enabled:active:bg-teal/10 disabled:text-teal/30"
     >
       <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
         <path

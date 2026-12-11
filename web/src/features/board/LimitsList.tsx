@@ -1,8 +1,7 @@
 import { lastDayOfMonth, type DisplayCurrency, type LimitView } from '@board/shared';
+import { LimitBar } from '../../components/LimitBar';
 import { RollingNumber } from '../../components/RollingNumber';
-import { WovenBar } from '../../components/WovenBar';
 import { formatDay, formatSpentOfLimit } from '../../lib/format';
-import { useKnitOnce } from '../../lib/useKnitOnce';
 import { Section } from './parts';
 
 type LimitsListProps = {
@@ -13,18 +12,18 @@ type LimitsListProps = {
   month: string;
 };
 
-/** A woven bar per category limit, closed off by what is left to spend this month. */
+/** A bar per category limit, closed off by what is left to spend this month. */
 export function LimitsList({ limits, leftToSpendMinor, currency, month }: LimitsListProps) {
   const lastDay = formatDay(`${month}-${lastDayOfMonth(month)}`);
 
   return (
     <Section title="Limits">
       {limits.length === 0 ? (
-        <p className="px-2 py-3 text-base text-ink/65">No limits set. Add one in Settings.</p>
+        <p className="px-2 py-3 text-base text-ink/72">No limits set. Add one in Settings.</p>
       ) : (
         <>
           <LimitBars limits={limits} />
-          <div className="mx-2 mt-7 flex items-baseline justify-between gap-4 border-t border-caspian/20 pt-4">
+          <div className="mx-2 mt-7 flex items-baseline justify-between gap-4 border-t border-teal/20 pt-4">
             <span className="text-base text-ink">{`Left to spend until ${lastDay}`}</span>
             <RollingNumber
               minor={leftToSpendMinor}
@@ -42,12 +41,10 @@ export function LimitsList({ limits, leftToSpendMinor, currency, month }: Limits
 
 /*
  * The spent and limit amounts are written out beside each bar, so the state never rests on colour
- * alone (saffron is hard to tell apart for some people). The bar carries the same words for screen
+ * alone (amber is hard to tell apart for some people). The bar carries the same words for screen
  * readers, so the visible line is hidden from them.
  */
 function LimitBars({ limits }: { limits: LimitView[] }) {
-  const knit = useKnitOnce();
-
   return (
     <ul className="mt-3 flex flex-col gap-5 px-2">
       {limits.map((limit) => {
@@ -64,12 +61,7 @@ function LimitBars({ limits }: { limits: LimitView[] }) {
                 {amounts}
               </span>
             </div>
-            <WovenBar
-              spentMinor={limit.spentMinor}
-              limitMinor={limit.limitMinor}
-              knit={knit}
-              label={`${limit.name} ${amounts}`}
-            />
+            <LimitBar spentMinor={limit.spentMinor} limitMinor={limit.limitMinor} label={`${limit.name} ${amounts}`} />
           </li>
         );
       })}
@@ -85,7 +77,7 @@ export function LimitsSkeleton() {
         {['44%', '30%'].map((width) => (
           <div key={width}>
             <div className="mb-2.5 h-3 rounded-full bg-ink/8" style={{ width }} />
-            <div className="h-3 rounded-[3px] bg-ink/8" />
+            <div className="h-2.5 rounded-full bg-ink/8" />
           </div>
         ))}
       </div>

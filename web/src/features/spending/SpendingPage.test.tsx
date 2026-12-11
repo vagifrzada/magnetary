@@ -110,14 +110,13 @@ describe('SpendingPage: by category', () => {
     );
   });
 
-  it('draws plain bars, not the woven motif', async () => {
+  it('draws plain bars, not progress bars', async () => {
     mockApi(routes());
     renderSpending();
 
     const section = await findCategories();
     await within(section).findByRole('list', { name: 'Spending by category' });
     expect(within(section).queryByRole('progressbar')).not.toBeInTheDocument();
-    expect(section.querySelector('.woven')).toBeNull();
   });
 
   it('lists the months from newest to oldest and shows the one picked', async () => {

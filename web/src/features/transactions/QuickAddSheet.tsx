@@ -98,7 +98,7 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
       );
     }
     return (
-      <p aria-busy="true" className="py-2 text-base text-ink/65">
+      <p aria-busy="true" className="py-2 text-base text-ink/72">
         Loading…
       </p>
     );
@@ -111,7 +111,7 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
         <Link
           to="/accounts"
           onClick={onClose}
-          className="inline-flex min-h-11 items-center rounded-full bg-caspian px-5 text-base font-semibold text-surface outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+          className="inline-flex min-h-11 items-center rounded-full bg-teal px-5 text-base font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
         >
           Go to Accounts
         </Link>
@@ -287,7 +287,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
       <div
         role="group"
         aria-label="Type"
-        className="grid grid-cols-2 rounded-full bg-seaglass p-0.5"
+        className="grid grid-cols-2 rounded-full bg-mist p-0.5"
       >
         {(['expense', 'income'] as const).map((option) => (
           <button
@@ -295,7 +295,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
             type="button"
             aria-pressed={kind === option}
             onClick={() => changeKind(option)}
-            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian aria-pressed:bg-caspian aria-pressed:text-surface"
+            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal aria-pressed:bg-teal aria-pressed:text-white"
           >
             {option === 'expense' ? 'Expense' : 'Income'}
           </button>
@@ -346,7 +346,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
           aria-expanded={moreOpen}
           aria-controls={moreId}
           onClick={() => setMoreOpen((value) => !value)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-base font-medium text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-base font-medium text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
         >
           More
           <svg
@@ -405,7 +405,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
         Save stays in reach at the foot of the sheet while the fields above scroll under it. The
         sheet's bottom padding is covered too, so nothing peeks out below the button.
       */}
-      <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-surface px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-surface">
+      <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-white px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-white">
         <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON_CLASS}>
           {create.isPending ? 'Saving…' : 'Save'}
         </button>

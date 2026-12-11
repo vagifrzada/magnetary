@@ -44,13 +44,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           {toast && (
             <motion.div
               key={toast.id}
-              className="col-start-1 row-start-1 flex max-w-full items-center gap-2.5 rounded-full bg-caspian py-2.5 pr-5 pl-4 text-sm font-medium text-white shadow-lg"
+              className="col-start-1 row-start-1 flex max-w-full items-center gap-2.5 rounded-full bg-ink py-2.5 pr-5 pl-4 text-sm font-medium text-white"
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 6 }}
               transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
             >
-              <span aria-hidden="true" className="size-1.5 shrink-0 rotate-45 bg-saffron" />
+              <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-butter" />
               {toast.message}
             </motion.div>
           )}

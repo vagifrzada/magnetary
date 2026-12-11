@@ -71,7 +71,7 @@ export function foldCategories(
 }
 
 /**
- * Caspian tinted toward the page surface, one hue and lightness falling in even steps (checked with the
+ * Teal tinted toward white, one hue and lightness falling in even steps (checked with the
  * dataviz ordinal validator against #F4F8F7: monotone, steps over 0.06 L, lightest 2.1:1). The last slot is "Other".
  */
 export const CATEGORY_COLORS = [

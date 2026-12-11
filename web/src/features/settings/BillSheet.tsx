@@ -54,7 +54,7 @@ function BillBody({ bill, onDone }: { bill: BillView | null; onDone: () => void 
         retrying={categories.isFetching}
       />
     ) : (
-      <p className="text-base text-ink/65">Loading your categories…</p>
+      <p className="text-base text-ink/72">Loading your categories…</p>
     );
   }
   return <BillForm bill={bill} categories={categories.data} onDone={onDone} />;
@@ -298,7 +298,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
             <span id={activeLabelId} className="block text-base font-medium text-ink">
               Active
             </span>
-            <span id={activeHintId} className="block text-sm text-ink/65">
+            <span id={activeHintId} className="block text-sm text-ink/72">
               Paused bills stay out of the monthly checklist.
             </span>
           </span>
@@ -313,9 +313,9 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
           />
           <span
             aria-hidden="true"
-            className="relative h-8 w-14 shrink-0 rounded-full border border-caspian/55 bg-surface transition-colors group-has-[:checked]:border-caspian group-has-[:checked]:bg-caspian group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-caspian"
+            className="relative h-8 w-14 shrink-0 rounded-full border border-teal/55 bg-white transition-colors group-has-[:checked]:border-teal group-has-[:checked]:bg-teal group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-teal"
           >
-            <span className="absolute top-0.5 left-0.5 size-6 rounded-full bg-caspian transition-transform group-has-[:checked]:translate-x-6 group-has-[:checked]:bg-surface" />
+            <span className="absolute top-0.5 left-0.5 size-6 rounded-full bg-teal transition-transform group-has-[:checked]:translate-x-6 group-has-[:checked]:bg-white" />
           </span>
         </label>
       )}

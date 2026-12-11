@@ -9,7 +9,7 @@ export function CurrencySwitch() {
     <div
       role="group"
       aria-label="Display currency"
-      className="inline-flex rounded-full bg-caspian/10 p-0.5"
+      className="inline-flex rounded-full bg-white p-0.5"
     >
       {DISPLAY_CURRENCIES.map((option) => {
         const active = option === currency;
@@ -19,14 +19,14 @@ export function CurrencySwitch() {
             type="button"
             aria-pressed={active}
             onClick={() => setCurrency(option)}
-            className={`relative min-h-11 rounded-full px-3.5 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian ${
-              active ? 'text-surface' : 'text-caspian'
+            className={`relative min-h-11 rounded-full px-3.5 text-sm font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
+              active ? 'text-white' : 'text-ink'
             }`}
           >
             {active && (
               <motion.span
                 layoutId="currency-pill"
-                className="absolute inset-0 rounded-full bg-caspian"
+                className="absolute inset-0 rounded-full bg-ink"
                 transition={{ type: 'spring', duration: 0.35, bounce: 0.15 }}
               />
             )}

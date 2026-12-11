@@ -80,7 +80,7 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectPhoneLayout(page);
   });
 
-  await test.step('set a 500 AZN Groceries limit and see a woven bar on the board', async () => {
+  await test.step('set a 500 AZN Groceries limit and see a limit bar on the board', async () => {
     await goTo(page, 'Settings');
     await page.getByRole('button', { name: 'Edit Groceries' }).click();
     const sheet = page.getByRole('dialog', { name: 'Edit category' });
@@ -100,10 +100,6 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     const bar = page.getByRole('progressbar', { name: 'Groceries 12.50 / 500.00 ₼' });
     await expect(bar).toHaveAttribute('data-state', 'ok');
     await expect(bar).toHaveAttribute('aria-valuenow', '3');
-    await expect(bar.locator('.woven').first()).toHaveCSS(
-      'mask-image',
-      /^url\("data:image\/svg\+xml/,
-    );
     await bar.scrollIntoViewIfNeeded();
     await shot('07-board-limit');
   });

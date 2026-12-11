@@ -12,7 +12,7 @@ type TokenListProps = {
 };
 
 const ROW_BUTTON =
-  'min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-caspian outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10 disabled:opacity-60';
+  'min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
 
 /** The tokens a wallet shows, then a closed fold with the ones it hides. */
 export function TokenList({ tokens, currency }: TokenListProps) {
@@ -40,7 +40,7 @@ export function TokenList({ tokens, currency }: TokenListProps) {
       {shown.length > 0 ? (
         <ul>{shown.map(row)}</ul>
       ) : (
-        <p className="px-2 text-base text-ink/65">No tokens to show yet.</p>
+        <p className="px-2 text-base text-ink/72">No tokens to show yet.</p>
       )}
       {hidden.length > 0 && (
         <ArchivedGroup count={hidden.length} label="Hidden tokens">
@@ -66,11 +66,11 @@ function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-medium text-ink">{title}</p>
-          <p className="truncate text-sm text-ink/65">{CHAIN_NAMES[token.chain]}</p>
+          <p className="truncate text-sm text-ink/72">{CHAIN_NAMES[token.chain]}</p>
         </div>
         <div className="max-w-[45%] min-w-0 shrink-0 text-right">
           <p className="num truncate text-base text-ink">{formatTokenAmount(token.amount)}</p>
-          <p className="num truncate text-sm text-ink/65">
+          <p className="num truncate text-sm text-ink/72">
             {token.valueMinor === null ? '—' : <RollingNumber minor={token.valueMinor} currency={currency} />}
           </p>
         </div>

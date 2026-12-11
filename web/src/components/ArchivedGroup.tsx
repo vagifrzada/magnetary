@@ -20,12 +20,12 @@ export function ArchivedGroup({ count, label = 'Archived', children }: ArchivedG
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex min-h-12 w-full items-center gap-2 px-2 text-left text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian"
+        className="flex min-h-12 w-full items-center gap-2 px-2 text-left text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
       >
         <svg
           aria-hidden="true"
           viewBox="0 0 20 20"
-          className={`size-4 shrink-0 text-caspian transition-transform ${open ? 'rotate-90' : ''}`}
+          className={`size-4 shrink-0 text-teal transition-transform ${open ? 'rotate-90' : ''}`}
         >
           <path
             d="m7 4 6 6-6 6"

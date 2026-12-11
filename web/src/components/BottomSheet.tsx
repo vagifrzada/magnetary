@@ -140,7 +140,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={keepTabInside}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-3xl bg-surface text-ink shadow-[0_-12px_40px_-12px_rgb(20_33_43/0.35)] focus:outline-none"
+        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[26px] bg-white text-ink focus:outline-none"
         initial={{ y: '100%' }}
         animate={{ y: 0 }}
         exit={{
@@ -170,7 +170,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="-mr-2 grid size-11 place-items-center rounded-full text-ink/70 outline-offset-2 focus-visible:outline-2 focus-visible:outline-caspian active:bg-caspian/10"
+            className="-mr-2 grid size-11 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
               <path
