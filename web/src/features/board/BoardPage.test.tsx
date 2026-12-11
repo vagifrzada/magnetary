@@ -215,7 +215,7 @@ describe('BoardPage loading and errors', () => {
         boardRoutes({
           [URLS.boardUsd]: response,
           [URLS.day]: day.route,
-          'PATCH /api/day-items/item-gym': () => {
+          'PATCH /api/checklist/day-items/item-gym': () => {
             day.tick('item-gym', true);
             return jsonResponse(200, {
               id: 'item-gym',
@@ -246,7 +246,7 @@ describe('BoardPage loading and errors', () => {
 
       await user.click(within(today).getByRole('checkbox', { name: 'Gym' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/day-items/item-gym')).toEqual([
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
         { done: true, on: TODAY },
       ]);
       await waitFor(() =>
@@ -306,7 +306,7 @@ describe('BoardPage loading and errors', () => {
     const fetchMock = mockApi(
       boardRoutes({
         [URLS.day]: day.route,
-        'PATCH /api/day-items/item-gym': () => {
+        'PATCH /api/checklist/day-items/item-gym': () => {
           day.tick('item-gym', true);
           return jsonResponse(200, { id: 'item-gym', text: 'Gym', done: true, carriedFrom: null });
         },

@@ -6,7 +6,6 @@ import { requireAuth } from './auth/sessions';
 import { billsRouter } from './bills/routes';
 import { boardRouter } from './board/routes';
 import type { Clock } from './clock';
-import { daysRouter } from './days/routes';
 import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
 import { serverModules } from './modules';
@@ -45,7 +44,6 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
 
   // Everything else under /api needs a session.
   app.use('/api', requireAuth(deps));
-  app.use('/api', daysRouter(deps));
   app.use('/api/bills', billsRouter(deps));
   app.use('/api/board', boardRouter(deps));
   app.use('/api', reportsRouter(deps));

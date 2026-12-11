@@ -11,8 +11,7 @@ export function useReorderDay(date: string) {
   const client = useQueryClient();
   const key = queryKeys.day(date);
   return useMutation({
-    mutationFn: (ids: string[]) =>
-      api<void>(`/api/days/${date}/reorder`, { method: 'POST', body: { ids } }),
+    mutationFn: (ids: string[]) => api<void>(`/api/checklist/days/${date}/reorder`, { method: 'POST', body: { ids } }),
     onMutate: async (ids) => {
       await client.cancelQueries({ queryKey: key });
       const previous = client.getQueryData<DayView>(key);

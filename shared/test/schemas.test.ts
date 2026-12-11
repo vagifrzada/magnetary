@@ -5,17 +5,14 @@ import {
   BillPay,
   BoardQuery,
   ChecklistQuery,
-  DayItemCreate,
-  DayItemPatch,
   IsoDate,
   LoginBody,
   MoneyString,
   Month,
-  NoteBody,
   PositiveMoneyString,
-  ReorderBody,
   SpendingQuery,
 } from '../src/schemas';
+import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
 import {
   AccountCreate,
   AccountPatch,

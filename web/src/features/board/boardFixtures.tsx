@@ -163,9 +163,9 @@ export function aznBoardView(): BoardView {
 export const URLS = {
   boardUsd: 'GET /api/board?currency=USD',
   boardAzn: 'GET /api/board?currency=AZN',
-  day: `GET /api/days/${TODAY}`,
-  addItem: `POST /api/days/${TODAY}/items`,
-  note: `PUT /api/days/${TODAY}/note`,
+  day: `GET /api/checklist/days/${TODAY}`,
+  addItem: `POST /api/checklist/days/${TODAY}/items`,
+  note: `PUT /api/checklist/days/${TODAY}/note`,
   checklist: `GET /api/bills/checklist?month=${MONTH}`,
   accounts: 'GET /api/money/accounts',
 } as const;

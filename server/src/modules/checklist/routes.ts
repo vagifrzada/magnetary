@@ -1,33 +1,22 @@
-import {
-  DayItemCreate,
-  DayItemPatch,
-  IsoDate,
-  NoteBody,
-  ReorderBody,
-  type DayItemView,
-  type DayView,
-} from '@board/shared';
-import { eq, lte, sql } from 'drizzle-orm';
+import { DayItemCreate, DayItemPatch, IsoDate, NoteBody, ReorderBody, type DayItemView } from '@board/shared';
+import { eq, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
-import { dayItems, dayNotes } from '../db/schema';
-import { HttpError } from '../errors';
-import { dayView } from './dayview';
+import { HttpError } from '../../errors';
+import type { ModuleDeps } from '../types';
+import { dayItems, dayNotes } from './schema';
+import { dayFor } from './service';
 
 const Uuid = z.uuid();
 
-/** Mounted at /api; owns /days/... and /day-items/... */
-export function daysRouter(deps: AppDeps): Router {
+/** Mounted at /api/checklist; owns /days/... and /day-items/... */
+export function checklistRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
 
   router.get('/days/:date', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
-    const items = await db.select().from(dayItems).where(lte(dayItems.createdFor, date));
-    const [note] = await db.select().from(dayNotes).where(eq(dayNotes.date, date));
-    const body: DayView = { date, items: dayView(items, date, clock.today()), note: note?.body ?? '' };
-    res.json(body);
+    res.json(await dayFor(db, date, clock.today()));
   });
 
   router.post('/days/:date/items', async (req, res) => {

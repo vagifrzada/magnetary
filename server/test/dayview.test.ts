@@ -1,6 +1,6 @@
 import type { DayItemView } from '@board/shared';
 import { describe, expect, it } from 'vitest';
-import { dayView, type DayItem } from '../src/days/dayview';
+import { dayView, type DayItem } from '../src/modules/checklist/dayview';
 
 const items: DayItem[] = [
   { id: 'a', createdFor: '2026-12-05', text: 'Renew domain', completedOn: null, position: 0 },

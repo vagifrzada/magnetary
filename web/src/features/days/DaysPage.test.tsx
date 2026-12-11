@@ -32,7 +32,7 @@ function day(date: string, items: DayItemView[] = [], note = ''): DayView {
   return { date, items, note };
 }
 
-const dayUrl = (date: string) => `GET /api/days/${date}`;
+const dayUrl = (date: string) => `GET /api/checklist/days/${date}`;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -203,7 +203,7 @@ describe('DaysPage: which day', () => {
     expect(location()).toBe('/days');
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
-      '/api/days/2026-12-08',
+      '/api/checklist/days/2026-12-08',
     ]);
   });
 
@@ -317,7 +317,7 @@ describe('DaysPage: items', () => {
     const server = dayServer(day('2026-12-07', [CALL, GYM]));
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: server.route,
-      'PATCH /api/day-items/i-call': jsonResponse(200, { ...CALL, done: true }),
+      'PATCH /api/checklist/day-items/i-call': jsonResponse(200, { ...CALL, done: true }),
     });
     renderDays('/days?date=2026-12-07');
     const box = await screen.findByRole('checkbox', { name: 'Call supplier' });
@@ -326,7 +326,7 @@ describe('DaysPage: items', () => {
     await user.click(box);
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'PATCH /api/day-items/i-call')).toEqual([
+      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([
         { done: true, on: '2026-12-07' },
       ]),
     );
@@ -338,14 +338,14 @@ describe('DaysPage: items', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [{ ...CALL, done: true }])),
-      'PATCH /api/day-items/i-call': jsonResponse(200, CALL),
+      'PATCH /api/checklist/day-items/i-call': jsonResponse(200, CALL),
     });
     renderDays('/days?date=2026-12-07');
 
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'PATCH /api/day-items/i-call')).toEqual([
+      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([
         { done: false, on: '2026-12-07' },
       ]),
     );
@@ -364,7 +364,7 @@ describe('DaysPage: items', () => {
     const server = dayServer(day('2026-12-12'));
     const fetchMock = mockApi({
       [dayUrl('2026-12-12')]: server.route,
-      'POST /api/days/2026-12-12/items': jsonResponse(201, item('i-new', 'Buy flowers')),
+      'POST /api/checklist/days/2026-12-12/items': jsonResponse(201, item('i-new', 'Buy flowers')),
     });
     renderDays('/days?date=2026-12-12');
 
@@ -375,14 +375,14 @@ describe('DaysPage: items', () => {
     );
 
     expect(await screen.findByRole('checkbox', { name: 'Buy flowers' })).toBeInTheDocument();
-    expect(calls(fetchMock, 'POST /api/days/2026-12-12/items')).toEqual([{ text: 'Buy flowers' }]);
+    expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/items')).toEqual([{ text: 'Buy flowers' }]);
   });
 
   it('tells the owner when a tick fails and puts it back', async () => {
     const user = userEvent.setup();
     mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [CALL])),
-      'PATCH /api/day-items/i-call': jsonResponse(500, { error: 'internal' }),
+      'PATCH /api/checklist/day-items/i-call': jsonResponse(500, { error: 'internal' }),
     });
     renderDays('/days?date=2026-12-07');
 
@@ -401,7 +401,7 @@ describe('DaysPage: deleting', () => {
     const server = dayServer(day('2026-12-07', [CARRIED, CALL, GYM, PACK]));
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: server.route,
-      'DELETE /api/day-items/i-gym': () => {
+      'DELETE /api/checklist/day-items/i-gym': () => {
         server.set([CARRIED, CALL, PACK]);
         return jsonResponse(204);
       },
@@ -409,11 +409,11 @@ describe('DaysPage: deleting', () => {
     renderDays('/days?date=2026-12-07');
 
     await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(0);
+    expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(0);
     await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
     expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
-    expect(calls(fetchMock, 'DELETE /api/day-items/i-gym')).toHaveLength(1);
+    expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(1);
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
     await waitFor(() =>
       expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
@@ -426,11 +426,11 @@ describe('DaysPage: deleting', () => {
     const server = dayServer(day('2026-12-07', [CARRIED, CALL]));
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: server.route,
-      'DELETE /api/day-items/i-carried': () => {
+      'DELETE /api/checklist/day-items/i-carried': () => {
         server.set([CALL]);
         return jsonResponse(204);
       },
-      'DELETE /api/day-items/i-call': () => {
+      'DELETE /api/checklist/day-items/i-call': () => {
         server.set([]);
         return jsonResponse(204);
       },
@@ -446,8 +446,8 @@ describe('DaysPage: deleting', () => {
     await user.click(screen.getByRole('button', { name: 'Tap again to delete Call supplier' }));
 
     expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
-    expect(calls(fetchMock, 'DELETE /api/day-items/i-carried')).toHaveLength(1);
-    expect(calls(fetchMock, 'DELETE /api/day-items/i-call')).toHaveLength(1);
+    expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-carried')).toHaveLength(1);
+    expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-call')).toHaveLength(1);
   });
 });
 
@@ -458,7 +458,7 @@ describe('DaysPage: focus after deleting', () => {
       [dayUrl('2026-12-07')]: server.route,
       ...Object.fromEntries(
         items.map((one) => [
-          `DELETE /api/day-items/${one.id}`,
+          `DELETE /api/checklist/day-items/${one.id}`,
           () => {
             server.set(items.filter((other) => other.id !== one.id));
             return jsonResponse(204);
@@ -511,7 +511,7 @@ describe('DaysPage: the note', () => {
   it('saves an edited note of a past day to that day', async () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
-      'PUT /api/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
     });
     renderDays('/days?date=2026-12-07');
     const note = await screen.findByRole('textbox', { name: 'Note' });
@@ -521,7 +521,7 @@ describe('DaysPage: the note', () => {
     fireEvent.change(note, { target: { value: 'Parcel came late' } });
     await vi.advanceTimersByTimeAsync(600);
 
-    expect(calls(fetchMock, 'PUT /api/days/2026-12-07/note')).toEqual([
+    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([
       { body: 'Parcel came late' },
     ]);
   });
@@ -531,7 +531,7 @@ describe('DaysPage: the note', () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
       [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
-      'PUT /api/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
     });
     renderDays('/days?date=2026-12-07');
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), {
@@ -541,7 +541,7 @@ describe('DaysPage: the note', () => {
     await user.click(screen.getByRole('button', { name: 'Next day' }));
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'PUT /api/days/2026-12-07/note')).toEqual([{ body: 'Call back' }]),
+      expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([{ body: 'Call back' }]),
     );
     expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
   });
@@ -549,7 +549,7 @@ describe('DaysPage: the note', () => {
 
 describe('DaysPage: order', () => {
   const OWN = [CALL, GYM, PACK];
-  const reorderUrl = 'POST /api/days/2026-12-07/reorder';
+  const reorderUrl = 'POST /api/checklist/days/2026-12-07/reorder';
 
   function order() {
     return screen
@@ -655,7 +655,7 @@ describe('DaysPage: order', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12', [CALL, GYM])),
-      'POST /api/days/2026-12-12/reorder': jsonResponse(204),
+      'POST /api/checklist/days/2026-12-12/reorder': jsonResponse(204),
     });
     renderDays('/days?date=2026-12-12');
 
@@ -663,7 +663,7 @@ describe('DaysPage: order', () => {
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'POST /api/days/2026-12-12/reorder')).toEqual([
+      expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/reorder')).toEqual([
         { ids: ['i-gym', 'i-call'] },
       ]),
     );

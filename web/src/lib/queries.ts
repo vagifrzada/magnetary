@@ -45,7 +45,7 @@ export function useBoard(currency: DisplayCurrency) {
 export function useDay(date: string) {
   return useQuery({
     queryKey: queryKeys.day(date),
-    queryFn: () => api<DayView>(`/api/days/${date}`),
+    queryFn: () => api<DayView>(`/api/checklist/days/${date}`),
     placeholderData: undefined,
   });
 }
@@ -115,7 +115,7 @@ export function useAddDayItem(date: string) {
   const key = queryKeys.day(date);
   return useMutation({
     mutationFn: (text: string) =>
-      api<DayItemView>(`/api/days/${date}/items`, { method: 'POST', body: { text } }),
+      api<DayItemView>(`/api/checklist/days/${date}/items`, { method: 'POST', body: { text } }),
     onSuccess: (item) => {
       // A new item belongs to this day and is open, so it can join the list before the day reloads.
       client.setQueryData<DayView>(key, (day) => day && { ...day, items: [...day.items, item] });
@@ -133,7 +133,7 @@ export function useToggleDayItem(date: string) {
   const key = queryKeys.day(date);
   return useMutation({
     mutationFn: ({ id, done }: { id: string; done: boolean }) =>
-      api<DayItemView>(`/api/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
+      api<DayItemView>(`/api/checklist/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
     onMutate: ({ id, done }) =>
       changeCache<DayView>(client, key, (day) => ({
         ...day,
@@ -153,7 +153,7 @@ export function useDeleteDayItem() {
   return useMutation({
     mutationFn: async (id: string) => {
       try {
-        await api<void>(`/api/day-items/${id}`, { method: 'DELETE' });
+        await api<void>(`/api/checklist/day-items/${id}`, { method: 'DELETE' });
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 404)) throw error;
       }
@@ -171,8 +171,7 @@ export function useDeleteDayItem() {
 export function useSaveNote(date: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: string) =>
-      api<void>(`/api/days/${date}/note`, { method: 'PUT', body: { body } }),
+    mutationFn: (body: string) => api<void>(`/api/checklist/days/${date}/note`, { method: 'PUT', body: { body } }),
     onSuccess: () => refresh(client, queryKeys.day(date)),
   });
 }

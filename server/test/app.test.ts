@@ -16,9 +16,9 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['delete', `/api/money/transactions/${someId}`],
   ['post', '/api/money/transfers'],
   ['post', '/api/money/crypto-moves'],
-  ['get', '/api/days/2026-12-08'],
-  ['put', '/api/days/2026-12-08/note'],
-  ['patch', `/api/day-items/${someId}`],
+  ['get', '/api/checklist/days/2026-12-08'],
+  ['put', '/api/checklist/days/2026-12-08/note'],
+  ['patch', `/api/checklist/day-items/${someId}`],
   ['get', '/api/bills'],
   ['get', '/api/bills/checklist?month=2026-12'],
   ['post', `/api/bills/${someId}/pay`],
@@ -50,6 +50,19 @@ it('no longer answers the old money paths', async () => {
   const agent = await loggedInAgent(createApp(await testDeps()));
   for (const path of ['/api/accounts', '/api/categories', '/api/transactions', '/api/networth?currency=USD']) {
     const res = await agent.get(path);
+    expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
+  }
+});
+
+it('no longer answers /api/days/:date or /api/day-items/:id', async () => {
+  const agent = await loggedInAgent(createApp(await testDeps()));
+  for (const [method, path] of [
+    ['get', '/api/days/2026-12-08'],
+    ['put', '/api/days/2026-12-08/note'],
+    ['patch', `/api/day-items/${someId}`],
+    ['delete', `/api/day-items/${someId}`],
+  ] as const) {
+    const res = await agent[method](path).send({});
     expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
   }
 });

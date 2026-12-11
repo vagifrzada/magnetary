@@ -100,7 +100,7 @@ describe('TodayList', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.day]: day.route,
-          'PATCH /api/day-items/item-gym': () => {
+          'PATCH /api/checklist/day-items/item-gym': () => {
             day.tick('item-gym', true);
             // The answer for the item alone says nothing about the day, so the list reloads instead.
             return jsonResponse(200, {
@@ -116,7 +116,7 @@ describe('TodayList', () => {
 
       await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/day-items/item-gym')).toEqual([
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
         { done: true, on: TODAY },
       ]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
@@ -130,7 +130,7 @@ describe('TodayList', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.day]: day.route,
-          'PATCH /api/day-items/item-gym': () => patch.promise,
+          'PATCH /api/checklist/day-items/item-gym': () => patch.promise,
         }),
       );
       renderBoard();
@@ -153,7 +153,7 @@ describe('TodayList', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.day]: day.route,
-          'PATCH /api/day-items/item-domain': () => {
+          'PATCH /api/checklist/day-items/item-domain': () => {
             day.tick('item-domain', true);
             return jsonResponse(200, {
               id: 'item-domain',
@@ -168,7 +168,7 @@ describe('TodayList', () => {
 
       await user.click(await screen.findByRole('checkbox', { name: 'Renew domain' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/day-items/item-domain')).toEqual([
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-domain')).toEqual([
         { done: true, on: TODAY },
       ]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
@@ -183,7 +183,7 @@ describe('TodayList', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.day]: day.route,
-          'PATCH /api/day-items/item-call': () => {
+          'PATCH /api/checklist/day-items/item-call': () => {
             day.tick('item-call', false);
             return jsonResponse(200, {
               id: 'item-call',
@@ -198,7 +198,7 @@ describe('TodayList', () => {
 
       await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
-      expect(requestsTo(fetchMock, 'PATCH /api/day-items/item-call')).toEqual([
+      expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-call')).toEqual([
         { done: false, on: TODAY },
       ]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
@@ -211,7 +211,7 @@ describe('TodayList', () => {
     it('puts the tick back and says so when saving it fails', async () => {
       const user = userEvent.setup();
       mockApi(
-        boardRoutes({ 'PATCH /api/day-items/item-gym': jsonResponse(500, { error: 'internal' }) }),
+        boardRoutes({ 'PATCH /api/checklist/day-items/item-gym': jsonResponse(500, { error: 'internal' }) }),
       );
       renderBoard();
       const gym = await screen.findByRole('checkbox', { name: 'Gym' });
@@ -229,7 +229,7 @@ describe('TodayList', () => {
   });
 
   describe('deleting', () => {
-    const DELETE_GYM = 'DELETE /api/day-items/item-gym';
+    const DELETE_GYM = 'DELETE /api/checklist/day-items/item-gym';
 
     function deletingServer() {
       const day = dayServer();
@@ -240,7 +240,7 @@ describe('TodayList', () => {
             day.remove('item-gym');
             return jsonResponse(204);
           },
-          'DELETE /api/day-items/item-domain': () => {
+          'DELETE /api/checklist/day-items/item-domain': () => {
             day.remove('item-domain');
             return jsonResponse(204);
           },
@@ -278,7 +278,7 @@ describe('TodayList', () => {
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
-      expect(requestsTo(fetchMock, 'DELETE /api/day-items/item-domain')).toHaveLength(1);
+      expect(requestsTo(fetchMock, 'DELETE /api/checklist/day-items/item-domain')).toHaveLength(1);
       await waitFor(() =>
         expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
       );
