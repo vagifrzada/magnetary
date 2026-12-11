@@ -65,6 +65,16 @@ describe('current prices', () => {
     expect((await clientFor(() => edge).client.current([ETH])).get(ETH)).toBe(1500);
   });
 
+  it('drops a price that is zero or negative', async () => {
+    const coins = {
+      [ETH]: { price: 0, timestamp: 1, confidence: 0.99 },
+      [SOL]: { price: -3, timestamp: 1, confidence: 0.99 },
+      [SOLANA_USDC]: { price: 1, timestamp: 1, confidence: 0.99 },
+    };
+    const prices = await clientFor(() => ({ coins })).client.current([ETH, SOL, SOLANA_USDC]);
+    expect([...prices]).toEqual([[SOLANA_USDC, 1]]);
+  });
+
   it('chunks 250 ids into three current calls', async () => {
     const ids = Array.from({ length: 250 }, (_, i) => priceId('ethereum', `0x${i.toString(16).padStart(40, '0')}`));
     const { client, urls } = clientFor((url) => ({
@@ -129,6 +139,16 @@ describe('historical prices', () => {
     const prices = await clientFor(() => recorded).client.historical(requests);
     expect(prices.has(`${ETH}@${DAY_ONE}`)).toBe(false);
     expect(prices.get(`${ETH}@${DAY_TWO}`)).toBe(3627.68);
+  });
+
+  it('drops a point whose price is zero or negative', async () => {
+    const recorded = fixture('llama-batch-historical.json');
+    recorded.coins[ETH].prices[0].price = 0;
+    recorded.coins[ETH].prices[1].price = -5;
+    const prices = await clientFor(() => recorded).client.historical(requests);
+    expect(prices.has(`${ETH}@${DAY_ONE}`)).toBe(false);
+    expect(prices.has(`${ETH}@${DAY_TWO}`)).toBe(false);
+    expect(prices.get(`${SOL}@${DAY_TWO}`)).toBe(213.81);
   });
 
   it('matches each moment of one token to its own point', async () => {

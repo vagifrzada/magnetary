@@ -116,7 +116,8 @@ async function printHoldings(chain: Chain) {
   console.log(`\nHoldings (${holdings.length})`);
   for (const h of holdings) {
     const price = quotes.get(priceId(chain, h.token));
-    const value = price === undefined ? 'no price' : `${usd(usdMinorOf(h.amountRaw, h.decimals, price))} at $${price}`;
+    const minor = price === undefined ? null : usdMinorOf(h.amountRaw, h.decimals, price);
+    const value = minor === null ? 'no price' : `${usd(minor)} at $${price}`;
     console.log(`  ${h.symbol || '(no symbol)'}  ${rawToDecimal(h.amountRaw, h.decimals)}  ${value}  ${h.token}`);
   }
 }
@@ -136,7 +137,8 @@ async function printHistory(chain: Chain) {
   console.log(`\nLedger (${transfers.length} transfers)`);
   for (const t of transfers) {
     const price = quotes.get(`${priceId(chain, t.token)}@${t.at}`);
-    const value = price === undefined ? 'no price' : usd(usdMinorOf(t.amountRaw, t.decimals, price));
+    const minor = price === undefined ? null : usdMinorOf(t.amountRaw, t.decimals, price);
+    const value = minor === null ? 'no price' : usd(minor);
     console.log(
       `  ${t.at}  ${t.direction.padEnd(3)}  ${rawToDecimal(t.amountRaw, t.decimals)} ${t.symbol || t.token}  ${value}`,
     );

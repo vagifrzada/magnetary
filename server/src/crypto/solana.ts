@@ -26,6 +26,19 @@ export function heliusParse(text: string): unknown {
   );
 }
 
+const UNREADABLE = 'Helius sent a reply this app can’t read.';
+const MAX_DECIMALS = 255;
+
+/** A provider integer as a bigint: a digit string, or a safe integer. Anything else is not usable. */
+function integerOf(value: unknown): bigint | null {
+  if (typeof value === 'string' && /^\d+$/.test(value)) return BigInt(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  return null;
+}
+
+const isDecimals = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DECIMALS;
+
 type TokenBalance = { mint: string; owner?: string; uiTokenAmount: { amount: string; decimals: number } };
 
 /** A transaction from `getTransactionsForAddress` with `transactionDetails: 'full'` and `encoding: 'jsonParsed'`. */
@@ -47,11 +60,15 @@ export type SolanaTx = {
  * What a successful transaction moved into or out of `address`: its SOL change and one entry per token mint, by
  * balance difference. The fee is added back when the wallet paid it, because gas is not a transfer.
  */
-export function solanaLedger(tx: SolanaTx, address: string): ChainTransfer[] {
-  const { meta, blockTime } = tx;
-  if (!meta || meta.err != null || blockTime === null) return [];
-  const txId = tx.transaction.signatures[0]!;
-  const at = new Date(blockTime * 1000).toISOString();
+export function solanaLedger(tx: SolanaTx | null, address: string): ChainTransfer[] {
+  // A transaction this app can't read is skipped, not allowed to stop the whole history.
+  const meta = tx?.meta;
+  const txId = tx?.transaction?.signatures?.[0];
+  const keys = tx?.transaction?.message?.accountKeys;
+  if (!tx || !meta || meta.err != null || tx.blockTime === null || typeof txId !== 'string' || !Array.isArray(keys)) {
+    return [];
+  }
+  const at = new Date(tx.blockTime * 1000).toISOString();
   const entry = (token: string, symbol: string, decimals: number, delta: bigint): ChainTransfer[] =>
     delta === 0n
       ? []
@@ -68,21 +85,25 @@ export function solanaLedger(tx: SolanaTx, address: string): ChainTransfer[] {
           },
         ];
 
-  const keys = tx.transaction.message.accountKeys;
-  const index = keys.findIndex((key) => key.pubkey === address);
+  const index = keys.findIndex((key) => key?.pubkey === address);
   let nativeDelta = 0n;
   if (index >= 0) {
-    nativeDelta = BigInt(meta.postBalances[index]!) - BigInt(meta.preBalances[index]!);
-    if (index === 0) nativeDelta += BigInt(meta.fee);
+    const pre = integerOf(meta.preBalances?.[index]);
+    const post = integerOf(meta.postBalances?.[index]);
+    const fee = index === 0 ? integerOf(meta.fee) : 0n;
+    if (pre !== null && post !== null && fee !== null) nativeDelta = post - pre + fee;
   }
 
   const tokens = new Map<string, { delta: bigint; decimals: number }>();
-  const add = (balances: TokenBalance[] | undefined, sign: 1n | -1n) => {
-    for (const { mint, owner, uiTokenAmount } of balances ?? []) {
-      if (owner !== address) continue;
-      const known = tokens.get(mint) ?? { delta: 0n, decimals: uiTokenAmount.decimals };
-      known.delta += sign * BigInt(uiTokenAmount.amount);
-      tokens.set(mint, known);
+  const add = (balances: (TokenBalance | null)[] | undefined, sign: 1n | -1n) => {
+    for (const balance of balances ?? []) {
+      if (balance?.owner !== address || typeof balance.mint !== 'string') continue;
+      const amount = integerOf(balance.uiTokenAmount?.amount);
+      const decimals = balance.uiTokenAmount?.decimals;
+      if (amount === null || !isDecimals(decimals)) continue;
+      const known = tokens.get(balance.mint) ?? { delta: 0n, decimals };
+      known.delta += sign * amount;
+      tokens.set(balance.mint, known);
     }
   };
   add(meta.postTokenBalances, 1n);
@@ -97,10 +118,24 @@ export function solanaLedger(tx: SolanaTx, address: string): ChainTransfer[] {
 type Asset = {
   id: string;
   content?: { metadata?: { name?: string; symbol?: string } };
-  token_info: { symbol?: string; balance: string; decimals: number };
+  token_info?: { symbol?: string; balance?: unknown; decimals?: unknown } | null;
 };
-type AssetsResult = { items: Asset[]; nativeBalance?: { lamports: string } };
-type HistoryResult = { data: SolanaTx[]; paginationToken: string | null };
+type AssetsResult = { items?: (Asset | null)[]; nativeBalance?: { lamports?: unknown } };
+type HistoryResult = { data?: (SolanaTx | null)[]; paginationToken?: string | null };
+
+/** A fungible asset as a holding, or null when it has no token info, no whole-number balance or no usable decimals. */
+function holdingOf(asset: Asset | null): Holding | null {
+  const info = asset?.token_info;
+  const balance = integerOf(info?.balance);
+  if (!asset || typeof asset.id !== 'string' || !info || balance === null || !isDecimals(info.decimals)) return null;
+  return {
+    token: asset.id,
+    symbol: info.symbol ?? asset.content?.metadata?.symbol ?? '',
+    name: asset.content?.metadata?.name ?? '',
+    decimals: info.decimals,
+    amountRaw: balance.toString(),
+  };
+}
 
 export type SolanaProviderDeps = {
   fetchImpl: typeof fetch;
@@ -147,8 +182,8 @@ export function createSolanaProvider({
   }
 
   async function holdings(address: string, _chain: Chain): Promise<Holding[]> {
-    const assets: Asset[] = [];
-    let lamports: string | undefined;
+    const assets: Holding[] = [];
+    let lamports: bigint | null = null;
     for (let page = 1; ; page++) {
       const result = await call<AssetsResult>(
         'searchAssets',
@@ -161,15 +196,20 @@ export function createSolanaProvider({
         },
         dasLimiter,
       );
-      if (page === 1) lamports = result.nativeBalance?.lamports;
-      assets.push(...result.items);
+      if (!Array.isArray(result.items)) throw new ProviderError(UNREADABLE);
+      if (page === 1) lamports = integerOf(result.nativeBalance?.lamports);
+      for (const asset of result.items) {
+        const holding = holdingOf(asset);
+        if (holding) assets.push(holding);
+      }
       if (result.items.length < ASSETS_PAGE_SIZE) break;
     }
     // Whether the server honours `showNativeBalance` is unverified, so ask for the balance directly when it is missing.
-    lamports ??= (await call<{ value: string }>('getBalance', [address], rpcLimiter)).value;
+    lamports ??= integerOf((await call<{ value?: unknown }>('getBalance', [address], rpcLimiter)).value);
+    if (lamports === null) throw new ProviderError(UNREADABLE);
 
     const sol: Holding[] =
-      BigInt(lamports) === 0n
+      lamports === 0n
         ? []
         : [
             {
@@ -177,19 +217,10 @@ export function createSolanaProvider({
               symbol: NATIVE_SYMBOL.solana,
               name: 'Solana',
               decimals: SOL_DECIMALS,
-              amountRaw: BigInt(lamports).toString(),
+              amountRaw: lamports.toString(),
             },
           ];
-    return [
-      ...sol,
-      ...assets.map((asset) => ({
-        token: asset.id,
-        symbol: asset.token_info.symbol ?? asset.content?.metadata?.symbol ?? '',
-        name: asset.content?.metadata?.name ?? '',
-        decimals: asset.token_info.decimals,
-        amountRaw: String(asset.token_info.balance),
-      })),
-    ];
+    return [...sol, ...assets];
   }
 
   async function historyPage(address: string, _chain: Chain, cursor: string | null) {
@@ -213,10 +244,11 @@ export function createSolanaProvider({
       [address, config],
       rpcLimiter,
     );
+    if (!Array.isArray(data)) throw new ProviderError(UNREADABLE);
     const transfers = data.flatMap((tx) => solanaLedger(tx, address));
     if (paginationToken) return { transfers, cursor: `page:${paginationToken}`, done: false };
-    const last = data.at(-1);
-    return { transfers, cursor: last ? `slot:${last.slot}` : cursor, done: true };
+    const slot = data.at(-1)?.slot;
+    return { transfers, cursor: Number.isSafeInteger(slot) ? `slot:${slot}` : cursor, done: true };
   }
 
   return { holdings, historyPage };

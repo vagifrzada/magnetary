@@ -12,6 +12,7 @@ const MAX_HISTORY_PAGES = 50;
 /** Most transfers or token ids priced in one call. */
 const PRICE_BATCH = 100;
 const GENERIC_ERROR = 'Couldn’t sync. Try again later.';
+const STUCK_ERROR = 'The provider’s history stopped moving forward. Try again later.';
 
 export type SyncProviders = { solana: ChainProvider; evm: ChainProvider };
 
@@ -54,9 +55,10 @@ export async function refreshPrices(db: Db, prices: PriceClient): Promise<void> 
       if (!chunk.has(id)) continue;
       const price = quotes.get(id);
       if (price === undefined) continue;
+      const valueUsdMinor = usdMinorOf(row.amountRaw, row.decimals, price);
       await db
         .update(walletTokens)
-        .set({ priceUsd: price, valueUsdMinor: usdMinorOf(row.amountRaw, row.decimals, price) })
+        .set({ priceUsd: valueUsdMinor === null ? null : price, valueUsdMinor })
         .where(
           and(
             eq(walletTokens.walletId, row.walletId),
@@ -67,6 +69,14 @@ export async function refreshPrices(db: Db, prices: PriceClient): Promise<void> 
         );
     }
   }
+}
+
+/**
+ * Puts the chains a crash left in `syncing` back to `queued`. Nothing else resets them, and a `syncing` chain keeps
+ * Refresh disabled. A database update only, so it is safe to run whatever `BOARD_JOBS` says.
+ */
+export async function requeueInterruptedSyncs(db: Db): Promise<void> {
+  await db.update(walletChains).set({ status: 'queued' }).where(eq(walletChains.status, 'syncing'));
 }
 
 export function createSyncQueue({
@@ -89,12 +99,14 @@ export function createSyncQueue({
     const updatedAt = clock.now();
     const rows = holdings.map((holding) => {
       const price = quotes.get(priceId(chain, holding.token));
+      // A value too large to store makes the token unpriced, not the whole chain a failure.
+      const valueUsdMinor = price === undefined ? null : usdMinorOf(holding.amountRaw, holding.decimals, price);
       return {
         walletId,
         chain,
         ...holding,
-        priceUsd: price ?? null,
-        valueUsdMinor: price === undefined ? null : usdMinorOf(holding.amountRaw, holding.decimals, price),
+        priceUsd: valueUsdMinor === null ? null : price!,
+        valueUsdMinor,
         updatedAt,
       };
     });
@@ -127,7 +139,8 @@ export function createSyncQueue({
 
   /**
    * Stores history page by page, saving the cursor with each page, until the provider is caught up or the page limit.
-   * Returns whether it is caught up.
+   * Returns whether it is caught up. A page that is not done but leaves no new cursor is no progress and throws, so a
+   * provider that repeats itself ends in `error` instead of queuing the wallet again forever.
    */
   async function syncHistory(
     provider: ChainProvider,
@@ -139,6 +152,8 @@ export function createSyncQueue({
     let cursor = startCursor;
     for (let page = 0; page < MAX_HISTORY_PAGES; page++) {
       const result = await provider.historyPage(address, chain, cursor);
+      // Checked before anything is stored, so a page with no cursor cannot wipe the saved position.
+      if (!result.done && (result.cursor === null || result.cursor === cursor)) throw new ProviderError(STUCK_ERROR);
       const transfers = await withSymbols(walletId, chain, result.transfers);
       await db.transaction(async (tx) => {
         if (transfers.length > 0) {
@@ -182,13 +197,10 @@ export function createSyncQueue({
       await db.transaction(async (tx) => {
         for (const t of batch) {
           const price = quotes.get(keyOf(t));
+          const usdMinor = price === undefined ? null : usdMinorOf(t.amountRaw, t.decimals, price);
           await tx
             .update(walletTransfers)
-            .set(
-              price === undefined
-                ? { priceStatus: 'missing' }
-                : { priceStatus: 'priced', usdMinor: usdMinorOf(t.amountRaw, t.decimals, price) },
-            )
+            .set(usdMinor === null ? { priceStatus: 'missing' } : { priceStatus: 'priced', usdMinor })
             .where(eq(walletTransfers.id, t.id));
         }
       });
@@ -198,10 +210,12 @@ export function createSyncQueue({
   /** Returns whether a chain stopped at the page limit with history left, so the wallet needs another run. */
   async function syncWallet(walletId: string): Promise<boolean> {
     const [wallet] = await db
-      .select({ family: wallets.family, address: wallets.address })
+      .select({ family: wallets.family, address: wallets.address, archived: accounts.archived })
       .from(wallets)
+      .innerJoin(accounts, eq(accounts.id, wallets.accountId))
       .where(eq(wallets.accountId, walletId));
-    if (!wallet) return false;
+    // An archived wallet that was queued before it was archived is left as it is.
+    if (!wallet || wallet.archived) return false;
     const provider = wallet.family === 'solana' ? providers.solana : providers.evm;
     const rows = (await db.select().from(walletChains).where(eq(walletChains.walletId, walletId))).sort(
       (a, b) => CHAINS.indexOf(a.chain) - CHAINS.indexOf(b.chain),
@@ -218,7 +232,7 @@ export function createSyncQueue({
         if (!caughtUp) more = true;
       } catch (error) {
         const message = messageOf(error);
-        if (message === GENERIC_ERROR) log(`[sync] ${chain} sync failed`, error);
+        if (message === GENERIC_ERROR) log(`[sync] wallet ${walletId} ${chain} sync failed`, error);
         await setChain(walletId, chain, { status: 'error', error: message });
       }
     }

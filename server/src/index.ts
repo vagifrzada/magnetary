@@ -6,7 +6,7 @@ import { createEvmProvider } from './crypto/evm';
 import { createLimiter } from './crypto/http';
 import { createPriceClient } from './crypto/prices';
 import { createSolanaProvider } from './crypto/solana';
-import { createSyncQueue } from './crypto/sync';
+import { createSyncQueue, requeueInterruptedSyncs } from './crypto/sync';
 import { createDb, runMigrations } from './db/client';
 import { seedDefaults } from './db/seed';
 import { startJobs, withTimeout } from './jobs';
@@ -23,6 +23,8 @@ const { db } = createDb(config.databaseUrl);
 await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
 
 await seedDefaults(db);
+// A crash can leave a chain in `syncing`, and with BOARD_JOBS=off nothing else would reset it.
+await requeueInterruptedSyncs(db);
 
 // The timeout keeps a hung provider from stalling the sync queue, which runs one wallet at a time. The limiter intervals
 // stay well under the providers' free tiers.

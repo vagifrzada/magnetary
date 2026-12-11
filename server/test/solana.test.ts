@@ -136,6 +136,49 @@ describe('holdings', () => {
     expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([]);
   });
 
+  it('skips an asset it cannot read and keeps the rest', async () => {
+    const good = {
+      id: 'good',
+      content: { metadata: { symbol: 'GOOD', name: 'Good' } },
+      token_info: { balance: 5, decimals: 2 },
+    };
+    const items = [
+      { id: 'noInfo', content: { metadata: { symbol: 'NOINFO' } } },
+      { id: 'nullInfo', token_info: null },
+      { id: 'noBalance', token_info: { decimals: 6 } },
+      { id: 'fractionBalance', token_info: { balance: 1.5, decimals: 6 } },
+      { id: 'textBalance', token_info: { balance: 'lots', decimals: 6 } },
+      { id: 'noDecimals', token_info: { balance: 10 } },
+      { id: 'negativeDecimals', token_info: { balance: 10, decimals: -1 } },
+      { id: 'hugeDecimals', token_info: { balance: 10, decimals: 4000 } },
+      { token_info: { balance: 10, decimals: 6 } },
+      null,
+      good,
+    ];
+    const { fetchImpl } = serverFor(() => assetsReply(items, { lamports: 0 }));
+    expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([
+      { token: 'good', symbol: 'GOOD', name: 'Good', decimals: 2, amountRaw: '5' },
+    ]);
+  });
+
+  it('turns a reply with no items into a ProviderError', async () => {
+    const { fetchImpl } = serverFor(() => ({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { total: 0, nativeBalance: { lamports: 1 } },
+    }));
+    const error = await failure(providerFor(fetchImpl).holdings(WALLET, 'solana'));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error.message).not.toContain(KEY);
+  });
+
+  it('turns a getBalance reply with no usable value into a ProviderError', async () => {
+    const { fetchImpl } = serverFor(({ body }) =>
+      body.method === 'searchAssets' ? assetsReply([]) : { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 } } },
+    );
+    expect(await failure(providerFor(fetchImpl).holdings(WALLET, 'solana'))).toBeInstanceOf(ProviderError);
+  });
+
   it('asks getBalance for SOL when the reply carries no native balance, keeping every digit', async () => {
     const { fetchImpl, calls } = serverFor(({ body }) =>
       body.method === 'searchAssets'
@@ -234,6 +277,42 @@ describe('solanaLedger', () => {
     expect(solanaLedger(tx, WALLET)).toEqual([]);
   });
 
+  it('skips a token balance entry it cannot read and still records the rest', () => {
+    const tx = txOf('helius-txs-page1.json', 'sigReceivedUsdc');
+    const broken = [
+      { mint: JITOSOL, owner: WALLET },
+      { mint: JITOSOL, owner: WALLET, uiTokenAmount: null },
+      { mint: JITOSOL, owner: WALLET, uiTokenAmount: { decimals: 9 } },
+      { mint: JITOSOL, owner: WALLET, uiTokenAmount: { amount: 'lots', decimals: 9 } },
+      { mint: JITOSOL, owner: WALLET, uiTokenAmount: { amount: '5' } },
+      null,
+    ];
+    const damaged = {
+      ...tx,
+      meta: { ...tx.meta, postTokenBalances: [...broken, ...tx.meta.postTokenBalances] },
+    };
+    expect(solanaLedger(damaged, WALLET)).toEqual(solanaLedger(tx, WALLET));
+  });
+
+  it('records no SOL movement when the balances or fee are not integers, and never throws', () => {
+    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    for (const meta of [
+      { ...tx.meta, postBalances: undefined },
+      { ...tx.meta, preBalances: [null] },
+      { ...tx.meta, postBalances: [] },
+      { ...tx.meta, fee: undefined },
+    ]) {
+      expect(solanaLedger({ ...tx, meta }, WALLET).filter((entry) => entry.token === 'native')).toEqual([]);
+    }
+  });
+
+  it('skips a transaction with no signature or no account keys', () => {
+    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    expect(solanaLedger({ ...tx, transaction: { ...tx.transaction, signatures: [] } }, WALLET)).toEqual([]);
+    expect(solanaLedger({ ...tx, transaction: { signatures: ['sig'] } }, WALLET)).toEqual([]);
+    expect(solanaLedger({ ...tx, transaction: undefined }, WALLET)).toEqual([]);
+  });
+
   it('does the fee add-back in exact integers above 2^53', () => {
     const tx = txOf('helius-txs-page1.json', 'sigSentSol');
     const sent = 2n ** 53n + 1n;
@@ -310,6 +389,26 @@ describe('historyPage', () => {
     expect(await providerFor(fetchImpl).historyPage(WALLET, 'solana', null)).toEqual({
       transfers: [],
       cursor: null,
+      done: true,
+    });
+  });
+
+  it('turns a reply with no data into a ProviderError', async () => {
+    const { fetchImpl } = serverFor(() => ({ jsonrpc: '2.0', id: 1, result: { paginationToken: null } }));
+    const error = await failure(providerFor(fetchImpl).historyPage(WALLET, 'solana', null));
+    expect(error).toBeInstanceOf(ProviderError);
+    expect(error.message).not.toContain(KEY);
+  });
+
+  it('skips an empty entry in the data and a last transaction with no slot', async () => {
+    const { fetchImpl } = serverFor(() => ({
+      jsonrpc: '2.0',
+      id: 1,
+      result: { data: [null, { transaction: {}, meta: null, blockTime: 1 }], paginationToken: null },
+    }));
+    expect(await providerFor(fetchImpl).historyPage(WALLET, 'solana', 'slot:7')).toEqual({
+      transfers: [],
+      cursor: 'slot:7',
       done: true,
     });
   });

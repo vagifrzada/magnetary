@@ -28,7 +28,10 @@ type Quote = { price?: unknown; confidence?: unknown };
 type HistoricalPoint = Quote & { timestamp?: unknown };
 
 const isTrusted = (quote: Quote): quote is { price: number; confidence?: number } =>
-  typeof quote.price === 'number' && !(typeof quote.confidence === 'number' && quote.confidence < MIN_CONFIDENCE);
+  typeof quote.price === 'number' &&
+  Number.isFinite(quote.price) &&
+  quote.price > 0 &&
+  !(typeof quote.confidence === 'number' && quote.confidence < MIN_CONFIDENCE);
 
 export type PriceClient = {
   /** USD prices now, keyed by id. An unknown or low-confidence id has no entry. */

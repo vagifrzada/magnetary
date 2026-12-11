@@ -18,14 +18,23 @@ function parsePrice(priceUsd: number): { mantissa: bigint; exponent: number } {
   return { mantissa: BigInt(whole! + fraction), exponent: Number(exponent) - fraction.length };
 }
 
-/** The USD value of a raw token amount in cents, exact, rounded half away from zero. */
-export function usdMinorOf(amountRaw: string, decimals: number, priceUsd: number): number {
+/**
+ * The USD value of a raw token amount in cents, exact, rounded half away from zero. A value above
+ * `Number.MAX_SAFE_INTEGER` cents is not a believable price, and the `bigint` columns could not hold it, so it is null:
+ * the caller treats the token as unpriced.
+ */
+export function usdMinorOf(amountRaw: string, decimals: number, priceUsd: number): number | null {
   const { mantissa, exponent } = parsePrice(priceUsd);
   // value in cents = amount × mantissa × 10^exponent × 100 / 10^decimals
   const numerator = BigInt(amountRaw) * mantissa * 100n;
   const scale = decimals - exponent;
-  if (scale <= 0) return Number(numerator * 10n ** BigInt(-scale));
-  const divisor = 10n ** BigInt(scale);
-  const cents = numerator / divisor;
-  return Number((numerator % divisor) * 2n >= divisor ? cents + 1n : cents);
+  let cents: bigint;
+  if (scale <= 0) {
+    cents = numerator * 10n ** BigInt(-scale);
+  } else {
+    const divisor = 10n ** BigInt(scale);
+    cents = numerator / divisor;
+    if ((numerator % divisor) * 2n >= divisor) cents += 1n;
+  }
+  return cents > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(cents);
 }
