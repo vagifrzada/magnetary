@@ -29,7 +29,7 @@ npm run typecheck                  # tsc --noEmit for all three packages
 npm run e2e                        # Playwright on an iPhone 13: chromium, chromium reduced-motion, webkit
 
 npm test -w server -- test/bills.test.ts               # one file
-npm test -w web -- src/features/days -t '<test name>'  # a path and a test name
+npm test -w web -- src/modules/checklist -t '<test name>'  # a path and a test name
 npm run e2e -w web -- e2e/days-date.spec.ts --project=webkit
 
 npm run db:generate -w server      # after editing server/src/db/schema.ts: writes SQL to server/drizzle/
@@ -124,11 +124,14 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
   `invalid_password` sends the user to `/login`.
-- **Queries.** Query keys and shared mutations live in `web/src/lib/queries.ts`. After any change that moves money,
+- **Queries.** Query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks live in its own
+  `hooks.ts`. After any change that moves money,
   call `invalidateMoney(client)`, which reloads the board, accounts, transactions, spending and net worth. `useDay` and
   `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
-- **Pages.** Each page lives in `web/src/features/<page>/` with its own `hooks.ts` and test fixtures. The display
-  currency is a context (`web/src/lib/currency.tsx`) saved in localStorage.
+- **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts` and
+  test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,
+  `crypto/public`); `modules/contract.test.tsx` enforces it. The display currency is a context
+  (`web/src/lib/currency.tsx`) saved in localStorage.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations.
 

@@ -1,9 +1,10 @@
 import { monthOf } from '@board/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { BillsChecklist } from '../../features/board/BillsChecklist';
-import { SpendingPage } from '../../features/spending/SpendingPage';
 import { useToday } from '../../lib/useToday';
+import { BillsChecklist } from './BillsChecklist';
+import { BillsList } from './BillsList';
+import { SpendingPage } from './spending/SpendingPage';
 
 const TABS = [
   { id: 'bills', label: 'Monthly bills' },
@@ -20,11 +21,18 @@ export function ExpensesPage() {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const baseId = useId();
 
-  // Each switch is a history entry, so Back returns to the tab that was open.
+  // Each switch is a history entry, so Back returns to the tab that was open. Choosing the open tab only moves
+  // focus, and the rest of the query string stays as it is.
   function select(index: number) {
     const tab = TABS[index]!;
-    setParams(tab.id === 'bills' ? {} : { tab: tab.id });
     tabRefs.current[index]?.focus();
+    if (tab.id === selected) return;
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (tab.id === 'bills') next.delete('tab');
+      else next.set('tab', tab.id);
+      return next;
+    });
   }
 
   // Arrow keys, Home and End move between the tabs; only the selected one is in the tab order.
@@ -71,7 +79,14 @@ export function ExpensesPage() {
         })}
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
-        {selected === 'bills' ? <BillsChecklist month={monthOf(today)} today={today} /> : <SpendingPage />}
+        {selected === 'bills' ? (
+          <div className="flex flex-col gap-9">
+            <BillsChecklist month={monthOf(today)} today={today} />
+            <BillsList />
+          </div>
+        ) : (
+          <SpendingPage />
+        )}
       </div>
     </div>
   );

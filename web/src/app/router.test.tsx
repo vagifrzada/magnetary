@@ -3,15 +3,10 @@ import userEvent from '@testing-library/user-event';
 import { createBrowserRouter, createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
-import { SOL_WALLET, walletsServer } from '../features/crypto/cryptoFixtures';
-import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
+import { SOL_WALLET, walletsServer } from '../modules/crypto/cryptoFixtures';
+import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
 import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
-import {
-  emptyAccountsAndSettingsRoutes,
-  NO_ACCOUNTS,
-  NO_BILLS,
-  NO_CATEGORIES,
-} from './emptyPageRoutes';
+import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
 function renderAt(path: string) {
@@ -59,7 +54,7 @@ describe('router', () => {
     ['/checklist', 'Checklist', []],
     ['/expenses', 'Expenses', []],
     ['/accounts', 'Accounts', [NO_ACCOUNTS]],
-    ['/settings', 'Settings', [NO_CATEGORIES, NO_BILLS]],
+    ['/settings', 'Settings', [NO_CATEGORIES]],
   ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
@@ -109,10 +104,10 @@ describe('router', () => {
     expect(screen.getByRole('navigation', { name: 'Main' })).toBeInTheDocument();
   });
 
-  it('sends a visitor without a session from a protected page to the login page', async () => {
+  it.each(['/transactions', '/days'])('sends a visitor without a session from %s to the login page', async (path) => {
     mockApi({ 'GET /api/auth/me': jsonResponse(401, { error: 'unauthorized' }) });
 
-    const router = renderAt('/transactions');
+    const router = renderAt(path);
 
     expect(await screen.findByLabelText('Password')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');

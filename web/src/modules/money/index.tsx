@@ -1,7 +1,7 @@
-import { AccountsPage } from '../../features/accounts/AccountsPage';
-import { SettingsPage } from '../../features/settings/SettingsPage';
-import { TransactionsPage } from '../../features/transactions/TransactionsPage';
 import type { WebModule } from '../types';
+import { AccountsPage } from './accounts/AccountsPage';
+import { SettingsPage } from './settings/SettingsPage';
+import { TransactionsPage } from './transactions/TransactionsPage';
 
 export const moneyModule: WebModule = {
   id: 'money',

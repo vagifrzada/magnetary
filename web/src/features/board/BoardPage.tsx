@@ -3,10 +3,10 @@ import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { useBoard } from '../../lib/queries';
 import { useToday } from '../../lib/useToday';
-import { BillsChecklist } from './BillsChecklist';
+import { BillsChecklist } from '../../modules/expenses/BillsChecklist';
 import { LimitsList, LimitsSkeleton } from './LimitsList';
 import { NetWorthBand, NetWorthBandSkeleton } from './NetWorthBand';
-import { LoadError } from './parts';
+import { LoadError } from '../../components/parts';
 import { TodayList } from './TodayList';
 
 /**

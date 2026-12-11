@@ -6,7 +6,7 @@ import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, type mockApi, type Route } from '../../test-utils';
+import { jsonResponse, type Route } from '../../test-utils';
 import { BoardPage } from './BoardPage';
 
 // Shared fixtures for the board tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -219,22 +219,4 @@ export function renderBoard({ retry = false }: { retry?: boolean } = {}) {
     </QueryClientProvider>,
   );
   return { ...view, client };
-}
-
-type FetchMock = ReturnType<typeof mockApi>;
-
-/** The parsed JSON bodies of every request sent as `METHOD /path`, in order (undefined for no body). */
-export function requestsTo(fetchMock: FetchMock, key: string): unknown[] {
-  return fetchMock.mock.calls
-    .filter(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}` === key)
-    .map(([, init]) => (init?.body ? JSON.parse(String(init.body)) : undefined));
-}
-
-/** A response the test hands out later, to hold a request in flight. */
-export function deferred() {
-  let resolve!: (response: Response) => void;
-  const promise = new Promise<Response>((done) => {
-    resolve = done;
-  });
-  return { promise, resolve };
 }

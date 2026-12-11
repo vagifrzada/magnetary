@@ -3,15 +3,10 @@ import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { emptyTransactionsRoutes } from '../features/transactions/fixtures';
+import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
 import { bakuDate } from '../lib/today';
 import { emptyBoardRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
-import {
-  emptyAccountsAndSettingsRoutes,
-  NO_ACCOUNTS,
-  NO_BILLS,
-  NO_CATEGORIES,
-} from './emptyPageRoutes';
+import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
 import { routes } from './router';
 
 function renderApp(path = '/', extra: Record<string, Route> = {}) {
@@ -123,7 +118,7 @@ describe('AppShell', () => {
   it.each([
     ['Accounts', '/accounts', [NO_ACCOUNTS]],
     ['Transactions', '/transactions', []],
-    ['Settings', '/settings', [NO_CATEGORIES, NO_BILLS]],
+    ['Settings', '/settings', [NO_CATEGORIES]],
   ])('opens %s from More, shows its empty lists and closes the menu', async (name, path, emptyLines) => {
     const user = userEvent.setup();
     const router = renderApp('/', name === 'Transactions' ? emptyTransactionsRoutes() : {});
@@ -132,10 +127,13 @@ describe('AppShell', () => {
 
     await user.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
-    expect(
-      screen.getAllByRole('link').map((link) => link.textContent),
-    ).toEqual(expect.arrayContaining(['Accounts', 'Transactions', 'Settings']));
-    await user.click(screen.getByRole('link', { name }));
+    const menu = document.getElementById(more.getAttribute('aria-controls')!)!;
+    expect(within(menu).getAllByRole('link').map((link) => link.textContent)).toEqual([
+      'Accounts',
+      'Transactions',
+      'Settings',
+    ]);
+    await user.click(within(menu).getByRole('link', { name }));
 
     expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(path);

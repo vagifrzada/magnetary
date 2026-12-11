@@ -217,8 +217,8 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectFocusRings(page);
   });
 
-  await test.step('open a bill in settings', async () => {
-    await goTo(page, 'Settings');
+  await test.step('open a bill on Expenses', async () => {
+    await goTo(page, 'Expenses');
     await page.getByRole('button', { name: 'Edit Claude' }).click();
     const sheet = page.getByRole('dialog', { name: 'Edit bill' });
     await whenStill(sheet);

@@ -5,7 +5,7 @@ import {
   type DataRouter,
   type RouteObject,
 } from 'react-router';
-import { LoginPage } from '../features/auth/LoginPage';
+import { LoginPage } from './auth/LoginPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { ModulesProvider } from '../modules/context';
 import { webModules } from '../modules';

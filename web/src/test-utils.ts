@@ -54,3 +54,35 @@ export function emptyBoardRoutes(): Record<string, Route> {
     'GET /api/money/accounts': jsonResponse(200, []),
   };
 }
+
+type FetchMock = ReturnType<typeof mockApi>;
+
+/** The parsed JSON bodies of every request sent as `METHOD /path`, in order (undefined for no body). */
+export function requestsTo(fetchMock: FetchMock, key: string): unknown[] {
+  return fetchMock.mock.calls
+    .filter(([input, init]) => `${init?.method ?? 'GET'} ${String(input)}` === key)
+    .map(([, init]) => (init?.body ? JSON.parse(String(init.body)) : undefined));
+}
+
+/** A response the test hands out later, to hold a request in flight. */
+export function deferred() {
+  let resolve!: (response: Response) => void;
+  const promise = new Promise<Response>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+/** A GET route for a list a test changes, as the server would. */
+export function listServer<T extends { id: string }>(initial: T[]) {
+  let items = initial;
+  return {
+    route: (() => jsonResponse(200, items)) as Route,
+    update(id: string, change: Partial<T>) {
+      items = items.map((item) => (item.id === id ? { ...item, ...change } : item));
+    },
+    add(item: T) {
+      items = [...items, item];
+    },
+  };
+}

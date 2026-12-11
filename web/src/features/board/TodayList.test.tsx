@@ -1,18 +1,8 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi } from '../../test-utils';
-import {
-  boardRoutes,
-  DAY,
-  dayServer,
-  deferred,
-  NOW,
-  renderBoard,
-  requestsTo,
-  TODAY,
-  URLS,
-} from './boardFixtures';
+import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { boardRoutes, DAY, dayServer, NOW, renderBoard, TODAY, URLS } from './boardFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

@@ -2,7 +2,7 @@ import { lastDayOfMonth, type DisplayCurrency, type LimitView } from '@board/sha
 import { LimitBar } from '../../components/LimitBar';
 import { RollingNumber } from '../../components/RollingNumber';
 import { formatDay, formatSpentOfLimit } from '../../lib/format';
-import { Section } from './parts';
+import { Section } from '../../components/parts';
 
 type LimitsListProps = {
   limits: LimitView[];
