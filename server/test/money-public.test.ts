@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bills } from '../src/modules/expenses/schema';
 import {
+  billPaymentHistory,
   billPayments,
   categoryIdByName,
   deleteBillPayment,
@@ -168,6 +169,45 @@ describe('billPayments', () => {
     });
     expect([...(await billPayments(ctx.db, '2026-11')).keys()]).toEqual([spotify]);
     expect((await billPayments(ctx.db, '2027-01')).size).toBe(0);
+  });
+});
+
+describe('billPaymentHistory', () => {
+  it('lists every payment of one bill, newest month first, each in the paying account’s currency', async () => {
+    const ctx = await setup();
+    const rent = await newBill(ctx, 'Rent');
+    const other = await newBill(ctx, 'Other');
+    const rows = await ctx.db
+      .insert(transactions)
+      .values(
+        [
+          ['2026-10', ctx.usd, -1000, rent],
+          ['2026-12', ctx.azn, -1700, rent],
+          ['2026-11', ctx.usd, -1000, rent],
+          ['2026-12', ctx.usd, -999, other],
+        ].map(([month, accountId, amountMinor, billId]) => ({
+          accountId: accountId as string,
+          kind: 'expense' as const,
+          amountMinor: amountMinor as number,
+          categoryId: ctx.subscriptions,
+          date: `${month}-01`,
+          billId: billId as string,
+          billMonth: month as string,
+        })),
+      )
+      .returning();
+
+    const history = await billPaymentHistory(ctx.db, rent);
+    expect(history.map((payment) => payment.month)).toEqual(['2026-12', '2026-11', '2026-10']);
+    expect(history[0]).toEqual({
+      transactionId: rows.find((row) => row.billMonth === '2026-12' && row.billId === rent)!.id,
+      accountId: ctx.azn,
+      amountMinor: -1700,
+      currency: 'AZN',
+      date: '2026-12-01',
+      month: '2026-12',
+    });
+    expect(await billPaymentHistory(ctx.db, '00000000-0000-4000-8000-000000000000')).toEqual([]);
   });
 });
 

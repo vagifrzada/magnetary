@@ -17,10 +17,10 @@ export const CLAUDE_BILL: BillView = {
   currency: 'USD',
   categoryId: 'cat-subscriptions',
   accountId: null,
-  cadence: 'monthly',
-  dueDay: 1,
-  dueMonth: null,
-  active: true,
+  schedule: { kind: 'monthly', day: 1 },
+  on: true,
+  activeFrom: '2026-12-01',
+  archived: false,
 };
 
 export const INSURANCE_BILL: BillView = {
@@ -30,13 +30,13 @@ export const INSURANCE_BILL: BillView = {
   currency: 'AZN',
   categoryId: 'cat-subscriptions',
   accountId: 'acc-azn',
-  cadence: 'yearly',
-  dueDay: 15,
-  dueMonth: 3,
-  active: true,
+  schedule: { kind: 'yearly', month: 3, day: 15 },
+  on: true,
+  activeFrom: '2026-12-01',
+  archived: false,
 };
 
-/** Paused, and filed under a category that has since been archived. */
+/** Off, and filed under a category that has since been archived. */
 export const GYM_BILL: BillView = {
   id: 'bill-gym',
   name: 'Gym',
@@ -44,10 +44,10 @@ export const GYM_BILL: BillView = {
   currency: 'AZN',
   categoryId: 'cat-gifts',
   accountId: null,
-  cadence: 'monthly',
-  dueDay: 31,
-  dueMonth: null,
-  active: false,
+  schedule: { kind: 'monthly', day: 31 },
+  on: false,
+  activeFrom: null,
+  archived: false,
 };
 
 export const BILLS = [CLAUDE_BILL, INSURANCE_BILL, GYM_BILL];

@@ -6,6 +6,7 @@ import {
   type BillView,
   type CategoryView,
   type Currency,
+  type MonthSchedule,
 } from '@board/shared';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -18,9 +19,11 @@ import {
   type Option,
 } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
+import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { accountLabel } from '../../lib/format';
 import { parseAmountInput } from '../../lib/moneyInput';
+import { newId } from '../../lib/newId';
 import { useAccounts, useAllCategories } from '../money/public';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { LoadError } from '../../components/parts';
@@ -83,12 +86,27 @@ const MONTH_OPTIONS: Option[] = [
   ].map((label, index) => ({ value: String(index + 1), label })),
 ];
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDay', 'dueMonth'];
+const SCHEDULE_FIELDS: Record<string, string> = { day: 'dueDay', month: 'dueMonth' };
 const KNOWN = {
   unknown_category: { message: 'Pick an expense category.', field: 'categoryId' },
   category_kind_mismatch: { message: 'Pick an expense category.', field: 'categoryId' },
   account_archived: { message: 'This account is archived.', field: 'accountId' },
   not_found: { message: 'That account no longer exists.' },
+  id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
 };
+
+/** The server names the schedule's day and month; the form's Due day and Due month fields hold them. */
+function renameScheduleIssues(error: unknown): unknown {
+  if (!(error instanceof ApiError) || error.code !== 'validation' || !Array.isArray(error.issues)) return error;
+  const issues = (error.issues as { path?: unknown; message?: unknown }[]).map((issue) => {
+    if (!Array.isArray(issue.path) || issue.path[0] !== 'schedule') return issue;
+    return { ...issue, path: [SCHEDULE_FIELDS[String(issue.path[1])] ?? 'schedule'] };
+  });
+  return new ApiError(error.status, error.code, issues);
+}
+
+const sameSchedule = (a: MonthSchedule, b: MonthSchedule): boolean =>
+  a.kind === b.kind && a.day === b.day && (a.kind === 'monthly' || (b.kind === 'yearly' && a.month === b.month));
 
 /** Active expense categories, plus the bill's own when it has since been archived. */
 function categoryOptions(categories: CategoryView[], bill: BillView | null): Option[] {
@@ -125,15 +143,21 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
   const [currency, setCurrency] = useState<Currency>(bill?.currency ?? displayCurrency);
   const [categoryId, setCategoryId] = useState(bill?.categoryId ?? '');
   const [accountId, setAccountId] = useState(bill?.accountId ?? '');
-  const [cadence, setCadence] = useState<BillView['cadence']>(bill?.cadence ?? 'monthly');
-  const [dueDay, setDueDay] = useState(bill ? String(bill.dueDay) : '');
-  const [dueMonth, setDueMonth] = useState(bill?.dueMonth ? String(bill.dueMonth) : '');
-  const [active, setActive] = useState(bill?.active ?? true);
+  const [cadence, setCadence] = useState<MonthSchedule['kind']>(bill?.schedule.kind ?? 'monthly');
+  const [dueDay, setDueDay] = useState(bill ? String(bill.schedule.day) : '');
+  const [dueMonth, setDueMonth] = useState(bill?.schedule.kind === 'yearly' ? String(bill.schedule.month) : '');
+  const [on, setOn] = useState(bill?.on ?? true);
+  // The id belongs to this bill, not to one request, so a retry cannot add it twice.
+  const [id, setId] = useState(newId);
   const accounts = useAccounts();
   const create = useCreateBill();
   const update = useUpdateBill();
   const save = bill ? update : create;
-  const errors = useFormErrors(save, FIELDS, KNOWN);
+  const errors = useFormErrors(
+    { isError: save.isError, error: renameScheduleIssues(save.error), reset: save.reset },
+    FIELDS,
+    KNOWN,
+  );
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -154,7 +178,8 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     if (day < 1 || day > 31) found.dueDay = 'Enter a day from 1 to 31.';
     if (cadence === 'yearly' && dueMonth === '') found.dueMonth = 'Pick the month it’s due.';
     if (!errors.check(found) || parsedAmount === null) return;
-    const month = cadence === 'yearly' ? Number(dueMonth) : null;
+    const schedule: MonthSchedule =
+      cadence === 'yearly' ? { kind: 'yearly', month: Number(dueMonth), day } : { kind: 'monthly', day };
 
     sending.current = true;
     const callbacks = {
@@ -165,38 +190,29 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
         toast(bill ? 'Bill saved' : 'Bill added');
         onDone();
       },
+      onError: (error: Error) => {
+        // The server knows this id with other contents: the next save is a new bill.
+        if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
+      },
     };
 
     if (bill === null) {
       create.mutate(
-        {
-          name: trimmed,
-          amount: parsedAmount,
-          currency,
-          categoryId,
-          accountId: accountId || null,
-          cadence,
-          dueDay: day,
-          dueMonth: month,
-        },
+        { id, name: trimmed, amount: parsedAmount, currency, categoryId, accountId: accountId || null, schedule },
         callbacks,
       );
       return;
     }
 
-    // Only what changed goes to the server; the cadence and the due month always travel together.
+    // Only what changed goes to the server; the schedule travels whole.
     const change: BillPatch = {};
     if (trimmed !== bill.name) change.name = trimmed;
     if (parsedAmount !== fromMinor(bill.amountMinor)) change.amount = parsedAmount;
     if (currency !== bill.currency) change.currency = currency;
     if (categoryId !== bill.categoryId) change.categoryId = categoryId;
     if ((accountId || null) !== bill.accountId) change.accountId = accountId || null;
-    if (cadence !== bill.cadence || month !== bill.dueMonth) {
-      change.cadence = cadence;
-      change.dueMonth = month;
-    }
-    if (day !== bill.dueDay) change.dueDay = day;
-    if (active !== bill.active) change.active = active;
+    if (!sameSchedule(schedule, bill.schedule)) change.schedule = schedule;
+    if (on !== bill.on) change.on = on;
 
     if (Object.keys(change).length === 0) {
       sending.current = false;
@@ -268,7 +284,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
         legend="Repeats"
         value={cadence}
         onChange={(value) => {
-          setCadence(value as BillView['cadence']);
+          setCadence(value as MonthSchedule['kind']);
           errors.changed('dueMonth');
         }}
         options={CADENCES}
@@ -299,14 +315,14 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
               Active
             </span>
             <span id={activeHintId} className="block text-sm text-ink/72">
-              Paused bills stay out of the monthly checklist.
+              Bills that are off stay out of the monthly checklist.
             </span>
           </span>
           <input
             type="checkbox"
             role="switch"
-            checked={active}
-            onChange={(event) => setActive(event.target.checked)}
+            checked={on}
+            onChange={(event) => setOn(event.target.checked)}
             aria-labelledby={activeLabelId}
             aria-describedby={activeHintId}
             className="sr-only"

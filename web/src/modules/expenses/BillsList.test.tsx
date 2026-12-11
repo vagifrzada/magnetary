@@ -116,7 +116,7 @@ describe('Bills list states', () => {
 });
 
 describe('Bills list', () => {
-  it('lists active bills first, then paused ones, each with its amount and schedule', async () => {
+  it('lists bills that are on first, then those that are off, each with its amount and schedule', async () => {
     mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [GYM_BILL, CLAUDE_BILL, INSURANCE_BILL]) }));
     renderBills();
 
@@ -126,14 +126,14 @@ describe('Bills list', () => {
 
     const claude = await findRow('Claude');
     expect(within(claude).getByText('$100.00')).toBeInTheDocument();
-    expect(within(claude).getByText('Monthly, day 1')).toBeInTheDocument();
-    expect(within(claude).queryByText('Paused')).not.toBeInTheDocument();
+    expect(within(claude).getByText('Monthly on the 1st')).toBeInTheDocument();
+    expect(within(claude).queryByText('Off')).not.toBeInTheDocument();
     const insurance = await findRow('Car insurance');
     expect(within(insurance).getByText('450.00 ₼')).toBeInTheDocument();
-    expect(within(insurance).getByText('Yearly, Mar 15')).toBeInTheDocument();
+    expect(within(insurance).getByText('Yearly on Mar 15')).toBeInTheDocument();
     const gym = await findRow('Gym');
-    expect(within(gym).getByText('Monthly, day 31')).toBeInTheDocument();
-    expect(within(gym).getByText('Paused')).toBeInTheDocument();
+    expect(within(gym).getByText('Monthly on the 31st')).toBeInTheDocument();
+    expect(within(gym).getByText('Off')).toBeInTheDocument();
   });
 
   it('refreshes Home, the bills and the checklist after saving a bill', async () => {
@@ -236,18 +236,46 @@ describe('New bill', () => {
     expect(await screen.findByText('Bill added')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.createBill)).toEqual([
       {
+        id: expect.any(String),
         name: 'Claude',
         amount: '100.00',
         currency: 'USD',
         categoryId: 'cat-subscriptions',
         accountId: null,
-        cadence: 'monthly',
-        dueDay: 1,
-        dueMonth: null,
+        schedule: { kind: 'monthly', day: 1 },
       },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await findRow('Netflix')).toBeInTheDocument();
+  });
+
+  it('sends the same id when a failed save is tried again, and a new one after id_conflict', async () => {
+    const user = userEvent.setup();
+    const answers = [
+      jsonResponse(500, { error: 'internal' }),
+      jsonResponse(409, { error: 'id_conflict' }),
+      jsonResponse(201, { ...CLAUDE_BILL, id: 'bill-new' }),
+    ];
+    const fetchMock = mockApi({ ...server().routes, [URLS.createBill]: () => answers.shift()! });
+    renderBills();
+    const dialog = await openNew(user);
+    await fillClaude(user, dialog);
+
+    const failures = [
+      'Couldn’t save. Try again.',
+      'An earlier try may have been saved. Check the list, then save again.',
+    ];
+    for (const message of failures) {
+      await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+      expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+    expect(await screen.findByText('Bill added')).toBeInTheDocument();
+
+    const ids = requestsTo(fetchMock, URLS.createBill).map((body) => (body as { id: string }).id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 
   it('takes a comma amount, another currency and a default account', async () => {
@@ -294,7 +322,7 @@ describe('New bill', () => {
     expect(within(dialog).queryByLabelText('Due month')).not.toBeInTheDocument();
   });
 
-  it('creates a yearly bill with its due month', async () => {
+  it('adds a yearly bill with its schedule', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...server().routes,
@@ -303,6 +331,8 @@ describe('New bill', () => {
     renderBills();
     const dialog = await openNew(user);
     await fillClaude(user, dialog);
+    await user.clear(within(dialog).getByLabelText('Due day'));
+    await user.type(within(dialog).getByLabelText('Due day'), '15');
 
     await user.click(within(dialog).getByRole('radio', { name: 'Yearly' }));
     await user.selectOptions(within(dialog).getByLabelText('Due month'), 'March');
@@ -310,8 +340,7 @@ describe('New bill', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.createBill)[0]).toMatchObject({
-      cadence: 'yearly',
-      dueMonth: 3,
+      schedule: { kind: 'yearly', month: 3, day: 15 },
     });
   });
 
@@ -377,7 +406,7 @@ describe('New bill', () => {
         error: 'validation',
         issues: [
           { path: ['name'], message: 'Too small: expected string to have >=1 characters' },
-          { path: ['dueDay'], message: 'Too big: expected int to be <=31' },
+          { path: ['schedule', 'day'], message: 'Too big: expected int to be <=31' },
         ],
       }),
     });
@@ -586,7 +615,7 @@ describe('Edit bill', () => {
     expect(await within(await findRow('Claude')).findByText('$120.00')).toBeInTheDocument();
   });
 
-  it('switches a yearly bill to monthly and clears its due month with dueMonth null', async () => {
+  it('switches a yearly bill to monthly and sends the schedule whole', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...server().routes,
@@ -601,8 +630,7 @@ describe('Edit bill', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({
-      cadence: 'monthly',
-      dueMonth: null,
+      schedule: { kind: 'monthly', day: 15 },
     });
   });
 
@@ -624,8 +652,7 @@ describe('Edit bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))[0]).toEqual({
-      cadence: 'yearly',
-      dueMonth: 6,
+      schedule: { kind: 'yearly', month: 6, day: 1 },
     });
   });
 
@@ -643,8 +670,7 @@ describe('Edit bill', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({
-      cadence: 'yearly',
-      dueMonth: 4,
+      schedule: { kind: 'yearly', month: 4, day: 15 },
     });
   });
 
@@ -665,14 +691,14 @@ describe('Edit bill', () => {
     expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({ accountId: null });
   });
 
-  it('resumes a paused bill with the Active switch', async () => {
+  it('switches a bill that is off back on with the Active switch', async () => {
     const user = userEvent.setup();
     const state = server();
     const fetchMock = mockApi({
       ...state.routes,
       [URLS.patchBill('bill-gym')]: () => {
-        state.bills.update('bill-gym', { active: true });
-        return jsonResponse(200, { ...GYM_BILL, active: true });
+        state.bills.update('bill-gym', { on: true, activeFrom: '2027-01-01' });
+        return jsonResponse(200, { ...GYM_BILL, on: true, activeFrom: '2027-01-01' });
       },
     });
     renderBills();
@@ -683,13 +709,13 @@ describe('Edit bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Bill saved')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-gym'))).toEqual([{ active: true }]);
+    expect(requestsTo(fetchMock, URLS.patchBill('bill-gym'))).toEqual([{ on: true }]);
     await waitFor(() =>
-      expect(within(screen.getByRole('listitem', { name: 'Gym' })).queryByText('Paused')).not.toBeInTheDocument(),
+      expect(within(screen.getByRole('listitem', { name: 'Gym' })).queryByText('Off')).not.toBeInTheDocument(),
     );
   });
 
-  it('pauses a bill with the Active switch from the keyboard', async () => {
+  it('switches a bill off with the Active switch from the keyboard', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       ...server().routes,
@@ -703,7 +729,7 @@ describe('Edit bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))[0]).toEqual({ active: false });
+    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))[0]).toEqual({ on: false });
   });
 
   it('keeps a category that has been archived since, marked as archived, and does not resend it', async () => {

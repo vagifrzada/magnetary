@@ -127,14 +127,13 @@ describe('ExpensesPage', () => {
     expect(await screen.findByText('Bill added')).toBeInTheDocument();
     expect(requestsTo(fetchMock, BILL_URLS.createBill)).toEqual([
       {
+        id: expect.any(String),
         name: 'Netflix',
         amount: '15.00',
         currency: 'USD',
         categoryId: 'cat-subscriptions',
         accountId: null,
-        cadence: 'monthly',
-        dueDay: 1,
-        dueMonth: null,
+        schedule: { kind: 'monthly', day: 1 },
       },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -148,8 +147,8 @@ describe('ExpensesPage', () => {
     const { fetchMock } = renderExpenses('/expenses', {
       [BILL_URLS.bills]: bills.route,
       [BILL_URLS.patchBill('bill-claude')]: () => {
-        bills.update('bill-claude', { active: false });
-        return jsonResponse(200, { ...CLAUDE_BILL, active: false });
+        bills.update('bill-claude', { on: false, activeFrom: null });
+        return jsonResponse(200, { ...CLAUDE_BILL, on: false, activeFrom: null });
       },
     });
     await screen.findByRole('checkbox', { name: 'Claude' });
@@ -160,10 +159,10 @@ describe('ExpensesPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByText('Bill saved')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, BILL_URLS.patchBill('bill-claude'))).toEqual([{ active: false }]);
+    expect(requestsTo(fetchMock, BILL_URLS.patchBill('bill-claude'))).toEqual([{ on: false }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(
-      await within(await screen.findByRole('listitem', { name: 'Claude' })).findByText('Paused'),
+      await within(await screen.findByRole('listitem', { name: 'Claude' })).findByText('Off'),
     ).toBeInTheDocument();
   });
 

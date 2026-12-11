@@ -11,5 +11,5 @@ export {
   requireOpenAccount,
   type NewTransaction,
 } from './transactions/service';
-export { billPayments, deleteBillPayment, type BillPayment } from './transactions/billPayments';
+export { billPaymentHistory, billPayments, deleteBillPayment, type BillPayment } from './transactions/billPayments';
 export { expensesBetween, type ExpenseRow } from './transactions/reads';

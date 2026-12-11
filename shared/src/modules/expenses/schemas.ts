@@ -1,42 +1,36 @@
 import { z } from 'zod';
 import { CurrencyCode, DisplayCurrencyCode, IsoDate, Month, PositiveMoneyString, Uuid } from '../../schemas';
-import { BILL_CADENCES } from './types';
+import { MonthSchedule } from '../../schedules';
 
-/** dueMonth is required for yearly bills and must be absent for monthly ones. */
-function dueMonthMatchesCadence(value: { cadence?: string; dueMonth?: number | null }, ctx: z.RefinementCtx) {
-  if (value.cadence === 'yearly' && value.dueMonth == null) {
-    ctx.addIssue({ code: 'custom', message: 'Pick the month it’s due.', path: ['dueMonth'] });
-  }
-  if (value.cadence === 'monthly' && value.dueMonth != null) {
-    ctx.addIssue({ code: 'custom', message: 'A monthly bill has no due month.', path: ['dueMonth'] });
-  }
-}
+export const BillName = z.string().trim().min(1).max(60);
 
-const billShape = {
-  name: z.string().trim().min(1).max(60),
+export const BillCreate = z.strictObject({
+  id: Uuid.optional(),
+  name: BillName,
   amount: PositiveMoneyString,
   currency: CurrencyCode,
   categoryId: Uuid,
   accountId: Uuid.nullable().optional(),
-  cadence: z.enum(BILL_CADENCES),
-  dueDay: z.int().min(1).max(31),
-  dueMonth: z.int().min(1).max(12).nullable().optional(),
-};
-
-/** A bill's cadence with its due month: the pair the route checks on the merged bill of a patch. */
-export const BillSchedule = z
-  .object({ cadence: billShape.cadence, dueMonth: billShape.dueMonth })
-  .superRefine(dueMonthMatchesCadence);
-
-export const BillCreate = z.object(billShape).superRefine(dueMonthMatchesCadence);
+  schedule: MonthSchedule,
+});
 export type BillCreate = z.infer<typeof BillCreate>;
 
-/** The cadence rule applies when the patch sets `cadence`; the route checks the merged bill otherwise. */
 export const BillPatch = z
-  .object({ ...billShape, active: z.boolean() })
-  .partial()
-  .superRefine(dueMonthMatchesCadence);
+  .strictObject({
+    name: BillName,
+    amount: PositiveMoneyString,
+    currency: CurrencyCode,
+    categoryId: Uuid,
+    accountId: Uuid.nullable(),
+    schedule: MonthSchedule,
+    on: z.boolean(),
+    archived: z.boolean(),
+  })
+  .partial();
 export type BillPatch = z.infer<typeof BillPatch>;
+
+export const BillsQuery = z.object({ all: z.literal('1').optional() });
+export type BillsQuery = z.infer<typeof BillsQuery>;
 
 export const BillPay = z.object({
   month: Month,

@@ -1,6 +1,7 @@
 import { checklistModule } from './checklist';
 import { cryptoModule } from './crypto';
 import { expensesModule } from './expenses';
+import { goalsModule } from './goals';
 import { homeModule } from './home';
 import { moneyModule } from './money';
 import type { ServerModule } from './types';
@@ -14,5 +15,6 @@ export const serverModules: readonly ServerModule[] = [
   checklistModule,
   expensesModule,
   cryptoModule,
+  goalsModule,
   homeModule,
 ];

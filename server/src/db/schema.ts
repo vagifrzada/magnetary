@@ -13,4 +13,5 @@ export const sessions = pgTable('sessions', {
 export * from '../modules/checklist/schema';
 export * from '../modules/crypto/schema';
 export * from '../modules/expenses/schema';
+export * from '../modules/goals/schema';
 export * from '../modules/money/schema';

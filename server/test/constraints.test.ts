@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { accounts, bills, categories, tokenModes, transactions, walletTransfers, wallets } from '../src/db/schema';
+import {
+  accounts,
+  bills,
+  categories,
+  goals,
+  tokenModes,
+  transactions,
+  walletTransfers,
+  wallets,
+} from '../src/db/schema';
 import { resetDb, testDeps } from './helpers';
 
 async function setup() {
@@ -14,12 +23,12 @@ async function setup() {
 }
 
 /** Drizzle wraps the driver error, so the constraint name sits in the cause. */
-async function rejects(promise: Promise<unknown>, constraint: string): Promise<void> {
+async function rejects(promise: Promise<unknown>, constraint: string, code = '23514'): Promise<void> {
   const error = await promise.then(
     () => undefined,
     (e: unknown) => e as { cause?: { code?: string; constraint?: string } },
   );
-  expect(error?.cause?.code).toBe('23514');
+  expect(error?.cause?.code).toBe(code);
   expect(error?.cause?.constraint).toBe(constraint);
 }
 
@@ -216,6 +225,47 @@ describe('wallet constraints', () => {
     await rejects(
       ctx.db.insert(tokenModes).values({ chain: 'solana', token: 'mint', mode: 'auto' as 'hidden' }),
       'token_modes_mode',
+    );
+  });
+});
+
+describe('goals constraints', () => {
+  let db: Awaited<ReturnType<typeof setup>>['db'];
+  beforeEach(async () => {
+    ({ db } = await setup());
+  });
+
+  const base = { kind: 'week' as const, period: '2026-W50', title: 'Run' };
+
+  it('accepts a goal without a target and one with a target, a unit and progress', async () => {
+    await db.insert(goals).values(base);
+    await db.insert(goals).values({ ...base, targetHundredths: 250000, unit: '$', currentHundredths: 124050 });
+  });
+
+  it('rejects a kind other than week, month or year', async () => {
+    await rejects(db.insert(goals).values({ ...base, kind: 'day' as 'week' }), 'goals_kind');
+  });
+
+  it('rejects a target of zero or less', async () => {
+    await rejects(db.insert(goals).values({ ...base, targetHundredths: 0 }), 'goals_target_positive');
+    await rejects(db.insert(goals).values({ ...base, targetHundredths: -1 }), 'goals_target_positive');
+  });
+
+  it('rejects negative progress', async () => {
+    await rejects(db.insert(goals).values({ ...base, currentHundredths: -1 }), 'goals_current_not_negative');
+  });
+
+  it('rejects a unit without a target', async () => {
+    await rejects(db.insert(goals).values({ ...base, unit: 'km' }), 'goals_unit_needs_target');
+  });
+
+  it('rejects a second copy of the same goal', async () => {
+    const [original] = await db.insert(goals).values(base).returning();
+    await db.insert(goals).values({ ...base, period: '2026-W51', movedFrom: original!.id });
+    await rejects(
+      db.insert(goals).values({ ...base, period: '2026-W52', movedFrom: original!.id }),
+      'goals_moved_from_unique',
+      '23505',
     );
   });
 });

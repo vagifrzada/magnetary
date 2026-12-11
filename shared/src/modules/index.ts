@@ -4,6 +4,7 @@ import { MONEY_TILES } from './money';
 export * from './checklist';
 export * from './crypto';
 export * from './expenses';
+export * from './goals';
 export * from './home';
 export * from './money';
 
