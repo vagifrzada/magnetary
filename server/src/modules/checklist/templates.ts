@@ -45,6 +45,7 @@ const keepToday = (db: Db, today: string) => ensureDay(db, today, today, 'read')
 
 const later = (a: string, b: string): string => (a > b ? a : b);
 
+/** Compares `days` lists as written, which is enough because `ChosenDays` is always ascending. */
 const sameSchedule = (a: DaySchedule, b: DaySchedule): boolean =>
   a.kind === b.kind && (a.kind !== 'days' || (b.kind === 'days' && a.days.join() === b.days.join()));
 
@@ -106,24 +107,61 @@ export async function getTemplate(db: Db, id: string): Promise<TemplateDetailVie
   return detailOf(db, row);
 }
 
-/** Starts today, so a schedule that matches today adds the template's items to today's list. */
-export async function createTemplate(db: Db, today: string, body: TemplateCreate): Promise<TemplateDetailView> {
+/**
+ * What a repeated create with a known id answers: the stored template if the body matches it, else 409 `id_conflict`.
+ * Null when the body has no id or nothing is stored under it.
+ */
+async function replayTemplate(db: Db, body: TemplateCreate): Promise<TemplateDetailView | null> {
+  if (!body.id) return null;
+  const [row] = await db.select().from(checklistTemplates).where(eq(checklistTemplates.id, body.id));
+  if (!row) return null;
+  const view = await detailOf(db, row);
+  const sameItems =
+    view.items.length === body.items.length && view.items.every((item, i) => item.text === body.items[i]);
+  if (row.name !== body.name || !sameSchedule(row.schedule, body.schedule) || !sameItems) {
+    throw new HttpError(409, 'id_conflict');
+  }
+  return view;
+}
+
+/**
+ * Starts today, so a schedule that matches today adds the template's items to today's list. `created` is false when
+ * the same id was posted before with the same body.
+ */
+export async function createTemplate(
+  db: Db,
+  today: string,
+  body: TemplateCreate,
+): Promise<{ view: TemplateDetailView; created: boolean }> {
+  const repeated = await replayTemplate(db, body);
+  if (repeated) return { view: repeated, created: false };
   await keepToday(db, today);
   const activeFrom = activeFromOnCreate('day', today);
-  const created = await db.transaction(async (tx) => {
-    const [row] = await tx
-      .insert(checklistTemplates)
-      .values({ name: body.name, schedule: body.schedule, activeFrom })
-      .returning();
-    if (body.items.length > 0) {
-      await tx
-        .insert(checklistTemplateItems)
-        .values(body.items.map((text, position) => ({ templateId: row!.id, text, position, activeFrom })));
+  try {
+    const view = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(checklistTemplates)
+        .values({ id: body.id, name: body.name, schedule: body.schedule, activeFrom })
+        .onConflictDoNothing({ target: checklistTemplates.id })
+        .returning();
+      if (!row) throw new HttpError(409, 'id_conflict');
+      if (body.items.length > 0) {
+        await tx
+          .insert(checklistTemplateItems)
+          .values(body.items.map((text, position) => ({ templateId: row.id, text, position, activeFrom })));
+      }
+      return detailOf(tx, row);
+    });
+    await keepToday(db, today);
+    return { view, created: true };
+  } catch (error) {
+    // A twin request with the same id won the race between the check above and the insert.
+    if (body.id && error instanceof HttpError && error.code === 'id_conflict') {
+      const twin = await replayTemplate(db, body);
+      if (twin) return { view: twin, created: false };
     }
-    return detailOf(tx, row!);
-  });
-  await keepToday(db, today);
-  return created;
+    throw error;
+  }
 }
 
 /**
@@ -163,28 +201,55 @@ export async function patchTemplate(
   });
 }
 
-/** Goes last and starts tomorrow. */
+/**
+ * What a repeated item create with a known id answers: the stored item if it is in the same template with the same
+ * text, else 409 `id_conflict`. Null when the body has no id or nothing is stored under it.
+ */
+async function replayItem(db: Db, templateId: string, body: TemplateItemCreate): Promise<TemplateItemView | null> {
+  if (!body.id) return null;
+  const [row] = await db.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, body.id));
+  if (!row) return null;
+  if (row.templateId !== templateId || row.text !== body.text) throw new HttpError(409, 'id_conflict');
+  return toItemView(row);
+}
+
+/** Goes last and starts tomorrow. `created` is false when the same id was posted before with the same body. */
 export async function addTemplateItem(
   db: Db,
   today: string,
   templateId: string,
   body: TemplateItemCreate,
-): Promise<TemplateItemView> {
+): Promise<{ view: TemplateItemView; created: boolean }> {
+  const repeated = await replayItem(db, templateId, body);
+  if (repeated) return { view: repeated, created: false };
   await keepToday(db, today);
-  return db.transaction(async (tx) => {
-    const template = await lockTemplate(tx, templateId);
-    if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
-    const [row] = await tx
-      .insert(checklistTemplateItems)
-      .values({
-        templateId,
-        text: body.text,
-        position: (await lastPosition(tx, templateId)) + 1,
-        activeFrom: addDays(today, 1),
-      })
-      .returning();
-    return toItemView(row!);
-  });
+  try {
+    const view = await db.transaction(async (tx) => {
+      const template = await lockTemplate(tx, templateId);
+      if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
+      const [row] = await tx
+        .insert(checklistTemplateItems)
+        .values({
+          id: body.id,
+          templateId,
+          text: body.text,
+          position: (await lastPosition(tx, templateId)) + 1,
+          activeFrom: addDays(today, 1),
+        })
+        .onConflictDoNothing({ target: checklistTemplateItems.id })
+        .returning();
+      if (!row) throw new HttpError(409, 'id_conflict');
+      return toItemView(row);
+    });
+    return { view, created: true };
+  } catch (error) {
+    // A twin request with the same id won the race between the check above and the insert.
+    if (body.id && error instanceof HttpError && error.code === 'id_conflict') {
+      const twin = await replayItem(db, templateId, body);
+      if (twin) return { view: twin, created: false };
+    }
+    throw error;
+  }
 }
 
 /** Restoring an archived item moves it last and starts it tomorrow at the earliest; a text change moves nothing. */
@@ -224,11 +289,12 @@ export async function patchTemplateItem(
   });
 }
 
-/** `ids` must be exactly the template's items that are not archived. */
+/** `ids` must be exactly the template's items that are not archived; an archived template takes no reorder. */
 export async function reorderTemplateItems(db: Db, today: string, templateId: string, ids: string[]): Promise<void> {
   await keepToday(db, today);
   await db.transaction(async (tx) => {
-    await lockTemplate(tx, templateId);
+    const template = await lockTemplate(tx, templateId);
+    if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
     const own = await tx
       .select({ id: checklistTemplateItems.id })
       .from(checklistTemplateItems)
