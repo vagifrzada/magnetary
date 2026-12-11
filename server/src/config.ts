@@ -14,6 +14,8 @@ export type Config = {
   appTz: string;
   port: number;
   secureCookies: boolean;
+  /** False only for BOARD_JOBS=off. */
+  jobsEnabled: boolean;
   heliusApiKey: string | null;
   alchemyApiKey: string | null;
   heliusRpcUrl: string;
@@ -42,6 +44,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     appTz,
     port: Number(env.PORT || 4000),
     secureCookies: env.COOKIE_SECURE === 'true',
+    jobsEnabled: env.BOARD_JOBS !== 'off',
     heliusApiKey: env.HELIUS_API_KEY || null,
     alchemyApiKey: env.ALCHEMY_API_KEY || null,
     heliusRpcUrl: env.HELIUS_RPC_URL || 'https://mainnet.helius-rpc.com',

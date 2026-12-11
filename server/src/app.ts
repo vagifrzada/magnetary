@@ -11,6 +11,9 @@ import type { Clock } from './clock';
 import { daysRouter } from './days/routes';
 import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
+import { serverModules } from './modules';
+import { assertModules, moduleDepsOf, mountModules } from './modules/runtime';
+import type { ModuleEnv, ServerModule } from './modules/types';
 import { reportsRouter } from './reports/routes';
 import { transactionsRouter } from './transactions/routes';
 import { walletsRouter } from './wallets/routes';
@@ -18,14 +21,16 @@ import { walletsRouter } from './wallets/routes';
 export type AppDeps = {
   db: Db;
   clock: Clock;
+  fetchImpl: typeof fetch;
+  env: ModuleEnv;
   passwordHash: string;
   secureCookies: boolean;
-  fetchImpl: typeof fetch;
   /** Queues a wallet for syncing; the server entry point wires it, tests leave it out. */
   enqueueSync?: (walletId: string) => void;
 };
 
-export function createApp(deps: AppDeps): express.Express {
+export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serverModules): express.Express {
+  assertModules(modules);
   const app = express();
   app.use(express.json());
   app.use(cookieParser());
@@ -51,6 +56,7 @@ export function createApp(deps: AppDeps): express.Express {
   app.use('/api/board', boardRouter(deps));
   app.use('/api', reportsRouter(deps));
   app.use('/api', walletsRouter(deps));
+  mountModules(app, moduleDepsOf(deps, modules));
   app.use('/api', () => {
     throw new HttpError(404, 'not_found');
   });

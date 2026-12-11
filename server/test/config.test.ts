@@ -52,3 +52,12 @@ describe('loadConfig crypto settings', () => {
     expect(config.alchemyApiKey).toBeNull();
   });
 });
+
+describe('loadConfig BOARD_JOBS', () => {
+  it('turns jobs off only for BOARD_JOBS=off', () => {
+    expect(loadConfig(env()).jobsEnabled).toBe(true);
+    expect(loadConfig(env({ BOARD_JOBS: '' })).jobsEnabled).toBe(true);
+    expect(loadConfig(env({ BOARD_JOBS: 'on' })).jobsEnabled).toBe(true);
+    expect(loadConfig(env({ BOARD_JOBS: 'off' })).jobsEnabled).toBe(false);
+  });
+});

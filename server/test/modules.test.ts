@@ -1,0 +1,252 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Router } from 'express';
+import request from 'supertest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createApp } from '../src/app';
+import { startModuleJobs } from '../src/jobs';
+import { serverModules } from '../src/modules';
+import { assertModules, bootModules, moduleDepsOf, seedModules } from '../src/modules/runtime';
+import type { ServerModule } from '../src/modules/types';
+import { loggedInAgent, resetDb, testDeps } from './helpers';
+
+const dummy = (o: Partial<ServerModule> = {}): ServerModule => ({
+  id: 'dummy',
+  router: () => Router().get('/ping', (_q, r) => void r.json({ pong: true })),
+  ...o,
+});
+
+const depsFor = async (modules: readonly ServerModule[]) => moduleDepsOf(await testDeps(), modules);
+
+beforeEach(async () => {
+  await resetDb((await testDeps()).db);
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('mounting', () => {
+  it('mounts a module router under /api/<id> behind the session check', async () => {
+    const app = createApp(await testDeps(), [dummy()]);
+    const res = await (await loggedInAgent(app)).get('/api/dummy/ping');
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ pong: true });
+    expect((await request(app).get('/api/dummy/ping')).status).toBe(401);
+  });
+
+  it('answers 404 not_found for a path the module does not have', async () => {
+    const agent = await loggedInAgent(createApp(await testDeps(), [dummy()]));
+    const res = await agent.get('/api/dummy/nope');
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: 'not_found' });
+  });
+});
+
+describe('assertModules', () => {
+  it.each<[string, ServerModule[], string]>([
+    ['a repeated id', [dummy(), dummy()], 'Module id "dummy" is used twice.'],
+    ['a reserved id', [dummy({ id: 'auth' })], 'Module id "auth" is reserved.'],
+    ['an id that is not kebab-case', [dummy({ id: 'My_Module' })], 'Module id "My_Module" must be kebab-case.'],
+    [
+      'a tile id two modules share',
+      [
+        dummy({ id: 'a', tiles: [{ id: 'x', load: async () => null }] }),
+        dummy({ id: 'b', tiles: [{ id: 'x', load: async () => null }] }),
+      ],
+      'Tile id "x" is used twice.',
+    ],
+  ])('rejects %s', (_name, modules, message) => {
+    expect(() => assertModules(modules)).toThrow(message);
+  });
+
+  it('accepts distinct kebab-case ids', () => {
+    expect(() => assertModules([dummy({ id: 'a' }), dummy({ id: 'my-module-2' })])).not.toThrow();
+  });
+
+  it('keeps the real registry valid', () => {
+    expect(() => assertModules(serverModules)).not.toThrow();
+  });
+
+  it('makes createApp throw for an invalid registry', async () => {
+    const deps = await testDeps();
+    expect(() => createApp(deps, [dummy(), dummy()])).toThrow('Module id "dummy" is used twice.');
+  });
+});
+
+describe('seed and boot', () => {
+  const recorder = (calls: string[]) =>
+    ['a', 'b'].map(
+      (id): ServerModule => ({
+        id,
+        seed: async () => void calls.push(`${id}:seed`),
+        onBoot: async (_deps, ctx) => void calls.push(`${id}:boot:${ctx.jobsEnabled}`),
+      }),
+    );
+
+  it('seeds every module, then boots every module, in registry order', async () => {
+    const calls: string[] = [];
+    const deps = await depsFor(recorder(calls));
+    await seedModules(deps);
+    await bootModules(deps, { jobsEnabled: false });
+    expect(calls).toEqual(['a:seed', 'b:seed', 'a:boot:false', 'b:boot:false']);
+  });
+
+  it('rejects when a seed or a boot hook fails', async () => {
+    const failing = (hook: 'seed' | 'onBoot') => [
+      dummy({ id: 'a', [hook]: async () => Promise.reject(new Error('boom')) }),
+      dummy({ id: 'b' }),
+    ];
+    await expect(seedModules(await depsFor(failing('seed')))).rejects.toThrow('boom');
+    await expect(bootModules(await depsFor(failing('onBoot')), { jobsEnabled: true })).rejects.toThrow('boom');
+  });
+
+  it('stops at the first failure and runs the later modules\' hooks not at all', async () => {
+    const calls: string[] = [];
+    const modules = [
+      dummy({ id: 'a', seed: async () => Promise.reject(new Error('boom')) }),
+      dummy({ id: 'b', seed: async () => void calls.push('b:seed') }),
+    ];
+    await expect(seedModules(await depsFor(modules))).rejects.toThrow('boom');
+    expect(calls).toEqual([]);
+  });
+
+  it('gives modules their deps and the registry', async () => {
+    const seen: unknown[] = [];
+    const modules = [dummy({ id: 'a', seed: async (deps) => void seen.push(deps) })];
+    const deps = await depsFor(modules);
+    await seedModules(deps);
+    expect(seen[0]).toBe(deps);
+    expect(deps.modules).toBe(modules);
+    expect(deps.env).toEqual({});
+  });
+});
+
+describe('startModuleJobs', () => {
+  type Registered = { expression: string; fn: () => Promise<void>; options: { timezone: string } };
+  const recorder = () => {
+    const registered: Registered[] = [];
+    const schedule: NonNullable<Parameters<typeof startModuleJobs>[1]['schedule']> = (expression, fn, options) => {
+      registered.push({ expression, fn, options });
+    };
+    return { registered, schedule };
+  };
+
+  it('registers every job in the time zone, then runs each atStart once in registry order', async () => {
+    const calls: string[] = [];
+    const { registered, schedule } = recorder();
+    const modules = [
+      dummy({
+        id: 'a',
+        jobs: [
+          { name: 'one', cron: '1 * * * *', run: async () => void calls.push('a:one:run'), atStart: async () => void calls.push('a:one:start') },
+          { name: 'two', cron: '2 * * * *', run: async () => void calls.push('a:two:run') },
+        ],
+      }),
+      dummy({
+        id: 'b',
+        jobs: [{ name: 'three', cron: '3 * * * *', run: async () => {}, atStart: async () => void calls.push('b:three:start') }],
+      }),
+    ];
+    await startModuleJobs(await depsFor(modules), { timezone: 'Asia/Baku', schedule });
+    expect(registered.map((r) => r.expression)).toEqual(['1 * * * *', '2 * * * *', '3 * * * *']);
+    expect(registered.every((r) => r.options.timezone === 'Asia/Baku')).toBe(true);
+    // Nothing ran on registration, and each atStart ran once, after every schedule was registered.
+    expect(calls).toEqual(['a:one:start', 'b:three:start']);
+    await registered[1]!.fn();
+    expect(calls).toEqual(['a:one:start', 'b:three:start', 'a:two:run']);
+  });
+
+  it('logs a failing run or atStart as [jobs] dummy/<name> failed: and still resolves', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const calls: string[] = [];
+    const { registered, schedule } = recorder();
+    const run = new Error('run boom');
+    const start = new Error('start boom');
+    const modules = [
+      dummy({
+        jobs: [
+          { name: 'bad-run', cron: '1 * * * *', run: async () => Promise.reject(run) },
+          { name: 'bad-start', cron: '2 * * * *', run: async () => {}, atStart: async () => Promise.reject(start) },
+          { name: 'later', cron: '3 * * * *', run: async () => {}, atStart: async () => void calls.push('later:start') },
+        ],
+      }),
+    ];
+    await expect(startModuleJobs(await depsFor(modules), { timezone: 'Asia/Baku', schedule })).resolves.toBeUndefined();
+    expect(errorLog).toHaveBeenCalledWith('[jobs] dummy/bad-start failed:', start);
+    expect(calls).toEqual(['later:start']);
+    await expect(registered[0]!.fn()).resolves.toBeUndefined();
+    expect(errorLog).toHaveBeenCalledWith('[jobs] dummy/bad-run failed:', run);
+  });
+
+  it('rejects when registering a schedule throws', async () => {
+    const schedule = () => {
+      throw new Error('bad zone');
+    };
+    const modules = [dummy({ jobs: [{ name: 'one', cron: '1 * * * *', run: async () => {} }] })];
+    await expect(startModuleJobs(await depsFor(modules), { timezone: 'Mars/Olympus', schedule })).rejects.toThrow('bad zone');
+  });
+});
+
+describe('the real registry', () => {
+  it('mounts every real module router at its own /api/<id>', async () => {
+    const markers = serverModules
+      .filter((m) => m.router)
+      .map((m): ServerModule => ({ ...m, router: () => Router().get('/__marker', (_q, r) => void r.json({ module: m.id })) }));
+    const agent = await loggedInAgent(createApp(await testDeps(), markers));
+    for (const { id } of markers) {
+      const res = await agent.get(`/api/${id}/__marker`);
+      expect([id, res.status, res.body]).toEqual([id, 200, { module: id }]);
+    }
+  });
+});
+
+describe('module boundaries', () => {
+  // A module file may import another module only through its public file (and schema.ts files may import each other's
+  // schema.ts for foreign keys). A deliberate exception is recorded here, with the reason.
+  const ALLOWED_CROSS_IMPORTS: { from: string; to: string; why: string }[] = [];
+
+  const srcDir = fileURLToPath(new URL('../src', import.meta.url));
+  const modulesDir = join(srcDir, 'modules');
+
+  const tsFiles = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (statSync(path).isDirectory()) return tsFiles(path);
+      return path.endsWith('.ts') ? [path] : [];
+    });
+
+  const importsOf = (source: string): string[] =>
+    [...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.[^']*)'/g)].map((match) => match[1]!);
+
+  const violations = (): string[] => {
+    const found: string[] = [];
+    const moduleDirs = readdirSync(modulesDir).filter((name) => statSync(join(modulesDir, name)).isDirectory());
+    for (const a of moduleDirs) {
+      for (const file of tsFiles(join(modulesDir, a))) {
+        const from = relative(modulesDir, file).split(sep).join('/');
+        for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
+          const target = resolve(dirname(file), specifier).replace(/\.ts$/, '');
+          const to = relative(srcDir, target).split(sep).join('/');
+          if (ALLOWED_CROSS_IMPORTS.some((allowed) => allowed.from === from && allowed.to === to)) continue;
+          if (to === 'db/schema') {
+            found.push(`${from} imports src/db/schema`);
+            continue;
+          }
+          const inside = to.startsWith('modules/') ? to.slice('modules/'.length).split('/') : [];
+          const [b, ...rest] = inside;
+          if (!b || b === a || !moduleDirs.includes(b)) continue;
+          const path = rest.join('/');
+          if (path === 'public' || (path === 'schema' && from === `${a}/schema.ts`)) continue;
+          found.push(`${from} imports ${to}`);
+        }
+      }
+    }
+    return found;
+  };
+
+  it('keeps modules apart: a module file imports another module only through its public file', () => {
+    expect(violations()).toEqual([]);
+  });
+});

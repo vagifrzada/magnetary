@@ -40,6 +40,7 @@ export async function testDeps(overrides: Partial<AppDeps> = {}): Promise<AppDep
     passwordHash: await passwordHash,
     secureCookies: false,
     fetchImpl: noFetch,
+    env: {},
     ...overrides,
   };
 }
