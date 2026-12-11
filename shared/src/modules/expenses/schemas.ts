@@ -32,14 +32,17 @@ export type BillPatch = z.infer<typeof BillPatch>;
 export const BillsQuery = z.object({ all: z.literal('1').optional() });
 export type BillsQuery = z.infer<typeof BillsQuery>;
 
-export const BillPay = z.object({
-  month: Month,
+export const BillPay = z.strictObject({
   accountId: Uuid,
-  /** In the account's currency. Omitted: the bill amount converted on the payment date. */
+  /** In the account's currency. Omitted: the row's amount converted on the payment date. */
   amount: PositiveMoneyString.optional(),
   date: IsoDate.optional(),
 });
 export type BillPay = z.infer<typeof BillPay>;
+
+/** @deprecated The body of `POST /bills/:id/pay`, which pays one month of a bill; pay a month's row instead. */
+export const BillMonthPay = z.strictObject({ month: Month, ...BillPay.shape });
+export type BillMonthPay = z.infer<typeof BillMonthPay>;
 
 export const SpendingQuery = z.object({
   currency: DisplayCurrencyCode,
@@ -47,5 +50,6 @@ export const SpendingQuery = z.object({
 });
 export type SpendingQuery = z.infer<typeof SpendingQuery>;
 
+/** @deprecated Used by the `/bills/checklist` and `/bills/:id/pay` routes only. */
 export const ChecklistQuery = z.object({ month: Month });
 export type ChecklistQuery = z.infer<typeof ChecklistQuery>;

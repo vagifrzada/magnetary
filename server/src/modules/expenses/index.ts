@@ -1,5 +1,11 @@
 import type { ServerModule } from '../types';
+import { EXPENSES_JOBS } from './jobs';
 import { expensesRouter } from './routes';
 import { seedDefaultBills } from './seed';
 
-export const expensesModule: ServerModule = { id: 'expenses', router: expensesRouter, seed: seedDefaultBills };
+export const expensesModule: ServerModule = {
+  id: 'expenses',
+  router: expensesRouter,
+  seed: seedDefaultBills,
+  jobs: EXPENSES_JOBS,
+};

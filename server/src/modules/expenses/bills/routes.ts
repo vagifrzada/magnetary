@@ -1,8 +1,9 @@
-import { BillCreate, BillPatch, BillPay, BillsQuery, ChecklistQuery } from '@board/shared';
+import { BillCreate, BillMonthPay, BillPatch, BillsQuery, ChecklistQuery } from '@board/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';
-import { checklistFor, createBill, getBill, listBills, patchBill, payBill, unpayBill } from './service';
+import { checklistFor, payMonthBill, storedBillRow, toChecklistItem, unpayMonthBill } from '../months/service';
+import { createBill, getBill, listBills, patchBill } from './service';
 
 const IdParam = z.uuid();
 
@@ -16,10 +17,11 @@ export function billsRouter(deps: ModuleDeps): Router {
     res.json(await listBills(db, all === '1'));
   });
 
+  // Deprecated, with POST and DELETE /:id/pay: thin wrappers over the month rows, kept until Home reads the months.
   // Registered before the /:id routes so 'checklist' is never read as an id.
   router.get('/checklist', async (req, res) => {
     const { month } = ChecklistQuery.parse(req.query);
-    res.json(await checklistFor(db, month));
+    res.json(await checklistFor(db, month, clock.today()));
   });
 
   router.get('/:id', async (req, res) => {
@@ -38,13 +40,17 @@ export function billsRouter(deps: ModuleDeps): Router {
 
   router.post('/:id/pay', async (req, res) => {
     const id = IdParam.parse(req.params.id);
-    res.status(201).json(await payBill(db, id, BillPay.parse(req.body), clock.today()));
+    const { month, ...body } = BillMonthPay.parse(req.body);
+    const today = clock.today();
+    const row = await storedBillRow(db, month, today, id);
+    const paid = await payMonthBill(db, row.id, body, today);
+    res.status(201).json(toChecklistItem({ ...paid, billId: id }));
   });
 
   router.delete('/:id/pay', async (req, res) => {
     const id = IdParam.parse(req.params.id);
     const { month } = ChecklistQuery.parse(req.query);
-    await unpayBill(db, id, month);
+    await unpayMonthBill(db, (await storedBillRow(db, month, clock.today(), id)).id);
     res.status(204).end();
   });
 

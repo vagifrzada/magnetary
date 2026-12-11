@@ -1,6 +1,7 @@
-import type { AccountView, BillCreate, BillView, Currency } from '@board/shared';
-import { eq } from 'drizzle-orm';
+import type { AccountView, BillCreate, BillView, Currency, MonthBillView, MonthView } from '@board/shared';
+import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../src/db/client';
+import { monthBills } from '../src/modules/expenses/schema';
 import { categories } from '../src/modules/money/schema';
 import type { loggedInAgent } from './helpers';
 
@@ -37,4 +38,28 @@ export async function addAccount(agent: Agent, currency: Currency, name = `Bank 
   const res = await agent.post('/api/money/accounts').send({ name, type: 'bank', currency, openingBalance: '1500.00' });
   if (res.status !== 201) throw new Error(`Adding an account failed with ${res.status}: ${JSON.stringify(res.body)}`);
   return res.body as AccountView;
+}
+
+/** The month `GET /api/expenses/months/:month` shows. */
+export async function monthOn(agent: Agent, month: string): Promise<MonthView> {
+  const res = await agent.get(`/api/expenses/months/${month}`);
+  if (res.status !== 200) throw new Error(`Reading ${month} failed with ${res.status}: ${JSON.stringify(res.body)}`);
+  return res.body as MonthView;
+}
+
+/** The raw `month_bills` rows of `month`, dropped ones included, by due date, name and id. */
+export function storedRows(db: Db, month: string) {
+  return db
+    .select()
+    .from(monthBills)
+    .where(eq(monthBills.month, month))
+    .orderBy(asc(monthBills.dueDate), asc(monthBills.name), asc(monthBills.id));
+}
+
+/** Pays a row of `month` on `accountId` and answers the response: a preview is paid through its bill and month. */
+export function payRow(agent: Agent, row: MonthBillView, month: string, accountId: string, extra: object = {}) {
+  const path = row.preview
+    ? `/api/expenses/months/${month}/bills/${row.billId}/pay`
+    : `/api/expenses/month-bills/${row.id}/pay`;
+  return agent.post(path).send({ accountId, ...extra });
 }

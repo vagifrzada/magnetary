@@ -1,5 +1,5 @@
 import type { Currency, DisplayCurrency, LimitState } from '../../money';
-import type { MonthSchedule } from '../../schedules';
+import type { MonthSchedule, PeriodState } from '../../schedules';
 
 export const BILL_CADENCES = ['monthly', 'yearly'] as const;
 export type BillCadence = (typeof BILL_CADENCES)[number];
@@ -33,6 +33,7 @@ export type BillPaymentView = {
 /** The bill with every month it was paid, newest month first. */
 export type BillDetailView = BillView & { payments: (BillPaymentView & { month: string })[] };
 
+/** @deprecated A bill's month as the old checklist showed it; read `MonthView` instead. */
 export type ChecklistItem = {
   billId: string;
   name: string;
@@ -43,6 +44,24 @@ export type ChecklistItem = {
   dueDate: string;
   paid: BillPaymentView | null;
 };
+
+/** One bill of a month: a stored row, or the preview of a bill a future month will list. */
+export type MonthBillView = {
+  /** The stored row's id, or `preview:<billId>`. */
+  id: string;
+  /** Null for a one-off. */
+  billId: string | null;
+  name: string;
+  amountMinor: number;
+  currency: Currency;
+  categoryId: string;
+  accountId: string | null;
+  dueDate: string;
+  paid: BillPaymentView | null;
+  preview: boolean;
+};
+
+export type MonthView = { month: string; state: PeriodState; bills: MonthBillView[] };
 
 export type LimitView = {
   categoryId: string;

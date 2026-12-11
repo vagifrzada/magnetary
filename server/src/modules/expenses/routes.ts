@@ -2,14 +2,16 @@ import { SpendingQuery } from '@board/shared';
 import { Router } from 'express';
 import type { ModuleDeps } from '../types';
 import { billsRouter } from './bills/routes';
+import { monthsRouter } from './months/routes';
 import { spendingFor } from './spending';
 
-/** Mounted at /api/expenses; owns /bills/... and /spending. */
+/** Mounted at /api/expenses; owns /bills/..., /months/..., /month-bills/... and /spending. */
 export function expensesRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
 
   router.use('/bills', billsRouter(deps));
+  router.use(monthsRouter(deps));
 
   router.get('/spending', async (req, res) => {
     const { currency, months } = SpendingQuery.parse(req.query);

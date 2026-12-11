@@ -13,6 +13,7 @@ export type ExpenseRow = {
   date: string;
   note: string;
   billId: string | null;
+  monthBillId: string | null;
 };
 
 /** The `expense` rows dated from `from` to `to` (YYYY-MM-DD, both included). Nothing else ever counts as spending. */
@@ -31,5 +32,6 @@ export async function expensesBetween(db: DbExecutor, from: string, to: string):
     date: row.date,
     note: row.note,
     billId: row.billId,
+    monthBillId: row.monthBillId,
   }));
 }

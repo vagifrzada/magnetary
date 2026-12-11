@@ -1,0 +1,166 @@
+import { occurrenceIn, type BillPay, type ChecklistItem, type MonthBillView, type MonthView } from '@board/shared';
+import { and, eq, isNull } from 'drizzle-orm';
+import type { Db } from '../../../db/client';
+import { HttpError, isUniqueViolation } from '../../../errors';
+import { amountToMinor } from '../../../money';
+import {
+  deleteMonthBillPayment,
+  insertTransaction,
+  loadRateBook,
+  monthBillPayments,
+  requireManualAccount,
+  requireOpenAccount,
+  type BillPayment,
+  type DbExecutor,
+} from '../../money/public';
+import { monthBills } from '../schema';
+import { ensureMonth } from './lists';
+
+export type MonthBillRow = typeof monthBills.$inferSelect;
+
+function toMonthBillView(row: MonthBillRow, paid: BillPayment | null): MonthBillView {
+  return {
+    id: row.id,
+    billId: row.billId,
+    name: row.name,
+    amountMinor: row.amountMinor,
+    currency: row.currency,
+    categoryId: row.categoryId,
+    accountId: row.accountId,
+    dueDate: row.dueDate,
+    paid,
+    preview: false,
+  };
+}
+
+const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
+  a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
+/**
+ * The bills of one month, as `GET /months/:month` answers it. Reading the current month stores its list; a future
+ * month only previews the bills due then that have no row yet (a dropped row counts as one), and a past month shows
+ * what was stored. By due date, name and id.
+ */
+export async function monthFor(db: DbExecutor, month: string, today: string): Promise<MonthView> {
+  const { state, due } = await ensureMonth(db, month, today, 'read');
+  const rows = await db.select().from(monthBills).where(eq(monthBills.month, month));
+  const kept = rows.filter((row) => row.droppedAt === null);
+  const payments = await monthBillPayments(
+    db,
+    kept.map((row) => row.id),
+  );
+  const bills = kept.map((row) => toMonthBillView(row, payments.get(row.id) ?? null));
+  if (state === 'future') {
+    const listed = new Set(rows.map((row) => row.billId));
+    for (const { templateItemId, schedule, name, amountMinor, currency, categoryId, accountId } of due) {
+      if (listed.has(templateItemId)) continue;
+      bills.push({
+        id: `preview:${templateItemId}`,
+        billId: templateItemId,
+        name,
+        amountMinor,
+        currency,
+        categoryId,
+        accountId,
+        dueDate: occurrenceIn(schedule, month)!,
+        paid: null,
+        preview: true,
+      });
+    }
+  }
+  return { month, state, bills: bills.sort(byDueDateNameId) };
+}
+
+/**
+ * The month's stored row for a bill, storing the month's list first: this is how a preview is paid. 404 when the bill
+ * is not on that month's list, or was dropped from it.
+ */
+export async function storedBillRow(
+  db: DbExecutor,
+  month: string,
+  today: string,
+  billId: string,
+): Promise<MonthBillRow> {
+  await ensureMonth(db, month, today, 'act');
+  const [row] = await db
+    .select()
+    .from(monthBills)
+    .where(and(eq(monthBills.month, month), eq(monthBills.billId, billId), isNull(monthBills.droppedAt)));
+  if (!row) throw new HttpError(404, 'not_found');
+  return row;
+}
+
+/**
+ * Pays a row with an expense on `body.accountId`. The date defaults to the due date, or today when the due date is
+ * still ahead. The amount defaults to the row's amount converted into the account currency on that date; `original*`
+ * keeps the row's amount whenever the currencies differ.
+ */
+export async function payMonthBill(db: Db, id: string, body: BillPay, today: string): Promise<MonthBillView> {
+  const rates = await loadRateBook(db);
+  try {
+    return await db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(monthBills)
+        .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
+      if (!row) throw new HttpError(404, 'not_found');
+      const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
+      const date = body.date ?? (row.dueDate < today ? row.dueDate : today);
+      const amountMinor =
+        body.amount === undefined
+          ? rates.convert(row.amountMinor, row.currency, account.currency, date)
+          : amountToMinor(body.amount, 'amount');
+      const converted = account.currency !== row.currency;
+      const expense = await insertTransaction(tx, {
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -amountMinor,
+        originalAmountMinor: converted ? row.amountMinor : null,
+        originalCurrency: converted ? row.currency : null,
+        categoryId: row.categoryId,
+        date,
+        note: row.name,
+        billId: row.billId,
+        billMonth: row.month,
+        monthBillId: row.id,
+      });
+      return toMonthBillView(row, {
+        transactionId: expense.id,
+        accountId: expense.accountId,
+        amountMinor: expense.amountMinor,
+        currency: expense.currency,
+        date: expense.date,
+      });
+    });
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new HttpError(409, 'already_paid');
+    throw error;
+  }
+}
+
+/** Deletes the expense that paid a row. 404 `not_found` for an unknown row, `not_paid` for one with no payment. */
+export async function unpayMonthBill(db: Db, id: string): Promise<void> {
+  const [row] = await db.select({ id: monthBills.id }).from(monthBills).where(eq(monthBills.id, id));
+  if (!row) throw new HttpError(404, 'not_found');
+  if (!(await deleteMonthBillPayment(db, id))) throw new HttpError(404, 'not_paid');
+}
+
+/** @deprecated The bills tile's old shape of a month; the legacy routes and the board read it until they use `monthFor`. */
+export function toChecklistItem(view: MonthBillView & { billId: string }): ChecklistItem {
+  return {
+    billId: view.billId,
+    name: view.name,
+    amountMinor: view.amountMinor,
+    currency: view.currency,
+    categoryId: view.categoryId,
+    accountId: view.accountId,
+    dueDate: view.dueDate,
+    paid: view.paid,
+  };
+}
+
+/** @deprecated The month's rows (a future month's previews too) as old checklist items, without one-offs. */
+export async function checklistFor(db: DbExecutor, month: string, today: string): Promise<ChecklistItem[]> {
+  const { bills } = await monthFor(db, month, today);
+  return bills.flatMap((bill) => (bill.billId === null ? [] : [toChecklistItem({ ...bill, billId: bill.billId })]));
+}

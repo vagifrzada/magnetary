@@ -45,10 +45,10 @@ export async function boardFor(db: Db, today: string, currency: DisplayCurrency)
       : [{ categoryId: row.categoryId, amountMinor: Math.abs(row.amountMinor), currency: row.currency, date: row.date }],
   );
 
-  const checklist = await checklistFor(db, month);
+  const checklist = await checklistFor(db, month, today);
   // Limits, bills { paid, total } and unpaid amounts stay on this month; only "coming up" looks into the next one.
   const nextMonth = monthOf(addDays(`${month}-${lastDayOfMonth(month)}`, 1));
-  const lookAhead = [...checklist, ...(await checklistFor(db, nextMonth))];
+  const lookAhead = [...checklist, ...(await checklistFor(db, nextMonth, today))];
   const unpaidBills = checklist.filter((item) => item.paid === null);
 
   const limits = computeLimits({ categories: categoryViews, expenses, unpaidBills, rates, today });

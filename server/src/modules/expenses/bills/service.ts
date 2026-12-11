@@ -1,33 +1,26 @@
 import {
   activeFromOnCreate,
   activeFromOnSwitchOn,
-  isActiveIn,
-  occurrenceIn,
+  monthOf,
   type BillCreate,
   type BillDetailView,
   type BillPatch,
-  type BillPay,
   type BillView,
-  type ChecklistItem,
   type MonthSchedule,
 } from '@board/shared';
 import { asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../../db/client';
-import { HttpError, isUniqueViolation } from '../../../errors';
+import { HttpError } from '../../../errors';
 import { amountToMinor } from '../../../money';
 import {
   billPaymentHistory,
-  billPayments,
-  deleteBillPayment,
-  insertTransaction,
-  loadRateBook,
   requireCategoryOfKind,
   requireManualAccount,
   requireOpenAccount,
-  type BillPayment,
   type DbExecutor,
 } from '../../money/public';
+import { ensureMonth } from '../months/lists';
 import { bills } from '../schema';
 
 type BillRow = typeof bills.$inferSelect;
@@ -109,7 +102,10 @@ async function replayBill(db: Db, input: BillCreate): Promise<BillView | null> {
   return toBillView(row);
 }
 
-/** Starts this month. `created` is false when the same id was posted before with the same body. */
+/**
+ * Starts this month: the month's list is stored first, then again with the new bill in it, whatever its due day.
+ * `created` is false when the same id was posted before with the same body.
+ */
 export async function createBill(
   db: Db,
   today: string,
@@ -119,6 +115,7 @@ export async function createBill(
   if (repeated) return { view: repeated, created: false };
   await requireCategoryOfKind(db, input.categoryId, 'expense');
   if (input.accountId) requireManualAccount(await requireOpenAccount(db, input.accountId));
+  await ensureMonth(db, monthOf(today), today, 'read');
   const [row] = await db
     .insert(bills)
     .values({
@@ -133,7 +130,10 @@ export async function createBill(
     })
     .onConflictDoNothing({ target: bills.id })
     .returning();
-  if (row) return { view: toBillView(row), created: true };
+  if (row) {
+    await ensureMonth(db, monthOf(today), today, 'read');
+    return { view: toBillView(row), created: true };
+  }
   // A twin request with the same id won the race between the check above and the insert.
   const twin = await replayBill(db, input);
   if (twin) return { view: twin, created: false };
@@ -141,10 +141,12 @@ export async function createBill(
 }
 
 /**
- * An archived bill takes no change but restoring. Switching on starts next month at the earliest, and a new schedule or
- * a restore moves a bill that is on to next month at the earliest, so a month already listed is not rewritten.
+ * An archived bill takes no change but restoring. This month's list is stored before any change, so the change never
+ * reaches it. Switching on starts next month at the earliest, and a new schedule or a restore moves a bill that is on
+ * to next month at the earliest.
  */
 export async function patchBill(db: Db, today: string, id: string, patch: BillPatch): Promise<BillView> {
+  await ensureMonth(db, monthOf(today), today, 'read');
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(bills).where(eq(bills.id, id)).for('update');
     if (!row) throw new HttpError(404, 'not_found');
@@ -177,85 +179,4 @@ export async function patchBill(db: Db, today: string, id: string, patch: BillPa
     const [updated] = await tx.update(bills).set(set).where(eq(bills.id, id)).returning();
     return toBillView(updated!);
   });
-}
-
-function toChecklistItem(bill: BillRow, dueDate: string, paid: BillPayment | null): ChecklistItem {
-  return {
-    billId: bill.id,
-    name: bill.name,
-    amountMinor: bill.amountMinor,
-    currency: bill.currency,
-    categoryId: bill.categoryId,
-    accountId: bill.accountId,
-    dueDate,
-    paid,
-  };
-}
-
-/**
- * The bills that fall due in `month` (YYYY-MM): not archived, on and started by then. By due date, each with its
- * payment if there is one.
- */
-export async function checklistFor(db: DbExecutor, month: string): Promise<ChecklistItem[]> {
-  const live = await db.select().from(bills).where(isNull(bills.archivedAt));
-  const payments = await billPayments(db, month);
-  const items: ChecklistItem[] = [];
-  for (const bill of live) {
-    if (!isActiveIn(bill.activeFrom, 'month', month)) continue;
-    const dueDate = occurrenceIn(toMonthSchedule(bill), month);
-    if (!dueDate) continue;
-    items.push(toChecklistItem(bill, dueDate, payments.get(bill.id) ?? null));
-  }
-  return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
-}
-
-/**
- * Pays `body.month` of a bill with an expense on `body.accountId`. The date defaults to the due date,
- * or today when the due date is still ahead. The amount defaults to the bill amount converted into the
- * account currency on that date; `original*` keeps the bill amount whenever the currencies differ.
- */
-export async function payBill(db: Db, id: string, body: BillPay, today: string): Promise<ChecklistItem> {
-  const rates = await loadRateBook(db);
-  try {
-    return await db.transaction(async (tx) => {
-      const bill = await getBillOrThrow(tx, id);
-      const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
-      const dueDate = occurrenceIn(toMonthSchedule(bill), body.month);
-      if (!dueDate) throw new HttpError(400, 'not_due_this_month');
-      const date = body.date ?? (dueDate < today ? dueDate : today);
-      const amountMinor =
-        body.amount === undefined
-          ? rates.convert(bill.amountMinor, bill.currency, account.currency, date)
-          : amountToMinor(body.amount, 'amount');
-      const converted = account.currency !== bill.currency;
-      const expense = await insertTransaction(tx, {
-        accountId: account.id,
-        kind: 'expense',
-        amountMinor: -amountMinor,
-        originalAmountMinor: converted ? bill.amountMinor : null,
-        originalCurrency: converted ? bill.currency : null,
-        categoryId: bill.categoryId,
-        date,
-        note: bill.name,
-        billId: bill.id,
-        billMonth: body.month,
-      });
-      return toChecklistItem(bill, dueDate, {
-        transactionId: expense.id,
-        accountId: expense.accountId,
-        amountMinor: expense.amountMinor,
-        currency: expense.currency,
-        date: expense.date,
-      });
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) throw new HttpError(409, 'already_paid');
-    throw error;
-  }
-}
-
-/** Deletes the expense that paid `month` of a bill. */
-export async function unpayBill(db: Db, id: string, month: string): Promise<void> {
-  await getBillOrThrow(db, id);
-  if (!(await deleteBillPayment(db, id, month))) throw new HttpError(404, 'not_paid');
 }
