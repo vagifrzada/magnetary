@@ -192,10 +192,10 @@ describe('CryptoSection polling', () => {
 
   const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
-  const boardReloads = (invalidate: { mock: { calls: unknown[][] } }) =>
-    invalidate.mock.calls.filter(([filter]) => (filter as { queryKey?: string[] })?.queryKey?.[0] === 'board');
+  const homeReloads = (invalidate: { mock: { calls: unknown[][] } }) =>
+    invalidate.mock.calls.filter(([filter]) => (filter as { queryKey?: string[] })?.queryKey?.[0] === 'home');
 
-  it('asks again every 2 seconds while a chain syncs, and stops with a board reload once all are ok', async () => {
+  it('asks again every 2 seconds while a chain syncs, and stops with a Home reload once all are ok', async () => {
     useFakeClock();
     const further: WalletView = {
       ...syncing,
@@ -217,20 +217,20 @@ describe('CryptoSection polling', () => {
     tick(1);
     expect(await screen.findByText('Loading history… 20 transfers')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.list())).toHaveLength(2);
-    expect(boardReloads(invalidate)).toHaveLength(0);
+    expect(homeReloads(invalidate)).toHaveLength(0);
 
     tick(2000);
     expect(await screen.findByText('Synced 2 h ago')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.list())).toHaveLength(3);
-    expect(boardReloads(invalidate)).toHaveLength(1);
+    expect(homeReloads(invalidate)).toHaveLength(1);
 
     tick(10_000);
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(requestsTo(fetchMock, URLS.list())).toHaveLength(3);
-    expect(boardReloads(invalidate)).toHaveLength(1);
+    expect(homeReloads(invalidate)).toHaveLength(1);
   });
 
-  it('does not poll a list that is already synced and leaves the board alone', async () => {
+  it('does not poll a list that is already synced and leaves Home alone', async () => {
     useFakeClock();
     const fetchMock = mockApi({ ...noAccountsRoutes(), ...walletsServer().routes });
     const { client } = renderCrypto();

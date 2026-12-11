@@ -914,7 +914,7 @@ describe('TransactionsPage', () => {
       expect(note).toHaveAccessibleDescription('Too big: expected string to have <=500 characters');
     });
 
-    it('refreshes the board, accounts, bills and transactions after a save', async () => {
+    it('refreshes Home, accounts, bills and transactions after a save', async () => {
       const user = userEvent.setup();
       mockApi(
         transactionsRoutes(ROWS, {
@@ -932,7 +932,7 @@ describe('TransactionsPage', () => {
 
       await screen.findByText('Changes saved');
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-        expect.arrayContaining([['board'], ['accounts'], ['checklist'], ['transactions']]),
+        expect.arrayContaining([['home'], ['accounts'], ['checklist'], ['transactions']]),
       );
     });
   });
@@ -1087,7 +1087,7 @@ describe('TransactionsPage', () => {
       expect(await screen.findByRole('button', { name: 'Delete income' })).toBeInTheDocument();
     });
 
-    it('refreshes the board, accounts, bills and transactions after a delete', async () => {
+    it('refreshes Home, accounts, bills and transactions after a delete', async () => {
       const user = userEvent.setup();
       mockApi(transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }));
       const { client } = renderPage();
@@ -1097,7 +1097,7 @@ describe('TransactionsPage', () => {
 
       await screen.findByText('Expense deleted');
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-        expect.arrayContaining([['board'], ['accounts'], ['checklist'], ['transactions']]),
+        expect.arrayContaining([['home'], ['accounts'], ['checklist'], ['transactions']]),
       );
     });
   });

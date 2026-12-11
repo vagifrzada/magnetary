@@ -1,0 +1,59 @@
+import type { HomeView } from '@board/shared';
+import { useModules, tileSpecs } from '../context';
+import type { TileSize } from '../types';
+import { TileBoundary } from './TileBoundary';
+import { TileError } from './TileError';
+
+/** What a tile's size means in the two-column grid. */
+const CELL: Record<TileSize, string> = {
+  wide: 'col-span-2',
+  half: '',
+  tall: 'row-span-2',
+};
+
+const PLACEHOLDER_HEIGHT: Record<TileSize, string> = {
+  wide: 'h-36',
+  half: 'h-32',
+  tall: 'h-64',
+};
+
+type TileGridProps = {
+  /** Undefined while Home loads: plain white tiles hold each place. */
+  view: HomeView | undefined;
+  onRetry: () => void;
+  retrying: boolean;
+};
+
+/** Every registered tile the server answered for, in order, each in its own cell. */
+export function TileGrid({ view, onRetry, retrying }: TileGridProps) {
+  const specs = tileSpecs(useModules());
+
+  return (
+    <div aria-busy={view === undefined || undefined} className="grid grid-cols-2 gap-2.5">
+      {view === undefined
+        ? specs.map(({ id, size }) => (
+            <div
+              key={id}
+              data-tile-placeholder=""
+              aria-hidden="true"
+              className={`rounded-[26px] bg-white ${CELL[size]} ${PLACEHOLDER_HEIGHT[size]}`}
+            />
+          ))
+        : specs.flatMap(({ id, title, size, Component }) => {
+            const result = view.tiles[id];
+            if (result === undefined) return [];
+            return (
+              <div key={id} className={`min-w-0 ${CELL[size]}`}>
+                {result.ok ? (
+                  <TileBoundary title={title} data={result.data} onRetry={onRetry} retrying={retrying}>
+                    <Component data={result.data} currency={view.currency} today={view.today} />
+                  </TileBoundary>
+                ) : (
+                  <TileError title={title} error={result.error} onRetry={onRetry} retrying={retrying} />
+                )}
+              </div>
+            );
+          })}
+    </div>
+  );
+}

@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
 import { SOL_WALLET, walletsServer } from '../modules/crypto/cryptoFixtures';
 import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
-import { emptyBoardRoutes, jsonResponse, mockApi } from '../test-utils';
+import { emptyHomeRoutes, jsonResponse, mockApi } from '../test-utils';
 import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
@@ -49,7 +49,7 @@ describe('an error no page handles', () => {
 
 describe('router', () => {
   it.each([
-    ['/', 'Board', []],
+    ['/', 'Home', []],
     ['/transactions', 'Transactions', []],
     ['/checklist', 'Checklist', []],
     ['/expenses', 'Expenses', []],
@@ -58,7 +58,7 @@ describe('router', () => {
   ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
-      ...emptyBoardRoutes(),
+      ...emptyHomeRoutes(),
       ...emptyTransactionsRoutes(),
       ...emptyAccountsAndSettingsRoutes(),
     });
@@ -75,7 +75,7 @@ describe('router', () => {
       const user = userEvent.setup();
       mockApi({
         'GET /api/auth/me': jsonResponse(200, { ok: true }),
-        ...emptyBoardRoutes(),
+        ...emptyHomeRoutes(),
       });
       const router = renderAt(path);
 
@@ -86,7 +86,7 @@ describe('router', () => {
       await user.click(screen.getByRole('link', { name: 'Go to Home' }));
 
       expect(router.state.location.pathname).toBe('/');
-      expect(await screen.findByRole('heading', { level: 1, name: 'Board' })).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeInTheDocument();
     },
   );
 
@@ -94,7 +94,7 @@ describe('router', () => {
     const wallets = walletsServer([SOL_WALLET]);
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
-      ...emptyBoardRoutes(),
+      ...emptyHomeRoutes(),
       ...wallets.routes,
     });
 
@@ -197,27 +197,27 @@ describe('router', () => {
   it('goes to the login page when a later request is rejected with a 401', async () => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
-      ...emptyBoardRoutes(),
-      'GET /api/board': jsonResponse(401, { error: 'unauthorized' }),
+      ...emptyHomeRoutes(),
+      'GET /api/ping': jsonResponse(401, { error: 'unauthorized' }),
     });
     const router = renderAt('/');
     redirectToLoginOnUnauthorized(router);
-    await screen.findByRole('heading', { level: 1, name: 'Board' });
+    await screen.findByRole('heading', { level: 1, name: 'Home' });
 
-    await expect(api('/api/board')).rejects.toMatchObject({ status: 401 });
+    await expect(api('/api/ping')).rejects.toMatchObject({ status: 401 });
 
     expect(await screen.findByLabelText('Password')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/login');
   });
 
   it('does not navigate again when a 401 arrives on the login page', async () => {
-    mockApi({ 'GET /api/board': jsonResponse(401, { error: 'unauthorized' }) });
+    mockApi({ 'GET /api/ping': jsonResponse(401, { error: 'unauthorized' }) });
     const router = renderAt('/login');
     redirectToLoginOnUnauthorized(router);
     const navigate = vi.spyOn(router, 'navigate');
     await screen.findByLabelText('Password');
 
-    await expect(api('/api/board')).rejects.toMatchObject({ status: 401 });
+    await expect(api('/api/ping')).rejects.toMatchObject({ status: 401 });
 
     expect(navigate).not.toHaveBeenCalled();
   });

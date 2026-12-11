@@ -17,8 +17,3 @@ export const DisplayCurrencyCode = z.enum(DISPLAY_CURRENCIES);
 
 export const LoginBody = z.object({ password: z.string().min(1) });
 export type LoginBody = z.infer<typeof LoginBody>;
-
-// Query strings
-
-export const BoardQuery = z.object({ currency: DisplayCurrencyCode });
-export type BoardQuery = z.infer<typeof BoardQuery>;

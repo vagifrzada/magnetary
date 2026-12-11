@@ -11,7 +11,7 @@ test('a fresh install on a phone: the password and the empty screens', async ({
   const password = page.getByLabel('Password');
   const logIn = page.getByRole('button', { name: 'Log in' });
 
-  await test.step('the board asks for the password first', async () => {
+  await test.step('the app asks for the password first', async () => {
     await page.goto('/');
     await expect(page).toHaveURL(/\/login$/);
     await expect(password).toBeFocused();
@@ -24,12 +24,15 @@ test('a fresh install on a phone: the password and the empty screens', async ({
     await expectPhoneLayout(page);
   });
 
-  await test.step('the right password opens the empty board', async () => {
+  await test.step('the right password opens Home with nothing on it yet', async () => {
     await password.fill(E2E_PASSWORD);
     await logIn.click();
     await expect(page).not.toHaveURL(/\/login$/);
-    await expect(page.getByText('No to-dos yet. Add the first one for today.')).toBeVisible();
-    await expect(page.getByText('No limits set. Add one in Settings.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('$0.00');
+    await expect(page.getByText('No wallets yet. Add one in Accounts.')).toBeVisible();
+    await expect(page.getByText('Nothing on today’s list yet.')).toBeVisible();
+    await expect(page.getByText('No to-dos yet. Add one on the Checklist page.')).toBeVisible();
+    await expect(page.getByText('No note yet. Write one on the Checklist page.')).toBeVisible();
   });
 
   await test.step('quick add sends a first-timer to Accounts', async () => {

@@ -1,4 +1,12 @@
-import type { BoardView, DayView } from '@board/shared';
+import {
+  CHECKLIST_TILES,
+  CRYPTO_TILES,
+  MONEY_TILES,
+  TILE_IDS,
+  type DisplayCurrency,
+  type HomeView,
+  type TileId,
+} from '@board/shared';
 import { vi } from 'vitest';
 import { bakuDate } from './lib/today';
 
@@ -31,27 +39,39 @@ export function mockApi(routes: Record<string, Route>) {
   return fetchMock;
 }
 
-/** The requests the board makes on `/`, answered with an empty board, for tests of the shell around it. */
-export function emptyBoardRoutes(): Record<string, Route> {
+/** What each tile sends on a fresh install: no money, no wallets, an empty day. A tile missing here fails `tsc`. */
+const emptyTileData = (date: string) =>
+  ({
+    [MONEY_TILES.netWorth]: {
+      totalMinor: 0,
+      banksMinor: 0,
+      cryptoMinor: 0,
+      changeMonthMinor: null,
+      changeMonthPct: null,
+      line: [],
+    },
+    [CRYPTO_TILES.wallets]: { totalMinor: 0, wallets: [] },
+    [CHECKLIST_TILES.greeting]: { date, open: 0, total: 0 },
+    [CHECKLIST_TILES.today]: { date, items: [] },
+    [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
+  }) satisfies Record<TileId, unknown>;
+
+/** Home as an empty install sees it: every tile ok and empty. */
+export function emptyHomeView(currency: DisplayCurrency): HomeView {
   const today = bakuDate();
-  const month = today.slice(0, 7);
-  const board = (currency: BoardView['currency']): BoardView => ({
-    today,
-    month,
-    currency,
-    netWorth: { totalMinor: 0, banksMinor: 0, cryptoMinor: 0, changeMonthMinor: null },
-    limits: [],
-    leftToSpendMinor: 0,
-    comingUp: [],
-    bills: { paid: 0, total: 0 },
-  });
-  const day: DayView = { date: today, items: [], note: '' };
+  const data = emptyTileData(today);
   return {
-    'GET /api/board?currency=USD': jsonResponse(200, board('USD')),
-    'GET /api/board?currency=AZN': jsonResponse(200, board('AZN')),
-    [`GET /api/checklist/days/${today}`]: jsonResponse(200, day),
-    [`GET /api/expenses/bills/checklist?month=${month}`]: jsonResponse(200, []),
-    'GET /api/money/accounts': jsonResponse(200, []),
+    today,
+    currency,
+    tiles: Object.fromEntries(TILE_IDS.map((id) => [id, { ok: true, data: data[id] }])),
+  };
+}
+
+/** The requests Home makes on `/`, answered with empty tiles, for tests of the shell around it. */
+export function emptyHomeRoutes(): Record<string, Route> {
+  return {
+    'GET /api/home?currency=USD': jsonResponse(200, emptyHomeView('USD')),
+    'GET /api/home?currency=AZN': jsonResponse(200, emptyHomeView('AZN')),
   };
 }
 

@@ -19,11 +19,11 @@ export function useBills() {
   });
 }
 
-/** Bills feed the board's checklist, bill count and limits. */
+/** Bills feed Home's tiles and the checklist. */
 function useRefreshBills() {
   const client = useQueryClient();
   return () => {
-    for (const queryKey of [['bills'], ['checklist'], ['board']]) {
+    for (const queryKey of [['bills'], ['checklist'], ['home']]) {
       void client.invalidateQueries({ queryKey });
     }
   };

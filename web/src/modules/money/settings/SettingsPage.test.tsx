@@ -238,7 +238,7 @@ describe('Categories and limits list', () => {
     );
   });
 
-  it('refreshes the board and the categories after a change', async () => {
+  it('refreshes Home and the categories after a change', async () => {
     const user = userEvent.setup();
     mockApi({
       ...server().routes,
@@ -253,7 +253,7 @@ describe('Categories and limits list', () => {
 
     await screen.findByText('Category unarchived');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
-    expect(keys).toContainEqual(['board']);
+    expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['categories']);
   });
 });

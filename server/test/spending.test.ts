@@ -387,16 +387,3 @@ describe('GET /api/money/networth', () => {
     expect(await networth(ctx, 'currency=USD')).toEqual([{ date: '2026-12-05', totalMinor: 10000 }]);
   });
 });
-
-describe('GET /api/board change since last month', () => {
-  it('is the current total minus the 2026-11-30 snapshot', async () => {
-    const ctx = await setup();
-    await addRates(ctx);
-    await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '120.00' });
-    await snapshot(ctx, '2026-11-30', 10000);
-    const res = await ctx.agent.get('/api/board?currency=USD');
-    expect(res.status).toBe(200);
-    expect(res.body.netWorth.totalMinor).toBe(12000);
-    expect(res.body.netWorth.changeMonthMinor).toBe(2000);
-  });
-});

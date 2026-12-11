@@ -5,14 +5,14 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
 import { bakuDate } from '../lib/today';
-import { emptyBoardRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
+import { emptyHomeRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
 import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
 import { routes } from './router';
 
 function renderApp(path = '/', extra: Record<string, Route> = {}) {
   mockApi({
     'GET /api/auth/me': jsonResponse(200, { ok: true }),
-    ...emptyBoardRoutes(),
+    ...emptyHomeRoutes(),
     ...emptyAccountsAndSettingsRoutes(),
     ...extra,
   });
@@ -216,7 +216,7 @@ describe('AppShell', () => {
       };
       const fetchMock = mockApi({
         'GET /api/auth/me': jsonResponse(200, { ok: true }),
-        ...emptyBoardRoutes(),
+        ...emptyHomeRoutes(),
         ...emptyTransactionsRoutes(),
         'GET /api/money/accounts': jsonResponse(200, [ACCOUNT]),
         'GET /api/money/categories': jsonResponse(200, [CATEGORY]),

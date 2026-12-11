@@ -1,9 +1,9 @@
-import type { BoardView, DisplayCurrency } from '@board/shared';
-import { keepPreviousData, useQuery, type QueryClient, type QueryKey } from '@tanstack/react-query';
-import { api } from './api';
+import type { DisplayCurrency } from '@board/shared';
+import type { QueryClient, QueryKey } from '@tanstack/react-query';
 
 export const queryKeys = {
-  board: (currency: DisplayCurrency) => ['board', currency] as const,
+  /** Home's one call. Its date is part of the key, so a new day never shows the old day's tiles. */
+  home: (currency: DisplayCurrency, today: string) => ['home', currency, today] as const,
   day: (date: string) => ['day', date] as const,
   checklist: (month: string) => ['checklist', month] as const,
   accounts: ['accounts'] as const,
@@ -14,21 +14,12 @@ export const queryKeys = {
   wallet: (id: string) => ['wallet', id] as const,
 };
 
-export function useBoard(currency: DisplayCurrency) {
-  return useQuery({
-    queryKey: queryKeys.board(currency),
-    queryFn: () => api<BoardView>(`/api/board?currency=${currency}`),
-    // The numbers roll from the old currency's board to the new one instead of blanking.
-    placeholderData: keepPreviousData,
-  });
-}
-
 /**
- * Money moved: everything that shows an amount reloads, wherever it is on screen (the board, the
+ * Money moved: everything that shows an amount reloads, wherever it is on screen (Home, the
  * account balances, the transaction lists, the spending report and the net worth history).
  */
 export function invalidateMoney(client: QueryClient): void {
-  const keys = [['board'], queryKeys.accounts, ['transactions'], ['spending'], ['networth']];
+  const keys = [['home'], queryKeys.accounts, ['transactions'], ['spending'], ['networth']];
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 

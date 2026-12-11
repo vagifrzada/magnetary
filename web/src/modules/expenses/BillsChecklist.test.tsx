@@ -5,18 +5,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT, type Route } from '../../test-utils';
 import {
   AZN_ACCOUNT,
-  boardRoutes,
+  billsRoutes,
   CHECKLIST,
   CLAUDE,
   INTERNET,
   MONTH,
   NOW,
   RENT,
-  renderBoard,
+  renderBills,
   SPOTIFY,
   URLS,
   USD_ACCOUNT,
-} from '../../features/board/boardFixtures';
+} from './checklistFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -45,7 +45,7 @@ function checklistServer(initial: ChecklistItem[] = CHECKLIST) {
 
 /** What paying or unpaying a bill reloads: it is money moving, and the month's checklist changes. */
 const MONEY_AND_CHECKLIST = [
-  ['board'],
+  ['home'],
   ['accounts'],
   ['transactions'],
   ['spending'],
@@ -60,8 +60,8 @@ async function openPaySheet(user: ReturnType<typeof userEvent.setup>, name: stri
 
 describe('BillsChecklist', () => {
   it('titles the checklist with the month and counts the paid bills', async () => {
-    mockApi(boardRoutes());
-    renderBoard();
+    mockApi(billsRoutes());
+    renderBills();
 
     const bills = await findBills();
     expect(within(bills).getByRole('heading', { name: 'December bills' })).toBeInTheDocument();
@@ -74,8 +74,8 @@ describe('BillsChecklist', () => {
   });
 
   it('marks an unpaid bill past its due date as overdue in pomegranate', async () => {
-    mockApi(boardRoutes());
-    renderBoard();
+    mockApi(billsRoutes());
+    renderBills();
 
     const claude = await screen.findByRole('checkbox', { name: 'Claude' });
     expect(claude).toHaveAccessibleDescription('$100.00 Overdue');
@@ -86,24 +86,24 @@ describe('BillsChecklist', () => {
   });
 
   it('shows the amount paid and the account it was paid from on a paid bill', async () => {
-    mockApi(boardRoutes());
-    renderBoard();
+    mockApi(billsRoutes());
+    renderBills();
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
     await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Kapital USD'));
   });
 
   it('shows the payment date on a paid bill when its account is unknown', async () => {
-    mockApi(boardRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
-    renderBoard();
+    mockApi(billsRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
+    renderBills();
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
     await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Paid Dec 3'));
   });
 
   it('says how to add bills when there are none, without a paid count', async () => {
-    mockApi(boardRoutes({ [URLS.checklist]: jsonResponse(200, []) }));
-    renderBoard();
+    mockApi(billsRoutes({ [URLS.checklist]: jsonResponse(200, []) }));
+    renderBills();
 
     const bills = await findBills();
     expect(
@@ -114,8 +114,8 @@ describe('BillsChecklist', () => {
 
   it('marks the section busy while the checklist loads', async () => {
     const checklist = deferred();
-    mockApi(boardRoutes({ [URLS.checklist]: () => checklist.promise }));
-    renderBoard();
+    mockApi(billsRoutes({ [URLS.checklist]: () => checklist.promise }));
+    renderBills();
 
     const bills = await findBills();
     expect(bills).toHaveAttribute('aria-busy', 'true');
@@ -126,21 +126,19 @@ describe('BillsChecklist', () => {
     expect(bills).not.toHaveAttribute('aria-busy');
   });
 
-  it('shows a section error with Try again when the checklist fails, and the rest of the board still renders', async () => {
+  it('shows a section error with Try again when the checklist fails', async () => {
     const user = userEvent.setup();
     let calls = 0;
     mockApi(
-      boardRoutes({
+      billsRoutes({
         [URLS.checklist]: () =>
           ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, CHECKLIST),
       }),
     );
-    renderBoard();
+    renderBills();
 
     const bills = await findBills();
     expect(await within(bills).findByText('Couldn’t load this section.')).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Limits' })).toBeInTheDocument();
 
     await user.click(within(bills).getByRole('button', { name: 'Try again' }));
 
@@ -150,8 +148,8 @@ describe('BillsChecklist', () => {
   describe('paying', () => {
     it('opens the pay sheet with the USD account and the bill amount when the currencies match', async () => {
       const user = userEvent.setup();
-      mockApi(boardRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT]) }));
-      renderBoard();
+      mockApi(billsRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT]) }));
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -167,9 +165,9 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const cash = { ...AZN_ACCOUNT, id: 'acc-cash', name: 'Cash', type: 'cash' as const };
       mockApi(
-        boardRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT, cash]) }),
+        billsRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT, cash]) }),
       );
-      renderBoard();
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -182,8 +180,8 @@ describe('BillsChecklist', () => {
 
     it('prefills the bill’s own account', async () => {
       const user = userEvent.setup();
-      mockApi(boardRoutes());
-      renderBoard();
+      mockApi(billsRoutes());
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Rent');
 
@@ -194,8 +192,8 @@ describe('BillsChecklist', () => {
     it('prefills the last used account when the bill has none, and leaves the amount to convert', async () => {
       const user = userEvent.setup();
       window.localStorage.setItem('board.lastAccount', 'acc-azn');
-      mockApi(boardRoutes());
-      renderBoard();
+      mockApi(billsRoutes());
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -208,8 +206,8 @@ describe('BillsChecklist', () => {
     it('refills the amount when an account in the bill currency is picked', async () => {
       const user = userEvent.setup();
       window.localStorage.setItem('board.lastAccount', 'acc-azn');
-      mockApi(boardRoutes());
-      renderBoard();
+      mockApi(billsRoutes());
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
 
       await user.selectOptions(
@@ -234,7 +232,7 @@ describe('BillsChecklist', () => {
         },
       };
       const fetchMock = mockApi(
-        boardRoutes({
+        billsRoutes({
           [URLS.checklist]: checklist.route,
           'POST /api/expenses/bills/bill-claude/pay': () => {
             checklist.set([paidClaude, SPOTIFY, RENT, INTERNET]);
@@ -242,7 +240,7 @@ describe('BillsChecklist', () => {
           },
         }),
       );
-      renderBoard();
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
 
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
@@ -261,14 +259,14 @@ describe('BillsChecklist', () => {
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
     });
 
-    it('reloads the board, accounts, transactions, spending, net worth and the checklist after paying', async () => {
+    it('reloads Home, accounts, transactions, spending, net worth and the checklist after paying', async () => {
       const user = userEvent.setup();
       mockApi(
-        boardRoutes({
+        billsRoutes({
           'POST /api/expenses/bills/bill-claude/pay': jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }),
         }),
       );
-      const { client } = renderBoard();
+      const { client } = renderBills();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -283,7 +281,7 @@ describe('BillsChecklist', () => {
     it('sends a typed amount with a comma as a decimal amount', async () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
-        boardRoutes({
+        billsRoutes({
           'POST /api/expenses/bills/bill-rent/pay': jsonResponse(201, {
             ...RENT,
             paid: {
@@ -296,7 +294,7 @@ describe('BillsChecklist', () => {
           }),
         }),
       );
-      renderBoard();
+      renderBills();
       const sheet = await openPaySheet(user, 'Rent');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in AZN' });
 
@@ -314,7 +312,7 @@ describe('BillsChecklist', () => {
     it('leaves the amount out so the server converts it when the currencies differ', async () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
-        boardRoutes({
+        billsRoutes({
           'POST /api/expenses/bills/bill-internet/pay': jsonResponse(201, {
             ...INTERNET,
             paid: {
@@ -327,7 +325,7 @@ describe('BillsChecklist', () => {
           }),
         }),
       );
-      renderBoard();
+      renderBills();
       const sheet = await openPaySheet(user, 'Internet');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in USD' });
       expect(amount).toHaveValue('');
@@ -344,8 +342,8 @@ describe('BillsChecklist', () => {
 
     it('does not send an amount with more than 2 decimals', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(boardRoutes());
-      renderBoard();
+      const fetchMock = mockApi(billsRoutes());
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in USD' });
 
@@ -361,8 +359,8 @@ describe('BillsChecklist', () => {
 
     it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(boardRoutes());
-      renderBoard();
+      const fetchMock = mockApi(billsRoutes());
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in USD' });
       await user.clear(amount);
@@ -378,9 +376,9 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const pay = deferred();
       const fetchMock = mockApi(
-        boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
+        billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
       );
-      renderBoard();
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const button = within(sheet).getByRole('button', { name: 'Mark paid' });
 
@@ -401,9 +399,9 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const pay = deferred();
       const fetchMock = mockApi(
-        boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
+        billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
       );
-      renderBoard();
+      renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const button = within(sheet).getByRole('button', { name: 'Mark paid' });
 
@@ -438,9 +436,9 @@ describe('BillsChecklist', () => {
       async (status, code, message) => {
         const user = userEvent.setup();
         const fetchMock = mockApi(
-          boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
+          billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
         );
-        renderBoard();
+        renderBills();
         const sheet = await openPaySheet(user, 'Claude');
 
         await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
@@ -455,8 +453,8 @@ describe('BillsChecklist', () => {
 
     it('says to add an account first when there are none', async () => {
       const user = userEvent.setup();
-      mockApi(boardRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
-      renderBoard();
+      mockApi(billsRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -467,8 +465,8 @@ describe('BillsChecklist', () => {
     it('says the accounts are loading while they are on their way', async () => {
       const user = userEvent.setup();
       const accounts = deferred();
-      mockApi(boardRoutes({ [URLS.accounts]: () => accounts.promise }));
-      renderBoard();
+      mockApi(billsRoutes({ [URLS.accounts]: () => accounts.promise }));
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -484,14 +482,14 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       let serverUp = false;
       mockApi(
-        boardRoutes({
+        billsRoutes({
           [URLS.accounts]: () =>
             serverUp
               ? jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT])
               : jsonResponse(500, { error: 'internal' }),
         }),
       );
-      renderBoard();
+      renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
       expect(await within(sheet).findByText('Couldn’t load your accounts.')).toBeInTheDocument();
@@ -509,7 +507,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const checklist = checklistServer();
       const fetchMock = mockApi(
-        boardRoutes({
+        billsRoutes({
           [URLS.checklist]: checklist.route,
           [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: () => {
             checklist.set([CLAUDE, { ...SPOTIFY, paid: null }, RENT, INTERNET]);
@@ -517,7 +515,7 @@ describe('BillsChecklist', () => {
           },
         }),
       );
-      renderBoard();
+      renderBills();
       const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
 
       await user.click(spotify);
@@ -535,12 +533,12 @@ describe('BillsChecklist', () => {
       );
     });
 
-    it('reloads the board, accounts, transactions, spending, net worth and the checklist after unpaying', async () => {
+    it('reloads Home, accounts, transactions, spending, net worth and the checklist after unpaying', async () => {
       const user = userEvent.setup();
       mockApi(
-        boardRoutes({ [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
+        billsRoutes({ [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
       );
-      const { client } = renderBoard();
+      const { client } = renderBills();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
 
       await user.click(await screen.findByRole('checkbox', { name: 'Spotify' }));
@@ -555,13 +553,13 @@ describe('BillsChecklist', () => {
     it('ticks the row again and says so when undoing the payment fails', async () => {
       const user = userEvent.setup();
       mockApi(
-        boardRoutes({
+        billsRoutes({
           [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(500, {
             error: 'internal',
           }),
         }),
       );
-      renderBoard();
+      renderBills();
       const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
 
       await user.click(spotify);

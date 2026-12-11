@@ -472,7 +472,7 @@ describe('WalletPage load failures', () => {
 });
 
 describe('WalletPage polling', () => {
-  it('asks again every 2 seconds while a chain syncs, then reloads the board once', async () => {
+  it('asks again every 2 seconds while a chain syncs, then reloads Home once', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
     const syncing: WalletView = {
@@ -487,18 +487,18 @@ describe('WalletPage polling', () => {
     });
     const { client } = renderCrypto(PAGE);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
-    const boardReloads = () =>
-      invalidate.mock.calls.filter(([filter]) => (filter as { queryKey?: string[] })?.queryKey?.[0] === 'board');
+    const homeReloads = () =>
+      invalidate.mock.calls.filter(([filter]) => (filter as { queryKey?: string[] })?.queryKey?.[0] === 'home');
 
     expect(await screen.findByText('Loading history… 5 transfers')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(2000));
     expect(await screen.findByText('Synced 2 h ago')).toBeInTheDocument();
-    expect(boardReloads()).toHaveLength(1);
+    expect(homeReloads()).toHaveLength(1);
 
     act(() => vi.advanceTimersByTime(10_000));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(requestsTo(fetchMock, URLS.detail(SOL_WALLET.id))).toHaveLength(2);
-    expect(boardReloads()).toHaveLength(1);
+    expect(homeReloads()).toHaveLength(1);
   });
 
   it('after Unarchive shows Waiting to sync, asks again until synced, then enables Refresh', async () => {

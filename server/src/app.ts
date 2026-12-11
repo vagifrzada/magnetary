@@ -3,7 +3,6 @@ import { sql } from 'drizzle-orm';
 import express from 'express';
 import { authRouter } from './auth/routes';
 import { requireAuth } from './auth/sessions';
-import { boardRouter } from './board/routes';
 import type { Clock } from './clock';
 import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
@@ -39,7 +38,6 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
 
   // Everything else under /api needs a session.
   app.use('/api', requireAuth(deps));
-  app.use('/api/board', boardRouter(deps));
   mountModules(app, moduleDepsOf(deps, modules));
   app.use('/api', () => {
     throw new HttpError(404, 'not_found');

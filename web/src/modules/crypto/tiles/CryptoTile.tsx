@@ -1,0 +1,56 @@
+import { CRYPTO_TILES, type CryptoTile } from '@board/shared';
+import { RollingNumber } from '../../../components/RollingNumber';
+import { TileFrame } from '../../../components/Tile';
+import { formatSignedPercent } from '../../../lib/format';
+import { defineTile, type TileProps } from '../../types';
+
+/** How many wallets the tile lists before it counts the rest. */
+const SHOWN = 3;
+
+/** A wallet's return: green on a gain, red on a loss, a dash when nothing ever came in. */
+function Roi({ roiPct }: { roiPct: number | null }) {
+  if (roiPct === null) return <span className="num shrink-0 font-bold text-white/75">—</span>;
+  return (
+    <span className={`num shrink-0 font-bold ${roiPct < 0 ? 'text-loss' : 'text-gain'}`}>
+      {formatSignedPercent(roiPct)}
+    </span>
+  );
+}
+
+function CryptoTileView({ data, currency }: TileProps<CryptoTile>) {
+  const shown = data.wallets.slice(0, SHOWN);
+  const more = data.wallets.length - shown.length;
+
+  return (
+    <TileFrame title="Crypto" to="/accounts" tone="ink">
+      {data.wallets.length === 0 ? (
+        <p className="mt-2 text-sm text-white/75">No wallets yet. Add one in Accounts.</p>
+      ) : (
+        <>
+          <RollingNumber
+            minor={data.totalMinor}
+            currency={currency}
+            className="mt-1 block text-[26px] leading-none font-extrabold tracking-[-0.02em]"
+          />
+          <ul className="mt-3 flex flex-col gap-1.5 text-xs">
+            {shown.map((wallet) => (
+              <li key={wallet.id} className="flex items-baseline justify-between gap-2">
+                <span className="truncate text-white/75">{wallet.label}</span>
+                <Roi roiPct={wallet.roiPct} />
+              </li>
+            ))}
+          </ul>
+          {more > 0 && <p className="mt-1.5 text-xs text-white/75">{`+${more} more`}</p>}
+        </>
+      )}
+    </TileFrame>
+  );
+}
+
+export const cryptoTile = defineTile<CryptoTile>({
+  id: CRYPTO_TILES.wallets,
+  title: 'Crypto',
+  order: 80,
+  size: 'half',
+  Component: CryptoTileView,
+});

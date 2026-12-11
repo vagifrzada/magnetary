@@ -5,7 +5,6 @@ import {
   expectLastRowInClear,
   expectPhoneLayout,
   goTo,
-  leftToSpendLabel,
   logIn,
   resetDatabase,
   screenshots,
@@ -14,7 +13,7 @@ import {
 
 test.beforeAll(() => resetDatabase());
 
-test('a first day with the board on a phone', async ({ page }, testInfo) => {
+test('a first day on a phone', async ({ page }, testInfo) => {
   const shot = screenshots(page, testInfo);
   const toast = (text: string) => page.getByRole('status').filter({ hasText: text });
   const consoleProblems: string[] = [];
@@ -28,8 +27,8 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
       }
     });
     page.on('pageerror', (error) => consoleProblems.push(`uncaught: ${error.message}`));
-    await expect(page.getByText('No to-dos yet. Add the first one for today.')).toBeVisible();
-    await shot('01-board-empty');
+    await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('$0.00');
+    await shot('01-home-empty');
     await expectPhoneLayout(page);
   });
 
@@ -80,7 +79,7 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectPhoneLayout(page);
   });
 
-  await test.step('set a 500 AZN Groceries limit and see a limit bar on the board', async () => {
+  await test.step('set a 500 AZN Groceries limit', async () => {
     await goTo(page, 'Settings');
     await page.getByRole('button', { name: 'Edit Groceries' }).click();
     const sheet = page.getByRole('dialog', { name: 'Edit category' });
@@ -95,25 +94,16 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expect(page.getByRole('button', { name: 'Edit Groceries' })).toContainText(
       'Limit 500.00 ₼',
     );
-
-    await goTo(page, 'Home');
-    const bar = page.getByRole('progressbar', { name: 'Groceries 12.50 / 500.00 ₼' });
-    await expect(bar).toHaveAttribute('data-state', 'ok');
-    await expect(bar).toHaveAttribute('aria-valuenow', '3');
-    await bar.scrollIntoViewIfNeeded();
-    await shot('07-board-limit');
   });
 
-  await test.step('add the to-do Gym and tick it', async () => {
-    await page.evaluate(() => window.scrollTo(0, 0));
+  await test.step('add the to-do Gym on the checklist', async () => {
+    await goTo(page, 'Checklist');
     const add = page.getByLabel('Add a to-do');
     await add.fill('Gym');
     await add.press('Enter');
-    const gym = page.getByRole('checkbox', { name: 'Gym' });
-    await expect(gym).toHaveAttribute('aria-checked', 'false');
-    await gym.click();
-    await expect(gym).toHaveAttribute('aria-checked', 'true');
+    await expect(page.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'false');
     await expect(add).toHaveValue('');
+    await add.blur();
   });
 
   await test.step('Add expense steps aside while a to-do or the note has focus', async () => {
@@ -140,12 +130,29 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     const note = page.getByLabel('Note');
     await expectFocusInClear(note);
     await note.fill('Çay, şəkər, ğ, ı, ü');
-    await shot('08-board-todos');
+    await shot('08-checklist-todos');
+    await expectPhoneLayout(page);
+  });
+
+  await test.step('Home counts the two to-dos, ticks Gym on the Today tile and shows the note', async () => {
+    await goTo(page, 'Home');
+    const greeting = page.getByRole('region', { name: 'Greeting' });
+    await expect(greeting).toContainText('Two things left today.');
+    const today = page.getByRole('region', { name: /^Today, / });
+    await expect(today).toHaveAccessibleName('Today, 0 of 2 done');
+    await today.getByRole('checkbox', { name: 'Gym' }).click();
+    await expect(today.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'true');
+    await expect(greeting).toContainText('One thing left today.');
+    await page.reload();
+    await expect(greeting).toContainText('One thing left today.');
+    await expect(page.getByRole('region', { name: 'Today, 1 of 2 done' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Today’s note' })).toContainText('Çay, şəkər, ğ, ı, ü');
+    await shot('08b-home-today');
     await expectPhoneLayout(page);
   });
 
   await test.step('switch to AZN and see net worth end with ₼', async () => {
-    await page.evaluate(() => window.scrollTo(0, 0));
+    await goTo(page, 'Home');
     const total = page.getByRole('region', { name: 'Net worth' }).locator('[aria-live]').first();
     await expect(total).toHaveAttribute('aria-label', '$875.00');
     await page
@@ -154,9 +161,9 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
       .click();
     await expect(total).toHaveAttribute('aria-label', '1,487.50 ₼');
     await expect(total.locator('[aria-hidden="true"]')).toHaveText(/₼$/);
-    await shot('09-board-azn');
-    await expectLastRowInClear(page, page.getByText(leftToSpendLabel()));
-    await shot('10-board-azn-end');
+    await shot('09-home-azn');
+    await expectLastRowInClear(page, page.getByRole('region', { name: 'Crypto' }));
+    await shot('10-home-azn-end');
     await expectFocusRings(page);
   });
 
@@ -232,8 +239,8 @@ test('a first day with the board on a phone', async ({ page }, testInfo) => {
     await expectFocusRings(page, 60);
   });
 
-  await test.step('tick a bill on the board', async () => {
-    await goTo(page, 'Home');
+  await test.step('tick a bill on Expenses', async () => {
+    await goTo(page, 'Expenses');
     await page.getByRole('checkbox', { name: 'Claude' }).click();
     const sheet = page.getByRole('dialog', { name: 'Claude' });
     await whenStill(sheet);

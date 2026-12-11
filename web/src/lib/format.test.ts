@@ -6,6 +6,8 @@ import {
   formatDayHeading,
   formatMonthName,
   formatMonthYear,
+  formatSignedMoney,
+  formatSignedPercent,
   formatSpentOfLimit,
 } from './format';
 
@@ -68,5 +70,29 @@ describe('accountLabel', () => {
 
   it('keeps a name that already says the currency', () => {
     expect(accountLabel(account('Kapital USD'))).toBe('Kapital USD');
+  });
+});
+
+describe('formatSignedPercent', () => {
+  it.each([
+    [0.031, '+3.1%'],
+    [-0.024, '−2.4%'],
+    [2.5, '+250%'],
+    [0.0004, '0%'],
+    [-0.0004, '0%'],
+    [0, '0%'],
+    [0.1235, '+12.4%'],
+    [-0.1235, '−12.4%'],
+  ])('writes the fraction %s as %s', (fraction, text) => {
+    expect(formatSignedPercent(fraction)).toBe(text);
+  });
+});
+
+describe('formatSignedMoney', () => {
+  it('puts a plus on a gain and a typographic minus on a loss, in either currency', () => {
+    expect(formatSignedMoney(37400, 'USD')).toBe('+$374.00');
+    expect(formatSignedMoney(-37400, 'USD')).toBe('−$374.00');
+    expect(formatSignedMoney(37400, 'AZN')).toBe('+374.00 ₼');
+    expect(formatSignedMoney(0, 'USD')).toBe('$0.00');
   });
 });

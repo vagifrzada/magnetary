@@ -4,6 +4,7 @@ import { cryptoJobs } from './jobs';
 import type { PriceClient } from './prices';
 import { cryptoRouter } from './routes';
 import { cryptoRuntime, type CryptoRuntime, type SyncQueueLike } from './runtime';
+import { CRYPTO_TILE_PROVIDERS } from './tiles';
 
 export type { SyncQueueLike };
 
@@ -23,6 +24,7 @@ export function createCryptoModule(options: { queue?: SyncQueueLike; prices?: Pr
     // A restart can leave chains in `queued` or `syncing`, and nothing else would settle them.
     onBoot: async ({ db }, ctx) => settleChainsAtBoot(db, ctx),
     jobs: cryptoJobs(runtimeOf),
+    tiles: CRYPTO_TILE_PROVIDERS,
   };
 }
 
