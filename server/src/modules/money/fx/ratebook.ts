@@ -1,5 +1,5 @@
 import { roundHalfAwayFromZero, type Currency } from '@board/shared';
-import { HttpError } from '../errors';
+import { HttpError } from '../../../errors';
 
 export type RateRow = { date: string; code: string; aznPerUnit: number };
 

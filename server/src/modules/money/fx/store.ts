@@ -1,7 +1,7 @@
 import { CURRENCIES, type Currency } from '@board/shared';
 import { sql } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { fxRates } from '../db/schema';
+import type { Db } from '../../../db/client';
+import { fxRates } from '../schema';
 import { cbarUrl, parseCbarXml } from './cbar';
 import { createRateBook, type RateBook, type RateRow } from './ratebook';
 import { fetchValyutaRate } from './valyuta';

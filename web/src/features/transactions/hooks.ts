@@ -27,7 +27,7 @@ function listPath(filters: TransactionFilters, currency: DisplayCurrency | null)
   if (filters.categoryId) query.set('categoryId', filters.categoryId);
   if (filters.kind) query.set('kind', filters.kind);
   if (currency) query.set('currency', currency);
-  return `/api/transactions?${query}`;
+  return `/api/money/transactions?${query}`;
 }
 
 /**
@@ -57,7 +57,7 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
 export function useAllAccounts() {
   return useQuery({
     queryKey: [...queryKeys.accounts, 'all'],
-    queryFn: () => api<AccountView[]>('/api/accounts?all=1'),
+    queryFn: () => api<AccountView[]>('/api/money/accounts?all=1'),
   });
 }
 
@@ -73,7 +73,7 @@ export function useCreateTransaction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: TransactionCreate) =>
-      api<TransactionView>('/api/transactions', { method: 'POST', body }),
+      api<TransactionView>('/api/money/transactions', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -82,7 +82,7 @@ export function usePatchTransaction() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: TransactionPatch }) =>
-      api<TransactionView>(`/api/transactions/${id}`, { method: 'PATCH', body: patch }),
+      api<TransactionView>(`/api/money/transactions/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: () => invalidateMoneyAndBills(client),
   });
 }
@@ -93,7 +93,7 @@ export function useDeleteTransaction() {
   return useMutation({
     mutationFn: async (id: string) => {
       try {
-        await api<void>(`/api/transactions/${id}`, { method: 'DELETE' });
+        await api<void>(`/api/money/transactions/${id}`, { method: 'DELETE' });
       } catch (error) {
         if (!(error instanceof ApiError && error.status === 404)) throw error;
       }

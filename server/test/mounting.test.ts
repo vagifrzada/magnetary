@@ -12,9 +12,6 @@ const { markerRouter } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../src/categories/routes', async () => ({ categoriesRouter: await markerRouter('categories', '/') }));
-vi.mock('../src/accounts/routes', async () => ({ accountsRouter: await markerRouter('accounts', '/') }));
-vi.mock('../src/transactions/routes', async () => ({ transactionsRouter: await markerRouter('transactions', '/transactions') }));
 vi.mock('../src/days/routes', async () => ({ daysRouter: await markerRouter('days', '/days/:date') }));
 vi.mock('../src/bills/routes', async () => ({ billsRouter: await markerRouter('bills', '/') }));
 vi.mock('../src/board/routes', async () => ({ boardRouter: await markerRouter('board', '/') }));
@@ -22,9 +19,6 @@ vi.mock('../src/reports/routes', async () => ({ reportsRouter: await markerRoute
 vi.mock('../src/wallets/routes', async () => ({ walletsRouter: await markerRouter('wallets', '/wallets') }));
 
 const mounts: [path: string, module: string][] = [
-  ['/api/categories', 'categories'],
-  ['/api/accounts', 'accounts'],
-  ['/api/transactions', 'transactions'],
   ['/api/days/2026-12-08', 'days'],
   ['/api/bills', 'bills'],
   ['/api/board', 'board'],

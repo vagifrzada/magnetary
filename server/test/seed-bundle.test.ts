@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
 const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
-const seedModule = join(serverDir, 'src', 'db', 'seed');
+const seedModule = join(serverDir, 'src', 'modules', 'money', 'seed');
 const tmpRoot = join(serverDir, 'node_modules', '.tmp');
 
 let workDir = '';
@@ -29,8 +29,8 @@ describe('seed module inside a bundle', () => {
     const entry = join(workDir, 'entry.ts');
     await writeFile(
       entry,
-      `import { getUnrecordedId, seedDefaults } from '${seedModule}';\n` +
-        'console.log(typeof seedDefaults, typeof getUnrecordedId);\n',
+      `import { getUnrecordedId, seedCategories } from '${seedModule}';\n` +
+        'console.log(typeof seedCategories, typeof getUnrecordedId);\n',
     );
     await run(
       'npx',

@@ -51,6 +51,6 @@ export function emptyBoardRoutes(): Record<string, Route> {
     'GET /api/board?currency=AZN': jsonResponse(200, board('AZN')),
     [`GET /api/days/${today}`]: jsonResponse(200, day),
     [`GET /api/bills/checklist?month=${month}`]: jsonResponse(200, []),
-    'GET /api/accounts': jsonResponse(200, []),
+    'GET /api/money/accounts': jsonResponse(200, []),
   };
 }

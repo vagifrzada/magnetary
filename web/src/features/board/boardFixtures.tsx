@@ -167,7 +167,7 @@ export const URLS = {
   addItem: `POST /api/days/${TODAY}/items`,
   note: `PUT /api/days/${TODAY}/note`,
   checklist: `GET /api/bills/checklist?month=${MONTH}`,
-  accounts: 'GET /api/accounts',
+  accounts: 'GET /api/money/accounts',
 } as const;
 
 /** Every request the board makes on load, answered with the fixtures above. */

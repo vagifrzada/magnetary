@@ -2,10 +2,10 @@ import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fxRates } from '../src/db/schema';
-import { cbarUrl, parseCbarXml } from '../src/fx/cbar';
-import { createRateBook, RatesMissingError } from '../src/fx/ratebook';
-import { fetchValyutaRate } from '../src/fx/valyuta';
-import { loadRateBook, syncRates } from '../src/fx/store';
+import { cbarUrl, parseCbarXml } from '../src/modules/money/fx/cbar';
+import { createRateBook, RatesMissingError } from '../src/modules/money/fx/ratebook';
+import { fetchValyutaRate } from '../src/modules/money/fx/valyuta';
+import { loadRateBook, syncRates } from '../src/modules/money/fx/store';
 import { HttpError } from '../src/errors';
 import { resetDb, testDeps } from './helpers';
 

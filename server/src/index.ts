@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
+import { seedDefaultBills } from './bills/seed';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createEvmProvider } from './crypto/evm';
@@ -8,7 +9,6 @@ import { createPriceClient } from './crypto/prices';
 import { createSolanaProvider } from './crypto/solana';
 import { createSyncQueue, requeueInterruptedSyncs } from './crypto/sync';
 import { createDb, runMigrations } from './db/client';
-import { seedDefaults } from './db/seed';
 import { startJobs, startModuleJobs, withTimeout } from './jobs';
 import { serverModules } from './modules';
 import { bootModules, moduleDepsOf, seedModules } from './modules/runtime';
@@ -24,7 +24,6 @@ const { db } = createDb(config.databaseUrl);
 // server/drizzle, from both src/index.ts and the bundled dist/index.js.
 await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
 
-await seedDefaults(db);
 // A crash can leave a chain in `syncing`, and with BOARD_JOBS=off nothing else would reset it.
 await requeueInterruptedSyncs(db);
 
@@ -69,6 +68,7 @@ const app = createApp(deps);
 
 const moduleDeps = moduleDepsOf(deps, serverModules);
 await seedModules(moduleDeps);
+await seedDefaultBills(db);
 await bootModules(moduleDeps, { jobsEnabled: config.jobsEnabled });
 
 // BOARD_JOBS=off skips the rates sync, the net worth snapshots and the scheduled wallet sync and price refresh, so the

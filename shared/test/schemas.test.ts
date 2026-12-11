@@ -1,32 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import {
-  AccountCreate,
-  AccountPatch,
   BillCreate,
   BillPatch,
   BillPay,
   BoardQuery,
-  CategoryCreate,
-  CategoryPatch,
   ChecklistQuery,
-  CryptoMoveCreate,
   DayItemCreate,
   DayItemPatch,
   IsoDate,
   LoginBody,
   MoneyString,
   Month,
-  NetworthQuery,
   NoteBody,
   PositiveMoneyString,
   ReorderBody,
-  SetBalance,
   SpendingQuery,
+} from '../src/schemas';
+import {
+  AccountCreate,
+  AccountPatch,
+  CategoryCreate,
+  CategoryPatch,
+  CryptoMoveCreate,
+  NetworthQuery,
+  SetBalance,
   TransactionCreate,
   TransactionPatch,
   TransactionsQuery,
   TransferCreate,
-} from '../src/schemas';
+} from '../src/modules/money';
 
 const ok = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown) =>
   schema.safeParse(value).success;

@@ -50,9 +50,9 @@ export const OLD_CARD: AccountView = {
   archived: true,
 };
 
-/** What `GET /api/accounts` answers: archived accounts are left out. */
+/** What `GET /api/money/accounts` answers: archived accounts are left out. */
 export const ACCOUNTS = [KAPITAL_USD, KAPITAL_AZN, CASH];
-/** What `GET /api/accounts?all=1` answers. */
+/** What `GET /api/money/accounts?all=1` answers. */
 export const ALL_ACCOUNTS = [...ACCOUNTS, OLD_CARD];
 
 function category(
@@ -80,9 +80,9 @@ export const FREELANCE = category(4, 'Freelance', 'income');
 export const UNRECORDED = category(5, 'Unrecorded', 'system');
 export const OLD_HOBBY = category(6, 'Old hobby', 'expense', true);
 
-/** What `GET /api/categories` answers: archived categories are left out, the system one is kept. */
+/** What `GET /api/money/categories` answers: archived categories are left out, the system one is kept. */
 export const CATEGORIES = [GROCERIES, EATING_OUT, TRANSPORT, SALARY, FREELANCE, UNRECORDED];
-/** What `GET /api/categories?all=1` answers. */
+/** What `GET /api/money/categories?all=1` answers. */
 export const ALL_CATEGORIES = [...CATEGORIES, OLD_HOBBY];
 
 let counter = 0;
@@ -125,17 +125,17 @@ export function listUrl(
   if (categoryId) query.set('categoryId', categoryId);
   if (kind) query.set('kind', kind);
   if (currency) query.set('currency', currency);
-  return `GET /api/transactions?${query}`;
+  return `GET /api/money/transactions?${query}`;
 }
 
 export const URLS = {
-  accounts: 'GET /api/accounts',
-  allAccounts: 'GET /api/accounts?all=1',
-  categories: 'GET /api/categories',
-  allCategories: 'GET /api/categories?all=1',
-  create: 'POST /api/transactions',
-  patch: (id: string) => `PATCH /api/transactions/${id}`,
-  remove: (id: string) => `DELETE /api/transactions/${id}`,
+  accounts: 'GET /api/money/accounts',
+  allAccounts: 'GET /api/money/accounts?all=1',
+  categories: 'GET /api/money/categories',
+  allCategories: 'GET /api/money/categories?all=1',
+  create: 'POST /api/money/transactions',
+  patch: (id: string) => `PATCH /api/money/transactions/${id}`,
+  remove: (id: string) => `DELETE /api/money/transactions/${id}`,
 } as const;
 
 /** The wallets the transactions page names its rows with, in both currencies. */

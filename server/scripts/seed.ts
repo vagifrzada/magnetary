@@ -1,7 +1,7 @@
+import { seedDefaultBills } from '../src/bills/seed';
 import { systemClock } from '../src/clock';
 import { loadConfig } from '../src/config';
 import { createDb } from '../src/db/client';
-import { seedDefaults } from '../src/db/seed';
 import { serverModules } from '../src/modules';
 import { moduleDepsOf, seedModules } from '../src/modules/runtime';
 
@@ -9,9 +9,9 @@ import { moduleDepsOf, seedModules } from '../src/modules/runtime';
 const config = loadConfig();
 const { db, pool } = createDb(config.databaseUrl);
 try {
-  await seedDefaults(db);
   const clock = systemClock(config.appTz);
   await seedModules(moduleDepsOf({ db, clock, fetchImpl: fetch, env: process.env }, serverModules));
+  await seedDefaultBills(db);
   console.log('Defaults seeded.');
 } finally {
   await pool.end();

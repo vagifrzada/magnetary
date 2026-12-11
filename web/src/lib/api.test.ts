@@ -43,9 +43,9 @@ describe('api', () => {
   it('sends the body as JSON with the method it was given', async () => {
     const fetchMock = stubFetch(jsonResponse(200, { id: 'a' }));
 
-    await api('/api/transactions', { method: 'POST', body: { amount: '12.50' } });
+    await api('/api/money/transactions', { method: 'POST', body: { amount: '12.50' } });
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/transactions', {
+    expect(fetchMock).toHaveBeenCalledWith('/api/money/transactions', {
       method: 'POST',
       credentials: 'include',
       headers: { 'content-type': 'application/json' },
@@ -97,7 +97,7 @@ describe('api', () => {
     setUnauthorizedHandler(handler);
     stubFetch(jsonResponse(400, { error: 'validation', issues }));
 
-    const error = await failureOf(api('/api/transactions', { method: 'POST', body: {} }));
+    const error = await failureOf(api('/api/money/transactions', { method: 'POST', body: {} }));
 
     expect(error.status).toBe(400);
     expect(error.code).toBe('validation');

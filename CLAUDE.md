@@ -108,7 +108,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Token amounts are raw integer strings** (`numeric(78,0)`, Drizzle `mode: 'string'`) plus `decimals`, and all token
   math is BigInt (`server/src/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as unpriced.
 - **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
-  `type = 'wallet'`, which `/api/accounts` refuses; they are read and changed through `/api/wallets`.
+  `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/wallets`.
 - **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/crypto.ts`) is checked in the
   address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending, limits and left to spend. Transfers, crypto moves and corrections never do.

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { AccountCreate, SECRET_MESSAGE, TokenModePut, WalletCreate, WalletPatch } from '../src/schemas';
+import { AccountCreate } from '../src/modules/money';
+import { SECRET_MESSAGE, TokenModePut, WalletCreate, WalletPatch } from '../src/schemas';
 import {
   CHAINS,
   CHAIN_NAMES,
@@ -12,7 +13,8 @@ import {
   looksLikeSecret,
   normalizeAddress,
 } from '../src/crypto';
-import { ACCOUNT_TYPES, MANUAL_ACCOUNT_TYPES, SYNC_STATUSES } from '../src/types';
+import { ACCOUNT_TYPES, MANUAL_ACCOUNT_TYPES } from '../src/modules/money';
+import { SYNC_STATUSES } from '../src/types';
 
 const SOL = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 

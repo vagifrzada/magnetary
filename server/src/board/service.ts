@@ -1,35 +1,19 @@
 import {
   addDays,
   lastDayOfMonth,
-  MANUAL_ACCOUNT_TYPES,
   monthOf,
-  type AccountView,
   type BoardView,
   type CategoryView,
   type DisplayCurrency,
 } from '@board/shared';
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
-import { toAccountView, transactionTotals } from '../accounts/service';
+import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import { checklistFor } from '../bills/service';
-import { toCategoryView } from '../categories/view';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
-import { loadRateBook } from '../fx/store';
+import { toCategoryView } from '../modules/money/categories/view';
+import { activeAccountViews, loadRateBook, netWorth } from '../modules/money/public';
 import { cryptoUsdMinor } from '../wallets/service';
-import { comingUp, computeLimits, leftToSpend, netWorth } from './compute';
-
-/**
- * Every non-archived bank and cash account with its current balance: opening balance plus its transactions. A wallet
- * is left out: it counts toward net worth only through its tokens (`cryptoUsdMinor`).
- */
-export async function activeAccountViews(db: Db): Promise<AccountView[]> {
-  const totals = await transactionTotals(db);
-  const rows = await db
-    .select()
-    .from(accounts)
-    .where(and(eq(accounts.archived, false), inArray(accounts.type, [...MANUAL_ACCOUNT_TYPES])));
-  return rows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
-}
+import { comingUp, computeLimits, leftToSpend } from './compute';
 
 /** The board for the month `today` falls in, with every amount in `currency`. */
 export async function boardFor(db: Db, today: string, currency: DisplayCurrency): Promise<BoardView> {

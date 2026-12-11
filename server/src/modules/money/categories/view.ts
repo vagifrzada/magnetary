@@ -1,5 +1,5 @@
 import type { CategoryView } from '@board/shared';
-import type { categories } from '../db/schema';
+import type { categories } from '../schema';
 
 export function toCategoryView(row: typeof categories.$inferSelect): CategoryView {
   return {

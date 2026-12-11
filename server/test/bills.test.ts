@@ -4,8 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
-import { seedDefaults } from '../src/db/seed';
-import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -22,7 +21,7 @@ type Agent = Ctx['agent'];
 
 async function createAccount(agent: Agent, body: Record<string, unknown> = {}): Promise<{ id: string }> {
   const res = await agent
-    .post('/api/accounts')
+    .post('/api/money/accounts')
     .send({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalance: '1500.00', ...body });
   expect(res.status).toBe(201);
   return res.body;
@@ -74,13 +73,13 @@ async function checklist(ctx: Ctx, month = MONTH) {
 beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
-  await seedDefaults(db);
+  await seedAll();
 });
 
-describe('seedDefaults bills', () => {
+describe('the default bills', () => {
   it('seeds Claude and Spotify once, in Subscriptions, with no account', async () => {
     const ctx = await setup();
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const rows = await ctx.deps.db.select().from(bills).orderBy(bills.name);
     const subscriptions = await categoryId(ctx, 'Subscriptions');
     expect(rows).toHaveLength(2);
@@ -101,18 +100,18 @@ describe('seedDefaults bills', () => {
   it('keeps a seeded bill the owner edited instead of recreating it', async () => {
     const ctx = await setup();
     await ctx.deps.db.update(bills).set({ amountMinor: 12000 }).where(eq(bills.name, 'Claude'));
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const rows = await ctx.deps.db.select().from(bills).where(eq(bills.name, 'Claude'));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.amountMinor).toBe(12000);
   });
 });
 
-describe('seedDefaults bills after a rename or a delete', () => {
+describe('the default bills after a rename or a delete', () => {
   it('does not bring a renamed default bill back', async () => {
     const ctx = await setup();
     await ctx.deps.db.update(bills).set({ name: 'Claude Pro' }).where(eq(bills.name, 'Claude'));
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const rows = await ctx.deps.db.select({ name: bills.name }).from(bills).orderBy(bills.name);
     expect(rows.map((r) => r.name)).toEqual(['Claude Pro', 'Spotify']);
   });
@@ -120,7 +119,7 @@ describe('seedDefaults bills after a rename or a delete', () => {
   it('does not bring a deleted default bill back', async () => {
     const ctx = await setup();
     await ctx.deps.db.delete(bills).where(eq(bills.name, 'Spotify'));
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const rows = await ctx.deps.db.select({ name: bills.name }).from(bills);
     expect(rows.map((r) => r.name)).toEqual(['Claude']);
   });
@@ -129,7 +128,7 @@ describe('seedDefaults bills after a rename or a delete', () => {
     const { db } = await testDeps();
     await resetDb(db);
     await db.insert(categories).values({ name: 'Mine', kind: 'expense' });
-    await seedDefaults(db);
+    await seedAll();
     expect(await db.select().from(bills)).toEqual([]);
   });
 });
@@ -423,7 +422,7 @@ describe('POST /api/bills/:id/pay', () => {
     const account = await createAccount(ctx.agent);
     const claude = await billId(ctx, 'Claude');
     const paid = await ctx.agent.post(`/api/bills/${claude}/pay`).send({ month: MONTH, accountId: account.id });
-    await ctx.agent.delete(`/api/transactions/${paid.body.paid.transactionId}`).expect(204);
+    await ctx.agent.delete(`/api/money/transactions/${paid.body.paid.transactionId}`).expect(204);
     expect((await checklist(ctx)).find((item) => item.name === 'Claude')?.paid).toBeNull();
     await ctx.agent.post(`/api/bills/${claude}/pay`).send({ month: MONTH, accountId: account.id }).expect(201);
   });

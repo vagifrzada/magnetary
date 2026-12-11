@@ -1,8 +1,8 @@
-import type { AccountView, TransactionView } from '@board/shared';
-import { eq, sql } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { accounts, transactions } from '../db/schema';
-import { HttpError } from '../errors';
+import { MANUAL_ACCOUNT_TYPES, type AccountView, type TransactionView } from '@board/shared';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import type { Db } from '../../../db/client';
+import { HttpError } from '../../../errors';
+import { accounts, transactions } from '../schema';
 
 /** The database or an open transaction on it. */
 export type DbExecutor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -19,7 +19,7 @@ export async function getAccountOrThrow(db: DbExecutor, id: string): Promise<Acc
   return row;
 }
 
-/** Wallets are renamed, archived and read through /api/wallets; everything else on /api/accounts is for bank and cash. */
+/** Wallets are renamed, archived and read through /api/wallets; /api/money/accounts is for bank and cash only. */
 export function requireManualAccount(account: AccountRow): AccountRow {
   if (account.type === 'wallet') throw new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
   return account;
@@ -39,6 +39,19 @@ export async function transactionTotals(db: DbExecutor): Promise<Map<string, num
     .from(transactions)
     .groupBy(transactions.accountId);
   return new Map(rows.map((row) => [row.accountId, row.total]));
+}
+
+/**
+ * Every non-archived bank and cash account with its current balance: opening balance plus its transactions. A wallet
+ * is left out: it counts toward net worth only through its tokens (`cryptoUsdMinor`).
+ */
+export async function activeAccountViews(db: Db): Promise<AccountView[]> {
+  const totals = await transactionTotals(db);
+  const rows = await db
+    .select()
+    .from(accounts)
+    .where(and(eq(accounts.archived, false), inArray(accounts.type, [...MANUAL_ACCOUNT_TYPES])));
+  return rows.map((row) => toAccountView(row, row.openingBalanceMinor + (totals.get(row.id) ?? 0)));
 }
 
 export function toAccountView(row: AccountRow, balanceMinor: number): AccountView {

@@ -1,66 +1,13 @@
 import type { Chain, TokenMode, WalletFamily } from './crypto';
 import type { Currency, DisplayCurrency, LimitState } from './money';
 
-// The pgEnums in server/src/db/schema.ts are built from these tuples, so they are the single source.
-export const CATEGORY_KINDS = ['expense', 'income', 'system'] as const;
-export type CategoryKind = (typeof CATEGORY_KINDS)[number];
-
-export const ACCOUNT_TYPES = ['bank', 'cash', 'wallet'] as const;
-export type AccountType = (typeof ACCOUNT_TYPES)[number];
-// The types a person can create by hand; a wallet account is made by adding a wallet.
-export const MANUAL_ACCOUNT_TYPES = ['bank', 'cash'] as const;
-
 export const SYNC_STATUSES = ['queued', 'syncing', 'ok', 'error'] as const;
 export type SyncStatus = (typeof SYNC_STATUSES)[number];
-
-export const TX_KINDS = ['expense', 'income', 'transfer', 'correction', 'from_crypto', 'to_crypto'] as const;
-export type TxKind = (typeof TX_KINDS)[number];
 
 export const BILL_CADENCES = ['monthly', 'yearly'] as const;
 export type BillCadence = (typeof BILL_CADENCES)[number];
 
 // Response views. Amounts are integer minor units.
-
-export type AccountView = {
-  id: string;
-  name: string;
-  type: AccountType;
-  currency: Currency;
-  balanceMinor: number;
-  archived: boolean;
-  /** The balance converted at today's rate; present only when `?currency=` is given. */
-  displayMinor?: number;
-};
-
-export type CategoryView = {
-  id: string;
-  name: string;
-  kind: CategoryKind;
-  limitMinor: number | null;
-  limitCurrency: DisplayCurrency | null;
-  position: number;
-  archived: boolean;
-};
-
-export type TransactionView = {
-  id: string;
-  accountId: string;
-  kind: TxKind;
-  /** Signed, relative to the account: expense, to_crypto and transfer-out are negative. */
-  amountMinor: number;
-  /** The account's currency. */
-  currency: Currency;
-  originalAmountMinor: number | null;
-  originalCurrency: Currency | null;
-  categoryId: string | null;
-  date: string;
-  note: string;
-  transferGroupId: string | null;
-  billId: string | null;
-  billMonth: string | null;
-  /** Converted at the row's date; present only when `?currency=` is given. */
-  displayMinor?: number;
-};
 
 export type DayItemView = {
   id: string;
@@ -143,11 +90,6 @@ export type SpendingView = {
   months: string[];
   categories: { categoryId: string; name: string; totals: number[] }[];
   totals: number[];
-};
-
-export type NetworthPoint = {
-  date: string;
-  totalMinor: number;
 };
 
 // Crypto wallets. Money fields are integer minor units in the requested display currency.

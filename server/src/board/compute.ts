@@ -1,7 +1,6 @@
 import {
   addDays,
   limitState,
-  type AccountView,
   type CategoryView,
   type ChecklistItem,
   type ComingUpItem,
@@ -9,7 +8,7 @@ import {
   type DisplayCurrency,
   type LimitView,
 } from '@board/shared';
-import type { RateBook } from '../fx/ratebook';
+import type { RateBook } from '../modules/money/public';
 
 /** How many days ahead of today the "coming up" list reaches. */
 const COMING_UP_DAYS = 30;
@@ -69,20 +68,4 @@ export function comingUp(items: ChecklistItem[], today: string): ComingUpItem[] 
     .filter((i) => i.paid === null && i.dueDate <= until)
     .map((i) => ({ ...i, overdue: i.dueDate < today }))
     .sort((a, b) => (a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0));
-}
-
-/** Non-archived bank and cash accounts plus the crypto value (USD cents), in the display currency at today's rate. */
-export function netWorth(
-  accounts: AccountView[],
-  rates: RateBook,
-  display: DisplayCurrency,
-  today: string,
-  cryptoUsdMinor: number,
-): { totalMinor: number; banksMinor: number; cryptoMinor: number } {
-  const banksMinor = accounts
-    .filter((a) => !a.archived)
-    .reduce((sum, a) => sum + rates.convert(a.balanceMinor, a.currency, display, today), 0);
-  // No crypto needs no rate, so a board of AZN accounts keeps working before the first rates arrive.
-  const cryptoMinor = cryptoUsdMinor === 0 ? 0 : rates.convert(cryptoUsdMinor, 'USD', display, today);
-  return { totalMinor: banksMinor + cryptoMinor, banksMinor, cryptoMinor };
 }

@@ -1,0 +1,11 @@
+// What other modules and the legacy server code may use from the money module.
+export { activeAccountViews, requireManualAccount, type AccountRow, type DbExecutor } from './accounts/service';
+export { RatesMissingError, type RateBook } from './fx/ratebook';
+export { loadRateBook } from './fx/store';
+export { netWorth } from './networth/compute';
+export {
+  insertTransaction,
+  requireCategoryOfKind,
+  requireOpenAccount,
+  type NewTransaction,
+} from './transactions/service';

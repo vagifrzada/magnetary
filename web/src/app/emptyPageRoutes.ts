@@ -3,11 +3,11 @@ import { jsonResponse, type Route } from '../test-utils';
 /** What the accounts and settings pages ask for on load, answered with nothing, for tests of the shell around them. */
 export function emptyAccountsAndSettingsRoutes(): Record<string, Route> {
   return {
-    'GET /api/accounts?all=1&currency=USD': jsonResponse(200, []),
-    'GET /api/accounts?all=1&currency=AZN': jsonResponse(200, []),
+    'GET /api/money/accounts?all=1&currency=USD': jsonResponse(200, []),
+    'GET /api/money/accounts?all=1&currency=AZN': jsonResponse(200, []),
     'GET /api/wallets?currency=USD': jsonResponse(200, []),
     'GET /api/wallets?currency=AZN': jsonResponse(200, []),
-    'GET /api/categories?all=1': jsonResponse(200, []),
+    'GET /api/money/categories?all=1': jsonResponse(200, []),
     'GET /api/bills': jsonResponse(200, []),
   };
 }

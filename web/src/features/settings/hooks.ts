@@ -41,7 +41,7 @@ export function useCreateCategory() {
   const refresh = useRefreshCategories();
   return useMutation({
     mutationFn: (body: CategoryCreate) =>
-      api<CategoryView>('/api/categories', { method: 'POST', body }),
+      api<CategoryView>('/api/money/categories', { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
@@ -50,7 +50,7 @@ export function useUpdateCategory() {
   const refresh = useRefreshCategories();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: CategoryPatch }) =>
-      api<CategoryView>(`/api/categories/${id}`, { method: 'PATCH', body: patch }),
+      api<CategoryView>(`/api/money/categories/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: refresh,
   });
 }

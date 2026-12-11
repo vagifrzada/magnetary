@@ -15,7 +15,7 @@ import { z } from 'zod';
 import type { AppDeps } from '../app';
 import { accounts, tokenModes, walletChains, wallets } from '../db/schema';
 import { HttpError, isUniqueViolation } from '../errors';
-import { loadRateBook } from '../fx/store';
+import { loadRateBook } from '../modules/money/public';
 import { walletDetail, walletViews } from './service';
 
 const IdParam = z.uuid();

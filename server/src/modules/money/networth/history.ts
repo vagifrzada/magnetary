@@ -1,8 +1,8 @@
 import { addDays, type DisplayCurrency, type NetworthPoint } from '@board/shared';
 import { and, asc, gte, lte } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { networthSnapshots } from '../db/schema';
+import type { Db } from '../../../db/client';
 import { loadRateBook } from '../fx/store';
+import { networthSnapshots } from '../schema';
 
 /**
  * The stored snapshots of the `days` days ending `today` (inclusive), oldest first. Only days that have a

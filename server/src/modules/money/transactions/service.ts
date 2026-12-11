@@ -10,11 +10,9 @@ import {
 } from '@board/shared';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
-import type { Db } from '../db/client';
-import { accounts, categories, transactions } from '../db/schema';
-import { HttpError } from '../errors';
-import { loadRateBook } from '../fx/store';
-import { amountToMinor } from '../money';
+import type { Db } from '../../../db/client';
+import { HttpError } from '../../../errors';
+import { amountToMinor } from '../../../money';
 import {
   getAccountOrThrow,
   toTransactionView,
@@ -22,6 +20,8 @@ import {
   type DbExecutor,
   type TransactionRow,
 } from '../accounts/service';
+import { loadRateBook } from '../fx/store';
+import { accounts, categories, transactions } from '../schema';
 
 /** A row ready to insert: `amountMinor` already carries the sign that matches the kind. */
 export type NewTransaction = typeof transactions.$inferInsert;

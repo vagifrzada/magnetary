@@ -191,7 +191,7 @@ describe('sessions and the password', () => {
     const res = await request(restarted).get('/api/auth/me').set('cookie', cookie);
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: 'unauthorized' });
-    expect((await request(restarted).get('/api/accounts').set('cookie', cookie)).status).toBe(401);
+    expect((await request(restarted).get('/api/money/accounts').set('cookie', cookie)).status).toBe(401);
   });
 
   it('still accepts the session after a restart with the same hash', async () => {

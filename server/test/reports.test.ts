@@ -4,8 +4,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots } from '../src/db/schema';
-import { seedDefaults } from '../src/db/seed';
-import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
@@ -17,7 +16,7 @@ type Ctx = Awaited<ReturnType<typeof setup>>;
 
 async function createAccount(ctx: Ctx, body: Record<string, unknown> = {}): Promise<string> {
   const res = await ctx.agent
-    .post('/api/accounts')
+    .post('/api/money/accounts')
     .send({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalance: '1500.00', ...body });
   expect(res.status).toBe(201);
   return res.body.id;
@@ -40,7 +39,7 @@ async function addRates(ctx: Ctx, rows: { date: string; aznPerUnit: number; code
 }
 
 async function spend(ctx: Ctx, accountId: string, categoryId: string, amount: string, date: string, kind = 'expense') {
-  const res = await ctx.agent.post('/api/transactions').send({ accountId, kind, amount, categoryId, date });
+  const res = await ctx.agent.post('/api/money/transactions').send({ accountId, kind, amount, categoryId, date });
   expect(res.status).toBe(201);
   return res.body;
 }
@@ -56,7 +55,7 @@ async function spending(ctx: Ctx, query: string) {
 }
 
 async function networth(ctx: Ctx, query: string) {
-  const res = await ctx.agent.get(`/api/networth?${query}`);
+  const res = await ctx.agent.get(`/api/money/networth?${query}`);
   expect(res.status).toBe(200);
   return res.body;
 }
@@ -67,7 +66,7 @@ beforeEach(async () => {
 });
 
 describe('auth and validation', () => {
-  it.each(['/api/spending?currency=USD', '/api/networth?currency=USD'])('answers 401 on %s without a session', async (path) => {
+  it.each(['/api/spending?currency=USD', '/api/money/networth?currency=USD'])('answers 401 on %s without a session', async (path) => {
     const app = createApp(await testDeps());
     const res = await request(app).get(path);
     expect(res.status).toBe(401);
@@ -97,9 +96,9 @@ describe('auth and validation', () => {
     'days=30',
     'currency=EUR',
     'currency=',
-  ])('answers 400 on /api/networth?%s', async (query) => {
+  ])('answers 400 on /api/money/networth?%s', async (query) => {
     const ctx = await setup();
-    const res = await ctx.agent.get(`/api/networth?${query}`);
+    const res = await ctx.agent.get(`/api/money/networth?${query}`);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('validation');
   });
@@ -263,21 +262,21 @@ describe('GET /api/spending', () => {
   it('never counts income, corrections, transfers or crypto moves', async () => {
     const ctx = await setup();
     await addRates(ctx);
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const account = await createAccount(ctx);
     const other = await createAccount(ctx, { name: 'Cash', type: 'cash' });
     const food = await createCategory(ctx, 'Food');
     const salary = await createCategory(ctx, 'Pay', { kind: 'income' });
     await spend(ctx, account, food, '30.00', '2026-12-02');
     await spend(ctx, account, salary, '500.00', '2026-12-03', 'income');
-    const setBalance = await ctx.agent.post(`/api/accounts/${account}/set-balance`).send({ balance: '100.00', date: '2026-12-04' });
+    const setBalance = await ctx.agent.post(`/api/money/accounts/${account}/set-balance`).send({ balance: '100.00', date: '2026-12-04' });
     expect(setBalance.status).toBe(200);
     const transfer = await ctx.agent
-      .post('/api/transfers')
+      .post('/api/money/transfers')
       .send({ fromAccountId: account, toAccountId: other, amountOut: '50.00', amountIn: '50.00', date: '2026-12-05' });
     expect(transfer.status).toBe(201);
     for (const direction of ['from_crypto', 'to_crypto']) {
-      const res = await ctx.agent.post('/api/crypto-moves').send({ accountId: account, direction, amount: '99.00', date: '2026-12-06' });
+      const res = await ctx.agent.post('/api/money/crypto-moves').send({ accountId: account, direction, amount: '99.00', date: '2026-12-06' });
       expect(res.status).toBe(201);
     }
 
@@ -305,7 +304,7 @@ describe('GET /api/spending', () => {
   });
 });
 
-describe('GET /api/networth', () => {
+describe('GET /api/money/networth', () => {
   it('gives an empty list when there are no snapshots', async () => {
     const ctx = await setup();
     expect(await networth(ctx, 'currency=AZN')).toEqual([]);
@@ -377,7 +376,7 @@ describe('GET /api/networth', () => {
   it('answers 503 rates_missing when AZN is asked for and no rate is stored', async () => {
     const ctx = await setup();
     await snapshot(ctx, '2026-12-05', 10000);
-    const res = await ctx.agent.get('/api/networth?currency=AZN');
+    const res = await ctx.agent.get('/api/money/networth?currency=AZN');
     expect(res.status).toBe(503);
     expect(res.body.error).toBe('rates_missing');
   });

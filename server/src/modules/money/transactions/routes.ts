@@ -1,7 +1,7 @@
 import { CryptoMoveCreate, TransactionCreate, TransactionPatch, TransactionsQuery, TransferCreate } from '@board/shared';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
+import type { ModuleDeps } from '../../types';
 import {
   createCryptoMove,
   createExpenseOrIncome,
@@ -13,8 +13,8 @@ import {
 
 const IdParam = z.uuid();
 
-/** Mounted at /api; owns /transactions, /transfers and /crypto-moves. */
-export function transactionsRouter(deps: AppDeps): Router {
+/** Mounted at /api/money; owns /transactions, /transfers and /crypto-moves. */
+export function transactionsRouter(deps: ModuleDeps): Router {
   const { db } = deps;
   const router = Router();
 

@@ -218,7 +218,7 @@ export function renderCrypto(path = '/accounts') {
 /** What the accounts page asks for that is not about wallets, answered with nothing. */
 export function noAccountsRoutes(): Record<string, Route> {
   return {
-    'GET /api/accounts?all=1&currency=USD': jsonResponse(200, []),
-    'GET /api/accounts?all=1&currency=AZN': jsonResponse(200, []),
+    'GET /api/money/accounts?all=1&currency=USD': jsonResponse(200, []),
+    'GET /api/money/accounts?all=1&currency=AZN': jsonResponse(200, []),
   };
 }

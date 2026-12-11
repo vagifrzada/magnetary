@@ -3,9 +3,8 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, categories, fxRates, networthSnapshots } from '../src/db/schema';
-import { seedDefaults } from '../src/db/seed';
 import { fixedClock } from '../src/clock';
-import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 async function setup(today = TEST_TODAY) {
@@ -18,7 +17,7 @@ type Ctx = Awaited<ReturnType<typeof setup>>;
 
 async function createAccount(ctx: Ctx, body: Record<string, unknown> = {}): Promise<string> {
   const res = await ctx.agent
-    .post('/api/accounts')
+    .post('/api/money/accounts')
     .send({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalance: '1500.00', ...body });
   expect(res.status).toBe(201);
   return res.body.id;
@@ -48,7 +47,7 @@ async function addRates(ctx: Ctx, rows: { date: string; aznPerUnit: number }[] =
 }
 
 async function spend(ctx: Ctx, accountId: string, categoryId: string, amount: string, date: string, kind = 'expense') {
-  const res = await ctx.agent.post('/api/transactions').send({ accountId, kind, amount, categoryId, date });
+  const res = await ctx.agent.post('/api/money/transactions').send({ accountId, kind, amount, categoryId, date });
   expect(res.status).toBe(201);
   return res.body;
 }
@@ -200,7 +199,7 @@ describe('GET /api/board', () => {
   it('does not count income, corrections, transfers or crypto moves as spending', async () => {
     const ctx = await setup();
     await addRates(ctx);
-    await seedDefaults(ctx.deps.db); // set balance files its correction under the seeded Unrecorded category
+    await seedAll(); // set balance files its correction under the seeded Unrecorded category
     const account = await createAccount(ctx);
     const other = await createAccount(ctx, { name: 'Cash', type: 'cash' });
     const food = await createCategory(ctx, 'Food', { limitMinor: 100000, limitCurrency: 'AZN' });
@@ -210,19 +209,19 @@ describe('GET /api/board', () => {
 
     await spend(ctx, account, salary, '500.00', '2026-12-03', 'income');
     const setBalance = await ctx.agent
-      .post(`/api/accounts/${account}/set-balance`)
+      .post(`/api/money/accounts/${account}/set-balance`)
       .send({ balance: '100.00', date: '2026-12-04' });
     expect(setBalance.status).toBe(200);
     expect(
       (
         await ctx.agent
-          .post('/api/transfers')
+          .post('/api/money/transfers')
           .send({ fromAccountId: account, toAccountId: other, amountOut: '50.00', amountIn: '50.00', date: '2026-12-05' })
       ).status,
     ).toBe(201);
     for (const direction of ['from_crypto', 'to_crypto']) {
       const res = await ctx.agent
-        .post('/api/crypto-moves')
+        .post('/api/money/crypto-moves')
         .send({ accountId: account, direction, amount: '99.00', date: '2026-12-06' });
       expect(res.status).toBe(201);
     }
@@ -324,7 +323,7 @@ describe('GET /api/board', () => {
   it('counts the seeded default bills as unpaid until they are paid', async () => {
     const ctx = await setup();
     await addRates(ctx);
-    await seedDefaults(ctx.deps.db);
+    await seedAll();
     const body = await board(ctx);
     expect(body.bills).toEqual({ paid: 0, total: 2 });
     expect(body.comingUp.map((i: { name: string; dueDate: string }) => [i.name, i.dueDate]).sort()).toEqual([
@@ -465,7 +464,7 @@ describe('GET /api/board', () => {
     expect(before).toEqual({ totalMinor: 17000, banksMinor: 0, cryptoMinor: 17000, changeMonthMinor: null });
     const salary = await createCategory(ctx, 'Airdrops', { kind: 'income' });
     const res = await ctx.agent
-      .post('/api/transactions')
+      .post('/api/money/transactions')
       .send({ accountId: walletId, kind: 'income', amount: '500.00', categoryId: salary, date: '2026-12-02' });
     expect(res.status).toBe(201);
     expect((await board(ctx, 'AZN')).netWorth).toEqual(before);

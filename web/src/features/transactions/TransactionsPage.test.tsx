@@ -123,7 +123,7 @@ describe('TransactionsPage', () => {
       expect(screen.getByText('December 2026')).toBeInTheDocument();
       await row(/Groceries/);
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        '/api/transactions?month=2026-12&currency=USD',
+        '/api/money/transactions?month=2026-12&currency=USD',
       );
     });
 
@@ -396,7 +396,7 @@ describe('TransactionsPage', () => {
       expect(within(groceries).getByText('-12.50 ₼')).toBeInTheDocument();
       expect(within(groceries).queryByText('-$7.35')).not.toBeInTheDocument();
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        '/api/transactions?month=2026-12',
+        '/api/money/transactions?month=2026-12',
       );
     });
 
@@ -440,7 +440,7 @@ describe('TransactionsPage', () => {
       expect(await screen.findByText('November 2026')).toBeInTheDocument();
       await screen.findByRole('heading', { level: 2, name: 'Mon, Nov 30' });
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        '/api/transactions?month=2026-11&currency=USD',
+        '/api/money/transactions?month=2026-11&currency=USD',
       );
       expect(router.state.location.search).toBe('?month=2026-11');
     });
@@ -491,7 +491,7 @@ describe('TransactionsPage', () => {
 
       await waitFor(() =>
         expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-          `/api/transactions?month=2026-12&accountId=${KAPITAL_AZN.id}&categoryId=${GROCERIES.id}&kind=expense&currency=USD`,
+          `/api/money/transactions?month=2026-12&accountId=${KAPITAL_AZN.id}&categoryId=${GROCERIES.id}&kind=expense&currency=USD`,
         ),
       );
       expect(router.state.location.search).toBe(
@@ -535,7 +535,7 @@ describe('TransactionsPage', () => {
       expect(await row(/Salary/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Groceries/ })).not.toBeInTheDocument();
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        `/api/transactions?month=2026-12&accountId=${SOL_WALLET.id}&currency=USD`,
+        `/api/money/transactions?month=2026-12&accountId=${SOL_WALLET.id}&currency=USD`,
       );
       expect(router.state.location.search).toBe(`?accountId=${SOL_WALLET.id}`);
       expect(screen.getByLabelText('Account')).toHaveValue(SOL_WALLET.id);
@@ -586,7 +586,7 @@ describe('TransactionsPage', () => {
       expect(screen.getByLabelText('Category')).toHaveValue('');
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual(
         expect.arrayContaining([
-          `/api/transactions?month=2026-11&accountId=${CASH.id}&kind=transfer&currency=USD`,
+          `/api/money/transactions?month=2026-11&accountId=${CASH.id}&kind=transfer&currency=USD`,
         ]),
       );
     });

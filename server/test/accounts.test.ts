@@ -1,11 +1,11 @@
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { balanceOf } from '../src/accounts/service';
+import { balanceOf } from '../src/modules/money/accounts/service';
 import { createApp } from '../src/app';
 import { accounts, fxRates, transactions } from '../src/db/schema';
-import { getUnrecordedId, seedDefaults } from '../src/db/seed';
-import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { getUnrecordedId } from '../src/modules/money/seed';
+import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -23,7 +23,7 @@ async function createAccount(
   body: Record<string, unknown> = {},
 ): Promise<{ id: string; [key: string]: unknown }> {
   const res = await agent
-    .post('/api/accounts')
+    .post('/api/money/accounts')
     .send({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalance: '1500.00', ...body });
   expect(res.status).toBe(201);
   return res.body;
@@ -32,14 +32,14 @@ async function createAccount(
 beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
-  await seedDefaults(db);
+  await seedAll();
 });
 
-describe('POST /api/accounts', () => {
+describe('POST /api/money/accounts', () => {
   it('creates an account with its opening balance and opens it today', async () => {
     const { deps, agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalance: '1500.00' });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -64,7 +64,7 @@ describe('POST /api/accounts', () => {
   it('rejects an unknown currency', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'X', type: 'bank', currency: 'XYZ', openingBalance: '1.00' });
     expect(res.status).toBe(400);
   });
@@ -72,21 +72,21 @@ describe('POST /api/accounts', () => {
   it('rejects an account type other than bank or cash', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'X', type: 'crypto', currency: 'AZN', openingBalance: '1.00' });
     expect(res.status).toBe(400);
   });
 
   it('rejects a missing name', async () => {
     const { agent } = await setup();
-    const res = await agent.post('/api/accounts').send({ type: 'bank', currency: 'AZN', openingBalance: '1.00' });
+    const res = await agent.post('/api/money/accounts').send({ type: 'bank', currency: 'AZN', openingBalance: '1.00' });
     expect(res.status).toBe(400);
   });
 
   it('rejects a name longer than the shared maximum', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'x'.repeat(61), type: 'bank', currency: 'AZN', openingBalance: '1.00' });
     expect(res.status).toBe(400);
   });
@@ -94,7 +94,7 @@ describe('POST /api/accounts', () => {
   it('rejects an opening balance with 3 decimals', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'X', type: 'bank', currency: 'AZN', openingBalance: '1.005' });
     expect(res.status).toBe(400);
   });
@@ -102,7 +102,7 @@ describe('POST /api/accounts', () => {
   it('rejects an opening balance too large to store', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'X', type: 'bank', currency: 'AZN', openingBalance: '99999999999999999.00' });
     expect(res.status).toBe(400);
   });
@@ -118,7 +118,7 @@ describe('balance', () => {
       { accountId: account.id, kind: 'income', amountMinor: 5000, categoryId, date: TEST_TODAY },
     ]);
     expect(await balanceOf(deps.db, account.id)).toBe(153000);
-    const list = await agent.get('/api/accounts');
+    const list = await agent.get('/api/money/accounts');
     expect(list.body[0].balanceMinor).toBe(153000);
   });
 
@@ -129,23 +129,23 @@ describe('balance', () => {
   });
 });
 
-describe('GET /api/accounts', () => {
+describe('GET /api/money/accounts', () => {
   it('lists active accounts and leaves out archived ones unless all=1', async () => {
     const { agent } = await setup();
     await createAccount(agent, { name: 'Active' });
     const old = await createAccount(agent, { name: 'Old', openingBalance: '0.00' });
-    await agent.patch(`/api/accounts/${old.id}`).send({ archived: true }).expect(200);
+    await agent.patch(`/api/money/accounts/${old.id}`).send({ archived: true }).expect(200);
 
-    const active = await agent.get('/api/accounts');
+    const active = await agent.get('/api/money/accounts');
     expect(active.body.map((a: { name: string }) => a.name)).toEqual(['Active']);
-    const all = await agent.get('/api/accounts?all=1');
+    const all = await agent.get('/api/money/accounts?all=1');
     expect(all.body.map((a: { name: string }) => a.name).sort()).toEqual(['Active', 'Old']);
   });
 
   it('has no displayMinor and needs no rates without a currency query', async () => {
     const { agent } = await setup();
     await createAccount(agent, { name: 'Dollars', currency: 'USD' });
-    const res = await agent.get('/api/accounts');
+    const res = await agent.get('/api/money/accounts');
     expect(res.status).toBe(200);
     expect(res.body[0]).not.toHaveProperty('displayMinor');
   });
@@ -153,7 +153,7 @@ describe('GET /api/accounts', () => {
   it('shows an AZN account in AZN with no rates stored', async () => {
     const { agent } = await setup();
     await createAccount(agent);
-    const res = await agent.get('/api/accounts?currency=AZN');
+    const res = await agent.get('/api/money/accounts?currency=AZN');
     expect(res.status).toBe(200);
     expect(res.body[0].displayMinor).toBe(150000);
   });
@@ -162,7 +162,7 @@ describe('GET /api/accounts', () => {
     const { deps, agent } = await setup();
     await deps.db.insert(fxRates).values({ date: TEST_TODAY, code: 'USD', aznPerUnit: 1.7 });
     await createAccount(agent, { name: 'Dollars', currency: 'USD', openingBalance: '100.00' });
-    const res = await agent.get('/api/accounts?currency=AZN');
+    const res = await agent.get('/api/money/accounts?currency=AZN');
     expect(res.body[0].balanceMinor).toBe(10000);
     expect(res.body[0].displayMinor).toBe(17000);
   });
@@ -171,30 +171,30 @@ describe('GET /api/accounts', () => {
     const { deps, agent } = await setup();
     await deps.db.insert(fxRates).values({ date: TEST_TODAY, code: 'USD', aznPerUnit: 1.7 });
     await createAccount(agent, { openingBalance: '170.00' });
-    const res = await agent.get('/api/accounts?currency=USD');
+    const res = await agent.get('/api/money/accounts?currency=USD');
     expect(res.body[0].displayMinor).toBe(10000);
   });
 
   it('answers 503 rates_missing when a foreign account has no rate', async () => {
     const { agent } = await setup();
     await createAccount(agent, { name: 'Dollars', currency: 'USD' });
-    const res = await agent.get('/api/accounts?currency=AZN');
+    const res = await agent.get('/api/money/accounts?currency=AZN');
     expect(res.status).toBe(503);
     expect(res.body.error).toBe('rates_missing');
   });
 
   it('rejects a display currency other than USD or AZN', async () => {
     const { agent } = await setup();
-    const res = await agent.get('/api/accounts?currency=EUR');
+    const res = await agent.get('/api/money/accounts?currency=EUR');
     expect(res.status).toBe(400);
   });
 });
 
-describe('PATCH /api/accounts/:id', () => {
+describe('PATCH /api/money/accounts/:id', () => {
   it('renames an account', async () => {
     const { agent } = await setup();
     const account = await createAccount(agent);
-    const res = await agent.patch(`/api/accounts/${account.id}`).send({ name: 'Kapital main' });
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ name: 'Kapital main' });
     expect(res.status).toBe(200);
     expect(res.body.name).toBe('Kapital main');
     expect(res.body.balanceMinor).toBe(150000);
@@ -203,7 +203,7 @@ describe('PATCH /api/accounts/:id', () => {
   it('archives an account whose balance is zero', async () => {
     const { agent } = await setup();
     const account = await createAccount(agent, { openingBalance: '0.00' });
-    const res = await agent.patch(`/api/accounts/${account.id}`).send({ archived: true });
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ archived: true });
     expect(res.status).toBe(200);
     expect(res.body.archived).toBe(true);
   });
@@ -211,7 +211,7 @@ describe('PATCH /api/accounts/:id', () => {
   it('refuses to archive an account with a balance', async () => {
     const { agent } = await setup();
     const account = await createAccount(agent);
-    const res = await agent.patch(`/api/accounts/${account.id}`).send({ archived: true });
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ archived: true });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('balance_not_zero');
   });
@@ -220,38 +220,38 @@ describe('PATCH /api/accounts/:id', () => {
     const { deps, agent } = await setup();
     const account = await createAccount(agent);
     await deps.db.update(accounts).set({ archived: true }).where(eq(accounts.id, account.id));
-    const res = await agent.patch(`/api/accounts/${account.id}`).send({ archived: false });
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ archived: false });
     expect(res.status).toBe(200);
     expect(res.body.archived).toBe(false);
   });
 
   it('answers 404 for an unknown id', async () => {
     const { agent } = await setup();
-    const res = await agent.patch(`/api/accounts/${MISSING_ID}`).send({ name: 'X' });
+    const res = await agent.patch(`/api/money/accounts/${MISSING_ID}`).send({ name: 'X' });
     expect(res.status).toBe(404);
     expect(res.body.error).toBe('not_found');
   });
 
   it('answers 400 for an id that is not a uuid', async () => {
     const { agent } = await setup();
-    const res = await agent.patch('/api/accounts/nope').send({ name: 'X' });
+    const res = await agent.patch('/api/money/accounts/nope').send({ name: 'X' });
     expect(res.status).toBe(400);
   });
 
   it('rejects an empty name', async () => {
     const { agent } = await setup();
     const account = await createAccount(agent);
-    const res = await agent.patch(`/api/accounts/${account.id}`).send({ name: '  ' });
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ name: '  ' });
     expect(res.status).toBe(400);
   });
 });
 
-describe('POST /api/accounts/:id/set-balance', () => {
+describe('POST /api/money/accounts/:id/set-balance', () => {
   it('records a correction in Unrecorded when the balance differs', async () => {
     const { deps, agent } = await setup();
     const account = await createAccount(agent);
     const res = await agent
-      .post(`/api/accounts/${account.id}/set-balance`)
+      .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '1450.00', date: '2026-12-07' });
     expect(res.status).toBe(200);
     expect(res.body.account.balanceMinor).toBe(145000);
@@ -281,7 +281,7 @@ describe('POST /api/accounts/:id/set-balance', () => {
     const { agent } = await setup();
     const account = await createAccount(agent);
     const res = await agent
-      .post(`/api/accounts/${account.id}/set-balance`)
+      .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '1600.50', date: TEST_TODAY });
     expect(res.body.correction.amountMinor).toBe(10050);
     expect(res.body.account.balanceMinor).toBe(160050);
@@ -291,7 +291,7 @@ describe('POST /api/accounts/:id/set-balance', () => {
     const { deps, agent } = await setup();
     const account = await createAccount(agent);
     const res = await agent
-      .post(`/api/accounts/${account.id}/set-balance`)
+      .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '1500.00', date: TEST_TODAY });
     expect(res.status).toBe(200);
     expect(res.body.correction).toBeNull();
@@ -306,7 +306,7 @@ describe('POST /api/accounts/:id/set-balance', () => {
       .insert(transactions)
       .values({ accountId: account.id, kind: 'expense', amountMinor: -2000, date: TEST_TODAY });
     const res = await agent
-      .post(`/api/accounts/${account.id}/set-balance`)
+      .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '-10.00', date: TEST_TODAY });
     expect(res.status).toBe(200);
     expect(res.body.correction.amountMinor).toBe(-149000);
@@ -318,7 +318,7 @@ describe('POST /api/accounts/:id/set-balance', () => {
     const account = await createAccount(agent);
     await deps.db.update(accounts).set({ archived: true }).where(eq(accounts.id, account.id));
     const res = await agent
-      .post(`/api/accounts/${account.id}/set-balance`)
+      .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '10.00', date: TEST_TODAY });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('account_archived');
@@ -327,21 +327,21 @@ describe('POST /api/accounts/:id/set-balance', () => {
   it('answers 404 for an unknown id', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post(`/api/accounts/${MISSING_ID}/set-balance`)
+      .post(`/api/money/accounts/${MISSING_ID}/set-balance`)
       .send({ balance: '10.00', date: TEST_TODAY });
     expect(res.status).toBe(404);
   });
 
   it('answers 400 for an id that is not a uuid', async () => {
     const { agent } = await setup();
-    const res = await agent.post('/api/accounts/nope/set-balance').send({ balance: '10.00', date: TEST_TODAY });
+    const res = await agent.post('/api/money/accounts/nope/set-balance').send({ balance: '10.00', date: TEST_TODAY });
     expect(res.status).toBe(400);
   });
 
   it('rejects a missing date, a bad date and a 3-decimal balance', async () => {
     const { agent } = await setup();
     const account = await createAccount(agent);
-    const url = `/api/accounts/${account.id}/set-balance`;
+    const url = `/api/money/accounts/${account.id}/set-balance`;
     expect((await agent.post(url).send({ balance: '10.00' })).status).toBe(400);
     expect((await agent.post(url).send({ balance: '10.00', date: '2026-13-40' })).status).toBe(400);
     expect((await agent.post(url).send({ balance: '10.005', date: TEST_TODAY })).status).toBe(400);
@@ -356,7 +356,7 @@ describe('wallet accounts', () => {
     await createAccount(agent, { name: 'Bank' });
     await seedWallet(deps.db, { label: 'Phantom' });
     await seedWallet(deps.db, { label: 'Old wallet', address: '0x0000000000000000000000000000000000000001', family: 'evm', archived: true });
-    for (const path of ['/api/accounts', '/api/accounts?all=1', '/api/accounts?currency=AZN']) {
+    for (const path of ['/api/money/accounts', '/api/money/accounts?all=1', '/api/money/accounts?currency=AZN']) {
       const res = await agent.get(path);
       expect(res.status).toBe(200);
       expect(res.body.map((a: { name: string }) => a.name)).toEqual(['Bank']);
@@ -366,7 +366,7 @@ describe('wallet accounts', () => {
   it('cannot be created through the account route', async () => {
     const { agent } = await setup();
     const res = await agent
-      .post('/api/accounts')
+      .post('/api/money/accounts')
       .send({ name: 'Sneaky', type: 'wallet', currency: 'USD', openingBalance: '0.00' });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('validation');
@@ -376,7 +376,7 @@ describe('wallet accounts', () => {
     const { deps, agent } = await setup();
     const id = await seedWallet(deps.db, { label: 'Phantom' });
     for (const body of [{ name: 'Renamed' }, { archived: true }, {}]) {
-      const res = await agent.patch(`/api/accounts/${id}`).send(body);
+      const res = await agent.patch(`/api/money/accounts/${id}`).send(body);
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'not_a_manual_account', details: MESSAGE });
     }
@@ -387,7 +387,7 @@ describe('wallet accounts', () => {
   it('cannot have its balance set, and nothing is recorded', async () => {
     const { deps, agent } = await setup();
     const id = await seedWallet(deps.db);
-    const res = await agent.post(`/api/accounts/${id}/set-balance`).send({ balance: '10.00', date: TEST_TODAY });
+    const res = await agent.post(`/api/money/accounts/${id}/set-balance`).send({ balance: '10.00', date: TEST_TODAY });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'not_a_manual_account', details: MESSAGE });
     expect(await deps.db.select().from(transactions)).toEqual([]);
@@ -398,9 +398,9 @@ describe('authentication', () => {
   it('answers 401 on every accounts route without a session', async () => {
     const { app } = await setup();
     const anon = request(app);
-    expect((await anon.get('/api/accounts')).status).toBe(401);
-    expect((await anon.post('/api/accounts').send({})).status).toBe(401);
-    expect((await anon.patch(`/api/accounts/${MISSING_ID}`).send({})).status).toBe(401);
-    expect((await anon.post(`/api/accounts/${MISSING_ID}/set-balance`).send({})).status).toBe(401);
+    expect((await anon.get('/api/money/accounts')).status).toBe(401);
+    expect((await anon.post('/api/money/accounts').send({})).status).toBe(401);
+    expect((await anon.patch(`/api/money/accounts/${MISSING_ID}`).send({})).status).toBe(401);
+    expect((await anon.post(`/api/money/accounts/${MISSING_ID}/set-balance`).send({})).status).toBe(401);
   });
 });

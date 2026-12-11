@@ -2,10 +2,10 @@ import { CategoryCreate, CategoryPatch } from '@board/shared';
 import { asc, eq, max } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
-import { categories } from '../db/schema';
-import { HttpError, isUniqueViolation } from '../errors';
-import { amountToMinor } from '../money';
+import { HttpError, isUniqueViolation } from '../../../errors';
+import { amountToMinor } from '../../../money';
+import type { ModuleDeps } from '../../types';
+import { categories } from '../schema';
 import { toCategoryView } from './view';
 
 const IdParam = z.uuid();
@@ -20,8 +20,8 @@ async function nameUnique<T>(query: Promise<T>): Promise<T> {
   }
 }
 
-/** Mounted at /api/categories. */
-export function categoriesRouter(deps: AppDeps): Router {
+/** Mounted at /api/money/categories. */
+export function categoriesRouter(deps: ModuleDeps): Router {
   const { db } = deps;
   const router = Router();
 

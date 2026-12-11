@@ -2,7 +2,7 @@ import { lastDayOfMonth, monthOf, monthsBack, type DisplayCurrency, type Spendin
 import { and, asc, eq, gte, lte } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { accounts, categories, transactions } from '../db/schema';
-import { loadRateBook } from '../fx/store';
+import { loadRateBook } from '../modules/money/public';
 
 /**
  * Expense totals per category and month for the `months` months ending with the month of `today`, oldest

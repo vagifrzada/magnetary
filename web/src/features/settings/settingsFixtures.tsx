@@ -115,13 +115,13 @@ export const GYM_BILL: BillView = {
 export const BILLS = [CLAUDE_BILL, INSURANCE_BILL, GYM_BILL];
 
 export const URLS = {
-  categories: 'GET /api/categories?all=1',
-  createCategory: 'POST /api/categories',
-  patchCategory: (id: string) => `PATCH /api/categories/${id}`,
+  categories: 'GET /api/money/categories?all=1',
+  createCategory: 'POST /api/money/categories',
+  patchCategory: (id: string) => `PATCH /api/money/categories/${id}`,
   bills: 'GET /api/bills',
   createBill: 'POST /api/bills',
   patchBill: (id: string) => `PATCH /api/bills/${id}`,
-  accounts: 'GET /api/accounts',
+  accounts: 'GET /api/money/accounts',
 } as const;
 
 /** A GET route for a list a test changes, as the server would. */

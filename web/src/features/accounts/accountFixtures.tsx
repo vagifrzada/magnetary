@@ -56,15 +56,15 @@ export const REVOLUT_EUR: AccountView = {
 export const ACCOUNTS = [KAPITAL_USD, CASH_AZN, OLD_WALLET, REVOLUT_EUR];
 
 export const URLS = {
-  listUsd: 'GET /api/accounts?all=1&currency=USD',
-  listAzn: 'GET /api/accounts?all=1&currency=AZN',
+  listUsd: 'GET /api/money/accounts?all=1&currency=USD',
+  listAzn: 'GET /api/money/accounts?all=1&currency=AZN',
   walletsUsd: 'GET /api/wallets?currency=USD',
   walletsAzn: 'GET /api/wallets?currency=AZN',
-  create: 'POST /api/accounts',
-  transfer: 'POST /api/transfers',
-  cryptoMove: 'POST /api/crypto-moves',
-  patch: (id: string) => `PATCH /api/accounts/${id}`,
-  setBalance: (id: string) => `POST /api/accounts/${id}/set-balance`,
+  create: 'POST /api/money/accounts',
+  transfer: 'POST /api/money/transfers',
+  cryptoMove: 'POST /api/money/crypto-moves',
+  patch: (id: string) => `PATCH /api/money/accounts/${id}`,
+  setBalance: (id: string) => `POST /api/money/accounts/${id}/set-balance`,
 } as const;
 
 /** 1 USD = 1.7 AZN; other currencies are not converted in these tests. */

@@ -62,14 +62,14 @@ export function useChecklist(month: string) {
 export function useAccounts() {
   return useQuery({
     queryKey: queryKeys.accounts,
-    queryFn: () => api<AccountView[]>('/api/accounts'),
+    queryFn: () => api<AccountView[]>('/api/money/accounts'),
   });
 }
 
 export function useCategories() {
   return useQuery({
     queryKey: queryKeys.categories,
-    queryFn: () => api<CategoryView[]>('/api/categories'),
+    queryFn: () => api<CategoryView[]>('/api/money/categories'),
   });
 }
 
@@ -77,7 +77,7 @@ export function useCategories() {
 export function useAllCategories() {
   return useQuery({
     queryKey: [...queryKeys.categories, 'all'],
-    queryFn: () => api<CategoryView[]>('/api/categories?all=1'),
+    queryFn: () => api<CategoryView[]>('/api/money/categories?all=1'),
   });
 }
 

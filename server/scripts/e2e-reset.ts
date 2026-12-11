@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { CURRENCIES } from '@board/shared';
+import { seedDefaultBills } from '../src/bills/seed';
 import { systemClock } from '../src/clock';
 import { createDb, runMigrations } from '../src/db/client';
 import { fxRates } from '../src/db/schema';
-import { seedDefaults } from '../src/db/seed';
-import { parseCbarXml } from '../src/fx/cbar';
+import { serverModules } from '../src/modules';
+import { parseCbarXml } from '../src/modules/money/fx/cbar';
+import { moduleDepsOf, seedModules } from '../src/modules/runtime';
 import { testDatabaseRefusal } from '../test/db-guard';
 import { ensureDatabase, testDatabaseUrl } from '../test/global-setup';
 import { resetDb } from '../test/helpers';
@@ -24,14 +26,16 @@ const name = decodeURIComponent(new URL(url).pathname.slice(1));
 
 const fixture = new URL('../test/fixtures/cbar-2026-12-04.xml', import.meta.url);
 const { rates } = parseCbarXml(readFileSync(fixture, 'utf8'));
-const today = systemClock(process.env.APP_TZ || 'Asia/Baku').today();
+const clock = systemClock(process.env.APP_TZ || 'Asia/Baku');
+const today = clock.today();
 
 await ensureDatabase(url);
 const { db, pool } = createDb(url);
 try {
   await runMigrations(db);
   await resetDb(db);
-  await seedDefaults(db);
+  await seedModules(moduleDepsOf({ db, clock, fetchImpl: fetch, env: process.env }, serverModules));
+  await seedDefaultBills(db);
   await db.insert(fxRates).values(
     CURRENCIES.flatMap((code) => {
       const aznPerUnit = rates[code];

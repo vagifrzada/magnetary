@@ -229,9 +229,9 @@ describe('AppShell', () => {
         'GET /api/auth/me': jsonResponse(200, { ok: true }),
         ...emptyBoardRoutes(),
         ...emptyTransactionsRoutes(),
-        'GET /api/accounts': jsonResponse(200, [ACCOUNT]),
-        'GET /api/categories': jsonResponse(200, [CATEGORY]),
-        'POST /api/transactions': jsonResponse(201, created),
+        'GET /api/money/accounts': jsonResponse(200, [ACCOUNT]),
+        'GET /api/money/categories': jsonResponse(200, [CATEGORY]),
+        'POST /api/money/transactions': jsonResponse(201, created),
         ...extra,
       });
       const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -265,7 +265,7 @@ describe('AppShell', () => {
     it('adds the expense, says so, and reloads the transactions list behind the sheet', async () => {
       const user = userEvent.setup();
       const fetchMock = renderAppWithAccount('/transactions');
-      const listUrl = `/api/transactions?month=${bakuDate().slice(0, 7)}&currency=USD`;
+      const listUrl = `/api/money/transactions?month=${bakuDate().slice(0, 7)}&currency=USD`;
       const listRequests = () =>
         fetchMock.mock.calls.filter(([input]) => String(input) === listUrl);
       await screen.findByText('No transactions this month. Add one with the button below.');
@@ -284,7 +284,7 @@ describe('AppShell', () => {
       const user = userEvent.setup();
       const month = bakuDate().slice(0, 7);
       const spendingUrl = '/api/spending?currency=USD&months=12';
-      const networthUrl = '/api/networth?currency=USD&days=365';
+      const networthUrl = '/api/money/networth?currency=USD&days=365';
       const fetchMock = renderAppWithAccount('/spending', {
         [`GET ${spendingUrl}`]: () =>
           jsonResponse(200, {

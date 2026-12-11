@@ -38,8 +38,8 @@ const POINTS: NetworthPoint[] = [
 
 const SPENDING_USD = 'GET /api/spending?currency=USD&months=12';
 const SPENDING_AZN = 'GET /api/spending?currency=AZN&months=12';
-const NETWORTH_USD = 'GET /api/networth?currency=USD&days=365';
-const NETWORTH_AZN = 'GET /api/networth?currency=AZN&days=365';
+const NETWORTH_USD = 'GET /api/money/networth?currency=USD&days=365';
+const NETWORTH_AZN = 'GET /api/money/networth?currency=AZN&days=365';
 
 function routes(overrides: Record<string, Route> = {}) {
   return {
@@ -198,7 +198,7 @@ describe('SpendingPage: by category', () => {
       expect.anything(),
     );
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/networth?currency=AZN&days=365',
+      '/api/money/networth?currency=AZN&days=365',
       expect.anything(),
     );
   });
@@ -575,7 +575,7 @@ describe('SpendingPage: loading and errors', () => {
 
     expect(await within(section).findByRole('img')).toBeInTheDocument();
     expect(second.mock.calls.map(([url]) => String(url))).toEqual([
-      '/api/networth?currency=USD&days=365',
+      '/api/money/networth?currency=USD&days=365',
     ]);
   });
 

@@ -13,7 +13,7 @@ import { rawToDecimal } from '../crypto/units';
 import type { Db } from '../db/client';
 import { accounts, tokenModes, walletChains, walletTokens, walletTransfers, wallets } from '../db/schema';
 import { HttpError } from '../errors';
-import type { RateBook } from '../fx/ratebook';
+import type { RateBook } from '../modules/money/public';
 import { roiOf } from './roi';
 
 const modeKey = (chain: Chain, token: string) => `${chain}\0${token}`;

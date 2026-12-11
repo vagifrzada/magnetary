@@ -2,12 +2,12 @@ import { AccountCreate, AccountPatch, DISPLAY_CURRENCIES, MANUAL_ACCOUNT_TYPES, 
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
-import { accounts, transactions } from '../db/schema';
-import { getUnrecordedId } from '../db/seed';
-import { HttpError } from '../errors';
+import { HttpError } from '../../../errors';
+import { amountToMinor } from '../../../money';
+import type { ModuleDeps } from '../../types';
 import { loadRateBook } from '../fx/store';
-import { amountToMinor } from '../money';
+import { accounts, transactions } from '../schema';
+import { getUnrecordedId } from '../seed';
 import {
   balanceOf,
   getAccountOrThrow,
@@ -20,8 +20,8 @@ import {
 const IdParam = z.uuid();
 const ListQuery = z.object({ currency: z.enum(DISPLAY_CURRENCIES).optional() });
 
-/** Mounted at /api/accounts. */
-export function accountsRouter(deps: AppDeps): Router {
+/** Mounted at /api/money/accounts. */
+export function accountsRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
 

@@ -102,7 +102,7 @@ describe('AccountsPage states', () => {
   it('lists the accounts in their own currencies when exchange rates are missing (503 rates_missing)', async () => {
     const fetchMock = mockApi({
       [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
-      'GET /api/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
+      'GET /api/money/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
       [URLS.walletsUsd]: jsonResponse(200, []),
     });
     renderAccounts();
@@ -113,7 +113,7 @@ describe('AccountsPage states', () => {
     expect(within(cash).queryByText(/\$/)).not.toBeInTheDocument();
     expect(within(await findRow('Kapital USD')).getAllByText('$4,200.00')).toHaveLength(1);
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
-    expect(requestsTo(fetchMock, 'GET /api/accounts?all=1')).toHaveLength(1);
+    expect(requestsTo(fetchMock, 'GET /api/money/accounts?all=1')).toHaveLength(1);
   });
 
   it('tells a new owner what to do, for accounts and for wallets, when there are none', async () => {

@@ -24,11 +24,11 @@ export function useAccountsList(currency: DisplayCurrency) {
       try {
         return {
           currency,
-          accounts: await api<AccountView[]>(`/api/accounts?all=1&currency=${currency}`),
+          accounts: await api<AccountView[]>(`/api/money/accounts?all=1&currency=${currency}`),
         };
       } catch (error) {
         if (error instanceof ApiError && error.status === 503 && error.code === 'rates_missing') {
-          return { currency, accounts: await api<AccountView[]>('/api/accounts?all=1') };
+          return { currency, accounts: await api<AccountView[]>('/api/money/accounts?all=1') };
         }
         throw error;
       }
@@ -42,7 +42,7 @@ export function useCreateAccount() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: AccountCreate) =>
-      api<AccountView>('/api/accounts', { method: 'POST', body }),
+      api<AccountView>('/api/money/accounts', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -52,7 +52,7 @@ export function useArchiveAccount() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, archived }: { id: string; archived: boolean }) =>
-      api<AccountView>(`/api/accounts/${id}`, { method: 'PATCH', body: { archived } }),
+      api<AccountView>(`/api/money/accounts/${id}`, { method: 'PATCH', body: { archived } }),
     onSuccess: () => {
       for (const queryKey of [['board'], queryKeys.accounts]) {
         void client.invalidateQueries({ queryKey });
@@ -65,7 +65,7 @@ export function useSetBalance(accountId: string) {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: SetBalance) =>
-      api<unknown>(`/api/accounts/${accountId}/set-balance`, { method: 'POST', body }),
+      api<unknown>(`/api/money/accounts/${accountId}/set-balance`, { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -78,7 +78,7 @@ export type CryptoMoveWithId = CryptoMoveCreate & { id: string };
 export function useTransfer() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TransferWithId) => api<unknown>('/api/transfers', { method: 'POST', body }),
+    mutationFn: (body: TransferWithId) => api<unknown>('/api/money/transfers', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -87,7 +87,7 @@ export function useCryptoMove() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: CryptoMoveWithId) =>
-      api<unknown>('/api/crypto-moves', { method: 'POST', body }),
+      api<unknown>('/api/money/crypto-moves', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
