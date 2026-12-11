@@ -14,11 +14,12 @@ import {
 } from './emptyPageRoutes';
 import { routes } from './router';
 
-function renderApp(path = '/') {
+function renderApp(path = '/', extra: Record<string, Route> = {}) {
   mockApi({
     'GET /api/auth/me': jsonResponse(200, { ok: true }),
     ...emptyBoardRoutes(),
     ...emptyAccountsAndSettingsRoutes(),
+    ...extra,
   });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<RouterProvider router={router} />);
@@ -97,6 +98,18 @@ describe('AppShell', () => {
       'page',
     );
     expect(screen.getByRole('link', { name: 'Board' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('keeps Accounts marked on a wallet page, which sits under it, and not Board', async () => {
+    const id = '00000000-0000-4000-8000-000000000a01';
+    renderApp(`/accounts/wallets/${id}`, {
+      [`GET /api/wallets/${id}?currency=USD`]: jsonResponse(404, { error: 'not_found' }),
+    });
+
+    expect(await screen.findByText('That wallet isn’t on the board.')).toBeInTheDocument();
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    expect(within(nav).getByRole('link', { name: 'Accounts' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: 'Board' })).not.toHaveAttribute('aria-current');
   });
 
   it('moves between pages from the nav', async () => {

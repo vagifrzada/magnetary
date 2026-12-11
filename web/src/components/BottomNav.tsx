@@ -55,7 +55,7 @@ export function BottomNav() {
           <NavLink
             key={link.to}
             to={link.to}
-            end
+            end={link.to === '/'}
             onClick={() => setMoreOpen(false)}
             className={({ isActive }) => `${itemClass} ${isActive ? 'font-semibold' : ''}`}
           >

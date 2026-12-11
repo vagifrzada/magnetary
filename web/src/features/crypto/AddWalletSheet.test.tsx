@@ -227,6 +227,38 @@ describe('AddWalletSheet', () => {
 });
 
 describe('AddWalletSheet secret guard', () => {
+  it('refuses a seed phrase typed or pasted into the label: field cleared, error shown, Save off, no request', async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = setup();
+    const dialog = await openSheet(user);
+    const label = within(dialog).getByLabelText('Label');
+    await user.type(within(dialog).getByLabelText('Address'), SOL_ADDRESS);
+    const phrase = 'cat dog fox cow ant bee eel elk emu hen owl pig';
+
+    // The 12th word is caught at its first letter: the field is empty before the phrase is finished.
+    await user.type(label, phrase.slice(0, -2));
+
+    expect(label).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(label).toBeInvalid();
+    expect(save(dialog)).toBeDisabled();
+    expect(document.body.innerHTML).not.toContain('cat dog');
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+
+    // The refusal ends when a name is typed, and a paste is caught as well.
+    await user.type(label, 'Main');
+    expect(label).toHaveValue('Main');
+    expect(within(dialog).queryByText(SECRET_ERROR)).not.toBeInTheDocument();
+    expect(save(dialog)).toBeEnabled();
+    await user.clear(label);
+    await user.click(label);
+    await user.paste(phrase);
+    expect(label).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(sentBodies(fetchMock)).toHaveLength(0);
+  });
+
   it('refuses a seed phrase pasted into the address: field cleared, error shown, Save off, no request', async () => {
     const user = userEvent.setup();
     const { fetchMock } = setup();

@@ -11,6 +11,7 @@ import { useFormErrors } from '../../lib/useFormErrors';
 import { LoadError, SkeletonRows } from '../board/parts';
 import { chainStatusLine, formatGain, formatPercent, shortAddress } from './format';
 import { usePatchWallet, useRefreshWallet, useWallet, type WalletDetail } from './hooks';
+import { SECRET_ERROR, useWalletLabel } from './labelGuard';
 import { TokenList } from './TokenList';
 
 const LINK_CLASS =
@@ -56,7 +57,8 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
   const roi = wallet.roi;
   const rows = [
     { name: 'Money in', value: formatMoney(roi.inMinor, currency), negative: false },
-    { name: 'Net in', value: formatMoney(roi.netInMinor, currency), negative: roi.netInMinor < 0 },
+    // Net in is money in less money out, not a result, so a negative one is not a loss.
+    { name: 'Net in', value: formatMoney(roi.netInMinor, currency), negative: false },
     { name: 'Gain', value: formatGain(roi.roiMinor, currency), negative: roi.roiMinor < 0 },
     {
       name: 'Return',
@@ -236,7 +238,7 @@ function RenameSheet({ wallet, open, onClose }: { wallet: WalletView; open: bool
 }
 
 function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () => void }) {
-  const [label, setLabel] = useState(wallet.label);
+  const { label, refused, change: changeLabel } = useWalletLabel(wallet.label);
   const patch = usePatchWallet();
   const errors = useFormErrors(patch, ['label']);
   const toast = useToast();
@@ -244,7 +246,7 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || refused) return;
     const trimmed = label.trim();
     const found: Record<string, string> = {};
     if (trimmed === '') found.label = 'Enter a name.';
@@ -263,7 +265,7 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Changes saved');
+          toast('Wallet renamed');
           onRenamed();
         },
       },
@@ -276,12 +278,12 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
         label="Label"
         value={label}
         onChange={(value) => {
-          setLabel(value);
+          changeLabel(value);
           errors.changed('label');
         }}
-        error={errors.fieldError('label')}
+        error={refused ? SECRET_ERROR : errors.fieldError('label')}
       />
-      <SubmitButton pending={patch.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={patch.isPending} disabled={refused} label="Save" pendingLabel="Saving…" />
       <SaveAlert message={errors.general} />
     </form>
   );

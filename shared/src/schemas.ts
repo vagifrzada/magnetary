@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { CURRENCIES, DISPLAY_CURRENCIES } from './money';
-import { CHAINS, FAMILY_NAMES, TOKEN_MODES, WALLET_FAMILIES, looksLikeSecret, normalizeAddress } from './crypto';
+import { CHAINS, FAMILY_NAMES, TOKEN_MODES, WALLET_FAMILIES, containsSecret, normalizeAddress } from './crypto';
 import { BILL_CADENCES, MANUAL_ACCOUNT_TYPES, TX_KINDS } from './types';
 
 export const MoneyString = z.string().regex(/^-?\d+(\.\d{1,2})?$/, 'Use a number with up to 2 decimals.');
@@ -211,9 +211,15 @@ export type BillPay = z.infer<typeof BillPay>;
 
 // Crypto wallets
 
-const WalletLabel = z.string().trim().min(1).max(60);
+export const SECRET_MESSAGE = 'That looks like a private key or seed phrase. Paste the public address instead.';
 
-export const SECRET_MESSAGE ='That looks like a private key or seed phrase. Paste the public address instead.';
+// The label is stored and shown, so a secret is refused there as well.
+const WalletLabel = z
+  .string()
+  .trim()
+  .min(1)
+  .max(60)
+  .refine((label) => !containsSecret(label), SECRET_MESSAGE);
 
 // Only a public address is ever accepted. The secret check sits on the field so it runs even when another field is
 // invalid; the address format is checked once the whole object is valid.
@@ -221,10 +227,10 @@ export const WalletCreate = z
   .strictObject({
     label: WalletLabel,
     family: z.enum(WALLET_FAMILIES),
-    address: z.string().refine((address) => !looksLikeSecret(address), SECRET_MESSAGE),
+    address: z.string().refine((address) => !containsSecret(address), SECRET_MESSAGE),
   })
   .superRefine((value, ctx) => {
-    if (!looksLikeSecret(value.address) && normalizeAddress(value.family, value.address) === null) {
+    if (!containsSecret(value.address) && normalizeAddress(value.family, value.address) === null) {
       ctx.addIssue({
         code: 'custom',
         message: `Enter a valid ${FAMILY_NAMES[value.family]} address.`,

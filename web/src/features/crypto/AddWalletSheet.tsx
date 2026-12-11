@@ -7,6 +7,7 @@ import { ApiError } from '../../lib/api';
 import type { KnownErrors } from '../../lib/sheetErrors';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useAddWallet } from './hooks';
+import { SECRET_ERROR, useWalletLabel } from './labelGuard';
 
 type AddWalletSheetProps = { open: boolean; onClose: () => void };
 
@@ -19,7 +20,6 @@ export function AddWalletSheet({ open, onClose }: AddWalletSheetProps) {
   );
 }
 
-const SECRET_ERROR = 'That looks like a private key or seed phrase. Never share it. Paste the public address instead.';
 const ADDRESS_HELP = 'Public address only. The app never asks for a private key or seed phrase.';
 
 const FAMILY_OPTIONS = WALLET_FAMILIES.map((family) => ({ value: family, label: FAMILY_NAMES[family] }));
@@ -32,7 +32,7 @@ const KNOWN_ERRORS: KnownErrors = {
 const isAddress = (value: string) => WALLET_FAMILIES.some((family) => normalizeAddress(family, value) !== null);
 
 function AddWalletForm({ onAdded }: { onAdded: () => void }) {
-  const [label, setLabel] = useState('');
+  const { label, refused: labelRefused, change: changeLabel } = useWalletLabel();
   const [family, setFamily] = useState<WalletFamily>('solana');
   const [address, setAddress] = useState('');
   // Why the address field was emptied. It lasts until a valid address is pasted in.
@@ -76,7 +76,7 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current || refusedSecret) return;
+    if (sending.current || refusedSecret || labelRefused) return;
     const trimmedLabel = label.trim();
     const trimmedAddress = address.trim();
     const found: Record<string, string> = {};
@@ -112,10 +112,10 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
         label="Label"
         value={label}
         onChange={(value) => {
-          setLabel(value);
+          changeLabel(value);
           errors.changed('label');
         }}
-        error={errors.fieldError('label')}
+        error={labelRefused ? SECRET_ERROR : errors.fieldError('label')}
       />
       <Segmented
         legend="Network"
@@ -147,7 +147,12 @@ function AddWalletForm({ onAdded }: { onAdded: () => void }) {
           {ADDRESS_HELP}
         </p>
       </div>
-      <SubmitButton pending={create.isPending} disabled={refusedSecret} label="Save" pendingLabel="Saving…" />
+      <SubmitButton
+        pending={create.isPending}
+        disabled={refusedSecret || labelRefused}
+        label="Save"
+        pendingLabel="Saving…"
+      />
       <SaveAlert message={errors.general} />
     </form>
   );

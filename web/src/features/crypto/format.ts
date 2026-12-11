@@ -1,4 +1,11 @@
-import { formatMoney, type DisplayCurrency, type RoiView, type WalletChainView, type WalletView } from '@board/shared';
+import {
+  formatMoney,
+  type DisplayCurrency,
+  type RoiView,
+  type TokenView,
+  type WalletChainView,
+  type WalletView,
+} from '@board/shared';
 
 /** A wallet where an account is named, so it is never mistaken for a bank or cash account: 'Main Solana · wallet'. */
 export function walletLabel(wallet: Pick<WalletView, 'label'>): string {
@@ -47,6 +54,13 @@ export function formatRoi(roi: RoiView, currency: DisplayCurrency): { text: stri
 /** '0x1234…5678': enough of an address to recognise it. */
 export function shortAddress(address: string): string {
   return address.length <= 12 ? address : `${address.slice(0, 6)}…${address.slice(-4)}`;
+}
+
+/** What a token is called in a list: its symbol, else its name, else the start and end of its key. */
+export function tokenTitle(token: Pick<TokenView, 'symbol' | 'name' | 'token'>): string {
+  if (token.symbol !== '') return token.symbol;
+  if (token.name !== '') return token.name;
+  return token.token.length <= 8 ? token.token : `${token.token.slice(0, 4)}…${token.token.slice(-4)}`;
 }
 
 const MINUTE_MS = 60_000;

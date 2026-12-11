@@ -2,7 +2,7 @@ import { CHAIN_NAMES, type Currency, type TokenView } from '@board/shared';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { RollingNumber } from '../../components/RollingNumber';
 import { describeSaveError } from '../../lib/sheetErrors';
-import { formatTokenAmount } from './format';
+import { formatTokenAmount, tokenTitle } from './format';
 import { useTokenMode } from './hooks';
 
 type TokenListProps = {
@@ -60,11 +60,12 @@ type TokenRowProps = {
 };
 
 function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
+  const title = tokenTitle(token);
   return (
-    <li aria-label={token.symbol} className="border-b border-ink/10 px-2 py-2 last:border-b-0">
+    <li aria-label={title} className="border-b border-ink/10 px-2 py-2 last:border-b-0">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-medium text-ink">{token.symbol}</p>
+          <p className="truncate text-base font-medium text-ink">{title}</p>
           <p className="truncate text-sm text-ink/65">{CHAIN_NAMES[token.chain]}</p>
         </div>
         <div className="max-w-[45%] min-w-0 shrink-0 text-right">
@@ -75,7 +76,7 @@ function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
         </div>
         <button
           type="button"
-          aria-label={`${token.visible ? 'Hide' : 'Show'} ${token.symbol}`}
+          aria-label={`${token.visible ? 'Hide' : 'Show'} ${title}`}
           disabled={busy}
           onClick={() => onChange(token.visible ? 'hidden' : 'shown')}
           className={ROW_BUTTON}

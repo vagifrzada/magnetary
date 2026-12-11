@@ -1,6 +1,6 @@
 import type { RoiView, WalletChainView } from '@board/shared';
 import { describe, expect, it } from 'vitest';
-import { chainStatusLine, formatRoi, formatTokenAmount, shortAddress, walletStatusLine } from './format';
+import { chainStatusLine, formatRoi, formatTokenAmount, shortAddress, tokenTitle, walletStatusLine } from './format';
 
 describe('formatTokenAmount', () => {
   it.each([
@@ -68,6 +68,20 @@ describe('shortAddress', () => {
 
   it('leaves a short one whole', () => {
     expect(shortAddress('abc123')).toBe('abc123');
+  });
+});
+
+describe('tokenTitle', () => {
+  const token = { symbol: 'USDC', name: 'USD Coin', token: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v' };
+
+  it('is the symbol, else the name, else the start and end of the token key', () => {
+    expect(tokenTitle(token)).toBe('USDC');
+    expect(tokenTitle({ ...token, symbol: '' })).toBe('USD Coin');
+    expect(tokenTitle({ ...token, symbol: '', name: '' })).toBe('EPjF…Dt1v');
+  });
+
+  it('leaves a short key whole', () => {
+    expect(tokenTitle({ symbol: '', name: '', token: 'native' })).toBe('native');
   });
 });
 

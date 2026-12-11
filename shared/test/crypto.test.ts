@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AccountCreate, TokenModePut, WalletCreate, WalletPatch } from '../src/schemas';
+import { AccountCreate, SECRET_MESSAGE, TokenModePut, WalletCreate, WalletPatch } from '../src/schemas';
 import {
   CHAINS,
   CHAIN_NAMES,
@@ -145,6 +145,24 @@ describe('WalletCreate', () => {
     );
   });
 
+  it('turns away an address with a phrase or a key next to it, as the web form does', () => {
+    const phrase = Array(12).fill('legal').join(' ');
+    for (const address of [`${SOL} ${phrase}`, `${phrase} ${SOL}`, `${SOL} ${'f'.repeat(64)}`]) {
+      const result = WalletCreate.safeParse({ label: 'x', family: 'solana', address });
+      expect(result.error?.issues.map((issue) => issue.message)).toEqual([SECRET_MESSAGE]);
+    }
+  });
+
+  it('turns away a label that holds a seed phrase, with the secret message', () => {
+    const phrase = 'cat dog fox cow ant bee eel elk emu hen owl pig';
+    expect(phrase.replaceAll(' ', ', ').length).toBeLessThanOrEqual(60);
+    for (const label of [phrase, phrase.replaceAll(' ', ', ')]) {
+      const result = WalletCreate.safeParse({ label, family: 'solana', address: SOL });
+      expect(result.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([[['label'], SECRET_MESSAGE]]);
+    }
+    expect(WalletCreate.safeParse({ label: 'Savings and trading', family: 'solana', address: SOL }).success).toBe(true);
+  });
+
   it('rejects an empty or long label and unknown keys', () => {
     expect(WalletCreate.safeParse({ label: '  ', family: 'solana', address: SOL }).success).toBe(false);
     expect(WalletCreate.safeParse({ label: 'x'.repeat(61), family: 'solana', address: SOL }).success).toBe(false);
@@ -157,6 +175,11 @@ describe('WalletPatch and TokenModePut', () => {
     expect(WalletPatch.parse({ label: ' New ', archived: true })).toEqual({ label: 'New', archived: true });
     expect(WalletPatch.parse({})).toEqual({});
     expect(WalletPatch.safeParse({ address: SOL }).success).toBe(false);
+  });
+
+  it('turns away a label that holds a seed phrase', () => {
+    const result = WalletPatch.safeParse({ label: 'cat dog fox cow ant bee eel elk emu hen owl pig' });
+    expect(result.error?.issues.map((issue) => [issue.path, issue.message])).toEqual([[['label'], SECRET_MESSAGE]]);
   });
 
   it('takes a chain, a token key and a mode', () => {

@@ -1,5 +1,5 @@
-import type { WalletView } from '@board/shared';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import type { TokenView, WalletView } from '@board/shared';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, mockApi } from '../../test-utils';
@@ -32,6 +32,7 @@ afterEach(() => {
 });
 
 const PAGE = `/accounts/wallets/${SOL_WALLET.id}`;
+const SECRET_ERROR = 'That looks like a private key or seed phrase. Never share it. Paste the public address instead.';
 
 function setup(routes: Record<string, Parameters<typeof mockApi>[0][string]> = {}, path = PAGE) {
   const server = walletsServer([SOL_WALLET, OLD_WALLET]);
@@ -68,6 +69,19 @@ describe('WalletPage', () => {
     const gain = (await screen.findByText('Gain')).closest('div')!;
     expect(within(gain).getByText('-$20.00')).toHaveClass('text-pomegranate');
     expect(within(screen.getByText('Return').closest('div')!).getByText('—')).not.toHaveClass('text-pomegranate');
+  });
+
+  it('does not colour a negative Net in as a loss, since money taken out is not one', async () => {
+    const withdrawn: WalletView = {
+      ...SOL_WALLET,
+      roi: { inMinor: 1000, netInMinor: -500, roiMinor: 2000, roiPct: 2 },
+    };
+    mockApi({ ...noAccountsRoutes(), ...walletsServer([withdrawn]).routes });
+    renderCrypto(PAGE);
+
+    const netIn = (await screen.findByText('Net in')).closest('div')!;
+    expect(within(netIn).getByText('-$5.00')).not.toHaveClass('text-pomegranate');
+    expect(within(screen.getByText('Gain').closest('div')!).getByText('+$20.00')).not.toHaveClass('text-pomegranate');
   });
 
   it('shows the money in AZN after a switch', async () => {
@@ -153,6 +167,26 @@ describe('WalletPage', () => {
     expect(screen.getByRole('button', { name: 'Hidden tokens (1)' })).toHaveAttribute('aria-expanded', 'false');
   });
 
+  it('names a token with no symbol by its name, then by a short key, in the row and on its button', async () => {
+    const named: TokenView = { ...USDC_TOKEN, token: 'NamedMint', symbol: '', name: 'Jito Staked SOL' };
+    const bare: TokenView = {
+      ...USDC_TOKEN,
+      token: 'BareMint1111111111111111111111111111111111',
+      symbol: '',
+      name: '',
+    };
+    const server = walletsServer([SOL_WALLET], [named, bare]);
+    mockApi({ ...noAccountsRoutes(), ...server.routes });
+    renderCrypto(PAGE);
+
+    const namedRow = await screen.findByRole('listitem', { name: 'Jito Staked SOL' });
+    expect(within(namedRow).getByText('Jito Staked SOL')).toBeInTheDocument();
+    expect(within(namedRow).getByRole('button', { name: 'Hide Jito Staked SOL' })).toBeInTheDocument();
+    const bareRow = screen.getByRole('listitem', { name: 'Bare…1111' });
+    expect(within(bareRow).getByText('Bare…1111')).toBeInTheDocument();
+    expect(within(bareRow).getByRole('button', { name: 'Hide Bare…1111' })).toBeInTheDocument();
+  });
+
   it('hides a token and moves it to the hidden group', async () => {
     const user = userEvent.setup();
     const { server, fetchMock } = setup({
@@ -225,8 +259,43 @@ describe('WalletPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await screen.findByRole('heading', { name: 'Hot wallet' })).toBeInTheDocument();
+    expect(await screen.findByText('Wallet renamed')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patch(SOL_WALLET.id))).toEqual([{ label: 'Hot wallet' }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('refuses a seed phrase typed or pasted into the label: field cleared, error shown, nothing sent', async () => {
+    const user = userEvent.setup();
+    const { fetchMock } = setup();
+    await user.click(await screen.findByRole('button', { name: 'Rename' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename wallet' });
+    const label = within(dialog).getByLabelText('Label');
+    const phrase = 'cat dog fox cow ant bee eel elk emu hen owl pig';
+
+    await user.clear(label);
+    // The 12th word is caught at its first letter: the field is empty before the phrase is finished.
+    await user.type(label, phrase.slice(0, -2));
+
+    expect(label).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(label).toBeInvalid();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeDisabled();
+    expect(document.body.innerHTML).not.toContain('cat dog');
+    fireEvent.submit(dialog.querySelector('form')!);
+    expect(requestsTo(fetchMock, URLS.patch(SOL_WALLET.id))).toHaveLength(0);
+
+    // The refusal ends when a name is typed.
+    await user.type(label, 'Hot');
+    expect(label).toHaveValue('Hot');
+    expect(within(dialog).queryByText(SECRET_ERROR)).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled();
+
+    await user.clear(label);
+    await user.click(label);
+    await user.paste(phrase);
+    expect(label).toHaveValue('');
+    expect(within(dialog).getByText(SECRET_ERROR)).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.patch(SOL_WALLET.id))).toHaveLength(0);
   });
 
   it('asks for a name when the label is emptied, without a request', async () => {

@@ -5,7 +5,7 @@ import {
   TokenModePut,
   WalletCreate,
   WalletPatch,
-  looksLikeSecret,
+  containsSecret,
   type Chain,
   type DisplayCurrency,
 } from '@board/shared';
@@ -20,6 +20,16 @@ import { walletDetail, walletViews } from './service';
 
 const IdParam = z.uuid();
 const CurrencyQuery = z.object({ currency: z.enum(DISPLAY_CURRENCIES).default('USD') });
+
+/**
+ * Refuses a body that has a private key or seed phrase in the address or the label. It runs before the schema, so a
+ * secret is refused whatever else is wrong with the body, and it is never echoed back or logged.
+ */
+function refuseSecrets(body: unknown) {
+  const { address, label } = (body ?? {}) as { address?: unknown; label?: unknown };
+  for (const text of [address, label])
+    if (typeof text === 'string' && containsSecret(text)) throw new HttpError(400, 'looks_like_secret', SECRET_MESSAGE);
+}
 
 /** Mounted at /api; owns /wallets and /token-modes. */
 export function walletsRouter(deps: AppDeps): Router {
@@ -37,10 +47,7 @@ export function walletsRouter(deps: AppDeps): Router {
   });
 
   router.post('/wallets', async (req, res) => {
-    // A secret is refused whatever else is wrong with the body, and is never echoed back or logged.
-    const address = (req.body as { address?: unknown } | undefined)?.address;
-    if (typeof address === 'string' && looksLikeSecret(address))
-      throw new HttpError(400, 'looks_like_secret', SECRET_MESSAGE);
+    refuseSecrets(req.body);
     const body = WalletCreate.parse(req.body);
     const { currency } = CurrencyQuery.parse(req.query);
     const chains: readonly Chain[] = body.family === 'solana' ? ['solana'] : EVM_CHAINS;
@@ -78,6 +85,7 @@ export function walletsRouter(deps: AppDeps): Router {
   // A wallet is renamed and archived here, never through /api/accounts, so the account name and the label stay equal.
   router.patch('/wallets/:id', async (req, res) => {
     const id = IdParam.parse(req.params.id);
+    refuseSecrets(req.body);
     const body = WalletPatch.parse(req.body);
     const { currency } = CurrencyQuery.parse(req.query);
     const [wallet] = await db.select({ id: wallets.accountId }).from(wallets).where(eq(wallets.accountId, id));

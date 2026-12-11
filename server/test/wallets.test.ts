@@ -138,6 +138,58 @@ describe('POST /api/wallets', () => {
     expect(await ctx.deps.db.select().from(accounts)).toHaveLength(0);
   });
 
+  describe('a seed phrase typed into the label', () => {
+    const PHRASE = 'cat dog fox cow ant bee eel elk emu hen owl pig';
+
+    /** Fails when `secret` shows up in the answer, the headers or anything logged. */
+    const expectNothingSeen = (secret: string, ...seenParts: unknown[]) => {
+      const seen = JSON.stringify(seenParts);
+      // Pairs of neighbouring words, because a short word alone turns up in plain text such as "application".
+      const words = secret.split(' ');
+      for (const part of [secret, ...words.slice(1).map((word, i) => `${words[i]} ${word}`)])
+        expect(seen).not.toContain(part);
+    };
+
+    it('refuses it on create with the fixed copy, storing, echoing and logging nothing', async () => {
+      const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+        vi.spyOn(console, method).mockImplementation(() => {}),
+      );
+      const ctx = await setup();
+      const res = await ctx.agent.post('/api/wallets').send({ label: PHRASE, family: 'solana', address: SOL_ADDRESS });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
+      expectNothingSeen(
+        PHRASE,
+        res.body,
+        res.text,
+        res.headers,
+        spies.map((spy) => spy.mock.calls),
+      );
+      expect(await ctx.deps.db.select().from(accounts)).toHaveLength(0);
+      expect(ctx.enqueueSync).not.toHaveBeenCalled();
+    });
+
+    it('refuses it on rename with the fixed copy and leaves the name as it was', async () => {
+      const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((method) =>
+        vi.spyOn(console, method).mockImplementation(() => {}),
+      );
+      const ctx = await setup();
+      const id = await seedWallet(ctx.deps.db, { label: 'Old' });
+      const res = await ctx.agent.patch(`/api/wallets/${id}`).send({ label: PHRASE });
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
+      expectNothingSeen(
+        PHRASE,
+        res.body,
+        res.text,
+        res.headers,
+        spies.map((spy) => spy.mock.calls),
+      );
+      const [account] = await ctx.deps.db.select().from(accounts).where(eq(accounts.id, id));
+      expect(account!.name).toBe('Old');
+    });
+  });
+
   describe('a private key or seed phrase', () => {
     const SEED = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
     const HEX_KEY = `0x${'ab12'.repeat(16)}`;
@@ -147,6 +199,11 @@ describe('POST /api/wallets', () => {
       ['a hex key', { label: 'x', family: 'evm', address: HEX_KEY }],
       ['a base58 key', { label: 'x', family: 'solana', address: BASE58_KEY }],
       ['a seed phrase with an invalid family', { label: 'x', family: 'bitcoin', address: SEED }],
+      ['an address with a seed phrase after it', { label: 'x', family: 'solana', address: `${SOL_ADDRESS} ${SEED}` }],
+      [
+        'an address with a hex key before it',
+        { label: 'x', family: 'evm', address: `${HEX_KEY.slice(2)} ${ETH_ADDRESS}` },
+      ],
       ['a seed phrase with no family and no label', { address: SEED }],
       [
         'a numbered seed phrase',
