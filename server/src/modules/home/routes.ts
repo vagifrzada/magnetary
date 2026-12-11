@@ -3,16 +3,40 @@ import { Router } from 'express';
 import { HttpError } from '../../errors';
 import type { ModuleDeps, TileContext } from '../types';
 
+/** How long a tile may take before it answers `timeout` and the others go on without it. */
+export const TILE_TIMEOUT_MS = 5000;
+
+const TIMED_OUT = Symbol('timed out');
+
+/** The provider's answer, or `TIMED_OUT` when it takes longer than the limit. The timer never outlives the answer. */
+async function withinLimit<T>(work: Promise<T>): Promise<T | typeof TIMED_OUT> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<typeof TIMED_OUT>((resolve) => {
+    timer = setTimeout(() => resolve(TIMED_OUT), TILE_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([work, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Asks every registered tile provider for its data, all at once. A provider that fails costs only its own tile: a
- * coded error (such as rates_missing) is the tile's answer, anything else is logged and reads as `failed`.
+ * coded error (such as rates_missing) is the tile's answer, one that takes over 5 seconds reads as `timeout`, and
+ * anything else is logged and reads as `failed`.
  */
 export async function loadTiles(deps: ModuleDeps, ctx: TileContext): Promise<Record<string, TileResult>> {
   const providers = deps.modules.flatMap((module) => module.tiles ?? []);
   const results = await Promise.all(
     providers.map(async (provider): Promise<[string, TileResult]> => {
       try {
-        return [provider.id, { ok: true, data: await provider.load(deps, ctx) }];
+        const data = await withinLimit(provider.load(deps, ctx));
+        if (data === TIMED_OUT) {
+          console.error(`[home] tile ${provider.id} timed out after ${TILE_TIMEOUT_MS} ms`);
+          return [provider.id, { ok: false, error: 'timeout' }];
+        }
+        return [provider.id, { ok: true, data }];
       } catch (error) {
         if (error instanceof HttpError) return [provider.id, { ok: false, error: error.code }];
         console.error(`[home] tile ${provider.id} failed:`, error);

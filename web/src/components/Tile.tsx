@@ -20,13 +20,15 @@ type TileFrameProps = {
   /** Where the tile opens. The whole tile is the tap target; anything interactive inside it needs `relative z-10`. */
   to?: string;
   tone?: TileTone;
+  /** Names the tile for a screen reader only, for a tile whose content speaks for itself. */
+  hideTitle?: boolean;
   /** Added after the default shape (`rounded-[26px] p-3.5`); override it with the `!` modifier. */
   className?: string;
   children: ReactNode;
 };
 
 /** One tile of Home: a coloured, rounded section named by its title, which is a link when the tile opens a page. */
-export function TileFrame({ title, to, tone = 'white', className, children }: TileFrameProps) {
+export function TileFrame({ title, to, tone = 'white', hideTitle, className, children }: TileFrameProps) {
   const titleId = useId();
   const { surface, label } = TONE[tone];
 
@@ -35,7 +37,7 @@ export function TileFrame({ title, to, tone = 'white', className, children }: Ti
       aria-labelledby={titleId}
       className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${className ?? ''}`}
     >
-      <h2 id={titleId} className={`text-xs font-semibold ${label}`}>
+      <h2 id={titleId} className={hideTitle ? 'sr-only' : `text-xs font-semibold ${label}`}>
         {to === undefined ? (
           title
         ) : (

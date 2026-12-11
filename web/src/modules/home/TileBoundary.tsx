@@ -22,9 +22,15 @@ export class TileBoundary extends Component<TileBoundaryProps, { failed: boolean
     if (this.state.failed && prev.data !== this.props.data) this.setState({ failed: false });
   }
 
+  /** Try again gives the tile another go at once: a refetch that brings back equal data would not change `data`. */
+  private retry = () => {
+    this.setState({ failed: false });
+    this.props.onRetry();
+  };
+
   render() {
-    const { title, onRetry, retrying, children } = this.props;
+    const { title, retrying, children } = this.props;
     if (!this.state.failed) return children;
-    return <TileError title={title} error="failed" onRetry={onRetry} retrying={retrying} />;
+    return <TileError title={title} error="failed" onRetry={this.retry} retrying={retrying} />;
   }
 }

@@ -311,6 +311,33 @@ describe('home tiles', () => {
     expect(errorLog.mock.calls).toEqual([['[home] tile bad-tile failed:', boom]]);
   });
 
+  it('answers timeout for a tile that never settles, after 5 seconds, and not before', async () => {
+    const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const deps = await depsFor([
+      dummy({ id: 'slow', ...tile('slow-tile', () => new Promise<never>(() => {})) }),
+      dummy({ id: 'fast', ...tile('fast-tile', async () => 'quick') }),
+    ]);
+    vi.useFakeTimers();
+    try {
+      let result: Awaited<ReturnType<typeof loadTiles>> | undefined;
+      void loadTiles(deps, ctx).then((tiles) => (result = tiles));
+
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(result).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(result).toEqual({
+        'slow-tile': { ok: false, error: 'timeout' },
+        'fast-tile': { ok: true, data: 'quick' },
+      });
+      expect(errorLog).toHaveBeenCalledTimes(1);
+      // A tile that answered in time leaves no timer behind.
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('serves a dummy module’s tile with no other edits', async () => {
     const seen: unknown[] = [];
     const dummyWithTile = dummy({

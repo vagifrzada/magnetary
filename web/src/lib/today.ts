@@ -33,3 +33,10 @@ export function msUntilBakuMidnight(now: Date = new Date()): number {
     ((part('hour') * 60 + part('minute')) * 60 + part('second')) * 1000 + now.getMilliseconds();
   return 24 * 60 * 60 * 1000 - elapsed;
 }
+
+const hourFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', hourCycle: 'h23', hour: 'numeric' });
+
+/** The hour on the Baku clock, 0 to 23. */
+export function bakuHour(now: Date = new Date()): number {
+  return Number(hourFormatter.format(now));
+}

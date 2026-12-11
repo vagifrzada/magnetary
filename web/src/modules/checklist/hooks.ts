@@ -1,4 +1,11 @@
-import type { DayItemView, DayView } from '@board/shared';
+import {
+  CHECKLIST_TILES,
+  type DayItemView,
+  type DayView,
+  type GreetingTile,
+  type HomeView,
+  type TodayTile,
+} from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../lib/api';
 import { changeCache, queryKeys, refresh } from '../../lib/queries';
@@ -43,6 +50,54 @@ export function useToggleDayItem(date: string) {
       })),
     onError: (_error, _variables, snapshot) => client.setQueryData(key, snapshot?.previous),
     onSettled: () => refresh(client, key),
+  });
+}
+
+/** Home's tiles with one to-do ticked or unticked on the Today tile, and the greeting's open count kept in step. */
+function withTick(view: HomeView, id: string, done: boolean): HomeView {
+  const today = view.tiles[CHECKLIST_TILES.today];
+  if (today?.ok !== true) return view;
+  const list = today.data as TodayTile;
+  const changed = list.items.find((item) => item.id === id);
+  if (changed === undefined || changed.done === done) return view;
+  const tiles: HomeView['tiles'] = {
+    ...view.tiles,
+    [CHECKLIST_TILES.today]: {
+      ok: true,
+      data: { ...list, items: list.items.map((item) => (item.id === id ? { ...item, done } : item)) },
+    },
+  };
+  const greeting = view.tiles[CHECKLIST_TILES.greeting];
+  if (greeting?.ok === true) {
+    const counts = greeting.data as GreetingTile;
+    tiles[CHECKLIST_TILES.greeting] = { ok: true, data: { ...counts, open: counts.open + (done ? -1 : 1) } };
+  }
+  return { ...view, tiles };
+}
+
+/**
+ * Ticks a to-do on Home's Today tile, on the date the tile was loaded for (the phone's clock may have passed midnight
+ * since). Every loaded Home shows the tick at once and goes back to what it was if saving fails; Home and that day
+ * reload when the request is over.
+ */
+export function useToggleTileItem() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, done, date }: { id: string; done: boolean; date: string }) =>
+      api<DayItemView>(`/api/checklist/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
+    onMutate: async ({ id, done }) => {
+      await client.cancelQueries({ queryKey: ['home'] });
+      const previous = client.getQueriesData<HomeView>({ queryKey: ['home'] });
+      client.setQueriesData<HomeView>({ queryKey: ['home'] }, (view) => view && withTick(view, id, done));
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, view] of context?.previous ?? []) client.setQueryData(key, view);
+    },
+    onSettled: (_item, _error, { date }) => {
+      refresh(client, ['home']);
+      refresh(client, queryKeys.day(date));
+    },
   });
 }
 

@@ -190,6 +190,34 @@ describe('HomePage', () => {
     expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
   });
 
+  it('retries a tile whose component threw when Try again brings back the same data', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    // The tile throws until something outside its data (here, a flag) changes, so the refetch brings equal data.
+    let broken = true;
+    const FLAKY = defineTile<Data>({
+      id: 'beta-tile',
+      title: 'Beta',
+      order: 20,
+      size: 'half',
+      Component: ({ data }) => {
+        if (broken) throw new Error('not ready');
+        return <TileFrame title="Beta">{data.minor}</TileFrame>;
+      },
+    });
+    const fetchMock = mockApi({ [URL_USD]: () => jsonResponse(200, view()) });
+    renderHome([{ id: 'dummy', routes: [], tiles: [ALPHA, FLAKY, GAMMA] }]);
+
+    const failed = await tile('Beta');
+    expect(within(failed).getByText('Couldn’t load this tile.')).toBeInTheDocument();
+    broken = false;
+    await user.click(within(failed).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('200000')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
+  });
+
   it('shows the rates message in a tile that failed with rates_missing', async () => {
     mockApi({
       [URL_USD]: jsonResponse(

@@ -134,6 +134,23 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     await expectPhoneLayout(page);
   });
 
+  await test.step('Home counts the two to-dos, ticks Gym on the Today tile and shows the note', async () => {
+    await goTo(page, 'Home');
+    const greeting = page.getByRole('region', { name: 'Greeting' });
+    await expect(greeting).toContainText('Two things left today.');
+    const today = page.getByRole('region', { name: /^Today, / });
+    await expect(today).toHaveAccessibleName('Today, 0 of 2 done');
+    await today.getByRole('checkbox', { name: 'Gym' }).click();
+    await expect(today.getByRole('checkbox', { name: 'Gym' })).toHaveAttribute('aria-checked', 'true');
+    await expect(greeting).toContainText('One thing left today.');
+    await page.reload();
+    await expect(greeting).toContainText('One thing left today.');
+    await expect(page.getByRole('region', { name: 'Today, 1 of 2 done' })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Today’s note' })).toContainText('Çay, şəkər, ğ, ı, ü');
+    await shot('08b-home-today');
+    await expectPhoneLayout(page);
+  });
+
   await test.step('switch to AZN and see net worth end with ₼', async () => {
     await goTo(page, 'Home');
     const total = page.getByRole('region', { name: 'Net worth' }).locator('[aria-live]').first();

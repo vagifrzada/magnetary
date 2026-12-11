@@ -1,4 +1,12 @@
-import { TILE_IDS, type CryptoTile, type HomeView, type NetWorthTile } from '@board/shared';
+import {
+  TILE_IDS,
+  type CryptoTile,
+  type GreetingTile,
+  type HomeView,
+  type NetWorthTile,
+  type NoteTile,
+  type TodayTile,
+} from '@board/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -6,6 +14,7 @@ import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots, walletTransfers } from '../src/db/schema';
 import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { addTemplate } from './checklist-helpers';
 import { seedWallet } from './wallet-fixtures';
 
 async function setup(today = TEST_TODAY) {
@@ -79,6 +88,9 @@ describe('GET /api/home', () => {
       },
     });
     expect(view.tiles['crypto-wallets']).toEqual({ ok: true, data: { totalMinor: 0, wallets: [] } });
+    expect(view.tiles['checklist-greeting']).toEqual({ ok: true, data: { date: '2027-02-03', open: 0, total: 0 } });
+    expect(view.tiles['checklist-today']).toEqual({ ok: true, data: { date: '2027-02-03', items: [] } });
+    expect(view.tiles['checklist-note']).toEqual({ ok: true, data: { date: '2027-02-03', excerpt: '', more: false } });
   });
 
   it('gives the net worth total, banks, crypto, the change since the last snapshot of last month and a 30-day line ending at today’s live total', async () => {
@@ -193,6 +205,55 @@ describe('GET /api/home', () => {
     const ctx = await setup();
     const res = await ctx.agent.get('/api/board?currency=USD');
     expect([res.status, res.body]).toEqual([404, { error: 'not_found' }]);
+  });
+});
+
+describe('the checklist tiles', () => {
+  it('count, list and excerpt today, with a carried to-do open on the list and in the count', async () => {
+    const ctx = await setup();
+    const add = async (date: string, text: string): Promise<string> => {
+      const res = await ctx.agent.post(`/api/checklist/days/${date}/items`).send({ text });
+      expect(res.status).toBe(201);
+      return res.body.id;
+    };
+    const carried = await add('2026-12-05', 'Renew domain');
+    const gym = await add('2026-12-08', 'Gym');
+    await add('2026-12-08', 'Call Elvin');
+    // Not today's: another day's own item and note stay off the tiles.
+    await add('2026-12-09', 'Tomorrow');
+    await ctx.agent.put('/api/checklist/days/2026-12-07/note').send({ body: 'Yesterday only' });
+    expect((await ctx.agent.patch(`/api/checklist/day-items/${gym}`).send({ done: true })).status).toBe(200);
+    const note = 'Çay, şəkər\n\nrent\nbread\nmilk';
+    expect((await ctx.agent.put('/api/checklist/days/2026-12-08/note').send({ body: note })).status).toBe(204);
+
+    const { tiles } = await home(ctx);
+
+    expect(tiles['checklist-greeting']).toEqual({ ok: true, data: { date: '2026-12-08', open: 2, total: 3 } });
+    const today = (tiles['checklist-today'] as { ok: true; data: TodayTile }).data;
+    expect(today.date).toBe('2026-12-08');
+    expect(today.items.map(({ id, text, done, carriedFrom }) => ({ id, text, done, carriedFrom }))).toEqual([
+      { id: carried, text: 'Renew domain', done: false, carriedFrom: '2026-12-05' },
+      { id: gym, text: 'Gym', done: true, carriedFrom: null },
+      { id: expect.any(String), text: 'Call Elvin', done: false, carriedFrom: null },
+    ]);
+    expect(tiles['checklist-note']).toEqual({
+      ok: true,
+      data: { date: '2026-12-08', excerpt: 'Çay, şəkər\nrent\nbread', more: true },
+    });
+  });
+
+  it('fill today from a switched-on template without the Checklist page being opened', async () => {
+    const ctx = await setup();
+    await addTemplate(ctx.agent);
+
+    const { tiles } = await home(ctx);
+
+    expect((tiles['checklist-greeting'] as { ok: true; data: GreetingTile }).data).toMatchObject({ open: 2, total: 2 });
+    expect((tiles['checklist-today'] as { ok: true; data: TodayTile }).data.items.map((i) => i.text)).toEqual([
+      'Stretch',
+      'Water the plants',
+    ]);
+    expect((tiles['checklist-note'] as { ok: true; data: NoteTile }).data.excerpt).toBe('');
   });
 });
 

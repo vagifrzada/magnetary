@@ -1,4 +1,12 @@
-import { CRYPTO_TILES, MONEY_TILES, TILE_IDS, type DisplayCurrency, type HomeView } from '@board/shared';
+import {
+  CHECKLIST_TILES,
+  CRYPTO_TILES,
+  MONEY_TILES,
+  TILE_IDS,
+  type DisplayCurrency,
+  type HomeView,
+  type TileId,
+} from '@board/shared';
 import { vi } from 'vitest';
 import { bakuDate } from './lib/today';
 
@@ -31,25 +39,31 @@ export function mockApi(routes: Record<string, Route>) {
   return fetchMock;
 }
 
-/** What each tile sends on a fresh install: no money, no wallets. */
-const EMPTY_TILE_DATA: Record<string, unknown> = {
-  [MONEY_TILES.netWorth]: {
-    totalMinor: 0,
-    banksMinor: 0,
-    cryptoMinor: 0,
-    changeMonthMinor: null,
-    changeMonthPct: null,
-    line: [],
-  },
-  [CRYPTO_TILES.wallets]: { totalMinor: 0, wallets: [] },
-};
+/** What each tile sends on a fresh install: no money, no wallets, an empty day. A tile missing here fails `tsc`. */
+const emptyTileData = (date: string) =>
+  ({
+    [MONEY_TILES.netWorth]: {
+      totalMinor: 0,
+      banksMinor: 0,
+      cryptoMinor: 0,
+      changeMonthMinor: null,
+      changeMonthPct: null,
+      line: [],
+    },
+    [CRYPTO_TILES.wallets]: { totalMinor: 0, wallets: [] },
+    [CHECKLIST_TILES.greeting]: { date, open: 0, total: 0 },
+    [CHECKLIST_TILES.today]: { date, items: [] },
+    [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
+  }) satisfies Record<TileId, unknown>;
 
 /** Home as an empty install sees it: every tile ok and empty. */
 export function emptyHomeView(currency: DisplayCurrency): HomeView {
+  const today = bakuDate();
+  const data = emptyTileData(today);
   return {
-    today: bakuDate(),
+    today,
     currency,
-    tiles: Object.fromEntries(TILE_IDS.map((id) => [id, { ok: true, data: EMPTY_TILE_DATA[id] }])),
+    tiles: Object.fromEntries(TILE_IDS.map((id) => [id, { ok: true, data: data[id] }])),
   };
 }
 

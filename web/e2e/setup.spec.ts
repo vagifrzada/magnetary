@@ -30,6 +30,9 @@ test('a fresh install on a phone: the password and the empty screens', async ({
     await expect(page).not.toHaveURL(/\/login$/);
     await expect(page.getByRole('region', { name: 'Net worth' })).toContainText('$0.00');
     await expect(page.getByText('No wallets yet. Add one in Accounts.')).toBeVisible();
+    await expect(page.getByText('Nothing on today’s list yet.')).toBeVisible();
+    await expect(page.getByText('No to-dos yet. Add one on the Checklist page.')).toBeVisible();
+    await expect(page.getByText('No note yet. Write one on the Checklist page.')).toBeVisible();
   });
 
   await test.step('quick add sends a first-timer to Accounts', async () => {
