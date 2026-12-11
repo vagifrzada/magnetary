@@ -62,6 +62,9 @@ export const SpendingQuery = z.object({
 });
 export type SpendingQuery = z.infer<typeof SpendingQuery>;
 
+export const AnalyticsQuery = z.object({ month: Month, currency: DisplayCurrencyCode });
+export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;
+
 /** @deprecated Used by the `/bills/checklist` and `/bills/:id/pay` routes only. */
 export const ChecklistQuery = z.object({ month: Month });
 export type ChecklistQuery = z.infer<typeof ChecklistQuery>;

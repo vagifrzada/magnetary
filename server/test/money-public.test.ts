@@ -2,10 +2,12 @@ import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { bills, monthBills } from '../src/modules/expenses/schema';
 import {
+  accountNames,
   billPaymentHistory,
   categoryIdByName,
   deleteMonthBillPayment,
   expensesBetween,
+  incomeBetween,
   listCategoryViews,
   monthBillPayments,
 } from '../src/modules/money/public';
@@ -261,5 +263,60 @@ describe('categoryIdByName', () => {
     expect(await categoryIdByName(ctx.db, 'Subscriptions', 'expense')).toBe(ctx.subscriptions);
     expect(await categoryIdByName(ctx.db, 'Subscriptions', 'income')).toBeNull();
     expect(await categoryIdByName(ctx.db, 'Nope', 'expense')).toBeNull();
+  });
+});
+
+describe('incomeBetween', () => {
+  it('returns only income rows, positive, both ends inclusive', async () => {
+    const ctx = await setup();
+    const row = (
+      date: string,
+      kind: 'expense' | 'income' | 'transfer' | 'correction' | 'from_crypto',
+      amountMinor: number,
+      accountId = ctx.usd,
+    ) => ({
+      accountId,
+      kind,
+      amountMinor,
+      categoryId: kind === 'income' ? ctx.salary : kind === 'expense' ? ctx.groceries : null,
+      date,
+      note: kind,
+    });
+    await ctx.db
+      .insert(transactions)
+      .values([
+        row('2026-12-01', 'income', 500000, ctx.azn),
+        row('2026-12-31', 'income', 2500),
+        row('2026-11-30', 'income', 999),
+        row('2027-01-01', 'income', 998),
+        row('2026-12-10', 'expense', -300),
+        row('2026-12-10', 'transfer', 700),
+        row('2026-12-10', 'correction', 400),
+        row('2026-12-10', 'from_crypto', 600),
+      ]);
+
+    const rows = await incomeBetween(ctx.db, '2026-12-01', '2026-12-31');
+    expect(rows.map(({ id, ...rest }) => rest).sort((a, b) => a.date.localeCompare(b.date))).toEqual([
+      {
+        accountId: ctx.azn,
+        categoryId: ctx.salary,
+        amountMinor: 500000,
+        currency: 'AZN',
+        date: '2026-12-01',
+      },
+      { accountId: ctx.usd, categoryId: ctx.salary, amountMinor: 2500, currency: 'USD', date: '2026-12-31' },
+    ]);
+    expect(rows.every((r) => typeof r.id === 'string')).toBe(true);
+  });
+});
+
+describe('accountNames', () => {
+  it('names every account, archived ones too', async () => {
+    const ctx = await setup();
+    await ctx.db.update(accounts).set({ archived: true }).where(eq(accounts.id, ctx.usd));
+    const names = await accountNames(ctx.db);
+    expect(names.get(ctx.azn)).toBe('Kapital AZN');
+    expect(names.get(ctx.usd)).toBe('Cash USD');
+    expect(names.size).toBe(2);
   });
 });

@@ -17,4 +17,4 @@ export {
   monthBillPayments,
   type BillPayment,
 } from './transactions/billPayments';
-export { expensesBetween, type ExpenseRow } from './transactions/reads';
+export { accountNames, expensesBetween, incomeBetween, type ExpenseRow, type IncomeRow } from './transactions/reads';
