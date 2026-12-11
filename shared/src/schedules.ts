@@ -31,7 +31,7 @@ export const MonthSchedule = z.discriminatedUnion('kind', [
 ]);
 export type MonthSchedule = z.infer<typeof MonthSchedule>;
 
-export const ListSchedule = z.union([DaySchedule, MonthSchedule]);
+export const ListSchedule = z.discriminatedUnion('kind', [...DaySchedule.options, ...MonthSchedule.options]);
 export type ListSchedule = z.infer<typeof ListSchedule>;
 
 export type PeriodState = 'past' | 'current' | 'future';

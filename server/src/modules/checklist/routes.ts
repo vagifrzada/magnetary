@@ -6,13 +6,15 @@ import { HttpError } from '../../errors';
 import type { ModuleDeps } from '../types';
 import { dayItems, dayNotes } from './schema';
 import { dayFor } from './service';
+import { templateRoutes } from './templateRoutes';
 
 const Uuid = z.uuid();
 
-/** Mounted at /api/checklist; owns /days/... and /day-items/... */
+/** Mounted at /api/checklist; owns /days/... and /day-items/..., and mounts the template routes. */
 export function checklistRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
+  router.use(templateRoutes(deps));
 
   router.get('/days/:date', async (req, res) => {
     const date = IsoDate.parse(req.params.date);

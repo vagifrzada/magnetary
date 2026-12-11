@@ -1,0 +1,301 @@
+import type { TemplateDetailView, TemplateItemView, TemplateView } from '@board/shared';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { fixedClock, type FixedClock } from '../src/clock';
+import { addTemplate, MORNING, WEEKEND } from './checklist-helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+
+type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
+
+const DAY = 24 * 60 * 60 * 1000;
+const MISSING_ID = '00000000-0000-4000-8000-000000000000';
+
+let clock: FixedClock;
+let agent: Agent;
+
+beforeEach(async () => {
+  clock = fixedClock(TEST_TODAY);
+  const deps = await testDeps({ clock });
+  await resetDb(deps.db);
+  agent = await loggedInAgent(createApp(deps, testModules()));
+});
+
+const patch = (id: string, body: object) => agent.patch(`/api/checklist/templates/${id}`).send(body);
+const detail = async (id: string) => (await agent.get(`/api/checklist/templates/${id}`)).body as TemplateDetailView;
+const texts = (template: TemplateDetailView) => template.items.map((item) => item.text);
+
+describe('POST /api/checklist/templates', () => {
+  it('creates a template that is on from today, with its items in order', async () => {
+    const res = await agent.post('/api/checklist/templates').send(MORNING);
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      name: 'Morning routine',
+      schedule: { kind: 'daily' },
+      on: true,
+      activeFrom: '2026-12-08',
+      archived: false,
+      itemCount: 2,
+      items: [
+        { id: expect.any(String), text: 'Stretch', activeFrom: '2026-12-08', archived: false },
+        { id: expect.any(String), text: 'Water the plants', activeFrom: '2026-12-08', archived: false },
+      ],
+    });
+    expect(await detail(res.body.id)).toEqual(res.body);
+  });
+
+  it('rejects a bad name, schedule or item', async () => {
+    const bad: object[] = [
+      { ...MORNING, name: '' },
+      { ...MORNING, name: 'x'.repeat(61) },
+      { ...MORNING, schedule: { kind: 'days', days: [] } },
+      { ...MORNING, schedule: { kind: 'monthly', day: 1 } },
+      { ...MORNING, items: [''] },
+      { ...MORNING, items: ['x'.repeat(201)] },
+      { ...MORNING, colour: 'red' },
+    ];
+    for (const body of bad) {
+      const res = await agent.post('/api/checklist/templates').send(body);
+      expect([JSON.stringify(body), res.status, res.body.error]).toEqual([JSON.stringify(body), 400, 'validation']);
+    }
+    expect((await agent.get('/api/checklist/templates?all=1')).body).toEqual([]);
+  });
+});
+
+describe('GET /api/checklist/templates', () => {
+  it('lists templates oldest first and hides archived ones unless all=1', async () => {
+    const morning = await addTemplate(agent);
+    const weekend = await addTemplate(agent, WEEKEND);
+    await patch(morning.id, { archived: true });
+
+    const live = await agent.get('/api/checklist/templates');
+    expect(live.status).toBe(200);
+    expect((live.body as TemplateView[]).map((template) => template.name)).toEqual(['Weekend chores']);
+    expect(live.body[0]).toEqual({
+      id: weekend.id,
+      name: 'Weekend chores',
+      schedule: { kind: 'weekends' },
+      on: true,
+      activeFrom: '2026-12-08',
+      archived: false,
+      itemCount: 1,
+    });
+
+    const all = (await agent.get('/api/checklist/templates?all=1')).body as TemplateView[];
+    expect(all.map((template) => [template.name, template.archived])).toEqual([
+      ['Morning routine', true],
+      ['Weekend chores', false],
+    ]);
+  });
+
+  it('counts only the items that are not archived', async () => {
+    const morning = await addTemplate(agent);
+    await agent.patch(`/api/checklist/template-items/${morning.items[0]!.id}`).send({ archived: true });
+    const [view] = (await agent.get('/api/checklist/templates')).body as TemplateView[];
+    expect(view!.itemCount).toBe(1);
+    expect(view).not.toHaveProperty('items');
+  });
+
+  it('rejects an unknown all value', async () => {
+    expect((await agent.get('/api/checklist/templates?all=2')).status).toBe(400);
+  });
+});
+
+describe('PATCH /api/checklist/templates/:id', () => {
+  it('switches off to activeFrom null and on again from tomorrow, keeping the start when already on', async () => {
+    const { id } = await addTemplate(agent);
+
+    const off = await patch(id, { on: false });
+    expect(off.status).toBe(200);
+    expect(off.body).toMatchObject({ on: false, activeFrom: null });
+
+    const on = await patch(id, { on: true });
+    expect(on.body).toMatchObject({ on: true, activeFrom: '2026-12-09' });
+
+    clock.advance(DAY);
+    const again = await patch(id, { on: true });
+    expect(again.body).toMatchObject({ on: true, activeFrom: '2026-12-09' });
+  });
+
+  it('moves the start to tomorrow when the schedule changes, not when the name does', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await patch(id, { name: 'Mornings' })).body).toMatchObject({ name: 'Mornings', activeFrom: '2026-12-08' });
+
+    const changed = await patch(id, { schedule: { kind: 'days', days: [1, 3] } });
+    expect(changed.body).toMatchObject({
+      schedule: { kind: 'days', days: [1, 3] },
+      on: true,
+      activeFrom: '2026-12-09',
+    });
+
+    clock.advance(2 * DAY);
+    const later = await patch(id, { schedule: { kind: 'weekdays' } });
+    expect(later.body).toMatchObject({ activeFrom: '2026-12-11' });
+  });
+
+  it('keeps the start when the schedule is sent unchanged', async () => {
+    const { id } = await addTemplate(agent, { ...MORNING, schedule: { kind: 'days', days: [1, 3] } });
+    const res = await patch(id, { name: 'Mornings', schedule: { kind: 'days', days: [1, 3] } });
+    expect(res.body).toMatchObject({ name: 'Mornings', activeFrom: '2026-12-08' });
+  });
+
+  it('keeps a switched-off template off when its schedule changes', async () => {
+    const { id } = await addTemplate(agent);
+    await patch(id, { on: false });
+    const res = await patch(id, { schedule: { kind: 'weekends' } });
+    expect(res.body).toMatchObject({ schedule: { kind: 'weekends' }, on: false, activeFrom: null });
+  });
+
+  it('archives keeping the switch, and a restored template that was on starts tomorrow at the earliest', async () => {
+    const { id } = await addTemplate(agent);
+    const archived = await patch(id, { archived: true });
+    expect(archived.status).toBe(200);
+    expect(archived.body).toMatchObject({ archived: true, on: true, activeFrom: '2026-12-08' });
+
+    const restored = await patch(id, { archived: false });
+    expect(restored.body).toMatchObject({ archived: false, on: true, activeFrom: '2026-12-09' });
+
+    await patch(id, { on: false });
+    await patch(id, { archived: true });
+    const restoredOff = await patch(id, { archived: false });
+    expect(restoredOff.body).toMatchObject({ archived: false, on: false, activeFrom: null });
+  });
+
+  it('does not move the start when a live template is patched with archived false', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await patch(id, { archived: false })).body).toMatchObject({ archived: false, activeFrom: '2026-12-08' });
+  });
+
+  it('refuses changes to an archived template except restoring it', async () => {
+    const { id, items } = await addTemplate(agent);
+    await patch(id, { archived: true });
+
+    for (const res of [
+      await patch(id, { name: 'Mornings' }),
+      await patch(id, { archived: true }),
+      await agent.post(`/api/checklist/templates/${id}/items`).send({ text: 'Read' }),
+      await agent.patch(`/api/checklist/template-items/${items[0]!.id}`).send({ text: 'Stretch more' }),
+    ]) {
+      expect([res.status, res.body]).toEqual([409, { error: 'template_archived' }]);
+    }
+
+    const restored = await patch(id, { archived: false, name: 'Mornings' });
+    expect(restored.status).toBe(200);
+    expect(restored.body).toMatchObject({ name: 'Mornings', archived: false });
+    expect(texts(await detail(id))).toEqual(['Stretch', 'Water the plants']);
+  });
+
+  it('rejects an empty or unknown change', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await patch(id, { name: '' })).status).toBe(400);
+    expect((await patch(id, { items: [] })).status).toBe(400);
+    expect((await patch(id, {})).status).toBe(200);
+  });
+});
+
+describe('template items', () => {
+  it('adds an item last, starting tomorrow', async () => {
+    const { id } = await addTemplate(agent);
+    const res = await agent.post(`/api/checklist/templates/${id}/items`).send({ text: 'Read' });
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({ id: expect.any(String), text: 'Read', activeFrom: '2026-12-09', archived: false });
+
+    const after = await detail(id);
+    expect(texts(after)).toEqual(['Stretch', 'Water the plants', 'Read']);
+    expect(after.itemCount).toBe(3);
+  });
+
+  it('rejects an empty or unknown item field', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await agent.post(`/api/checklist/templates/${id}/items`).send({ text: ' ' })).status).toBe(400);
+    expect((await agent.post(`/api/checklist/templates/${id}/items`).send({ text: 'a', extra: 1 })).status).toBe(400);
+  });
+
+  it('archives an item, lists it after the active ones, and restores it last, starting tomorrow', async () => {
+    const { id, items } = await addTemplate(agent);
+    const [stretch, water] = items as [TemplateItemView, TemplateItemView];
+
+    const archived = await agent.patch(`/api/checklist/template-items/${stretch.id}`).send({ archived: true });
+    expect(archived.status).toBe(200);
+    expect(archived.body).toEqual({ id: stretch.id, text: 'Stretch', activeFrom: '2026-12-08', archived: true });
+    const afterArchive = await detail(id);
+    expect(afterArchive.items.map((item) => [item.text, item.archived])).toEqual([
+      ['Water the plants', false],
+      ['Stretch', true],
+    ]);
+    expect(afterArchive.itemCount).toBe(1);
+
+    const restored = await agent.patch(`/api/checklist/template-items/${stretch.id}`).send({ archived: false });
+    expect(restored.body).toEqual({ id: stretch.id, text: 'Stretch', activeFrom: '2026-12-09', archived: false });
+    expect(texts(await detail(id))).toEqual([water.text, 'Stretch']);
+  });
+
+  it('changes the text without moving the item or its start', async () => {
+    const { id, items } = await addTemplate(agent);
+    const res = await agent.patch(`/api/checklist/template-items/${items[0]!.id}`).send({ text: 'Stretch more' });
+    expect(res.body).toEqual({ id: items[0]!.id, text: 'Stretch more', activeFrom: '2026-12-08', archived: false });
+    expect(texts(await detail(id))).toEqual(['Stretch more', 'Water the plants']);
+  });
+
+  it('does not move an item that is patched with archived false while live', async () => {
+    const { id, items } = await addTemplate(agent);
+    const res = await agent.patch(`/api/checklist/template-items/${items[0]!.id}`).send({ archived: false });
+    expect(res.body).toMatchObject({ activeFrom: '2026-12-08' });
+    expect(texts(await detail(id))).toEqual(['Stretch', 'Water the plants']);
+  });
+
+  it('keeps an archived item after the active ones in order of position', async () => {
+    const { id } = await addTemplate(agent, { ...MORNING, items: ['A', 'B', 'C'] });
+    const [a, b, c] = (await detail(id)).items as [TemplateItemView, TemplateItemView, TemplateItemView];
+    for (const item of [c, a]) await agent.patch(`/api/checklist/template-items/${item.id}`).send({ archived: true });
+    expect((await detail(id)).items.map((item) => item.text)).toEqual(['B', 'A', 'C']);
+    expect(b.archived).toBe(false);
+  });
+});
+
+describe('POST /api/checklist/templates/:id/reorder', () => {
+  it('reorders the active items and refuses a list that misses, repeats or adds one', async () => {
+    const { id, items } = await addTemplate(agent, { ...MORNING, items: ['A', 'B', 'C', 'D'] });
+    const [a, b, c, d] = items.map((item) => item.id) as [string, string, string, string];
+    await agent.patch(`/api/checklist/template-items/${d}`).send({ archived: true });
+    const other = await addTemplate(agent, WEEKEND);
+
+    const reorder = (ids: string[]) => agent.post(`/api/checklist/templates/${id}/reorder`).send({ ids });
+    for (const ids of [[a, b], [a, a, b, c], [a, b, c, d], [a, b, c, other.items[0]!.id], [a, b, c, MISSING_ID], []]) {
+      const res = await reorder(ids);
+      expect([ids.length, res.status, res.body]).toEqual([ids.length, 400, { error: 'invalid_reorder' }]);
+    }
+    expect(texts(await detail(id))).toEqual(['A', 'B', 'C', 'D']);
+
+    const ok = await reorder([c, a, b]);
+    expect(ok.status).toBe(204);
+    expect(texts(await detail(id))).toEqual(['C', 'A', 'B', 'D']);
+  });
+
+  it('rejects a body that is not a list of ids', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await agent.post(`/api/checklist/templates/${id}/reorder`).send({ ids: ['x'] })).status).toBe(400);
+    expect((await agent.post(`/api/checklist/templates/${id}/reorder`).send({})).status).toBe(400);
+  });
+});
+
+describe('unknown and malformed ids', () => {
+  it('answers 404 for an unknown template or item and 400 for a malformed id', async () => {
+    const calls: [method: 'get' | 'patch' | 'post', path: string, body?: object][] = [
+      ['get', `/api/checklist/templates/${MISSING_ID}`],
+      ['patch', `/api/checklist/templates/${MISSING_ID}`, { name: 'x' }],
+      ['post', `/api/checklist/templates/${MISSING_ID}/items`, { text: 'x' }],
+      ['patch', `/api/checklist/template-items/${MISSING_ID}`, { text: 'x' }],
+      ['post', `/api/checklist/templates/${MISSING_ID}/reorder`, { ids: [] }],
+    ];
+    for (const [method, path, body] of calls) {
+      const res = await agent[method](path).send(body ?? {});
+      expect([method, path, res.status, res.body]).toEqual([method, path, 404, { error: 'not_found' }]);
+    }
+
+    for (const [method, path, body] of calls) {
+      const res = await agent[method](path.replace(MISSING_ID, 'nope')).send(body ?? {});
+      expect([method, path, res.status, res.body.error]).toEqual([method, path, 400, 'validation']);
+    }
+  });
+});

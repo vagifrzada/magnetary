@@ -154,4 +154,15 @@ describe('ListSchedule', () => {
       expect(ListSchedule.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
     }
   });
+
+  it('names the missing field instead of reporting an opaque union error', () => {
+    const missingDays = ListSchedule.safeParse({ kind: 'days' });
+    expect(missingDays.success ? [] : missingDays.error.issues.map((issue) => issue.path)).toEqual([['days']]);
+    const missingDay = ListSchedule.safeParse({ kind: 'monthly' });
+    expect(missingDay.success ? [] : missingDay.error.issues.map((issue) => issue.path)).toEqual([['day']]);
+    const unknown = ListSchedule.safeParse({ kind: 'hourly' });
+    expect(unknown.success ? [] : unknown.error.issues.map((issue) => issue.code)).toEqual(['invalid_union']);
+    const unknownPath = unknown.success ? [] : unknown.error.issues.map((issue) => issue.path);
+    expect(unknownPath).toEqual([['kind']]);
+  });
 });

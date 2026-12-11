@@ -1,3 +1,5 @@
+import type { DaySchedule } from '../../schedules';
+
 // Response views.
 
 export type DayItemView = {
@@ -13,3 +15,21 @@ export type DayView = {
   items: DayItemView[];
   note: string;
 };
+
+export type TemplateView = {
+  id: string;
+  name: string;
+  schedule: DaySchedule;
+  /** Switched on: activeFrom is not null. */
+  on: boolean;
+  /** Later than today right after switching on; null while switched off. */
+  activeFrom: string | null;
+  archived: boolean;
+  /** Items that are not archived. */
+  itemCount: number;
+};
+
+export type TemplateItemView = { id: string; text: string; activeFrom: string; archived: boolean };
+
+/** Items: the active ones by position, then the archived ones by position. */
+export type TemplateDetailView = TemplateView & { items: TemplateItemView[] };
