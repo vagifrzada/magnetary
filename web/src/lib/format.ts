@@ -14,6 +14,7 @@ const dayHeadingFormatter = new Intl.DateTimeFormat('en-US', {
   day: 'numeric',
   timeZone: 'UTC',
 });
+const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
 const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'long',
@@ -24,6 +25,11 @@ const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
 /** '2026-12-07' → 'Dec 7' */
 export function formatDay(date: string): string {
   return dayFormatter.format(new Date(`${date}T00:00:00Z`));
+}
+
+/** '2026-12-12' → 'Sat' */
+export function formatWeekday(date: string): string {
+  return weekdayFormatter.format(new Date(`${date}T00:00:00Z`));
 }
 
 /** '2026-12-08' → 'Tue, Dec 8' */

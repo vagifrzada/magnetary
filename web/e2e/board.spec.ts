@@ -96,6 +96,15 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     );
   });
 
+  await test.step('Home shows the Groceries limit on the Spent tile, with its bar labelled', async () => {
+    await goTo(page, 'Home');
+    const spent = page.getByRole('region', { name: /^Spent in / });
+    await expect(spent.getByRole('progressbar', { name: 'Groceries 12.50 / 500.00 ₼' })).toBeVisible();
+    await expect(spent.getByText('12.50 / 500.00 ₼')).toBeVisible();
+    await shot('06b-home-spent');
+    await expectPhoneLayout(page);
+  });
+
   await test.step('add the to-do Gym on the checklist', async () => {
     await goTo(page, 'Checklist');
     const add = page.getByLabel('Add a to-do');
@@ -239,19 +248,30 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     await expectFocusRings(page, 60);
   });
 
-  await test.step('tick a bill on Expenses', async () => {
+  await test.step('pay a bill on Expenses and see Home count it', async () => {
+    await goTo(page, 'Home');
+    const bills = page.getByRole('region', { name: /^Monthly bills/ });
+    await expect(bills).toContainText('0 of 2 paid');
     await goTo(page, 'Expenses');
     await page.getByRole('checkbox', { name: 'Claude' }).click();
     const sheet = page.getByRole('dialog', { name: 'Claude' });
     await whenStill(sheet);
     await shot('17-pay-bill');
     await expectPhoneLayout(page);
-    await page.keyboard.press('Escape');
+    await sheet.getByRole('button', { name: 'Mark paid' }).click();
+    await expect(toast('Marked paid')).toBeVisible();
     await expect(sheet).toBeHidden();
+
+    await goTo(page, 'Home');
+    await expect(bills).toContainText('1 of 2 paid');
+    await shot('17b-home-bills');
+    await expectPhoneLayout(page);
   });
 
   await test.step('look at today in the checklist', async () => {
     await goTo(page, 'Checklist');
+    // Home also shows this to-do and a region named “Today’s note”, so wait until the Checklist page has replaced it.
+    await expect(page.getByRole('heading', { level: 1, name: 'Checklist' })).toBeAttached();
     await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toBeVisible();
     await expect(page.getByLabel('Note')).toHaveValue('Çay, şəkər, ğ, ı, ü');
     await expectFocusInClear(page.getByLabel('Note'));

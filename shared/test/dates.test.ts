@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, isoWeekday, lastDayOfMonth, monthOf, monthsBack } from '../src/dates';
+import { addDays, isoWeekday, lastDayOfMonth, monthOf, monthsBack, sameDayLastMonth } from '../src/dates';
 
 describe('monthOf', () => {
   it('takes the YYYY-MM part of a date', () => {
@@ -37,5 +37,22 @@ describe('isoWeekday', () => {
     expect(isoWeekday('2026-12-07')).toBe(1);
     expect(isoWeekday('2026-12-11')).toBe(5);
     expect(isoWeekday('2026-12-13')).toBe(7);
+  });
+});
+
+describe('sameDayLastMonth', () => {
+  it('is the same day of the previous month', () => {
+    expect(sameDayLastMonth('2026-12-11')).toBe('2026-11-11');
+    expect(sameDayLastMonth('2026-12-31')).toBe('2026-11-30');
+  });
+
+  it('clamps to the last day of a shorter month, leap years included', () => {
+    expect(sameDayLastMonth('2026-03-31')).toBe('2026-02-28');
+    expect(sameDayLastMonth('2028-03-30')).toBe('2028-02-29');
+  });
+
+  it('crosses into the previous year in January', () => {
+    expect(sameDayLastMonth('2027-01-31')).toBe('2026-12-31');
+    expect(sameDayLastMonth('2027-01-01')).toBe('2026-12-01');
   });
 });

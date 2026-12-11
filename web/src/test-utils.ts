@@ -1,6 +1,7 @@
 import {
   CHECKLIST_TILES,
   CRYPTO_TILES,
+  EXPENSES_TILES,
   MONEY_TILES,
   TILE_IDS,
   type DisplayCurrency,
@@ -39,7 +40,7 @@ export function mockApi(routes: Record<string, Route>) {
   return fetchMock;
 }
 
-/** What each tile sends on a fresh install: no money, no wallets, an empty day. A tile missing here fails `tsc`. */
+/** What each tile sends on a fresh install: no money, no wallets, no bills, no limits, an empty day. A tile missing here fails `tsc`. */
 const emptyTileData = (date: string) =>
   ({
     [MONEY_TILES.netWorth]: {
@@ -54,6 +55,15 @@ const emptyTileData = (date: string) =>
     [CHECKLIST_TILES.greeting]: { date, open: 0, total: 0 },
     [CHECKLIST_TILES.today]: { date, items: [] },
     [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
+    [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, dueMinor: 0, next: null },
+    [EXPENSES_TILES.pace]: { month: date.slice(0, 7), spentMinor: 0, projectedMinor: 0, thisMonth: [], lastMonth: [] },
+    [EXPENSES_TILES.spent]: {
+      month: date.slice(0, 7),
+      totalMinor: 0,
+      comparedTo: date,
+      lastMonthToDateMinor: 0,
+      limits: [],
+    },
   }) satisfies Record<TileId, unknown>;
 
 /** Home as an empty install sees it: every tile ok and empty. */

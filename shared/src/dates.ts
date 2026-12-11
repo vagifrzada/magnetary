@@ -29,3 +29,9 @@ export function monthsBack(month: string, count: number): string[] {
 export function isoWeekday(date: string): number {
   return new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
 }
+
+/** The same day of the previous month, or its last day when that month is shorter: 2026-03-31 → 2026-02-28. */
+export function sameDayLastMonth(date: string): string {
+  const last = monthsBack(monthOf(date), 2)[0]!;
+  return `${last}-${String(Math.min(Number(date.slice(8)), lastDayOfMonth(last))).padStart(2, '0')}`;
+}
