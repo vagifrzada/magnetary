@@ -37,6 +37,7 @@ npm run db:migrate -w server
 npm run seed -w server
 npm run hash-password -w server -- 'password'   # for BOARD_PASSWORD_HASH; single-quote it in .env (it has $ signs)
 npm run revoke-sessions -w server
+npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
 npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; saffron is never text
 npx tsx web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
@@ -47,8 +48,12 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `server/test/global-setup.ts` creates and
   migrates. Test files run one at a time because they share one database.
 - **e2e** uses its own database (`E2E_DATABASE_URL`, default `board_test_e2e`), which every spec resets. It runs the API
-  on :4100 with `BOARD_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The e2e
-  config is `web/e2e/env.ts`.
+  on :4100 with `BOARD_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The crypto
+  providers are a fixture server on :4200 (`server/scripts/crypto-stub.ts`): the API gets dummy keys and
+  `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
+  shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
+- **Migrations**: Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
+  `account_type`, so no migration that can run in the same batch as `0002` may use that value.
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
   starts with `board_test` on localhost.
 
@@ -57,14 +62,16 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 ### Server
 
 - **Dependencies are injected.** `createApp(deps)` (`server/src/app.ts`) takes
-  `AppDeps = { db, clock, passwordHash, secureCookies, fetchImpl }`. Only `server/src/index.ts` wires real ones: it runs
-  migrations and `seedDefaults` on every boot, then starts the jobs. Tests use `testDeps()` from `server/test/helpers.ts`:
-  a fixed clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call. Tests never touch the network. External
-  clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
-- **Each domain folder** (`accounts`, `transactions`, `bills`, `days`, `board`, `reports`, `categories`, `auth`) exports
-  a `xxxRouter(deps)` factory. Pure logic lives in its own module for unit tests: `board/compute.ts`,
-  `bills/occurrence.ts`, `days/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is either the db or a transaction
-  handle, so service functions compose inside `db.transaction`.
+  `AppDeps = { db, clock, passwordHash, secureCookies, fetchImpl, enqueueSync? }`. Only `server/src/index.ts` wires real
+  ones: it runs migrations and `seedDefaults` on every boot, puts chains a crash left `syncing` back to `queued`, then
+  starts the jobs. `enqueueSync` queues a wallet for the sync queue; tests pass a spy. Tests use `testDeps()` from
+  `server/test/helpers.ts`: a fixed clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call. Tests never touch
+  the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
+- **Each domain folder** (`accounts`, `transactions`, `bills`, `days`, `board`, `reports`, `categories`, `auth`,
+  `wallets`) exports a `xxxRouter(deps)` factory. `server/src/crypto` has no router: it holds the Helius, Alchemy and
+  DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
+  unit tests: `board/compute.ts`, `bills/occurrence.ts`, `days/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
+  either the db or a transaction handle, so service functions compose inside `db.transaction`.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes
   400 `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
@@ -77,11 +84,16 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   fails it falls back to CBAR's XML. Nothing is written unless one source is complete. `createRateBook` converts minor
   units through AZN at the latest rate on or before the row's date, falling back to the earliest rate. With no rate at
   all it answers 503 `rates_missing`.
-- **Jobs** (`server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15 and the net
-  worth snapshot at 23:55. While no rate row exists, the sync also retries every 5 minutes. `BOARD_JOBS=off` turns all
-  of them off.
+- **Jobs** (`server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
+  worth snapshot at 23:55, the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
+  the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
+  queued again. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
+  keys in `.env` that makes live calls.
 - **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
   unique on `(bill_id, bill_month)`. Unpaying deletes that expense.
+- **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
+  ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
+  reply that is not the expected shape is a `ProviderError`.
 - **Seeding.** `seedDefaults` adds the default categories and bills only on a first install, so renames survive. It
   always makes sure the system category "Unrecorded" exists, found by kind. Set balance records the difference as a
   `correction` in that category.
@@ -93,6 +105,12 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   rounds half away from zero.
 - **The sign follows the account.** Expense, `to_crypto` and transfer-out are negative. Income, `from_crypto` and
   transfer-in are positive. A correction can be either. Balance = opening balance + Σ transactions.
+- **Token amounts are raw integer strings** (`numeric(78,0)`, Drizzle `mode: 'string'`) plus `decimals`, and all token
+  math is BigInt (`server/src/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as unpriced.
+- **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
+  `type = 'wallet'`, which `/api/accounts` refuses; they are read and changed through `/api/wallets`.
+- **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/crypto.ts`) is checked in the
+  address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending, limits and left to spend. Transfers, crypto moves and corrections never do.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.

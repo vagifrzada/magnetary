@@ -90,6 +90,7 @@ the USD value of the tokens that left, priced when they left. ROI in dollars is 
 in percent is that divided by `in` (empty when `in` is 0). Gas is not counted as money out, because it already lowers
 the balance. A transfer between two wallets on the board counts as out of one and in to the other, so moving money
 between your own wallets leaves each ROI as it was. Tokens you hid and transfers with no price at the time are left out.
+Helius has no Solana token-owner data before about December 2022, so ROI for a wallet older than that can read high.
 
 #### The probe script
 
