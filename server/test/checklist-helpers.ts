@@ -2,6 +2,8 @@ import type { DayItemView, DayView, TemplateCreate, TemplateDetailView } from '@
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../src/db/client';
 import { dayItems } from '../src/modules/checklist/schema';
+import { assertTestDatabase } from './db-guard';
+import { testDatabaseUrl } from './global-setup';
 import type { loggedInAgent } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
@@ -35,4 +37,10 @@ export async function itemsOn(agent: Agent, date: string): Promise<DayItemView[]
 /** The raw `day_items` rows created for `date`, dropped ones included, in position order. */
 export function storedRows(db: Db, date: string) {
   return db.select().from(dayItems).where(eq(dayItems.createdFor, date)).orderBy(asc(dayItems.position));
+}
+
+/** Forgets every stored day, as if nobody had read or changed a list yet; templates stay. */
+export async function forgetStoredDays(db: Db): Promise<void> {
+  assertTestDatabase(testDatabaseUrl());
+  await db.delete(dayItems);
 }

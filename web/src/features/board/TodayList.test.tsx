@@ -392,7 +392,14 @@ describe('TodayList', () => {
   });
 
   describe('adding', () => {
-    const MILK = { id: 'item-milk', text: 'Buy milk', done: false, carriedFrom: null };
+    const MILK = {
+      id: 'item-milk',
+      text: 'Buy milk',
+      done: false,
+      carriedFrom: null,
+      templateItemId: null,
+      preview: false,
+    };
 
     it('adds a to-do on Enter and clears the input', async () => {
       const user = userEvent.setup();

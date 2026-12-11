@@ -15,6 +15,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
+import { ensureDay } from './lists';
 import { checklistTemplateItems, checklistTemplates } from './schema';
 
 /** The database or an open transaction on it. */
@@ -38,6 +39,9 @@ const toTemplateView = (row: TemplateRow, itemCount: number): TemplateView => ({
   archived: row.archivedAt !== null,
   itemCount,
 });
+
+/** Stores today's list from the templates as they are, so a change made now never rewrites it. */
+const keepToday = (db: Db, today: string) => ensureDay(db, today, today, 'read');
 
 const later = (a: string, b: string): string => (a > b ? a : b);
 
@@ -102,9 +106,11 @@ export async function getTemplate(db: Db, id: string): Promise<TemplateDetailVie
   return detailOf(db, row);
 }
 
+/** Starts today, so a schedule that matches today adds the template's items to today's list. */
 export async function createTemplate(db: Db, today: string, body: TemplateCreate): Promise<TemplateDetailView> {
+  await keepToday(db, today);
   const activeFrom = activeFromOnCreate('day', today);
-  return db.transaction(async (tx) => {
+  const created = await db.transaction(async (tx) => {
     const [row] = await tx
       .insert(checklistTemplates)
       .values({ name: body.name, schedule: body.schedule, activeFrom })
@@ -116,6 +122,8 @@ export async function createTemplate(db: Db, today: string, body: TemplateCreate
     }
     return detailOf(tx, row!);
   });
+  await keepToday(db, today);
+  return created;
 }
 
 /**
@@ -128,6 +136,7 @@ export async function patchTemplate(
   id: string,
   patch: TemplatePatch,
 ): Promise<TemplateDetailView> {
+  await keepToday(db, today);
   return db.transaction(async (tx) => {
     const row = await lockTemplate(tx, id);
     const archived = row.archivedAt !== null;
@@ -161,6 +170,7 @@ export async function addTemplateItem(
   templateId: string,
   body: TemplateItemCreate,
 ): Promise<TemplateItemView> {
+  await keepToday(db, today);
   return db.transaction(async (tx) => {
     const template = await lockTemplate(tx, templateId);
     if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
@@ -184,6 +194,7 @@ export async function patchTemplateItem(
   id: string,
   patch: TemplateItemPatch,
 ): Promise<TemplateItemView> {
+  await keepToday(db, today);
   return db.transaction(async (tx) => {
     const [found] = await tx
       .select({ templateId: checklistTemplateItems.templateId })
@@ -214,7 +225,8 @@ export async function patchTemplateItem(
 }
 
 /** `ids` must be exactly the template's items that are not archived. */
-export async function reorderTemplateItems(db: Db, templateId: string, ids: string[]): Promise<void> {
+export async function reorderTemplateItems(db: Db, today: string, templateId: string, ids: string[]): Promise<void> {
+  await keepToday(db, today);
   await db.transaction(async (tx) => {
     await lockTemplate(tx, templateId);
     const own = await tx

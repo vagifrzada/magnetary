@@ -8,6 +8,10 @@ export type DayItemView = {
   done: boolean;
   /** The date the item was created for when it is carried over from an earlier day. */
   carriedFrom: string | null;
+  /** The template item this row was copied from; null for a one-off to-do. */
+  templateItemId: string | null;
+  /** Not stored yet: a future day's item computed from the templates. Its id is `preview:<templateItemId>`. */
+  preview: boolean;
 };
 
 export type DayView = {

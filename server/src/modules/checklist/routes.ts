@@ -1,11 +1,11 @@
-import { DayItemCreate, DayItemPatch, IsoDate, NoteBody, ReorderBody, type DayItemView } from '@board/shared';
-import { eq, sql } from 'drizzle-orm';
+import { DayItemCreate, DayItemPatch, IsoDate, NoteBody, ReorderBody } from '@board/shared';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../errors';
 import type { ModuleDeps } from '../types';
 import { dayItems, dayNotes } from './schema';
-import { dayFor } from './service';
+import { addOneOff, dayFor, patchDayItem, removeDayItem, storedTemplateRow } from './service';
 import { templateRoutes } from './templateRoutes';
 
 const Uuid = z.uuid();
@@ -24,23 +24,17 @@ export function checklistRouter(deps: ModuleDeps): Router {
   router.post('/days/:date/items', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { text } = DayItemCreate.parse(req.body);
-    const [row] = await db
-      .insert(dayItems)
-      .values({
-        createdFor: date,
-        text,
-        position: sql`(select coalesce(max(${dayItems.position}), -1) + 1 from ${dayItems} where ${dayItems.createdFor} = ${date})`,
-      })
-      .returning();
-    const body: DayItemView = { id: row!.id, text: row!.text, done: false, carriedFrom: null };
-    res.status(201).json(body);
+    res.status(201).json(await addOneOff(db, date, clock.today(), text));
   });
 
   router.post('/days/:date/reorder', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { ids } = ReorderBody.parse(req.body);
     await db.transaction(async (tx) => {
-      const own = await tx.select({ id: dayItems.id }).from(dayItems).where(eq(dayItems.createdFor, date));
+      const own = await tx
+        .select({ id: dayItems.id })
+        .from(dayItems)
+        .where(and(eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)));
       const ownIds = new Set(own.map((item) => item.id));
       if (ids.length !== ownIds.size || new Set(ids).size !== ids.length || ids.some((id) => !ownIds.has(id))) {
         throw new HttpError(400, 'invalid_reorder');
@@ -66,29 +60,29 @@ export function checklistRouter(deps: ModuleDeps): Router {
     res.status(204).end();
   });
 
-  /**
-   * Answers the item as it looks once ticked or edited: done means ticked on any day, and it is not shown as carried
-   * because the response has no day to measure against.
-   */
   router.patch('/day-items/:id', async (req, res) => {
     const id = Uuid.parse(req.params.id);
-    const { text, done, on } = DayItemPatch.parse(req.body);
-    const set: Partial<typeof dayItems.$inferInsert> = {};
-    if (text !== undefined) set.text = text;
-    if (done !== undefined) set.completedOn = done ? (on ?? clock.today()) : null;
-    const [row] =
-      Object.keys(set).length === 0
-        ? await db.select().from(dayItems).where(eq(dayItems.id, id))
-        : await db.update(dayItems).set(set).where(eq(dayItems.id, id)).returning();
-    if (!row) throw new HttpError(404, 'not_found');
-    const body: DayItemView = { id: row.id, text: row.text, done: row.completedOn !== null, carriedFrom: null };
-    res.json(body);
+    res.json(await patchDayItem(db, id, DayItemPatch.parse(req.body), clock.today()));
   });
 
   router.delete('/day-items/:id', async (req, res) => {
-    const id = Uuid.parse(req.params.id);
-    const deleted = await db.delete(dayItems).where(eq(dayItems.id, id)).returning({ id: dayItems.id });
-    if (deleted.length === 0) throw new HttpError(404, 'not_found');
+    await removeDayItem(db, Uuid.parse(req.params.id));
+    res.status(204).end();
+  });
+
+  /** How the web ticks or removes a preview: the day's row is stored first, then acted on like any other. */
+  router.patch('/days/:date/template-items/:templateItemId', async (req, res) => {
+    const date = IsoDate.parse(req.params.date);
+    const templateItemId = Uuid.parse(req.params.templateItemId);
+    const patch = DayItemPatch.parse(req.body);
+    const id = await storedTemplateRow(db, date, clock.today(), templateItemId);
+    res.json(await patchDayItem(db, id, { ...patch, on: patch.on ?? date }, clock.today()));
+  });
+
+  router.delete('/days/:date/template-items/:templateItemId', async (req, res) => {
+    const date = IsoDate.parse(req.params.date);
+    const templateItemId = Uuid.parse(req.params.templateItemId);
+    await removeDayItem(db, await storedTemplateRow(db, date, clock.today(), templateItemId));
     res.status(204).end();
   });
 

@@ -20,6 +20,8 @@ const item = (id: string, text: string, extra: Partial<DayItemView> = {}): DayIt
   text,
   done: false,
   carriedFrom: null,
+  templateItemId: null,
+  preview: false,
   ...extra,
 });
 

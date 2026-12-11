@@ -55,7 +55,7 @@ export function templateRoutes(deps: ModuleDeps): Router {
   router.post('/templates/:id/reorder', async (req, res) => {
     const id = IdParam.parse(req.params.id);
     const { ids } = ReorderBody.parse(req.body);
-    await reorderTemplateItems(db, id, ids);
+    await reorderTemplateItems(db, clock.today(), id, ids);
     res.status(204).end();
   });
 
