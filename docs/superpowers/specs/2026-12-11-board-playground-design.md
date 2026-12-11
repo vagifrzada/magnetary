@@ -120,7 +120,9 @@ type WebModule = {
   unique tile ids with a matching provider and component, at most five bottom-nav entries.
 - Modules after phase 1: `money` (accounts, transactions, net worth, currency, settings for categories and limits),
   `crypto`, `checklist`, `expenses`, `goals`, and `home` (the dashboard shell).
-- Modules may read each other only through exported service functions, never another module's tables directly.
+- Modules may read each other only through exported service functions, never another module's tables directly. Two
+  recorded exceptions (my call): a module's schema file may import another module's schema for foreign keys, and
+  Crypto reads and writes `accounts` rows of type `wallet`, because a wallet is an `accounts` row.
   Money's `insertTransaction` stays the single way to write a transaction (Expenses uses it to pay a bill).
 
 ## Shared toolkit: templates, schedules, notes, archiving
