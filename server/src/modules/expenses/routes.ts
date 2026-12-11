@@ -1,12 +1,15 @@
 import { SpendingQuery } from '@board/shared';
 import { Router } from 'express';
-import type { AppDeps } from '../app';
+import type { ModuleDeps } from '../types';
+import { billsRouter } from './bills/routes';
 import { spendingFor } from './spending';
 
-/** Mounted at /api; owns /spending. */
-export function reportsRouter(deps: AppDeps): Router {
+/** Mounted at /api/expenses; owns /bills/... and /spending. */
+export function expensesRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
+
+  router.use('/bills', billsRouter(deps));
 
   router.get('/spending', async (req, res) => {
     const { currency, months } = SpendingQuery.parse(req.query);

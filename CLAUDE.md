@@ -67,10 +67,10 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   starts the jobs. `enqueueSync` queues a wallet for the sync queue; tests pass a spy. Tests use `testDeps()` from
   `server/test/helpers.ts`: a fixed clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call. Tests never touch
   the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
-- **Each domain folder** (`accounts`, `transactions`, `bills`, `board`, `reports`, `categories`, `auth`,
+- **Each domain folder** (`accounts`, `transactions`, `board`, `categories`, `auth`,
   `wallets`) exports a `xxxRouter(deps)` factory. `server/src/crypto` has no router: it holds the Helius, Alchemy and
   DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
-  unit tests: `board/compute.ts`, `bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
+  unit tests: `board/compute.ts`, `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
   either the db or a transaction handle, so service functions compose inside `db.transaction`.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes

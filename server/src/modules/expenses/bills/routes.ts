@@ -1,13 +1,13 @@
 import { BillCreate, BillPatch, BillPay, ChecklistQuery } from '@board/shared';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
+import type { ModuleDeps } from '../../types';
 import { checklistFor, createBill, listBills, patchBill, payBill, unpayBill } from './service';
 
 const IdParam = z.uuid();
 
-/** Mounted at /api/bills. */
-export function billsRouter(deps: AppDeps): Router {
+/** Mounted at /api/expenses/bills. */
+export function billsRouter(deps: ModuleDeps): Router {
   const { db, clock } = deps;
   const router = Router();
 

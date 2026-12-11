@@ -1,18 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  BillCreate,
-  BillPatch,
-  BillPay,
-  BoardQuery,
-  ChecklistQuery,
-  IsoDate,
-  LoginBody,
-  MoneyString,
-  Month,
-  PositiveMoneyString,
-  SpendingQuery,
-} from '../src/schemas';
+import { BoardQuery, IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
+import { BillCreate, BillPatch, BillPay, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,

@@ -238,7 +238,7 @@ describe('BillsChecklist', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.checklist]: checklist.route,
-          'POST /api/bills/bill-claude/pay': () => {
+          'POST /api/expenses/bills/bill-claude/pay': () => {
             checklist.set([paidClaude, SPOTIFY, RENT, INTERNET]);
             return jsonResponse(201, paidClaude);
           },
@@ -250,7 +250,7 @@ describe('BillsChecklist', () => {
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
       expect(await screen.findByText('Marked paid')).toBeInTheDocument();
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toEqual([
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toEqual([
         { month: MONTH, accountId: 'acc-usd', amount: '100.00' },
       ]);
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -267,7 +267,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       mockApi(
         boardRoutes({
-          'POST /api/bills/bill-claude/pay': jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }),
+          'POST /api/expenses/bills/bill-claude/pay': jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }),
         }),
       );
       const { client } = renderBoard();
@@ -286,7 +286,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
         boardRoutes({
-          'POST /api/bills/bill-rent/pay': jsonResponse(201, {
+          'POST /api/expenses/bills/bill-rent/pay': jsonResponse(201, {
             ...RENT,
             paid: {
               transactionId: 'tx-rent',
@@ -307,7 +307,7 @@ describe('BillsChecklist', () => {
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
       expect(await screen.findByText('Marked paid')).toBeInTheDocument();
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-rent/pay')).toEqual([
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-rent/pay')).toEqual([
         { month: MONTH, accountId: 'acc-azn', amount: '910.50' },
       ]);
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
@@ -317,7 +317,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
         boardRoutes({
-          'POST /api/bills/bill-internet/pay': jsonResponse(201, {
+          'POST /api/expenses/bills/bill-internet/pay': jsonResponse(201, {
             ...INTERNET,
             paid: {
               transactionId: 'tx-internet',
@@ -338,7 +338,7 @@ describe('BillsChecklist', () => {
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
       expect(await screen.findByText('Marked paid')).toBeInTheDocument();
-      const [body] = requestsTo(fetchMock, 'POST /api/bills/bill-internet/pay');
+      const [body] = requestsTo(fetchMock, 'POST /api/expenses/bills/bill-internet/pay');
       expect(body).toEqual({ month: MONTH, accountId: 'acc-usd' });
       expect(body).not.toHaveProperty('amount');
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
@@ -358,7 +358,7 @@ describe('BillsChecklist', () => {
       expect(within(sheet).getByText('Enter an amount like 12.50.')).toBeInTheDocument();
       expect(amount).toHaveAttribute('aria-invalid', 'true');
       expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(0);
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(0);
     });
 
     it('shows the inline message for a pasted amount too large to store, instead of crashing', async () => {
@@ -373,14 +373,14 @@ describe('BillsChecklist', () => {
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
       expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(0);
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(0);
     });
 
     it('sends one payment when Mark paid is tapped twice in the same tick', async () => {
       const user = userEvent.setup();
       const pay = deferred();
       const fetchMock = mockApi(
-        boardRoutes({ 'POST /api/bills/bill-claude/pay': () => pay.promise }),
+        boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
       );
       renderBoard();
       const sheet = await openPaySheet(user, 'Claude');
@@ -390,10 +390,10 @@ describe('BillsChecklist', () => {
       fireEvent.click(button);
 
       await waitFor(() =>
-        expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(1),
+        expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1),
       );
       await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(1);
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1);
       pay.resolve(jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }));
       expect(await screen.findByText('Marked paid')).toBeInTheDocument();
       expect(screen.queryByText('This bill is already marked paid.')).not.toBeInTheDocument();
@@ -403,7 +403,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       const pay = deferred();
       const fetchMock = mockApi(
-        boardRoutes({ 'POST /api/bills/bill-claude/pay': () => pay.promise }),
+        boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
       );
       renderBoard();
       const sheet = await openPaySheet(user, 'Claude');
@@ -414,7 +414,7 @@ describe('BillsChecklist', () => {
       const pending = within(sheet).getByRole('button', { name: 'Marking paid…' });
       expect(pending).toBeDisabled();
       await user.click(pending);
-      expect(requestsTo(fetchMock, 'POST /api/bills/bill-claude/pay')).toHaveLength(1);
+      expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1);
       pay.resolve(
         jsonResponse(201, {
           ...CLAUDE,
@@ -440,7 +440,7 @@ describe('BillsChecklist', () => {
       async (status, code, message) => {
         const user = userEvent.setup();
         const fetchMock = mockApi(
-          boardRoutes({ 'POST /api/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
+          boardRoutes({ 'POST /api/expenses/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
         );
         renderBoard();
         const sheet = await openPaySheet(user, 'Claude');
@@ -513,7 +513,7 @@ describe('BillsChecklist', () => {
       const fetchMock = mockApi(
         boardRoutes({
           [URLS.checklist]: checklist.route,
-          [`DELETE /api/bills/bill-spotify/pay?month=${MONTH}`]: () => {
+          [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: () => {
             checklist.set([CLAUDE, { ...SPOTIFY, paid: null }, RENT, INTERNET]);
             return jsonResponse(204);
           },
@@ -527,7 +527,7 @@ describe('BillsChecklist', () => {
       expect(spotify).toHaveAttribute('aria-checked', 'false');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(
-        requestsTo(fetchMock, `DELETE /api/bills/bill-spotify/pay?month=${MONTH}`),
+        requestsTo(fetchMock, `DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`),
       ).toHaveLength(1);
       expect(await screen.findByText('0 of 4 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
@@ -540,7 +540,7 @@ describe('BillsChecklist', () => {
     it('reloads the board, accounts, transactions, spending, net worth and the checklist after unpaying', async () => {
       const user = userEvent.setup();
       mockApi(
-        boardRoutes({ [`DELETE /api/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
+        boardRoutes({ [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
       );
       const { client } = renderBoard();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
@@ -558,7 +558,7 @@ describe('BillsChecklist', () => {
       const user = userEvent.setup();
       mockApi(
         boardRoutes({
-          [`DELETE /api/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(500, {
+          [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(500, {
             error: 'internal',
           }),
         }),

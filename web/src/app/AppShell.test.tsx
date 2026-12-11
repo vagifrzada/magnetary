@@ -283,7 +283,7 @@ describe('AppShell', () => {
     it('adds the expense on the Spending page and reloads spending and net worth behind the sheet', async () => {
       const user = userEvent.setup();
       const month = bakuDate().slice(0, 7);
-      const spendingUrl = '/api/spending?currency=USD&months=12';
+      const spendingUrl = '/api/expenses/spending?currency=USD&months=12';
       const networthUrl = '/api/money/networth?currency=USD&days=365';
       const fetchMock = renderAppWithAccount('/spending', {
         [`GET ${spendingUrl}`]: () =>

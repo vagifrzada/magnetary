@@ -6,19 +6,22 @@ import {
   type BillView,
   type ChecklistItem,
 } from '@board/shared';
-import { and, asc, desc, eq } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { accounts, bills, transactions } from '../db/schema';
-import { HttpError, isUniqueViolation } from '../errors';
-import { amountToMinor } from '../money';
+import { asc, desc, eq } from 'drizzle-orm';
+import type { Db } from '../../../db/client';
+import { HttpError, isUniqueViolation } from '../../../errors';
+import { amountToMinor } from '../../../money';
 import {
+  billPayments,
+  deleteBillPayment,
   insertTransaction,
   loadRateBook,
   requireCategoryOfKind,
   requireManualAccount,
   requireOpenAccount,
+  type BillPayment,
   type DbExecutor,
-} from '../modules/money/public';
+} from '../../money/public';
+import { bills } from '../schema';
 import { occurrence } from './occurrence';
 
 type BillRow = typeof bills.$inferSelect;
@@ -94,9 +97,7 @@ export async function patchBill(db: Db, id: string, patch: BillPatch): Promise<B
   return toBillView(row!);
 }
 
-type Payment = NonNullable<ChecklistItem['paid']>;
-
-function toChecklistItem(bill: BillRow, dueDate: string, paid: Payment | null): ChecklistItem {
+function toChecklistItem(bill: BillRow, dueDate: string, paid: BillPayment | null): ChecklistItem {
   return {
     billId: bill.id,
     name: bill.name,
@@ -111,21 +112,13 @@ function toChecklistItem(bill: BillRow, dueDate: string, paid: Payment | null): 
 
 /** The active bills that fall due in `month` (YYYY-MM), by due date, each with its payment if there is one. */
 export async function checklistFor(db: DbExecutor, month: string): Promise<ChecklistItem[]> {
-  const rows = await db
-    .select({ bill: bills, payment: transactions, currency: accounts.currency })
-    .from(bills)
-    .leftJoin(transactions, and(eq(transactions.billId, bills.id), eq(transactions.billMonth, month)))
-    .leftJoin(accounts, eq(accounts.id, transactions.accountId))
-    .where(eq(bills.active, true));
+  const active = await db.select().from(bills).where(eq(bills.active, true));
+  const payments = await billPayments(db, month);
   const items: ChecklistItem[] = [];
-  for (const { bill, payment, currency } of rows) {
+  for (const bill of active) {
     const dueDate = occurrence(bill, month);
     if (!dueDate) continue;
-    const paid =
-      payment && currency
-        ? { transactionId: payment.id, accountId: payment.accountId, amountMinor: payment.amountMinor, currency, date: payment.date }
-        : null;
-    items.push(toChecklistItem(bill, dueDate, paid));
+    items.push(toChecklistItem(bill, dueDate, payments.get(bill.id) ?? null));
   }
   return items.sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name));
 }
@@ -178,9 +171,5 @@ export async function payBill(db: Db, id: string, body: BillPay, today: string):
 /** Deletes the expense that paid `month` of a bill. */
 export async function unpayBill(db: Db, id: string, month: string): Promise<void> {
   await getBillOrThrow(db, id);
-  const deleted = await db
-    .delete(transactions)
-    .where(and(eq(transactions.billId, id), eq(transactions.billMonth, month)))
-    .returning({ id: transactions.id });
-  if (deleted.length === 0) throw new HttpError(404, 'not_paid');
+  if (!(await deleteBillPayment(db, id, month))) throw new HttpError(404, 'not_paid');
 }

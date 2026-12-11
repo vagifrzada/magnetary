@@ -1,6 +1,5 @@
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
-import { seedDefaultBills } from './bills/seed';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createEvmProvider } from './crypto/evm';
@@ -68,7 +67,6 @@ const app = createApp(deps);
 
 const moduleDeps = moduleDepsOf(deps, serverModules);
 await seedModules(moduleDeps);
-await seedDefaultBills(db);
 await bootModules(moduleDeps, { jobsEnabled: config.jobsEnabled });
 
 // BOARD_JOBS=off skips the rates sync, the net worth snapshots and the scheduled wallet sync and price refresh, so the

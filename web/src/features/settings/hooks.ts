@@ -13,7 +13,7 @@ import { queryKeys } from '../../lib/queries';
 export function useBills() {
   return useQuery({
     queryKey: ['bills'],
-    queryFn: () => api<BillView[]>('/api/bills'),
+    queryFn: () => api<BillView[]>('/api/expenses/bills'),
   });
 }
 
@@ -58,7 +58,7 @@ export function useUpdateCategory() {
 export function useCreateBill() {
   const refresh = useRefreshBills();
   return useMutation({
-    mutationFn: (body: BillCreate) => api<BillView>('/api/bills', { method: 'POST', body }),
+    mutationFn: (body: BillCreate) => api<BillView>('/api/expenses/bills', { method: 'POST', body }),
     onSuccess: refresh,
   });
 }
@@ -67,7 +67,7 @@ export function useUpdateBill() {
   const refresh = useRefreshBills();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: BillPatch }) =>
-      api<BillView>(`/api/bills/${id}`, { method: 'PATCH', body: patch }),
+      api<BillView>(`/api/expenses/bills/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: refresh,
   });
 }

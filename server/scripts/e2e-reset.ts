@@ -1,6 +1,5 @@
 import { readFileSync } from 'node:fs';
 import { CURRENCIES } from '@board/shared';
-import { seedDefaultBills } from '../src/bills/seed';
 import { systemClock } from '../src/clock';
 import { createDb, runMigrations } from '../src/db/client';
 import { fxRates } from '../src/db/schema';
@@ -35,7 +34,6 @@ try {
   await runMigrations(db);
   await resetDb(db);
   await seedModules(moduleDepsOf({ db, clock, fetchImpl: fetch, env: process.env }, serverModules));
-  await seedDefaultBills(db);
   await db.insert(fxRates).values(
     CURRENCIES.flatMap((code) => {
       const aznPerUnit = rates[code];

@@ -6,7 +6,6 @@ import request from 'supertest';
 import type { AppDeps } from '../src/app';
 import { hashPassword } from '../src/auth/password';
 import { fixedClock } from '../src/clock';
-import { seedDefaultBills } from '../src/bills/seed';
 import { createDb, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
 import { serverModules } from '../src/modules';
@@ -48,11 +47,10 @@ export async function testDeps(overrides: Partial<AppDeps> = {}): Promise<AppDep
   };
 }
 
-/** What a fresh install holds: every module's defaults, then the default bills. */
+/** What a fresh install holds: every module's defaults, in registry order. */
 export async function seedAll(): Promise<void> {
   const deps = await testDeps();
   await seedModules(moduleDepsOf(deps, serverModules));
-  await seedDefaultBills(deps.db);
 }
 
 const tableNames = Object.values<unknown>(schema)

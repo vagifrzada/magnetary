@@ -3,7 +3,6 @@ import { sql } from 'drizzle-orm';
 import express from 'express';
 import { authRouter } from './auth/routes';
 import { requireAuth } from './auth/sessions';
-import { billsRouter } from './bills/routes';
 import { boardRouter } from './board/routes';
 import type { Clock } from './clock';
 import type { Db } from './db/client';
@@ -11,7 +10,6 @@ import { errorHandler, HttpError } from './errors';
 import { serverModules } from './modules';
 import { assertModules, moduleDepsOf, mountModules } from './modules/runtime';
 import type { ModuleEnv, ServerModule } from './modules/types';
-import { reportsRouter } from './reports/routes';
 import { walletsRouter } from './wallets/routes';
 
 export type AppDeps = {
@@ -44,9 +42,7 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
 
   // Everything else under /api needs a session.
   app.use('/api', requireAuth(deps));
-  app.use('/api/bills', billsRouter(deps));
   app.use('/api/board', boardRouter(deps));
-  app.use('/api', reportsRouter(deps));
   app.use('/api', walletsRouter(deps));
   mountModules(app, moduleDepsOf(deps, modules));
   app.use('/api', () => {

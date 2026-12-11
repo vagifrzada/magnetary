@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { occurrence } from '../src/bills/occurrence';
+import { occurrence } from '../src/modules/expenses/bills/occurrence';
 
 const monthly31 = { cadence: 'monthly', dueDay: 31, dueMonth: null } as const;
 

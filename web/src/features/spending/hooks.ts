@@ -19,7 +19,7 @@ export function useSpending(currency: DisplayCurrency) {
   return useQuery({
     queryKey: spendingKeys.spending(currency),
     queryFn: async (): Promise<SpendingData> => ({
-      ...(await api<SpendingView>(`/api/spending?currency=${currency}&months=${SPENDING_MONTHS}`)),
+      ...(await api<SpendingView>(`/api/expenses/spending?currency=${currency}&months=${SPENDING_MONTHS}`)),
       currency,
     }),
   });

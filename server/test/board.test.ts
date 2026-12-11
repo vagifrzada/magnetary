@@ -53,7 +53,7 @@ async function spend(ctx: Ctx, accountId: string, categoryId: string, amount: st
 }
 
 async function createBill(ctx: Ctx, categoryId: string, body: Record<string, unknown> = {}): Promise<string> {
-  const res = await ctx.agent.post('/api/bills').send({
+  const res = await ctx.agent.post('/api/expenses/bills').send({
     name: 'Internet',
     amount: '25.00',
     currency: 'AZN',
@@ -296,7 +296,7 @@ describe('GET /api/board', () => {
     const category = await createCategory(ctx, 'Housing', { limitMinor: 10000, limitCurrency: 'AZN' });
     const paidBill = await createBill(ctx, category, { name: 'Rent', amount: '40.00', dueDay: 2 });
     await createBill(ctx, category, { name: 'Internet', amount: '25.00', dueDay: 20 });
-    const pay = await ctx.agent.post(`/api/bills/${paidBill}/pay`).send({ month: '2026-12', accountId: account, amount: '40.00' });
+    const pay = await ctx.agent.post(`/api/expenses/bills/${paidBill}/pay`).send({ month: '2026-12', accountId: account, amount: '40.00' });
     expect(pay.status).toBe(201);
 
     const body = await board(ctx, 'AZN');
@@ -369,7 +369,7 @@ describe('GET /api/board', () => {
       const account = await createAccount(ctx);
       const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
       const billId = await createBill(ctx, category, { name: 'Claude', dueDay: 1 });
-      const pay = await ctx.agent.post(`/api/bills/${billId}/pay`).send({ month: '2026-12', accountId: account });
+      const pay = await ctx.agent.post(`/api/expenses/bills/${billId}/pay`).send({ month: '2026-12', accountId: account });
       expect(pay.status).toBe(201);
 
       const body = await board(ctx, 'AZN');

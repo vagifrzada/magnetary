@@ -7,13 +7,12 @@ import {
   type DisplayCurrency,
 } from '@board/shared';
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
-import { checklistFor } from '../bills/service';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
-import { toCategoryView } from '../modules/money/categories/view';
-import { activeAccountViews, loadRateBook, netWorth } from '../modules/money/public';
+import { checklistFor, computeLimits } from '../modules/expenses/public';
+import { activeAccountViews, loadRateBook, netWorth, toCategoryView } from '../modules/money/public';
 import { cryptoUsdMinor } from '../wallets/service';
-import { comingUp, computeLimits, leftToSpend } from './compute';
+import { comingUp, leftToSpend } from './compute';
 
 /** The board for the month `today` falls in, with every amount in `currency`. */
 export async function boardFor(db: Db, today: string, currency: DisplayCurrency): Promise<BoardView> {

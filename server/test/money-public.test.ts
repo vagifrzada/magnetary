@@ -1,0 +1,215 @@
+import { eq } from 'drizzle-orm';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { bills } from '../src/modules/expenses/schema';
+import {
+  billPayments,
+  categoryIdByName,
+  deleteBillPayment,
+  expensesBetween,
+  listCategoryViews,
+} from '../src/modules/money/public';
+import { accounts, categories, transactions } from '../src/modules/money/schema';
+import { resetDb, seedAll, testDeps } from './helpers';
+
+async function setup() {
+  const { db } = await testDeps();
+  const [azn] = await db
+    .insert(accounts)
+    .values({ name: 'Kapital AZN', type: 'bank', currency: 'AZN', openingBalanceMinor: 0, openedOn: '2026-01-01' })
+    .returning();
+  const [usd] = await db
+    .insert(accounts)
+    .values({ name: 'Cash USD', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-01-01' })
+    .returning();
+  const [groceries] = await db.select().from(categories).where(eq(categories.name, 'Groceries'));
+  const [salary] = await db.select().from(categories).where(eq(categories.name, 'Salary'));
+  const [subscriptions] = await db.select().from(categories).where(eq(categories.name, 'Subscriptions'));
+  return {
+    db,
+    azn: azn!.id,
+    usd: usd!.id,
+    groceries: groceries!.id,
+    salary: salary!.id,
+    subscriptions: subscriptions!.id,
+  };
+}
+
+type Ctx = Awaited<ReturnType<typeof setup>>;
+
+async function newBill(ctx: Ctx, name: string): Promise<string> {
+  const [row] = await ctx.db
+    .insert(bills)
+    .values({
+      name,
+      amountMinor: 1000,
+      currency: 'USD',
+      categoryId: ctx.subscriptions,
+      cadence: 'monthly',
+      dueDay: 1,
+    })
+    .returning();
+  return row!.id;
+}
+
+beforeEach(async () => {
+  const { db } = await testDeps();
+  await resetDb(db);
+  await seedAll();
+});
+
+describe('expensesBetween', () => {
+  it('returns only expense rows, positive, in the account currency, both ends inclusive', async () => {
+    const ctx = await setup();
+    const row = (
+      date: string,
+      kind: 'expense' | 'income' | 'transfer' | 'correction' | 'to_crypto',
+      amountMinor: number,
+    ) => ({
+      accountId: ctx.usd,
+      kind,
+      amountMinor,
+      categoryId: kind === 'expense' ? ctx.groceries : kind === 'income' ? ctx.salary : null,
+      date,
+      note: kind,
+    });
+    await ctx.db
+      .insert(transactions)
+      .values([
+        { ...row('2026-12-01', 'expense', -1250), originalAmountMinor: 2125, originalCurrency: 'AZN' },
+        row('2026-12-31', 'expense', -300),
+        row('2026-11-30', 'expense', -999),
+        row('2027-01-01', 'expense', -998),
+        row('2026-12-10', 'income', 5000),
+        row('2026-12-10', 'transfer', -700),
+        row('2026-12-10', 'correction', -400),
+        row('2026-12-10', 'to_crypto', -600),
+      ]);
+
+    const rows = await expensesBetween(ctx.db, '2026-12-01', '2026-12-31');
+    expect(rows.map(({ id, ...rest }) => rest).sort((a, b) => a.date.localeCompare(b.date))).toEqual([
+      {
+        accountId: ctx.usd,
+        categoryId: ctx.groceries,
+        amountMinor: 1250,
+        currency: 'USD',
+        date: '2026-12-01',
+        note: 'expense',
+        billId: null,
+      },
+      {
+        accountId: ctx.usd,
+        categoryId: ctx.groceries,
+        amountMinor: 300,
+        currency: 'USD',
+        date: '2026-12-31',
+        note: 'expense',
+        billId: null,
+      },
+    ]);
+    expect(rows.every((r) => typeof r.id === 'string')).toBe(true);
+  });
+
+  it('carries the bill an expense paid', async () => {
+    const ctx = await setup();
+    const billId = await newBill(ctx, 'Claude');
+    await ctx.db.insert(transactions).values({
+      accountId: ctx.azn,
+      kind: 'expense',
+      amountMinor: -1700,
+      categoryId: ctx.subscriptions,
+      date: '2026-12-01',
+      billId,
+      billMonth: '2026-12',
+    });
+    expect(await expensesBetween(ctx.db, '2026-12-01', '2026-12-31')).toMatchObject([
+      { billId, amountMinor: 1700, currency: 'AZN' },
+    ]);
+  });
+});
+
+describe('billPayments', () => {
+  it('maps each bill paid in the month to its payment, in the account currency', async () => {
+    const ctx = await setup();
+    const claude = await newBill(ctx, 'Claude');
+    const spotify = await newBill(ctx, 'Spotify');
+    await newBill(ctx, 'Unpaid');
+    const [paidClaude] = await ctx.db
+      .insert(transactions)
+      .values({
+        accountId: ctx.azn,
+        kind: 'expense',
+        amountMinor: -17000,
+        originalAmountMinor: 10000,
+        originalCurrency: 'USD',
+        categoryId: ctx.subscriptions,
+        date: '2026-12-01',
+        billId: claude,
+        billMonth: '2026-12',
+      })
+      .returning();
+    await ctx.db.insert(transactions).values({
+      accountId: ctx.usd,
+      kind: 'expense',
+      amountMinor: -750,
+      categoryId: ctx.subscriptions,
+      date: '2026-11-01',
+      billId: spotify,
+      billMonth: '2026-11',
+    });
+
+    const payments = await billPayments(ctx.db, '2026-12');
+    expect([...payments.keys()]).toEqual([claude]);
+    expect(payments.get(claude)).toEqual({
+      transactionId: paidClaude!.id,
+      accountId: ctx.azn,
+      amountMinor: -17000,
+      currency: 'AZN',
+      date: '2026-12-01',
+    });
+    expect([...(await billPayments(ctx.db, '2026-11')).keys()]).toEqual([spotify]);
+    expect((await billPayments(ctx.db, '2027-01')).size).toBe(0);
+  });
+});
+
+describe('deleteBillPayment', () => {
+  it('removes only that month’s payment and says whether there was one', async () => {
+    const ctx = await setup();
+    const rent = await newBill(ctx, 'Rent');
+    await ctx.db.insert(transactions).values(
+      ['2026-11', '2026-12'].map((month) => ({
+        accountId: ctx.azn,
+        kind: 'expense' as const,
+        amountMinor: -500,
+        categoryId: ctx.subscriptions,
+        date: `${month}-01`,
+        billId: rent,
+        billMonth: month,
+      })),
+    );
+
+    expect(await deleteBillPayment(ctx.db, rent, '2026-12')).toBe(true);
+    expect(await deleteBillPayment(ctx.db, rent, '2026-12')).toBe(false);
+    expect([...(await billPayments(ctx.db, '2026-11')).keys()]).toEqual([rent]);
+  });
+});
+
+describe('listCategoryViews', () => {
+  it('returns every category, archived and system ones included, by position', async () => {
+    const ctx = await setup();
+    await ctx.db.update(categories).set({ archived: true }).where(eq(categories.id, ctx.groceries));
+    const views = await listCategoryViews(ctx.db);
+    expect(views.map((v) => v.position)).toEqual([...views.map((v) => v.position)].sort((a, b) => a - b));
+    expect(views.find((v) => v.id === ctx.groceries)).toMatchObject({ name: 'Groceries', archived: true });
+    expect(views.some((v) => v.kind === 'system')).toBe(true);
+    expect(views).toHaveLength(17);
+  });
+});
+
+describe('categoryIdByName', () => {
+  it('finds a category by name and kind, and answers null for anything else', async () => {
+    const ctx = await setup();
+    expect(await categoryIdByName(ctx.db, 'Subscriptions', 'expense')).toBe(ctx.subscriptions);
+    expect(await categoryIdByName(ctx.db, 'Subscriptions', 'income')).toBeNull();
+    expect(await categoryIdByName(ctx.db, 'Nope', 'expense')).toBeNull();
+  });
+});

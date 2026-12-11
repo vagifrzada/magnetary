@@ -36,8 +36,8 @@ const POINTS: NetworthPoint[] = [
   { date: '2026-12-01', totalMinor: 1243000 },
 ];
 
-const SPENDING_USD = 'GET /api/spending?currency=USD&months=12';
-const SPENDING_AZN = 'GET /api/spending?currency=AZN&months=12';
+const SPENDING_USD = 'GET /api/expenses/spending?currency=USD&months=12';
+const SPENDING_AZN = 'GET /api/expenses/spending?currency=AZN&months=12';
 const NETWORTH_USD = 'GET /api/money/networth?currency=USD&days=365';
 const NETWORTH_AZN = 'GET /api/money/networth?currency=AZN&days=365';
 
@@ -194,7 +194,7 @@ describe('SpendingPage: by category', () => {
 
     await waitFor(() => expect(breakdownRows(section)[0]).toBe('Rent400.00 ₼40%'));
     expect(fetchMock).toHaveBeenCalledWith(
-      '/api/spending?currency=AZN&months=12',
+      '/api/expenses/spending?currency=AZN&months=12',
       expect.anything(),
     );
     expect(fetchMock).toHaveBeenCalledWith(

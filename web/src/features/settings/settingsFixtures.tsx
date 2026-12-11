@@ -118,9 +118,9 @@ export const URLS = {
   categories: 'GET /api/money/categories?all=1',
   createCategory: 'POST /api/money/categories',
   patchCategory: (id: string) => `PATCH /api/money/categories/${id}`,
-  bills: 'GET /api/bills',
-  createBill: 'POST /api/bills',
-  patchBill: (id: string) => `PATCH /api/bills/${id}`,
+  bills: 'GET /api/expenses/bills',
+  createBill: 'POST /api/expenses/bills',
+  patchBill: (id: string) => `PATCH /api/expenses/bills/${id}`,
   accounts: 'GET /api/money/accounts',
 } as const;
 

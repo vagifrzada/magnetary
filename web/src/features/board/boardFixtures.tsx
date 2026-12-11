@@ -166,7 +166,7 @@ export const URLS = {
   day: `GET /api/checklist/days/${TODAY}`,
   addItem: `POST /api/checklist/days/${TODAY}/items`,
   note: `PUT /api/checklist/days/${TODAY}/note`,
-  checklist: `GET /api/bills/checklist?month=${MONTH}`,
+  checklist: `GET /api/expenses/bills/checklist?month=${MONTH}`,
   accounts: 'GET /api/money/accounts',
 } as const;
 

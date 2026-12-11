@@ -12,15 +12,11 @@ const { markerRouter } = vi.hoisted(() => ({
   },
 }));
 
-vi.mock('../src/bills/routes', async () => ({ billsRouter: await markerRouter('bills', '/') }));
 vi.mock('../src/board/routes', async () => ({ boardRouter: await markerRouter('board', '/') }));
-vi.mock('../src/reports/routes', async () => ({ reportsRouter: await markerRouter('reports', '/spending') }));
 vi.mock('../src/wallets/routes', async () => ({ walletsRouter: await markerRouter('wallets', '/wallets') }));
 
 const mounts: [path: string, module: string][] = [
-  ['/api/bills', 'bills'],
   ['/api/board', 'board'],
-  ['/api/spending', 'reports'],
   ['/api/wallets', 'wallets'],
 ];
 

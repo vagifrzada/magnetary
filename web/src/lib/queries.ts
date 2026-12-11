@@ -54,7 +54,7 @@ export function useDay(date: string) {
 export function useChecklist(month: string) {
   return useQuery({
     queryKey: queryKeys.checklist(month),
-    queryFn: () => api<ChecklistItem[]>(`/api/bills/checklist?month=${month}`),
+    queryFn: () => api<ChecklistItem[]>(`/api/expenses/bills/checklist?month=${month}`),
     placeholderData: undefined,
   });
 }
@@ -190,7 +190,7 @@ export function usePayBill(month: string) {
     mutationFn: ({ billId, accountId, amount }: PayBillInput) => {
       const body: BillPay =
         amount === undefined ? { month, accountId } : { month, accountId, amount };
-      return api<ChecklistItem>(`/api/bills/${billId}/pay`, { method: 'POST', body });
+      return api<ChecklistItem>(`/api/expenses/bills/${billId}/pay`, { method: 'POST', body });
     },
     // The answer is the bill's checklist row for this month, so the row can show it right away.
     onSuccess: (paid) =>
@@ -207,7 +207,7 @@ export function useUnpayBill(month: string) {
   const key = queryKeys.checklist(month);
   return useMutation({
     mutationFn: (billId: string) =>
-      api<void>(`/api/bills/${billId}/pay?month=${month}`, { method: 'DELETE' }),
+      api<void>(`/api/expenses/bills/${billId}/pay?month=${month}`, { method: 'DELETE' }),
     onMutate: (billId) =>
       changeCache<ChecklistItem[]>(client, key, (items) =>
         items.map((item) => (item.billId === billId ? { ...item, paid: null } : item)),

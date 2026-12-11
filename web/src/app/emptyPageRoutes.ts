@@ -8,7 +8,7 @@ export function emptyAccountsAndSettingsRoutes(): Record<string, Route> {
     'GET /api/wallets?currency=USD': jsonResponse(200, []),
     'GET /api/wallets?currency=AZN': jsonResponse(200, []),
     'GET /api/money/categories?all=1': jsonResponse(200, []),
-    'GET /api/bills': jsonResponse(200, []),
+    'GET /api/expenses/bills': jsonResponse(200, []),
   };
 }
 

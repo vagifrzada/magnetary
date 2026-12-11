@@ -49,7 +49,7 @@ async function snapshot(ctx: Ctx, date: string, totalUsdMinor: number) {
 }
 
 async function spending(ctx: Ctx, query: string) {
-  const res = await ctx.agent.get(`/api/spending?${query}`);
+  const res = await ctx.agent.get(`/api/expenses/spending?${query}`);
   expect(res.status).toBe(200);
   return res.body;
 }
@@ -66,7 +66,7 @@ beforeEach(async () => {
 });
 
 describe('auth and validation', () => {
-  it.each(['/api/spending?currency=USD', '/api/money/networth?currency=USD'])('answers 401 on %s without a session', async (path) => {
+  it.each(['/api/expenses/spending?currency=USD', '/api/money/networth?currency=USD'])('answers 401 on %s without a session', async (path) => {
     const app = createApp(await testDeps());
     const res = await request(app).get(path);
     expect(res.status).toBe(401);
@@ -81,9 +81,9 @@ describe('auth and validation', () => {
     'currency=EUR',
     'currency=usd',
     'currency=',
-  ])('answers 400 on /api/spending?%s', async (query) => {
+  ])('answers 400 on /api/expenses/spending?%s', async (query) => {
     const ctx = await setup();
-    const res = await ctx.agent.get(`/api/spending?${query}`);
+    const res = await ctx.agent.get(`/api/expenses/spending?${query}`);
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('validation');
   });
@@ -112,7 +112,7 @@ describe('auth and validation', () => {
   });
 });
 
-describe('GET /api/spending', () => {
+describe('GET /api/expenses/spending', () => {
   it('fills the months and leaves the rest empty on an empty database', async () => {
     const ctx = await setup();
     expect(await spending(ctx, 'currency=AZN')).toEqual({
@@ -290,7 +290,7 @@ describe('GET /api/spending', () => {
     const usd = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '100.00' });
     const food = await createCategory(ctx, 'Food');
     await spend(ctx, usd, food, '10.00', '2026-12-02');
-    const res = await ctx.agent.get('/api/spending?currency=AZN');
+    const res = await ctx.agent.get('/api/expenses/spending?currency=AZN');
     expect(res.status).toBe(503);
     expect(res.body.error).toBe('rates_missing');
   });
