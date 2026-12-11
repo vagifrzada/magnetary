@@ -1,6 +1,7 @@
 import type { HomeView } from '@board/shared';
 import { useModules, tileSpecs } from '../context';
 import type { TileSize } from '../types';
+import { TileBoundary } from './TileBoundary';
 import { TileError } from './TileError';
 
 /** What a tile's size means in the two-column grid. */
@@ -44,7 +45,9 @@ export function TileGrid({ view, onRetry, retrying }: TileGridProps) {
             return (
               <div key={id} className={`min-w-0 ${CELL[size]}`}>
                 {result.ok ? (
-                  <Component data={result.data} currency={view.currency} today={view.today} />
+                  <TileBoundary title={title} data={result.data} onRetry={onRetry} retrying={retrying}>
+                    <Component data={result.data} currency={view.currency} today={view.today} />
+                  </TileBoundary>
                 ) : (
                   <TileError title={title} error={result.error} onRetry={onRetry} retrying={retrying} />
                 )}

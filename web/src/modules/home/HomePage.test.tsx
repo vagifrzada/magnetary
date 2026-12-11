@@ -24,6 +24,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 type Data = { minor: number };
@@ -151,6 +152,40 @@ describe('HomePage', () => {
     await user.click(within(failed).getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByLabelText('$2,500.00')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
+    expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
+  });
+
+  it('shows Couldn’t load in a tile whose component throws, keeps the others, and recovers on Try again', async () => {
+    const user = userEvent.setup();
+    // React logs the error it hands to the boundary.
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const BROKEN = defineTile<Data>({
+      id: 'beta-tile',
+      title: 'Beta',
+      order: 20,
+      size: 'half',
+      Component: ({ data }) => {
+        if (data.minor === 200000) throw new Error('unexpected data shape');
+        return <TileFrame title="Beta">{data.minor}</TileFrame>;
+      },
+    });
+    let calls = 0;
+    const fetchMock = mockApi({
+      [URL_USD]: () =>
+        jsonResponse(200, view({ tiles: { ...view().tiles, 'beta-tile': ok(++calls === 1 ? 200000 : 250000) } })),
+    });
+    renderHome([{ id: 'dummy', routes: [], tiles: [ALPHA, BROKEN, GAMMA] }]);
+
+    const failed = await tile('Beta');
+    expect(within(failed).getByText('Couldn’t load this tile.')).toBeInTheDocument();
+    expect(within(await tile('Alpha')).getByLabelText('$1,000.00')).toBeInTheDocument();
+    expect(within(await tile('Gamma')).getByLabelText('$3,000.00')).toBeInTheDocument();
+    expect(screen.queryByText('Couldn’t load Home.')).not.toBeInTheDocument();
+
+    await user.click(within(failed).getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByText('250000')).toBeInTheDocument();
     expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
     expect(requestsTo(fetchMock, URL_USD)).toHaveLength(2);
   });
