@@ -32,8 +32,8 @@ export function templateRoutes(deps: ModuleDeps): Router {
   });
 
   router.post('/templates', async (req, res) => {
-    const body = TemplateCreate.parse(req.body);
-    res.status(201).json(await createTemplate(db, clock.today(), body));
+    const { view, created } = await createTemplate(db, clock.today(), TemplateCreate.parse(req.body));
+    res.status(created ? 201 : 200).json(view);
   });
 
   router.get('/templates/:id', async (req, res) => {
@@ -49,7 +49,8 @@ export function templateRoutes(deps: ModuleDeps): Router {
   router.post('/templates/:id/items', async (req, res) => {
     const id = IdParam.parse(req.params.id);
     const body = TemplateItemCreate.parse(req.body);
-    res.status(201).json(await addTemplateItem(db, clock.today(), id, body));
+    const { view, created } = await addTemplateItem(db, clock.today(), id, body);
+    res.status(created ? 201 : 200).json(view);
   });
 
   router.post('/templates/:id/reorder', async (req, res) => {

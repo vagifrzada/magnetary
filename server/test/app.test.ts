@@ -18,6 +18,7 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['post', '/api/money/crypto-moves'],
   ['get', '/api/checklist/days/2026-12-08'],
   ['put', '/api/checklist/days/2026-12-08/note'],
+  ['post', '/api/checklist/days/2026-12-08/fill'],
   ['patch', `/api/checklist/day-items/${someId}`],
   ['patch', `/api/checklist/days/2026-12-08/template-items/${someId}`],
   ['delete', `/api/checklist/days/2026-12-08/template-items/${someId}`],

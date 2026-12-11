@@ -1,9 +1,10 @@
-import { DayItemCreate, DayItemPatch, IsoDate, NoteBody, ReorderBody } from '@board/shared';
+import { DayItemCreate, DayItemPatch, FillBody, type FillResult, IsoDate, NoteBody, ReorderBody } from '@board/shared';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../errors';
 import type { ModuleDeps } from '../types';
+import { fillFromTemplate } from './fill';
 import { dayItems, dayNotes } from './schema';
 import { addOneOff, dayFor, patchDayItem, removeDayItem, storedTemplateRow } from './service';
 import { templateRoutes } from './templateRoutes';
@@ -25,6 +26,15 @@ export function checklistRouter(deps: ModuleDeps): Router {
     const date = IsoDate.parse(req.params.date);
     const { text } = DayItemCreate.parse(req.body);
     res.status(201).json(await addOneOff(db, date, clock.today(), text));
+  });
+
+  router.post('/days/:date/fill', async (req, res) => {
+    const date = IsoDate.parse(req.params.date);
+    const { templateId } = FillBody.parse(req.body);
+    const today = clock.today();
+    const added = await fillFromTemplate(db, date, today, templateId);
+    const result: FillResult = { added, day: await dayFor(db, date, today) };
+    res.json(result);
   });
 
   router.post('/days/:date/reorder', async (req, res) => {

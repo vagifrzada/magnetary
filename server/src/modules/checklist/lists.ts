@@ -12,10 +12,34 @@ import { checklistTemplateItems as items, checklistTemplates as templates, dayIt
 export type DayCandidate = ListCandidate & { text: string };
 
 /**
+ * Stores a day row for each template item that has none on `date` (a dropped row counts as one), after the day's
+ * highest position, dropped rows included, in one statement: the unique (template_item_id, created_for) index decides
+ * which of several concurrent callers stores a row. Answers how many rows this call stored.
+ */
+export async function insertMissingDayRows(
+  db: Db,
+  date: string,
+  rows: readonly { templateItemId: string; text: string }[],
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  const stored = await db
+    .insert(dayItems)
+    .values(
+      rows.map(({ templateItemId, text }, index) => ({
+        createdFor: date,
+        templateItemId,
+        text,
+        position: sql`(select coalesce(max(${dayItems.position}), -1) + 1 from ${dayItems} where ${dayItems.createdFor} = ${date}) + ${index}`,
+      })),
+    )
+    .onConflictDoNothing({ target: [dayItems.templateItemId, dayItems.createdFor] })
+    .returning({ id: dayItems.id });
+  return stored.length;
+}
+
+/**
  * The day lists' store for the list toolkit. Candidates are the items and templates not archived, ordered by template
- * (created_at, id) then item (position, id). New rows go after the day's highest position, dropped rows included, in
- * one statement: the unique (template_item_id, created_for) index decides which of several concurrent callers stores
- * a row, and only the rows this call stored are counted.
+ * (created_at, id) then item (position, id); new rows are stored by `insertMissingDayRows`.
  */
 export function checklistStore(db: Db): PeriodListStore<DayCandidate> {
   return {
@@ -38,22 +62,7 @@ export function checklistStore(db: Db): PeriodListStore<DayCandidate> {
         activeFrom: templateFrom === null ? null : templateFrom > itemFrom ? templateFrom : itemFrom,
       }));
     },
-    async insertMissing(key, due) {
-      if (due.length === 0) return 0;
-      const stored = await db
-        .insert(dayItems)
-        .values(
-          due.map(({ templateItemId, text }, index) => ({
-            createdFor: key,
-            templateItemId,
-            text,
-            position: sql`(select coalesce(max(${dayItems.position}), -1) + 1 from ${dayItems} where ${dayItems.createdFor} = ${key}) + ${index}`,
-          })),
-        )
-        .onConflictDoNothing({ target: [dayItems.templateItemId, dayItems.createdFor] })
-        .returning({ id: dayItems.id });
-      return stored.length;
-    },
+    insertMissing: (key, due) => insertMissingDayRows(db, key, due),
   };
 }
 

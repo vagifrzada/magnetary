@@ -1,9 +1,9 @@
 import type { DayItemView, DayView, TemplateCreate, TemplateDetailView } from '@board/shared';
 import { asc, eq } from 'drizzle-orm';
+import type { Pool } from 'pg';
 import type { Db } from '../src/db/client';
 import { dayItems } from '../src/modules/checklist/schema';
 import { assertTestDatabase } from './db-guard';
-import { testDatabaseUrl } from './global-setup';
 import type { loggedInAgent } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
@@ -41,6 +41,6 @@ export function storedRows(db: Db, date: string) {
 
 /** Forgets every stored day, as if nobody had read or changed a list yet; templates stay. */
 export async function forgetStoredDays(db: Db): Promise<void> {
-  assertTestDatabase(testDatabaseUrl());
+  assertTestDatabase(String((db as Db & { $client: Pool }).$client.options.connectionString));
   await db.delete(dayItems);
 }

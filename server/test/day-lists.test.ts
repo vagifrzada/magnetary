@@ -326,6 +326,40 @@ describe('a template changing on the day it is read', () => {
   });
 });
 
+describe('days that are already past', () => {
+  it('stays unfilled when a one-off to-do is added to it', async () => {
+    await addTemplate(agent, MORNING);
+    await forgetStoredDays(deps.db);
+    clock.advance(DAY);
+    await addOneOff(TEST_TODAY, 'Late note');
+    expect((await storedRows(deps.db, TEST_TODAY)).map((row) => row.text)).toEqual(['Late note']);
+    expect(await textsOn(TEST_TODAY)).toEqual(['Late note']);
+  });
+
+  it('stays unfilled when a template item is acted on, answering 404', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    clock.advance(2 * DAY);
+    const stretch = itemOf(morning, 'Stretch').id;
+    const ticked = await agent.patch(templateItemUrl(WEDNESDAY, stretch)).send({ done: true });
+    expect([ticked.status, ticked.body]).toEqual([404, { error: 'not_found' }]);
+    expect((await agent.delete(templateItemUrl(WEDNESDAY, stretch))).status).toBe(404);
+    expect(await storedRows(deps.db, WEDNESDAY)).toHaveLength(0);
+  });
+});
+
+describe('reading today again after the templates change', () => {
+  it('keeps the same rows when a template is renamed or switched off after today was read', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    const first = await itemsOn(agent, TEST_TODAY);
+
+    await agent.patch(`/api/checklist/templates/${morning.id}`).send({ name: 'Mornings' });
+    expect(await itemsOn(agent, TEST_TODAY)).toEqual(first);
+    await agent.patch(`/api/checklist/templates/${morning.id}`).send({ on: false });
+    expect(await itemsOn(agent, TEST_TODAY)).toEqual(first);
+    expect((await storedRows(deps.db, TEST_TODAY)).map((row) => row.id)).toEqual(first.map((item) => item.id));
+  });
+});
+
 describe('reordering a day', () => {
   it('reorders the day’s own to-dos, template ones included, and refuses a dropped one', async () => {
     await addTemplate(agent, MORNING);

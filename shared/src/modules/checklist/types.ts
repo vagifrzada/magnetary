@@ -20,6 +20,9 @@ export type DayView = {
   note: string;
 };
 
+/** What filling a day from a template answers: how many to-dos it added or brought back, and the day after. */
+export type FillResult = { added: number; day: DayView };
+
 export type TemplateView = {
   id: string;
   name: string;

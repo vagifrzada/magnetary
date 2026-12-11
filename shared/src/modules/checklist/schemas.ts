@@ -19,6 +19,7 @@ export type NoteBody = z.infer<typeof NoteBody>;
 export const TemplateName = z.string().trim().min(1).max(60);
 
 export const TemplateCreate = z.strictObject({
+  id: Uuid.optional(),
   name: TemplateName,
   schedule: DaySchedule,
   items: z.array(DayItemText),
@@ -30,11 +31,14 @@ export const TemplatePatch = z
   .partial();
 export type TemplatePatch = z.infer<typeof TemplatePatch>;
 
-export const TemplateItemCreate = z.strictObject({ text: DayItemText });
+export const TemplateItemCreate = z.strictObject({ id: Uuid.optional(), text: DayItemText });
 export type TemplateItemCreate = z.infer<typeof TemplateItemCreate>;
 
 export const TemplateItemPatch = z.strictObject({ text: DayItemText, archived: z.boolean() }).partial();
 export type TemplateItemPatch = z.infer<typeof TemplateItemPatch>;
+
+export const FillBody = z.strictObject({ templateId: Uuid });
+export type FillBody = z.infer<typeof FillBody>;
 
 export const TemplatesQuery = z.object({ all: z.literal('1').optional() });
 export type TemplatesQuery = z.infer<typeof TemplatesQuery>;
