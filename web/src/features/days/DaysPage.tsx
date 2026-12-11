@@ -283,7 +283,7 @@ function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMoti
       <div
         role="group"
         aria-label={item.text}
-        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 shadow-sm not-focus-within:sr-only"
+        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
       >
         <MoveButton
           label="Move up"

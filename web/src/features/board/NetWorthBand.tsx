@@ -8,18 +8,9 @@ type NetWorthBandProps = {
   currency: DisplayCurrency;
 };
 
-/*
- * The band runs edge to edge under the top bar on a phone and becomes a rounded panel on wider
- * screens. Its hem is the carpet row of the limit bars, so the two read as one weave.
- */
+/* The band runs edge to edge under the top bar on a phone and becomes a rounded panel on wider screens. */
 const BAND =
   'relative -mx-4 -mt-4 overflow-hidden bg-teal px-6 pt-6 pb-8 text-white sm:mx-0 sm:mt-0 sm:rounded-3xl';
-
-function Hem() {
-  return (
-    <span aria-hidden="true" className="woven absolute inset-x-0 bottom-0 h-2.5 bg-mist/30" />
-  );
-}
 
 /** Net worth across every account, with this month's change and the banks and crypto parts. */
 export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
@@ -66,7 +57,6 @@ export function NetWorthBand({ netWorth, currency }: NetWorthBandProps) {
           />
         </span>
       </p>
-      <Hem />
     </section>
   );
 }
@@ -90,7 +80,6 @@ export function NetWorthBandSkeleton() {
       <div className="h-3.5 w-20 rounded-full bg-mist/15" />
       <div className="mt-3 h-10 w-60 max-w-full rounded-lg bg-mist/15" />
       <div className="mt-6 h-3.5 w-52 rounded-full bg-mist/15" />
-      <Hem />
     </div>
   );
 }

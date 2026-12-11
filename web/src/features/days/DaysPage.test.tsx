@@ -577,6 +577,16 @@ describe('DaysPage: order', () => {
     expect(order()).toEqual(['Renew domain', 'Gym', 'Call supplier', 'Pack parcels']);
   });
 
+  it('has no drop shadow on the Move buttons tray', async () => {
+    const server = dayServer(day('2026-12-07', OWN));
+    mockApi({ [dayUrl('2026-12-07')]: server.route });
+    renderDays('/days?date=2026-12-07');
+    await screen.findByRole('checkbox', { name: 'Call supplier' });
+
+    const group = screen.getByRole('group', { name: 'Call supplier' });
+    expect(group.className).not.toMatch(/shadow/);
+  });
+
   it('moves an item up with its Move up button', async () => {
     const user = userEvent.setup();
     const server = dayServer(day('2026-12-07', OWN));
