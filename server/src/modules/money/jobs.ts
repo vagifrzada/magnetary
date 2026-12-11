@@ -1,5 +1,5 @@
 import { eq } from 'drizzle-orm';
-import { withTimeout } from '../../jobs';
+import { withTimeout } from '../../fetch';
 import type { JobSpec, ModuleDeps } from '../types';
 import { loadRateBook, syncRates } from './fx/store';
 import { takeSnapshot } from './networth/snapshot';

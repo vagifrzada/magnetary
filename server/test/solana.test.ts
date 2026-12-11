@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createLimiter, type Limiter } from '../src/crypto/http';
-import { createSolanaProvider, heliusParse, solanaLedger } from '../src/crypto/solana';
-import { MissingKeyError, ProviderError } from '../src/crypto/types';
+import { createLimiter, type Limiter } from '../src/modules/crypto/http';
+import { createSolanaProvider, heliusParse, solanaLedger } from '../src/modules/crypto/solana';
+import { MissingKeyError, ProviderError } from '../src/modules/crypto/types';
 
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';

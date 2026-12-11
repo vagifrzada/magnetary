@@ -109,12 +109,12 @@ export const SPAM_TOKEN: TokenView = {
 export const TOKENS = [SOL_TOKEN, USDC_TOKEN, SPAM_TOKEN];
 
 export const URLS = {
-  list: (currency: DisplayCurrency = 'USD') => `GET /api/wallets?currency=${currency}`,
-  detail: (id: string, currency: DisplayCurrency = 'USD') => `GET /api/wallets/${id}?currency=${currency}`,
-  create: 'POST /api/wallets',
-  patch: (id: string) => `PATCH /api/wallets/${id}`,
-  refresh: (id: string) => `POST /api/wallets/${id}/refresh`,
-  tokenModes: 'PUT /api/token-modes',
+  list: (currency: DisplayCurrency = 'USD') => `GET /api/crypto/wallets?currency=${currency}`,
+  detail: (id: string, currency: DisplayCurrency = 'USD') => `GET /api/crypto/wallets/${id}?currency=${currency}`,
+  create: 'POST /api/crypto/wallets',
+  patch: (id: string) => `PATCH /api/crypto/wallets/${id}`,
+  refresh: (id: string) => `POST /api/crypto/wallets/${id}/refresh`,
+  tokenModes: 'PUT /api/crypto/token-modes',
 } as const;
 
 function inCurrency(wallet: WalletView, currency: DisplayCurrency): WalletView {

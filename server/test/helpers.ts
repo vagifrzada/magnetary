@@ -9,7 +9,9 @@ import { fixedClock } from '../src/clock';
 import { createDb, type Db } from '../src/db/client';
 import * as schema from '../src/db/schema';
 import { serverModules } from '../src/modules';
+import { createCryptoModule } from '../src/modules/crypto';
 import { moduleDepsOf, seedModules } from '../src/modules/runtime';
+import type { ServerModule } from '../src/modules/types';
 import { assertTestDatabase } from './db-guard';
 import { testDatabaseUrl } from './global-setup';
 
@@ -45,6 +47,23 @@ export async function testDeps(overrides: Partial<AppDeps> = {}): Promise<AppDep
     env: {},
     ...overrides,
   };
+}
+
+const inertQueue = { enqueue: () => {}, enqueueAll: () => {} };
+const inertPrices = {
+  current: async () => new Map<string, number>(),
+  historical: async () => new Map<string, number>(),
+};
+
+/**
+ * The real registry, with the crypto module's queue and price client swapped for ones that do nothing, so no test
+ * starts a real sync. A test that wants to see the queue passes its own.
+ */
+export function testModules(
+  overrides: { crypto?: Parameters<typeof createCryptoModule>[0] } = {},
+): readonly ServerModule[] {
+  const crypto = createCryptoModule(overrides.crypto ?? { queue: inertQueue, prices: inertPrices });
+  return serverModules.map((module) => (module.id === crypto.id ? crypto : module));
 }
 
 /** What a fresh install holds: every module's defaults, in registry order. */

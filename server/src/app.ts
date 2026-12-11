@@ -10,7 +10,6 @@ import { errorHandler, HttpError } from './errors';
 import { serverModules } from './modules';
 import { assertModules, moduleDepsOf, mountModules } from './modules/runtime';
 import type { ModuleEnv, ServerModule } from './modules/types';
-import { walletsRouter } from './wallets/routes';
 
 export type AppDeps = {
   db: Db;
@@ -19,8 +18,6 @@ export type AppDeps = {
   env: ModuleEnv;
   passwordHash: string;
   secureCookies: boolean;
-  /** Queues a wallet for syncing; the server entry point wires it, tests leave it out. */
-  enqueueSync?: (walletId: string) => void;
 };
 
 export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serverModules): express.Express {
@@ -43,7 +40,6 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
   // Everything else under /api needs a session.
   app.use('/api', requireAuth(deps));
   app.use('/api/board', boardRouter(deps));
-  app.use('/api', walletsRouter(deps));
   mountModules(app, moduleDepsOf(deps, modules));
   app.use('/api', () => {
     throw new HttpError(404, 'not_found');

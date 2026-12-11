@@ -1,8 +1,8 @@
 import { CHAIN_NAMES, NATIVE_SYMBOL, NATIVE_TOKEN, type Chain, type EvmChain } from '@board/shared';
 import { and, eq, inArray } from 'drizzle-orm';
-import type { Db } from '../db/client';
-import { tokenMeta } from '../db/schema';
+import type { Db } from '../../db/client';
 import { fetchJson, type Limiter } from './http';
+import { tokenMeta } from './schema';
 import { MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer, type Holding } from './types';
 
 const MISSING_KEY = 'Add ALCHEMY_API_KEY to .env to sync Ethereum wallets.';

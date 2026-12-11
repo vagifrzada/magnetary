@@ -184,7 +184,7 @@ describe('QuickAddSheet', () => {
   });
 
   describe('wallets', () => {
-    const WALLETS = 'GET /api/wallets?currency=USD';
+    const WALLETS = 'GET /api/crypto/wallets?currency=USD';
     const options = (select: HTMLElement) =>
       within(select)
         .getAllByRole('option')

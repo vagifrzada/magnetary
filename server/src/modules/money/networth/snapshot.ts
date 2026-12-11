@@ -1,5 +1,5 @@
 import type { Db } from '../../../db/client';
-import { cryptoUsdMinor } from '../../../wallets/service';
+import { cryptoUsdMinor } from '../../crypto/public';
 import { activeAccountViews } from '../accounts/service';
 import type { RateBook } from '../fx/ratebook';
 import { networthSnapshots } from '../schema';

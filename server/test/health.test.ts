@@ -3,10 +3,10 @@ import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock, systemClock } from '../src/clock';
 import { createDb } from '../src/db/client';
-import { testDeps } from './helpers';
+import { testDeps, testModules } from './helpers';
 
 it('GET /api/health reports the database is reachable', async () => {
-  const res = await request(createApp(await testDeps())).get('/api/health');
+  const res = await request(createApp(await testDeps(), testModules())).get('/api/health');
   expect(res.status).toBe(200);
   expect(res.body).toEqual({ ok: true, db: true });
 });
@@ -14,7 +14,7 @@ it('GET /api/health reports the database is reachable', async () => {
 it('GET /api/health answers 503 when the database is unreachable', async () => {
   const { db, pool } = createDb('postgres://board:board@127.0.0.1:1/nowhere');
   try {
-    const res = await request(createApp(await testDeps({ db }))).get('/api/health');
+    const res = await request(createApp(await testDeps({ db }), testModules())).get('/api/health');
     expect(res.status).toBe(503);
     expect(res.body).toEqual({ ok: false, db: false });
   } finally {

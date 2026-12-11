@@ -204,11 +204,13 @@ describe('the real registry', () => {
 
 describe('module boundaries', () => {
   // A module file may import another module only through its public file (and schema.ts files may import each other's
-  // schema.ts for foreign keys). A deliberate exception is recorded here, with the reason.
-  const ALLOWED_CROSS_IMPORTS: { from: string; to: string; why: string }[] = [];
-
-  const srcDir = fileURLToPath(new URL('../src', import.meta.url));
-  const modulesDir = join(srcDir, 'modules');
+  // schema.ts for foreign keys). A deliberate exception is recorded here, with the reason. An entry is
+  // { from: '<module id>', to: '<module id>/<file>' without .ts, why: '<reason>' } and lets every file of `from`
+  // import `to`, for example { from: 'crypto', to: 'money/schema', why: '…' }.
+  type CrossImport = { from: string; to: string; why: string };
+  const ALLOWED_CROSS_IMPORTS: CrossImport[] = [
+    { from: 'crypto', to: 'money/schema', why: 'a wallet is an accounts row of type wallet' },
+  ];
 
   const tsFiles = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
@@ -220,7 +222,9 @@ describe('module boundaries', () => {
   const importsOf = (source: string): string[] =>
     [...source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.[^']*)'/g)].map((match) => match[1]!);
 
-  const violations = (): string[] => {
+  /** What the files under `<srcDir>/modules` import that the module rules forbid, as `<file> imports <target>`. */
+  const violationsIn = (srcDir: string, allowed: readonly CrossImport[]): string[] => {
+    const modulesDir = join(srcDir, 'modules');
     const found: string[] = [];
     const moduleDirs = readdirSync(modulesDir).filter((name) => statSync(join(modulesDir, name)).isDirectory());
     for (const a of moduleDirs) {
@@ -228,14 +232,13 @@ describe('module boundaries', () => {
         const from = relative(modulesDir, file).split(sep).join('/');
         for (const specifier of importsOf(readFileSync(file, 'utf8'))) {
           const target = resolve(dirname(file), specifier).replace(/\.ts$/, '');
-          const to = relative(srcDir, target).split(sep).join('/');
-          if (ALLOWED_CROSS_IMPORTS.some((allowed) => allowed.from === from && allowed.to === to)) continue;
-          if (to === 'db/schema') {
+          const to = relative(modulesDir, target).split(sep).join('/');
+          if (allowed.some((entry) => entry.from === a && entry.to === to)) continue;
+          if (to === '../db/schema') {
             found.push(`${from} imports src/db/schema`);
             continue;
           }
-          const inside = to.startsWith('modules/') ? to.slice('modules/'.length).split('/') : [];
-          const [b, ...rest] = inside;
+          const [b, ...rest] = to.startsWith('..') ? [] : to.split('/');
           if (!b || b === a || !moduleDirs.includes(b)) continue;
           const path = rest.join('/');
           if (path === 'public' || (path === 'schema' && from === `${a}/schema.ts`)) continue;
@@ -243,10 +246,36 @@ describe('module boundaries', () => {
         }
       }
     }
-    return found;
+    return found.sort();
   };
 
+  const realSrc = fileURLToPath(new URL('../src', import.meta.url));
+  const fixtureSrc = fileURLToPath(new URL('./fixtures/module-boundaries', import.meta.url));
+
   it('keeps modules apart: a module file imports another module only through its public file', () => {
-    expect(violations()).toEqual([]);
+    expect(violationsIn(realSrc, ALLOWED_CROSS_IMPORTS)).toEqual([]);
+  });
+
+  it('records why each exception exists', () => {
+    for (const entry of ALLOWED_CROSS_IMPORTS) expect(entry.why.length).toBeGreaterThan(0);
+  });
+
+  it('reports every kind of disallowed import in the fixture tree, and accepts a public import and a schema link', () => {
+    expect(violationsIn(fixtureSrc, [])).toEqual([
+      'alpha/aggregate-schema.ts imports src/db/schema',
+      'alpha/dynamic.ts imports beta/internal',
+      'alpha/internal-file.ts imports beta/internal',
+      'alpha/module-index.ts imports beta',
+      'alpha/schema-from-routes.ts imports beta/schema',
+    ]);
+  });
+
+  it('lets a recorded exception through and nothing else', () => {
+    const allowed = [{ from: 'alpha', to: 'beta/internal', why: 'a test' }];
+    expect(violationsIn(fixtureSrc, allowed)).toEqual([
+      'alpha/aggregate-schema.ts imports src/db/schema',
+      'alpha/module-index.ts imports beta',
+      'alpha/schema-from-routes.ts imports beta/schema',
+    ]);
   });
 });

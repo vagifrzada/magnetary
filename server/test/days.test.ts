@@ -4,7 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app';
 import { dayNotes } from '../src/db/schema';
-import { loggedInAgent, resetDb, testDeps } from './helpers';
+import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 type DayBody = {
@@ -20,7 +20,7 @@ let agent: Agent;
 beforeEach(async () => {
   deps = await testDeps();
   await resetDb(deps.db);
-  app = createApp(deps);
+  app = createApp(deps, testModules());
   agent = await loggedInAgent(app);
 });
 

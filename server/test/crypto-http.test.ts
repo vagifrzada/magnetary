@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createLimiter, fetchJson } from '../src/crypto/http';
-import { ProviderError } from '../src/crypto/types';
+import { createLimiter, fetchJson } from '../src/modules/crypto/http';
+import { ProviderError } from '../src/modules/crypto/types';
 
 const URL_WITH_KEY = 'https://x.test/v2/SECRET?api-key=SECRET';
 

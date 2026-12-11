@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { roiOf, type RoiEntry } from '../src/wallets/roi';
+import { roiOf, type RoiEntry } from '../src/modules/crypto/roi';
 
 const e = (o: Partial<RoiEntry>): RoiEntry => ({ direction: 'in', usdMinor: 0, hidden: false, ...o });
 

@@ -43,7 +43,7 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
     queryKey: [...queryKeys.wallets, currency],
     queryFn: async (): Promise<WalletsList> => ({
       currency,
-      wallets: await api<WalletView[]>(`/api/wallets?currency=${currency}`),
+      wallets: await api<WalletView[]>(`/api/crypto/wallets?currency=${currency}`),
     }),
     enabled,
     // The values roll over to the other currency instead of blanking.
@@ -65,7 +65,7 @@ export function useWallet(id: string) {
     queryKey: [...queryKeys.wallet(id), currency],
     queryFn: async (): Promise<WalletDetail> => ({
       currency,
-      ...(await api<WalletDetailView>(`/api/wallets/${id}?currency=${currency}`)),
+      ...(await api<WalletDetailView>(`/api/crypto/wallets/${id}?currency=${currency}`)),
     }),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
     refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
@@ -84,7 +84,7 @@ function reloadWallets(client: QueryClient): void {
 export function useAddWallet() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: WalletCreate) => api<WalletView>('/api/wallets', { method: 'POST', body }),
+    mutationFn: (body: WalletCreate) => api<WalletView>('/api/crypto/wallets', { method: 'POST', body }),
     onSuccess: () => reloadWallets(client),
   });
 }
@@ -92,7 +92,7 @@ export function useAddWallet() {
 export function useRefreshWallet() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api<WalletView>(`/api/wallets/${id}/refresh`, { method: 'POST' }),
+    mutationFn: (id: string) => api<WalletView>(`/api/crypto/wallets/${id}/refresh`, { method: 'POST' }),
     onSuccess: () => reloadWallets(client),
   });
 }
@@ -102,7 +102,7 @@ export function usePatchWallet() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: WalletPatch }) =>
-      api<WalletView>(`/api/wallets/${id}`, { method: 'PATCH', body: patch }),
+      api<WalletView>(`/api/crypto/wallets/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: () => reloadWallets(client),
   });
 }
@@ -111,7 +111,7 @@ export function usePatchWallet() {
 export function useTokenMode() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TokenModePut) => api<void>('/api/token-modes', { method: 'PUT', body }),
+    mutationFn: (body: TokenModePut) => api<void>('/api/crypto/token-modes', { method: 'PUT', body }),
     onSuccess: () => reloadWallets(client),
   });
 }

@@ -73,8 +73,8 @@ ALCHEMY_API_KEY=...
 ```
 
 The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Adding another Ethereum-style
-chain later means adding it to `EVM_CHAINS` in `shared/src/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
-`ALCHEMY_SLUG` in `server/src/crypto/evm.ts` and to the price prefixes in `server/src/crypto/prices.ts`; giving the
+chain later means adding it to `EVM_CHAINS` in `shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
+`ALCHEMY_SLUG` in `server/src/modules/crypto/evm.ts` and to the price prefixes in `server/src/modules/crypto/prices.ts`; giving the
 add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
 `docs/superpowers/research/2026-12-10-crypto-data-sources.md` has the Alchemy names and the free-tier gaps of each chain
 (no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).

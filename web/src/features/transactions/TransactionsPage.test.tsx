@@ -280,7 +280,7 @@ describe('TransactionsPage', () => {
             GROCERIES_TODAY,
             transaction({ accountId: SOL_WALLET.id, kind: 'income', currency: 'USD', categoryId: SALARY.id }),
           ],
-          { 'GET /api/wallets?currency=USD': missingRates },
+          { 'GET /api/crypto/wallets?currency=USD': missingRates },
         ),
       );
       renderPage();

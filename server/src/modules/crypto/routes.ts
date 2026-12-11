@@ -12,10 +12,12 @@ import {
 import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
-import type { AppDeps } from '../app';
-import { accounts, tokenModes, walletChains, wallets } from '../db/schema';
-import { HttpError, isUniqueViolation } from '../errors';
-import { loadRateBook } from '../modules/money/public';
+import { HttpError, isUniqueViolation } from '../../errors';
+import { loadRateBook } from '../money/public';
+import { accounts } from '../money/schema';
+import type { ModuleDeps } from '../types';
+import type { SyncQueueLike } from './runtime';
+import { tokenModes, walletChains, wallets } from './schema';
 import { walletDetail, walletViews } from './service';
 
 const IdParam = z.uuid();
@@ -31,8 +33,8 @@ function refuseSecrets(body: unknown) {
     if (typeof text === 'string' && containsSecret(text)) throw new HttpError(400, 'looks_like_secret', SECRET_MESSAGE);
 }
 
-/** Mounted at /api; owns /wallets and /token-modes. */
-export function walletsRouter(deps: AppDeps): Router {
+/** Mounted at /api/crypto; owns /wallets and /token-modes. A new or refreshed wallet is handed to `queue`. */
+export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enqueue'>): Router {
   const { db, clock } = deps;
   const router = Router();
 
@@ -73,7 +75,7 @@ export function walletsRouter(deps: AppDeps): Router {
       if (isUniqueViolation(error)) throw new HttpError(409, 'wallet_exists', 'That wallet is already on the board.');
       throw error;
     }
-    deps.enqueueSync?.(id);
+    queue.enqueue(id);
     res.status(201).json(await viewOf(id, currency));
   });
 
@@ -82,7 +84,7 @@ export function walletsRouter(deps: AppDeps): Router {
     res.json(await walletDetail(db, IdParam.parse(req.params.id), await loadRateBook(db), currency, clock.today()));
   });
 
-  // A wallet is renamed and archived here, never through /api/accounts, so the account name and the label stay equal.
+  // A wallet is renamed and archived here, never through /api/money/accounts, so the account name and the label stay equal.
   router.patch('/wallets/:id', async (req, res) => {
     const id = IdParam.parse(req.params.id);
     refuseSecrets(req.body);
@@ -111,7 +113,7 @@ export function walletsRouter(deps: AppDeps): Router {
       .update(walletChains)
       .set({ status: 'queued' })
       .where(and(eq(walletChains.walletId, id), ne(walletChains.status, 'syncing')));
-    deps.enqueueSync?.(id);
+    queue.enqueue(id);
     res.status(202).json(await viewOf(id, currency));
   });
 

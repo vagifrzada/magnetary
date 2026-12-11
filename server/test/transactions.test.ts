@@ -7,15 +7,15 @@ import { createApp } from '../src/app';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
 import { getUnrecordedId } from '../src/modules/money/seed';
 import { insertTransaction } from '../src/modules/money/transactions/service';
-import { cryptoUsdMinor } from '../src/wallets/service';
-import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
+import { cryptoUsdMinor } from '../src/modules/crypto/service';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps);
+  const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -1168,7 +1168,7 @@ describe('wallet accounts', () => {
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ accountId: walletId, kind: 'income', amountMinor: 25000, currency: 'USD' });
     expect(await cryptoUsdMinor(ctx.deps.db)).toBe(10000);
-    expect((await ctx.agent.get(`/api/wallets/${walletId}`)).body.wallet.valueMinor).toBe(10000);
+    expect((await ctx.agent.get(`/api/crypto/wallets/${walletId}`)).body.wallet.valueMinor).toBe(10000);
   });
 
   it('lets an income on a wallet be edited and deleted, and an archived wallet refuses new income', async () => {
@@ -1238,7 +1238,7 @@ describe('authentication', () => {
 
   it.each(routes)('answers 401 to %s %s without a session', async (verb, path) => {
     const deps = await testDeps();
-    const app = createApp(deps);
+    const app = createApp(deps, testModules());
     const agent = request(app) as unknown as Record<string, (path: string) => request.Test>;
     const res = await agent[verb]!(path).send({});
     expect(res.status).toBe(401);

@@ -1,9 +1,10 @@
 import { CHAINS, type Chain } from '@board/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { Clock } from '../clock';
-import type { Db } from '../db/client';
-import { accounts, tokenMeta, walletChains, walletTokens, walletTransfers, wallets } from '../db/schema';
+import type { Clock } from '../../clock';
+import type { Db } from '../../db/client';
+import { accounts } from '../money/schema';
 import { priceId, type PriceClient } from './prices';
+import { tokenMeta, walletChains, walletTokens, walletTransfers, wallets } from './schema';
 import { MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer } from './types';
 import { usdMinorOf } from './units';
 

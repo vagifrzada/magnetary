@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rawToDecimal, usdMinorOf } from '../src/crypto/units';
+import { rawToDecimal, usdMinorOf } from '../src/modules/crypto/units';
 
 describe('rawToDecimal', () => {
   it('formats raw amounts without trailing zeros or an exponent', () => {

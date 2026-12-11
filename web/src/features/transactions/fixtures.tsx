@@ -141,8 +141,8 @@ export const URLS = {
 /** The wallets the transactions page names its rows with, in both currencies. */
 export function walletRoutes(wallets: WalletView[]): Record<string, Route> {
   return {
-    'GET /api/wallets?currency=USD': jsonResponse(200, wallets),
-    'GET /api/wallets?currency=AZN': jsonResponse(200, wallets),
+    'GET /api/crypto/wallets?currency=USD': jsonResponse(200, wallets),
+    'GET /api/crypto/wallets?currency=AZN': jsonResponse(200, wallets),
   };
 }
 
@@ -151,7 +151,7 @@ export function quickAddRoutes(overrides: Record<string, Route> = {}): Record<st
   return {
     [URLS.accounts]: jsonResponse(200, ACCOUNTS),
     [URLS.categories]: jsonResponse(200, CATEGORIES),
-    'GET /api/wallets?currency=USD': jsonResponse(200, []),
+    'GET /api/crypto/wallets?currency=USD': jsonResponse(200, []),
     ...overrides,
   };
 }

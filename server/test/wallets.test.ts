@@ -4,8 +4,8 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, fxRates, tokenModes, walletChains, walletTransfers, wallets } from '../src/db/schema';
-import { cryptoUsdMinor } from '../src/wallets/service';
-import { loggedInAgent, resetDb, testDeps, TEST_TODAY } from './helpers';
+import { cryptoUsdMinor } from '../src/modules/crypto/service';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
 import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -13,8 +13,8 @@ const EXISTS_MESSAGE = 'That wallet is already on the board.';
 
 async function setup() {
   const enqueueSync = vi.fn<(walletId: string) => void>();
-  const deps = await testDeps({ enqueueSync });
-  const app = createApp(deps);
+  const deps = await testDeps();
+  const app = createApp(deps, testModules({ crypto: { queue: { enqueue: enqueueSync, enqueueAll: vi.fn() } } }));
   return { deps, app, agent: await loggedInAgent(app), enqueueSync };
 }
 
@@ -48,11 +48,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('POST /api/wallets', () => {
+describe('POST /api/crypto/wallets', () => {
   it('adds a Solana wallet with one queued chain, an account of its own and a sync request', async () => {
     const ctx = await setup();
     const res = await ctx.agent
-      .post('/api/wallets')
+      .post('/api/crypto/wallets')
       .send({ label: ' Phantom ', family: 'solana', address: SOL_ADDRESS });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
@@ -83,7 +83,7 @@ describe('POST /api/wallets', () => {
   it('adds an Ethereum wallet under the lowercased address with a queued Ethereum chain', async () => {
     const ctx = await setup();
     const res = await ctx.agent
-      .post('/api/wallets')
+      .post('/api/crypto/wallets')
       .send({ label: 'Metamask', family: 'evm', address: ETH_ADDRESS.toUpperCase().replace('0X', '0x') });
     expect(res.status).toBe(201);
     expect(res.body.address).toBe(ETH_ADDRESS);
@@ -93,9 +93,9 @@ describe('POST /api/wallets', () => {
     expect(ctx.enqueueSync).toHaveBeenCalledWith(res.body.id);
   });
 
-  it('adds a wallet when no sync hook is wired', async () => {
-    const agent = await loggedInAgent(createApp(await testDeps()));
-    const res = await agent.post('/api/wallets').send({ label: 'A', family: 'solana', address: SOL_ADDRESS });
+  it('adds a wallet with the inert queue the test registry uses', async () => {
+    const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
+    const res = await agent.post('/api/crypto/wallets').send({ label: 'A', family: 'solana', address: SOL_ADDRESS });
     expect(res.status).toBe(201);
     expect(res.body.chains[0].status).toBe('queued');
   });
@@ -103,9 +103,9 @@ describe('POST /api/wallets', () => {
   it('answers 409 wallet_exists for the same address again, however its case is written', async () => {
     const ctx = await setup();
     const body = { label: 'Metamask', family: 'evm', address: ETH_ADDRESS };
-    expect((await ctx.agent.post('/api/wallets').send(body)).status).toBe(201);
+    expect((await ctx.agent.post('/api/crypto/wallets').send(body)).status).toBe(201);
     const again = await ctx.agent
-      .post('/api/wallets')
+      .post('/api/crypto/wallets')
       .send({ ...body, label: 'Copy', address: `0x${ETH_ADDRESS.slice(2).toUpperCase()}` });
     expect(again.status).toBe(409);
     expect(again.body).toEqual({ error: 'wallet_exists', details: EXISTS_MESSAGE });
@@ -117,7 +117,7 @@ describe('POST /api/wallets', () => {
     const ctx = await setup();
     await seedWallet(ctx.deps.db, { family: 'solana', address: SOL_ADDRESS });
     const res = await ctx.agent
-      .post('/api/wallets')
+      .post('/api/crypto/wallets')
       .send({ label: 'Again', family: 'solana', address: ` ${SOL_ADDRESS} ` });
     expect(res.status).toBe(409);
   });
@@ -131,7 +131,7 @@ describe('POST /api/wallets', () => {
       { label: 'x', family: 'solana', address: SOL_ADDRESS, chains: ['solana'] },
       { label: 'x', family: 'bitcoin', address: SOL_ADDRESS },
     ]) {
-      const res = await ctx.agent.post('/api/wallets').send(body);
+      const res = await ctx.agent.post('/api/crypto/wallets').send(body);
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('validation');
     }
@@ -155,7 +155,7 @@ describe('POST /api/wallets', () => {
         vi.spyOn(console, method).mockImplementation(() => {}),
       );
       const ctx = await setup();
-      const res = await ctx.agent.post('/api/wallets').send({ label: PHRASE, family: 'solana', address: SOL_ADDRESS });
+      const res = await ctx.agent.post('/api/crypto/wallets').send({ label: PHRASE, family: 'solana', address: SOL_ADDRESS });
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
       expectNothingSeen(
@@ -175,7 +175,7 @@ describe('POST /api/wallets', () => {
       );
       const ctx = await setup();
       const id = await seedWallet(ctx.deps.db, { label: 'Old' });
-      const res = await ctx.agent.patch(`/api/wallets/${id}`).send({ label: PHRASE });
+      const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ label: PHRASE });
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
       expectNothingSeen(
@@ -224,7 +224,7 @@ describe('POST /api/wallets', () => {
           vi.spyOn(console, method).mockImplementation(() => {}),
         );
         const ctx = await setup();
-        const res = await ctx.agent.post('/api/wallets').send(body);
+        const res = await ctx.agent.post('/api/crypto/wallets').send(body);
         expect(res.status).toBe(400);
         expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
 
@@ -240,7 +240,7 @@ describe('POST /api/wallets', () => {
   });
 });
 
-describe('GET /api/wallets', () => {
+describe('GET /api/crypto/wallets', () => {
   it('lists active wallets by label, then archived ones, with the value in the requested currency', async () => {
     const ctx = await setup();
     const { db } = ctx.deps;
@@ -252,11 +252,11 @@ describe('GET /api/wallets', () => {
     await seedWallet(db, { label: 'Old', family: 'evm', address: ETH_ADDRESS, archived: true });
     await seedWallet(db, { label: 'Alpha', address: 'So11111111111111111111111111111111111111112' });
 
-    const usd = await ctx.agent.get('/api/wallets');
+    const usd = await ctx.agent.get('/api/crypto/wallets');
     expect(usd.status).toBe(200);
     expect(usd.body.map((w: { label: string }) => w.label)).toEqual(['Alpha', 'Zed', 'Old']);
     expect(usd.body.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 10000, 0]);
-    const azn = await ctx.agent.get('/api/wallets?currency=AZN');
+    const azn = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
     expect(azn.body.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 17000, 0]);
   });
 
@@ -264,7 +264,7 @@ describe('GET /api/wallets', () => {
     const ctx = await setup();
     await ctx.deps.db.delete(fxRates);
     const id = await seedWallet(ctx.deps.db);
-    const empty = await ctx.agent.get('/api/wallets?currency=AZN');
+    const empty = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
     expect(empty.status).toBe(200);
     expect(empty.body[0].valueMinor).toBe(0);
 
@@ -274,20 +274,20 @@ describe('GET /api/wallets', () => {
       address: ETH_ADDRESS,
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 100 }],
     });
-    const funded = await ctx.agent.get('/api/wallets?currency=AZN');
+    const funded = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
     expect(funded.status).toBe(503);
     expect(funded.body.error).toBe('rates_missing');
-    expect((await ctx.agent.get(`/api/wallets/${id}?currency=AZN`)).status).toBe(200);
+    expect((await ctx.agent.get(`/api/crypto/wallets/${id}?currency=AZN`)).status).toBe(200);
   });
 
   it('answers 400 for an unknown currency and 401 without a session', async () => {
     const ctx = await setup();
-    expect((await ctx.agent.get('/api/wallets?currency=EUR')).status).toBe(400);
-    expect((await request(ctx.app).get('/api/wallets')).status).toBe(401);
+    expect((await ctx.agent.get('/api/crypto/wallets?currency=EUR')).status).toBe(400);
+    expect((await request(ctx.app).get('/api/crypto/wallets')).status).toBe(401);
   });
 });
 
-describe('GET /api/wallets/:id', () => {
+describe('GET /api/crypto/wallets/:id', () => {
   async function detailSetup() {
     const ctx = await setup();
     const { db } = ctx.deps;
@@ -312,7 +312,7 @@ describe('GET /api/wallets/:id', () => {
 
   it('values only the visible tokens, counts the hidden ones and lists every token in order', async () => {
     const { ctx, id } = await detailSetup();
-    const res = await ctx.agent.get(`/api/wallets/${id}`);
+    const res = await ctx.agent.get(`/api/crypto/wallets/${id}`);
     expect(res.status).toBe(200);
     expect(res.body.wallet).toMatchObject({ id, valueMinor: 10000, hiddenCount: 2 });
     expect(res.body.wallet.chains).toEqual([
@@ -368,14 +368,14 @@ describe('GET /api/wallets/:id', () => {
 
   it('works out the ROI from priced transfers of tokens that are not hidden by hand', async () => {
     const { ctx, id } = await detailSetup();
-    const { body } = await ctx.agent.get(`/api/wallets/${id}`);
+    const { body } = await ctx.agent.get(`/api/crypto/wallets/${id}`);
     // $100 in, $20 out, now worth $100: netIn $80, ROI $20 on $100 in.
     expect(body.wallet.roi).toEqual({ inMinor: 10000, netInMinor: 8000, roiMinor: 2000, roiPct: 0.2 });
   });
 
   it('converts the value, the tokens and the ROI money to AZN at 1.7', async () => {
     const { ctx, id } = await detailSetup();
-    const { body } = await ctx.agent.get(`/api/wallets/${id}?currency=AZN`);
+    const { body } = await ctx.agent.get(`/api/crypto/wallets/${id}?currency=AZN`);
     expect(body.wallet.valueMinor).toBe(17000);
     expect(body.wallet.roi).toEqual({ inMinor: 17000, netInMinor: 13600, roiMinor: 3400, roiPct: 0.2 });
     expect(body.tokens.map((t: { valueMinor: number | null }) => t.valueMinor)).toEqual([17000, null, 8500, null]);
@@ -384,24 +384,24 @@ describe('GET /api/wallets/:id', () => {
   it('has no ROI percentage and no tokens for a wallet nothing has arrived in', async () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db);
-    const { body } = await ctx.agent.get(`/api/wallets/${id}`);
+    const { body } = await ctx.agent.get(`/api/crypto/wallets/${id}`);
     expect(body.wallet.roi).toEqual({ inMinor: 0, netInMinor: 0, roiMinor: 0, roiPct: null });
     expect(body.tokens).toEqual([]);
   });
 
   it('answers 404 for an unknown wallet and for an account that is not a wallet', async () => {
     const ctx = await setup();
-    expect((await ctx.agent.get(`/api/wallets/${MISSING_ID}`)).status).toBe(404);
+    expect((await ctx.agent.get(`/api/crypto/wallets/${MISSING_ID}`)).status).toBe(404);
     const [bank] = await ctx.deps.db
       .insert(accounts)
       .values({ name: 'Bank', type: 'bank', currency: 'AZN', openingBalanceMinor: 0, openedOn: TEST_TODAY })
       .returning();
-    expect((await ctx.agent.get(`/api/wallets/${bank!.id}`)).status).toBe(404);
-    expect((await ctx.agent.get('/api/wallets/not-a-uuid')).status).toBe(400);
+    expect((await ctx.agent.get(`/api/crypto/wallets/${bank!.id}`)).status).toBe(404);
+    expect((await ctx.agent.get('/api/crypto/wallets/not-a-uuid')).status).toBe(400);
   });
 });
 
-describe('PUT /api/token-modes', () => {
+describe('PUT /api/crypto/token-modes', () => {
   it('applies to every wallet that holds the token on the chain', async () => {
     const ctx = await setup();
     const { db } = ctx.deps;
@@ -413,10 +413,10 @@ describe('PUT /api/token-modes', () => {
       tokens,
     });
 
-    const hide = await ctx.agent.put('/api/token-modes').send({ chain: 'solana', token: 'usdc', mode: 'hidden' });
+    const hide = await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'solana', token: 'usdc', mode: 'hidden' });
     expect(hide.status).toBe(204);
     for (const id of [first, second]) {
-      const { body } = await ctx.agent.get(`/api/wallets/${id}`);
+      const { body } = await ctx.agent.get(`/api/crypto/wallets/${id}`);
       expect(body.wallet).toMatchObject({ valueMinor: 0, hiddenCount: 1 });
       expect(body.tokens[0]).toMatchObject({ mode: 'hidden', visible: false });
     }
@@ -424,7 +424,7 @@ describe('PUT /api/token-modes', () => {
 
   it('replaces a mode that is already set and removes it for auto', async () => {
     const ctx = await setup();
-    const put = (mode: string) => ctx.agent.put('/api/token-modes').send({ chain: 'ethereum', token: '0xabc', mode });
+    const put = (mode: string) => ctx.agent.put('/api/crypto/token-modes').send({ chain: 'ethereum', token: '0xabc', mode });
     await put('hidden');
     await put('shown');
     expect(await ctx.deps.db.select().from(tokenModes)).toEqual([{ chain: 'ethereum', token: '0xabc', mode: 'shown' }]);
@@ -435,20 +435,20 @@ describe('PUT /api/token-modes', () => {
 
   it('answers 400 for an unknown mode or chain', async () => {
     const ctx = await setup();
-    expect((await ctx.agent.put('/api/token-modes').send({ chain: 'solana', token: 'x', mode: 'pinned' })).status).toBe(
+    expect((await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'solana', token: 'x', mode: 'pinned' })).status).toBe(
       400,
     );
     expect(
-      (await ctx.agent.put('/api/token-modes').send({ chain: 'bitcoin', token: 'x', mode: 'hidden' })).status,
+      (await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'bitcoin', token: 'x', mode: 'hidden' })).status,
     ).toBe(400);
   });
 });
 
-describe('PATCH /api/wallets/:id', () => {
+describe('PATCH /api/crypto/wallets/:id', () => {
   it('renames the wallet and its account together', async () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db, { label: 'Old' });
-    const res = await ctx.agent.patch(`/api/wallets/${id}`).send({ label: ' Hot wallet ' });
+    const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ label: ' Hot wallet ' });
     expect(res.status).toBe(200);
     expect(res.body.label).toBe('Hot wallet');
     const [account] = await ctx.deps.db.select().from(accounts).where(eq(accounts.id, id));
@@ -467,19 +467,19 @@ describe('PATCH /api/wallets/:id', () => {
     });
     expect(await cryptoUsdMinor(db)).toBe(12500);
 
-    const archived = await ctx.agent.patch(`/api/wallets/${id}`).send({ archived: true });
+    const archived = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: true });
     expect(archived.body).toMatchObject({ archived: true, valueMinor: 10000 });
     expect(await cryptoUsdMinor(db)).toBe(2500);
     expect((await db.select().from(accounts).where(eq(accounts.id, id)))[0]!.archived).toBe(true);
 
-    await ctx.agent.patch(`/api/wallets/${id}`).send({ archived: false });
+    await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
     expect(await cryptoUsdMinor(db)).toBe(12500);
   });
 
   it('leaves everything as it is for an empty patch', async () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db, { label: 'Same' });
-    const res = await ctx.agent.patch(`/api/wallets/${id}`).send({});
+    const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({});
     expect(res.status).toBe(200);
     expect(res.body.label).toBe('Same');
   });
@@ -488,15 +488,15 @@ describe('PATCH /api/wallets/:id', () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db);
     for (const body of [{ chains: ['solana'] }, { address: ETH_ADDRESS }, { label: '' }, { archived: 'yes' }]) {
-      const res = await ctx.agent.patch(`/api/wallets/${id}`).send(body);
+      const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send(body);
       expect(res.status).toBe(400);
       expect(res.body.error).toBe('validation');
     }
-    expect((await ctx.agent.patch(`/api/wallets/${MISSING_ID}`).send({ label: 'x' })).status).toBe(404);
+    expect((await ctx.agent.patch(`/api/crypto/wallets/${MISSING_ID}`).send({ label: 'x' })).status).toBe(404);
   });
 });
 
-describe('POST /api/wallets/:id/refresh', () => {
+describe('POST /api/crypto/wallets/:id/refresh', () => {
   it('queues every chain that is not syncing, asks for a sync and answers 202', async () => {
     const ctx = await setup();
     const { db } = ctx.deps;
@@ -505,7 +505,7 @@ describe('POST /api/wallets/:id/refresh', () => {
       .update(walletChains)
       .set({ status: 'error', error: 'Helius refused the request' })
       .where(eq(walletChains.walletId, id));
-    const res = await ctx.agent.post(`/api/wallets/${id}/refresh`);
+    const res = await ctx.agent.post(`/api/crypto/wallets/${id}/refresh`);
     expect(res.status).toBe(202);
     expect(res.body.chains[0]).toMatchObject({ chain: 'solana', status: 'queued' });
     expect(ctx.enqueueSync.mock.calls).toEqual([[id]]);
@@ -516,7 +516,7 @@ describe('POST /api/wallets/:id/refresh', () => {
     const { db } = ctx.deps;
     const id = await seedWallet(db);
     await db.update(walletChains).set({ status: 'syncing' }).where(eq(walletChains.walletId, id));
-    const res = await ctx.agent.post(`/api/wallets/${id}/refresh`);
+    const res = await ctx.agent.post(`/api/crypto/wallets/${id}/refresh`);
     expect(res.status).toBe(202);
     expect(res.body.chains[0].status).toBe('syncing');
   });
@@ -524,11 +524,11 @@ describe('POST /api/wallets/:id/refresh', () => {
   it('answers 409 wallet_archived for an archived wallet and 404 for an unknown one', async () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db, { archived: true });
-    const archived = await ctx.agent.post(`/api/wallets/${id}/refresh`);
+    const archived = await ctx.agent.post(`/api/crypto/wallets/${id}/refresh`);
     expect(archived.status).toBe(409);
     expect(archived.body.error).toBe('wallet_archived');
     expect(ctx.enqueueSync).not.toHaveBeenCalled();
-    expect((await ctx.agent.post(`/api/wallets/${MISSING_ID}/refresh`)).status).toBe(404);
+    expect((await ctx.agent.post(`/api/crypto/wallets/${MISSING_ID}/refresh`)).status).toBe(404);
   });
 });
 
@@ -554,5 +554,23 @@ describe('cryptoUsdMinor', () => {
   it('is 0 with no wallets', async () => {
     const { db } = await testDeps();
     expect(await cryptoUsdMinor(db)).toBe(0);
+  });
+});
+
+describe('the old wallet paths', () => {
+  it('no longer answers /api/wallets or /api/token-modes', async () => {
+    const ctx = await setup();
+    const id = await seedWallet(ctx.deps.db);
+    for (const [method, path] of [
+      ['get', '/api/wallets'],
+      ['post', '/api/wallets'],
+      ['get', `/api/wallets/${id}`],
+      ['patch', `/api/wallets/${id}`],
+      ['post', `/api/wallets/${id}/refresh`],
+      ['put', '/api/token-modes'],
+    ] as const) {
+      const res = await ctx.agent[method](path).send({});
+      expect([method, path, res.status, res.body]).toEqual([method, path, 404, { error: 'not_found' }]);
+    }
   });
 });

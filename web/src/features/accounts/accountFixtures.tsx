@@ -58,8 +58,8 @@ export const ACCOUNTS = [KAPITAL_USD, CASH_AZN, OLD_WALLET, REVOLUT_EUR];
 export const URLS = {
   listUsd: 'GET /api/money/accounts?all=1&currency=USD',
   listAzn: 'GET /api/money/accounts?all=1&currency=AZN',
-  walletsUsd: 'GET /api/wallets?currency=USD',
-  walletsAzn: 'GET /api/wallets?currency=AZN',
+  walletsUsd: 'GET /api/crypto/wallets?currency=USD',
+  walletsAzn: 'GET /api/crypto/wallets?currency=AZN',
   create: 'POST /api/money/accounts',
   transfer: 'POST /api/money/transfers',
   cryptoMove: 'POST /api/money/crypto-moves',

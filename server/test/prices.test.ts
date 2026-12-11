@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { createLimiter } from '../src/crypto/http';
-import { createPriceClient, priceId } from '../src/crypto/prices';
-import { ProviderError } from '../src/crypto/types';
+import { createLimiter } from '../src/modules/crypto/http';
+import { createPriceClient, priceId } from '../src/modules/crypto/prices';
+import { ProviderError } from '../src/modules/crypto/types';
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures/crypto', name), 'utf8'));
 

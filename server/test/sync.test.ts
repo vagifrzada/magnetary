@@ -2,9 +2,9 @@ import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chain } from '@board/shared';
 import { fixedClock } from '../src/clock';
-import type { PriceClient } from '../src/crypto/prices';
-import { priceId } from '../src/crypto/prices';
-import { createSyncQueue, refreshPrices, requeueInterruptedSyncs } from '../src/crypto/sync';
+import type { PriceClient } from '../src/modules/crypto/prices';
+import { priceId } from '../src/modules/crypto/prices';
+import { createSyncQueue, refreshPrices, requeueInterruptedSyncs } from '../src/modules/crypto/sync';
 import {
   MissingKeyError,
   ProviderError,
@@ -12,9 +12,9 @@ import {
   type ChainTransfer,
   type Holding,
   type HistoryPage,
-} from '../src/crypto/types';
+} from '../src/modules/crypto/types';
 import { accounts, tokenMeta, tokenModes, walletChains, walletTokens, walletTransfers } from '../src/db/schema';
-import { cryptoUsdMinor } from '../src/wallets/service';
+import { cryptoUsdMinor } from '../src/modules/crypto/service';
 import { resetDb, testDeps } from './helpers';
 import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 

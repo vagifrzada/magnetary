@@ -19,7 +19,7 @@ export async function getAccountOrThrow(db: DbExecutor, id: string): Promise<Acc
   return row;
 }
 
-/** Wallets are renamed, archived and read through /api/wallets; /api/money/accounts is for bank and cash only. */
+/** Wallets are renamed, archived and read through /api/crypto/wallets; /api/money/accounts is for bank and cash only. */
 export function requireManualAccount(account: AccountRow): AccountRow {
   if (account.type === 'wallet') throw new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
   return account;

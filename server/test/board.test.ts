@@ -4,12 +4,12 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, categories, fxRates, networthSnapshots } from '../src/db/schema';
 import { fixedClock } from '../src/clock';
-import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
-  const app = createApp(deps);
+  const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
 

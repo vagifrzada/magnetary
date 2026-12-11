@@ -4,9 +4,9 @@ import { eq } from 'drizzle-orm';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '../src/db/client';
 import { tokenMeta } from '../src/db/schema';
-import { ALCHEMY_SLUG, createEvmProvider, evmLedger, type AssetTransfer } from '../src/crypto/evm';
-import { createLimiter, type Limiter } from '../src/crypto/http';
-import { MissingKeyError, ProviderError } from '../src/crypto/types';
+import { ALCHEMY_SLUG, createEvmProvider, evmLedger, type AssetTransfer } from '../src/modules/crypto/evm';
+import { createLimiter, type Limiter } from '../src/modules/crypto/http';
+import { MissingKeyError, ProviderError } from '../src/modules/crypto/types';
 import { resetDb, testDeps } from './helpers';
 
 const WALLET = '0xd8da6bf26964af9d7eed9e03e53415d37aa96045';

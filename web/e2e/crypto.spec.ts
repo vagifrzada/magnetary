@@ -123,7 +123,9 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await shot('crypto-03-add-wallet-secret');
     await expectPhoneLayout(page);
     // Nothing went out while it was typed: no wallet was created and no request carries a word of the phrase.
-    expect(requests.filter((request) => request.method === 'POST' && request.url.includes('/api/wallets'))).toEqual([]);
+    expect(
+      requests.filter((request) => request.method === 'POST' && request.url.includes('/api/crypto/wallets')),
+    ).toEqual([]);
     expect(
       requests.filter((request) => (request.body ?? '').includes('abandon') || request.url.includes('abandon')),
     ).toEqual([]);
@@ -200,7 +202,7 @@ test('two wallets sync from the providers and move the net worth', async ({ page
   await test.step('Refresh syncs again and counts nothing twice', async () => {
     const solanaChain = () =>
       page.evaluate(async () => {
-        const wallets = (await (await fetch('/api/wallets')).json()) as {
+        const wallets = (await (await fetch('/api/crypto/wallets')).json()) as {
           label: string;
           chains: { status: string; lastSyncedAt: string }[];
         }[];
@@ -335,8 +337,8 @@ test('long labels and token names are cut off, not pushed off the screen', async
 
   await logIn(page);
   // The wallets come from the page's own answers here, because the providers never send a name this long.
-  await page.route('**/api/wallets?*', (route) => route.fulfill({ json: [wallet] }));
-  await page.route(`**/api/wallets/${wallet.id}?*`, (route) => route.fulfill({ json: { wallet, tokens } }));
+  await page.route('**/api/crypto/wallets?*', (route) => route.fulfill({ json: [wallet] }));
+  await page.route(`**/api/crypto/wallets/${wallet.id}?*`, (route) => route.fulfill({ json: { wallet, tokens } }));
 
   await goTo(page, 'Accounts');
   const row = page.getByRole('listitem', { name: label });

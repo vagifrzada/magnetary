@@ -62,14 +62,14 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 ### Server
 
 - **Dependencies are injected.** `createApp(deps)` (`server/src/app.ts`) takes
-  `AppDeps = { db, clock, passwordHash, secureCookies, fetchImpl, enqueueSync? }`. Only `server/src/index.ts` wires real
-  ones: it runs migrations and `seedDefaults` on every boot, puts chains a crash left `syncing` back to `queued`, then
-  starts the jobs. `enqueueSync` queues a wallet for the sync queue; tests pass a spy. Tests use `testDeps()` from
-  `server/test/helpers.ts`: a fixed clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call. Tests never touch
-  the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
+  `AppDeps = { db, clock, passwordHash, secureCookies, fetchImpl, env }`. Only `server/src/index.ts` wires real
+  ones: it runs migrations, seeds and boots every module on every boot, then starts their jobs. The crypto module builds
+  its own sync queue and providers from its env keys. Tests use `testDeps()` from `server/test/helpers.ts`: a fixed
+  clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call, and `testModules()`, the real registry with an inert
+  crypto queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
 - **Each domain folder** (`accounts`, `transactions`, `board`, `categories`, `auth`,
-  `wallets`) exports a `xxxRouter(deps)` factory. `server/src/crypto` has no router: it holds the Helius, Alchemy and
-  DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
+  `wallets`) exports a `xxxRouter(deps)` factory. `server/src/modules/crypto` holds the wallet routes (under `/api/crypto`), the
+  Helius, Alchemy and DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
   unit tests: `board/compute.ts`, `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
   either the db or a transaction handle, so service functions compose inside `db.transaction`.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
@@ -84,7 +84,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   fails it falls back to CBAR's XML. Nothing is written unless one source is complete. `createRateBook` converts minor
   units through AZN at the latest rate on or before the row's date, falling back to the earliest rate. With no rate at
   all it answers 503 `rates_missing`.
-- **Jobs** (`server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
+- **Jobs** (each module's `jobs`, started by `server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
   worth snapshot at 23:55, the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
   queued again. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
@@ -106,10 +106,10 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **The sign follows the account.** Expense, `to_crypto` and transfer-out are negative. Income, `from_crypto` and
   transfer-in are positive. A correction can be either. Balance = opening balance + Σ transactions.
 - **Token amounts are raw integer strings** (`numeric(78,0)`, Drizzle `mode: 'string'`) plus `decimals`, and all token
-  math is BigInt (`server/src/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as unpriced.
+  math is BigInt (`server/src/modules/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as unpriced.
 - **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
-  `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/wallets`.
-- **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/crypto.ts`) is checked in the
+  `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`.
+- **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is checked in the
   address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending, limits and left to spend. Transfers, crypto moves and corrections never do.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies

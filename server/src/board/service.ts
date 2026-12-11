@@ -9,9 +9,9 @@ import {
 import { and, asc, desc, eq, gte, lte } from 'drizzle-orm';
 import type { Db } from '../db/client';
 import { accounts, categories, networthSnapshots, transactions } from '../db/schema';
+import { cryptoUsdMinor } from '../modules/crypto/public';
 import { checklistFor, computeLimits } from '../modules/expenses/public';
 import { activeAccountViews, loadRateBook, netWorth, toCategoryView } from '../modules/money/public';
-import { cryptoUsdMinor } from '../wallets/service';
 import { comingUp, leftToSpend } from './compute';
 
 /** The board for the month `today` falls in, with every amount in `currency`. */

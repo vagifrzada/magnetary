@@ -9,12 +9,13 @@ import {
   type WalletView,
 } from '@board/shared';
 import { eq, sql } from 'drizzle-orm';
-import { rawToDecimal } from '../crypto/units';
-import type { Db } from '../db/client';
-import { accounts, tokenModes, walletChains, walletTokens, walletTransfers, wallets } from '../db/schema';
-import { HttpError } from '../errors';
-import type { RateBook } from '../modules/money/public';
+import type { Db } from '../../db/client';
+import { HttpError } from '../../errors';
+import type { RateBook } from '../money/public';
+import { accounts } from '../money/schema';
 import { roiOf } from './roi';
+import { tokenModes, walletChains, walletTokens, walletTransfers, wallets } from './schema';
+import { rawToDecimal } from './units';
 
 const modeKey = (chain: Chain, token: string) => `${chain}\0${token}`;
 

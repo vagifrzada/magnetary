@@ -11,7 +11,7 @@ import { fixedClock } from '../src/clock';
 import { passwordFingerprint, revokeSessions } from '../src/auth/sessions';
 import { sessions } from '../src/db/schema';
 import { testDatabaseUrl } from './global-setup';
-import { loggedInAgent, resetDb, TEST_PASSWORD, testDeps } from './helpers';
+import { loggedInAgent, resetDb, TEST_PASSWORD, testDeps, testModules } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 const run = promisify(execFile);
@@ -20,7 +20,7 @@ const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 async function setup(overrides: Parameters<typeof testDeps>[0] = {}) {
   const clock = fixedClock('2026-12-08');
   const deps = await testDeps({ clock, ...overrides });
-  return { clock, deps, app: createApp(deps) };
+  return { clock, deps, app: createApp(deps, testModules()) };
 }
 
 function sessionCookie(res: request.Response): string {
@@ -187,7 +187,7 @@ describe('sessions and the password', () => {
     expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
 
     const newHash = await hashPassword('another-pass', 4);
-    const restarted = createApp(await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }));
+    const restarted = createApp(await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }), testModules());
     const res = await request(restarted).get('/api/auth/me').set('cookie', cookie);
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: 'unauthorized' });
@@ -197,7 +197,7 @@ describe('sessions and the password', () => {
   it('still accepts the session after a restart with the same hash', async () => {
     const { app, deps } = await setup();
     const cookie = await loginCookie(app);
-    const restarted = createApp({ ...deps });
+    const restarted = createApp({ ...deps }, testModules());
     expect((await request(restarted).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
   });
 
@@ -205,13 +205,13 @@ describe('sessions and the password', () => {
     const { app, deps } = await setup();
     const oldCookie = await loginCookie(app);
     const newHash = await hashPassword('another-pass', 4);
-    const underNew = createApp({ ...deps, passwordHash: newHash });
+    const underNew = createApp({ ...deps, passwordHash: newHash }, testModules());
     expect((await request(underNew).post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
 
     const rows = await deps.db.select().from(sessions);
     expect(rows.map((row) => row.passwordFingerprint)).toEqual([passwordFingerprint(newHash)]);
 
-    const underOld = createApp({ ...deps });
+    const underOld = createApp({ ...deps }, testModules());
     expect((await request(underOld).get('/api/auth/me').set('cookie', oldCookie)).status).toBe(401);
   });
 
@@ -226,7 +226,7 @@ describe('sessions and the password', () => {
   it('lets the owner log in again under the new password', async () => {
     const { deps } = await setup();
     const newHash = await hashPassword('another-pass', 4);
-    const restarted = createApp({ ...deps, passwordHash: newHash });
+    const restarted = createApp({ ...deps, passwordHash: newHash }, testModules());
     const agent = request.agent(restarted);
     expect((await agent.post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
     expect((await agent.get('/api/auth/me')).status).toBe(200);

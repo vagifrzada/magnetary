@@ -9,7 +9,7 @@ import { createApp } from '../src/app';
 import { categories } from '../src/db/schema';
 import { getUnrecordedId } from '../src/modules/money/seed';
 import { testDatabaseUrl } from './global-setup';
-import { loggedInAgent, resetDb, seedAll, testDeps } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, testModules } from './helpers';
 
 const run = promisify(execFile);
 const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -33,7 +33,7 @@ const INCOME = ['Salary', 'Business', 'Crypto income', 'Other income'];
 
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps);
+  const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
 

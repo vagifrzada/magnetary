@@ -4,11 +4,11 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots } from '../src/db/schema';
-import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
-  const app = createApp(deps);
+  const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -67,7 +67,7 @@ beforeEach(async () => {
 
 describe('auth and validation', () => {
   it.each(['/api/expenses/spending?currency=USD', '/api/money/networth?currency=USD'])('answers 401 on %s without a session', async (path) => {
-    const app = createApp(await testDeps());
+    const app = createApp(await testDeps(), testModules());
     const res = await request(app).get(path);
     expect(res.status).toBe(401);
   });

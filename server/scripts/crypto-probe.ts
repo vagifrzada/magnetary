@@ -1,14 +1,15 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { CHAINS, looksLikeSecret, normalizeAddress, type Chain, type WalletFamily } from '@board/shared';
-import { loadConfig, loadEnv } from '../src/config';
-import { createEvmProvider } from '../src/crypto/evm';
-import { createLimiter } from '../src/crypto/http';
-import { createPriceClient, priceId } from '../src/crypto/prices';
-import { createSolanaProvider } from '../src/crypto/solana';
-import { MissingKeyError, ProviderError, type ChainTransfer } from '../src/crypto/types';
-import { rawToDecimal, usdMinorOf } from '../src/crypto/units';
+import { loadEnv } from '../src/config';
 import type { Db } from '../src/db/client';
+import { cryptoConfig } from '../src/modules/crypto/config';
+import { createEvmProvider } from '../src/modules/crypto/evm';
+import { createLimiter } from '../src/modules/crypto/http';
+import { createPriceClient, priceId } from '../src/modules/crypto/prices';
+import { createSolanaProvider } from '../src/modules/crypto/solana';
+import { MissingKeyError, ProviderError, type ChainTransfer } from '../src/modules/crypto/types';
+import { rawToDecimal, usdMinorOf } from '../src/modules/crypto/units';
 
 // `npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]`
 // Reads holdings and up to three history pages of one public address from the live providers, with the keys from .env,
@@ -40,8 +41,7 @@ const family: WalletFamily = chain === 'solana' ? 'solana' : 'evm';
 const address = normalizeAddress(family, rawAddress) ?? fail(`That isn’t a valid ${chain} address.`);
 
 loadEnv();
-// The probe never connects to the database, so a missing DATABASE_URL is not an error here.
-const config = loadConfig({ ...process.env, DATABASE_URL: process.env.DATABASE_URL || 'unused' });
+const config = cryptoConfig(process.env);
 const keys = [config.heliusApiKey, config.alchemyApiKey].filter((key): key is string => key !== null);
 const redact = (text: string): string => keys.reduce((safe, key) => safe.split(key).join('<key>'), text);
 

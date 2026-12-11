@@ -1,7 +1,7 @@
 import request from 'supertest';
 import { beforeEach, expect, it } from 'vitest';
 import { createApp } from '../src/app';
-import { loggedInAgent, resetDb, testDeps } from './helpers';
+import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
 
 const someId = '0b6f3a7e-2c4d-4e1f-9a8b-1c2d3e4f5a6b';
 
@@ -22,6 +22,12 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['get', '/api/expenses/bills'],
   ['get', '/api/expenses/bills/checklist?month=2026-12'],
   ['post', `/api/expenses/bills/${someId}/pay`],
+  ['get', '/api/crypto/wallets'],
+  ['post', '/api/crypto/wallets'],
+  ['get', `/api/crypto/wallets/${someId}`],
+  ['patch', `/api/crypto/wallets/${someId}`],
+  ['post', `/api/crypto/wallets/${someId}/refresh`],
+  ['put', '/api/crypto/token-modes'],
   ['get', '/api/board?currency=USD'],
   ['get', '/api/expenses/spending?currency=USD'],
   ['get', '/api/money/networth?currency=USD'],
@@ -33,21 +39,21 @@ beforeEach(async () => {
 });
 
 it.each(guarded)('%s %s answers 401 without a session', async (method, path) => {
-  const app = createApp(await testDeps());
+  const app = createApp(await testDeps(), testModules());
   const res = await request(app)[method](path).send({});
   expect(res.status).toBe(401);
   expect(res.body).toEqual({ error: 'unauthorized' });
 });
 
 it('answers 404 not_found for an unknown API path when logged in', async () => {
-  const agent = await loggedInAgent(createApp(await testDeps()));
+  const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
   const res = await agent.get('/api/no-such-thing');
   expect(res.status).toBe(404);
   expect(res.body).toEqual({ error: 'not_found' });
 });
 
 it('no longer answers the old money paths', async () => {
-  const agent = await loggedInAgent(createApp(await testDeps()));
+  const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
   for (const path of ['/api/accounts', '/api/categories', '/api/transactions', '/api/networth?currency=USD']) {
     const res = await agent.get(path);
     expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
@@ -55,7 +61,7 @@ it('no longer answers the old money paths', async () => {
 });
 
 it('no longer answers /api/days/:date or /api/day-items/:id', async () => {
-  const agent = await loggedInAgent(createApp(await testDeps()));
+  const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
   for (const [method, path] of [
     ['get', '/api/days/2026-12-08'],
     ['put', '/api/days/2026-12-08/note'],
@@ -68,7 +74,7 @@ it('no longer answers /api/days/:date or /api/day-items/:id', async () => {
 });
 
 it('no longer answers /api/bills or /api/spending', async () => {
-  const agent = await loggedInAgent(createApp(await testDeps()));
+  const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
   for (const [method, path] of [
     ['get', '/api/bills'],
     ['post', '/api/bills'],
@@ -84,6 +90,6 @@ it('no longer answers /api/bills or /api/spending', async () => {
 });
 
 it('keeps health public', async () => {
-  const res = await request(createApp(await testDeps())).get('/api/health');
+  const res = await request(createApp(await testDeps(), testModules())).get('/api/health');
   expect(res.status).toBe(200);
 });

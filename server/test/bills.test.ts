@@ -4,7 +4,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
-import { loggedInAgent, resetDb, seedAll, testDeps, TEST_TODAY } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -12,7 +12,7 @@ const MONTH = '2026-12';
 
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps);
+  const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
 
