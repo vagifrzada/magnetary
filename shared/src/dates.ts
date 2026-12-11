@@ -24,3 +24,8 @@ export function monthsBack(month: string, count: number): string[] {
     return d.toISOString().slice(0, 7);
   });
 }
+
+/** 1 for Monday … 7 for Sunday (ISO 8601). */
+export function isoWeekday(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay() || 7;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, lastDayOfMonth, monthOf, monthsBack } from '../src/dates';
+import { addDays, isoWeekday, lastDayOfMonth, monthOf, monthsBack } from '../src/dates';
 
 describe('monthOf', () => {
   it('takes the YYYY-MM part of a date', () => {
@@ -29,5 +29,13 @@ describe('monthsBack', () => {
   it('lists months oldest first, ending with the given month', () => {
     expect(monthsBack('2027-02', 3)).toEqual(['2026-12', '2027-01', '2027-02']);
     expect(monthsBack('2026-12', 1)).toEqual(['2026-12']);
+  });
+});
+
+describe('isoWeekday', () => {
+  it('counts Monday as 1 and Sunday as 7', () => {
+    expect(isoWeekday('2026-12-07')).toBe(1);
+    expect(isoWeekday('2026-12-11')).toBe(5);
+    expect(isoWeekday('2026-12-13')).toBe(7);
   });
 });
