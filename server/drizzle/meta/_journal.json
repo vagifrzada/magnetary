@@ -29,6 +29,13 @@
       "when": 1797019362352,
       "tag": "0003_checklist_templates",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797021711596,
+      "tag": "0004_goals_table",
+      "breakpoints": true
     }
   ]
 }
