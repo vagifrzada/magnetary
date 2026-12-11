@@ -11,6 +11,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MotionConfig } from 'motion/react';
+import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../components/Toast';
@@ -77,7 +78,22 @@ function homeServer(items: DayItemView[], options?: Parameters<typeof homeView>[
   };
 }
 
-function renderHome() {
+/** Home, optionally with a button that takes it off the screen while the toast stays. */
+function Shell({ leavable }: { leavable: boolean }) {
+  const [onHome, setOnHome] = useState(true);
+  return (
+    <>
+      {leavable && (
+        <button type="button" onClick={() => setOnHome(false)}>
+          Leave Home
+        </button>
+      )}
+      {onHome && <HomePage />}
+    </>
+  );
+}
+
+function renderHome({ leavable = false } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   render(
@@ -87,7 +103,7 @@ function renderHome() {
           <ToastProvider>
             <ModulesProvider modules={[{ id: 'checklist', routes: [], tiles: [greetingTile, todayTile, noteTile] }]}>
               <MemoryRouter>
-                <HomePage />
+                <Shell leavable={leavable} />
               </MemoryRouter>
             </ModulesProvider>
           </ToastProvider>
@@ -237,6 +253,119 @@ describe('the checklist tiles', () => {
       ).not.toBeChecked(),
     );
     expect(within(await greeting()).getByText('Two things left today.')).toBeInTheDocument();
+  });
+
+  describe('when several ticks overlap', () => {
+    const failed = jsonResponse(500, { error: 'internal' });
+
+    /** Home answers once; every reload after that hangs, so the screen shows what the cache holds. */
+    function homeOnce(items: DayItemView[]) {
+      let calls = 0;
+      const never = deferred();
+      return (() => (++calls === 1 ? jsonResponse(200, homeView(items)) : never.promise)) as Route;
+    }
+
+    const names = ['Gym', 'Call', 'Pay'];
+    const threeItems = () => names.map((name) => item(name.toLowerCase(), name));
+
+    it('leaves none ticked when every one fails', async () => {
+      const user = userEvent.setup();
+      const saves = names.map(() => deferred());
+      mockApi({
+        [HOME]: homeOnce(threeItems()),
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+        [patchOf('pay')]: () => saves[2]!.promise,
+      });
+      renderHome();
+      for (const name of names) await user.click(within(await today()).getByRole('checkbox', { name }));
+      await screen.findByRole('region', { name: 'Today, 3 of 3 done' });
+
+      for (const save of saves) save.resolve(failed.clone());
+
+      const tile = await screen.findByRole('region', { name: 'Today, 0 of 3 done' });
+      for (const name of names) expect(within(tile).getByRole('checkbox', { name })).not.toBeChecked();
+      expect(within(await greeting()).getByText('Three things left today.')).toBeInTheDocument();
+    });
+
+    it('keeps the two that saved when one fails', async () => {
+      const user = userEvent.setup();
+      const saves = names.map(() => deferred());
+      mockApi({
+        [HOME]: homeOnce(threeItems()),
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+        [patchOf('pay')]: () => saves[2]!.promise,
+      });
+      renderHome();
+      for (const name of names) await user.click(within(await today()).getByRole('checkbox', { name }));
+      await screen.findByRole('region', { name: 'Today, 3 of 3 done' });
+
+      saves[0]!.resolve(failed.clone());
+      saves[1]!.resolve(jsonResponse(200, item('call', 'Call', true)));
+      saves[2]!.resolve(jsonResponse(200, item('pay', 'Pay', true)));
+
+      const tile = await screen.findByRole('region', { name: 'Today, 2 of 3 done' });
+      expect(within(tile).getByRole('checkbox', { name: 'Gym' })).not.toBeChecked();
+      expect(within(tile).getByRole('checkbox', { name: 'Call' })).toBeChecked();
+      expect(within(tile).getByRole('checkbox', { name: 'Pay' })).toBeChecked();
+      expect(within(await greeting()).getByText('One thing left today.')).toBeInTheDocument();
+    });
+
+    it('reloads Home once, when the last save is over', async () => {
+      const user = userEvent.setup();
+      const saves = [deferred(), deferred()];
+      const server = homeServer(threeItems());
+      const fetchMock = mockApi({
+        [HOME]: server.route,
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+      });
+      renderHome();
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Call' }));
+
+      server.tick('gym', true);
+      saves[0]!.resolve(jsonResponse(200, item('gym', 'Gym', true)));
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(requestsTo(fetchMock, HOME)).toHaveLength(1);
+
+      server.tick('call', true);
+      saves[1]!.resolve(jsonResponse(200, item('call', 'Call', true)));
+      await waitFor(() => expect(requestsTo(fetchMock, HOME)).toHaveLength(2));
+    });
+
+    it('says so while another tick is still saving', async () => {
+      const user = userEvent.setup();
+      const saves = [deferred(), deferred()];
+      mockApi({
+        [HOME]: homeOnce(threeItems()),
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+      });
+      renderHome();
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Call' }));
+
+      saves[0]!.resolve(failed.clone());
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Couldn’t update the to-do. Try again.');
+    });
+
+    it('says so when a tick fails after Home has been left', async () => {
+      const user = userEvent.setup();
+      const save = deferred();
+      mockApi({ [HOME]: homeOnce(threeItems()), [patchOf('gym')]: () => save.promise });
+      renderHome({ leavable: true });
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
+
+      await user.click(screen.getByRole('button', { name: 'Leave Home' }));
+      expect(screen.queryByRole('region', { name: /^Today/ })).not.toBeInTheDocument();
+      save.resolve(failed.clone());
+
+      expect(await screen.findByRole('status')).toHaveTextContent('Couldn’t update the to-do. Try again.');
+    });
   });
 
   it('ticks for the tile’s date, not the phone’s, after midnight', async () => {

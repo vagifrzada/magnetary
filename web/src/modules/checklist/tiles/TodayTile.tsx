@@ -2,7 +2,6 @@ import { CHECKLIST_TILES, type TodayTile } from '@board/shared';
 import { Link } from 'react-router';
 import { CheckRow } from '../../../components/CheckRow';
 import { TileFrame } from '../../../components/Tile';
-import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
 import { defineTile, type TileProps } from '../../types';
 import { useToggleTileItem } from '../hooks';
@@ -12,7 +11,6 @@ const SHOWN = 8;
 
 function TodayTileView({ data }: TileProps<TodayTile>) {
   const toggle = useToggleTileItem();
-  const toast = useToast();
   const shown = data.items.slice(0, SHOWN);
   const done = data.items.filter((item) => item.done).length;
 
@@ -34,12 +32,7 @@ function TodayTileView({ data }: TileProps<TodayTile>) {
                   checked={item.done}
                   label={item.text}
                   tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
-                  onToggle={() =>
-                    toggle.mutate(
-                      { id: item.id, done: !item.done, date: data.date },
-                      { onError: () => toast('Couldn’t update the to-do. Try again.') },
-                    )
-                  }
+                  onToggle={() => toggle.mutate({ id: item.id, done: !item.done, date: data.date })}
                 />
               </li>
             ))}

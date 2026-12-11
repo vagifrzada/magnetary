@@ -7,6 +7,7 @@ import {
   type TodayTile,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { changeCache, queryKeys, refresh } from '../../lib/queries';
 
@@ -75,27 +76,32 @@ function withTick(view: HomeView, id: string, done: boolean): HomeView {
   return { ...view, tiles };
 }
 
+const TILE_TICK_KEY = ['checklist', 'tile-tick'];
+
 /**
  * Ticks a to-do on Home's Today tile, on the date the tile was loaded for (the phone's clock may have passed midnight
- * since). Every loaded Home shows the tick at once and goes back to what it was if saving fails; Home and that day
- * reload when the request is over.
+ * since). Every loaded Home shows the tick at once. If saving fails, that one to-do goes back and the others stay as
+ * they are, so ticks that overlap never undo each other. Home and that day reload once the last tick is over, and
+ * the failure toast is shown here so it outlives the tile.
  */
 export function useToggleTileItem() {
   const client = useQueryClient();
+  const toast = useToast();
   return useMutation({
+    mutationKey: TILE_TICK_KEY,
     mutationFn: ({ id, done, date }: { id: string; done: boolean; date: string }) =>
       api<DayItemView>(`/api/checklist/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
     onMutate: async ({ id, done }) => {
       await client.cancelQueries({ queryKey: ['home'] });
-      const previous = client.getQueriesData<HomeView>({ queryKey: ['home'] });
       client.setQueriesData<HomeView>({ queryKey: ['home'] }, (view) => view && withTick(view, id, done));
-      return { previous };
     },
-    onError: (_error, _variables, context) => {
-      for (const [key, view] of context?.previous ?? []) client.setQueryData(key, view);
+    onError: (_error, { id, done }) => {
+      client.setQueriesData<HomeView>({ queryKey: ['home'] }, (view) => view && withTick(view, id, !done));
+      toast('Couldn’t update the to-do. Try again.');
     },
     onSettled: (_item, _error, { date }) => {
-      refresh(client, ['home']);
+      // This tick still counts as pending here, so 1 means no other tick is waiting for its answer.
+      if (client.isMutating({ mutationKey: TILE_TICK_KEY }) <= 1) refresh(client, ['home']);
       refresh(client, queryKeys.day(date));
     },
   });
