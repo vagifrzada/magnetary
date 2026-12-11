@@ -57,12 +57,12 @@ const inertPrices = {
 
 /**
  * The real registry, with the crypto module's queue and price client swapped for ones that do nothing, so no test
- * starts a real sync. A test that wants to see the queue passes its own.
+ * starts a real sync. A test that wants to see the queue passes its own; the half it leaves out stays inert.
  */
 export function testModules(
   overrides: { crypto?: Parameters<typeof createCryptoModule>[0] } = {},
 ): readonly ServerModule[] {
-  const crypto = createCryptoModule(overrides.crypto ?? { queue: inertQueue, prices: inertPrices });
+  const crypto = createCryptoModule({ queue: inertQueue, prices: inertPrices, ...overrides.crypto });
   return serverModules.map((module) => (module.id === crypto.id ? crypto : module));
 }
 

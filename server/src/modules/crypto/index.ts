@@ -1,9 +1,9 @@
 import type { ModuleDeps, ServerModule } from '../types';
+import { settleChainsAtBoot } from './boot';
 import { cryptoJobs } from './jobs';
 import type { PriceClient } from './prices';
 import { cryptoRouter } from './routes';
 import { cryptoRuntime, type CryptoRuntime, type SyncQueueLike } from './runtime';
-import { requeueInterruptedSyncs } from './sync';
 
 export type { SyncQueueLike };
 
@@ -20,8 +20,8 @@ export function createCryptoModule(options: { queue?: SyncQueueLike; prices?: Pr
   return {
     id: 'crypto',
     router: (deps) => cryptoRouter(deps, runtimeOf(deps).queue),
-    // A crash can leave a chain in `syncing`, and with BOARD_JOBS=off nothing else would reset it.
-    onBoot: async ({ db }) => requeueInterruptedSyncs(db),
+    // A restart can leave chains in `queued` or `syncing`, and nothing else would settle them.
+    onBoot: async ({ db }, ctx) => settleChainsAtBoot(db, ctx),
     jobs: cryptoJobs(runtimeOf),
   };
 }

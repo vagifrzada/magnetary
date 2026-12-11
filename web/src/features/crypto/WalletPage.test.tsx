@@ -501,4 +501,45 @@ describe('WalletPage polling', () => {
     expect(requestsTo(fetchMock, URLS.detail(SOL_WALLET.id))).toHaveLength(2);
     expect(boardReloads()).toHaveLength(1);
   });
+
+  it('after Unarchive shows Waiting to sync, asks again until synced, then enables Refresh', async () => {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'], now: NOW });
+    const user = userEvent.setup();
+    const { server, fetchMock } = setup(
+      {
+        [URLS.patch(OLD_WALLET.id)]: () => {
+          // What the server does on unarchive: the chains wait for their turn.
+          const chains = [{ ...OLD_WALLET.chains[0]!, status: 'queued' as const, lastSyncedAt: null }];
+          server.update(OLD_WALLET.id, { archived: false, chains });
+          return jsonResponse(200, { ...OLD_WALLET, archived: false, chains });
+        },
+      },
+      `/accounts/wallets/${OLD_WALLET.id}`,
+    );
+    await screen.findByRole('heading', { name: 'Old wallet' });
+
+    await user.click(screen.getByRole('button', { name: 'Unarchive wallet' }));
+
+    expect(await screen.findByText('Waiting to sync')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDisabled();
+    const asked = requestsTo(fetchMock, URLS.detail(OLD_WALLET.id)).length;
+
+    server.update(OLD_WALLET.id, { chains: OLD_WALLET.chains });
+    act(() => vi.advanceTimersByTime(2000));
+
+    expect(await screen.findByText('Synced 2 h ago')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.detail(OLD_WALLET.id))).toHaveLength(asked + 1);
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
+
+  it('shows the interrupted message with Refresh enabled', async () => {
+    const interrupted = 'The last sync was interrupted. Refresh to try again.';
+    const server = walletsServer([{ ...SOL_WALLET, chains: [{ ...SOLANA_OK, status: 'error', error: interrupted }] }]);
+    mockApi({ ...noAccountsRoutes(), ...server.routes });
+    renderCrypto(PAGE);
+
+    expect(await screen.findByText(interrupted)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeEnabled();
+  });
 });

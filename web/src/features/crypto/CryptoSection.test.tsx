@@ -244,4 +244,17 @@ describe('CryptoSection polling', () => {
     expect(requestsTo(fetchMock, URLS.list())).toHaveLength(1);
     expect(invalidate).not.toHaveBeenCalled();
   });
+
+  it('stops asking for the wallets once the only waiting wallet is archived', async () => {
+    useFakeClock();
+    const waiting: WalletView = { ...OLD_WALLET, chains: [{ ...SOLANA_OK, status: 'queued', lastSyncedAt: null }] };
+    const fetchMock = mockApi({ ...noAccountsRoutes(), [URLS.list()]: jsonResponse(200, [waiting]) });
+    renderCrypto();
+
+    expect(await screen.findByRole('button', { name: 'Archived (1)' })).toBeInTheDocument();
+    tick(10_000);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(requestsTo(fetchMock, URLS.list())).toHaveLength(1);
+  });
 });

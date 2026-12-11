@@ -19,8 +19,9 @@ const POLL_MS = 2000;
 export type WalletsList = { currency: DisplayCurrency; wallets: WalletView[] };
 export type WalletDetail = WalletDetailView & { currency: DisplayCurrency };
 
+/** An archived wallet is never synced, so it never counts as waiting, whatever its chains say. */
 function isSyncing(wallet: WalletView): boolean {
-  return wallet.chains.some((chain) => chain.status === 'queued' || chain.status === 'syncing');
+  return !wallet.archived && wallet.chains.some((chain) => chain.status === 'queued' || chain.status === 'syncing');
 }
 
 /** Once the last wallet has finished syncing, what it found changes the net worth, so the board reloads. */

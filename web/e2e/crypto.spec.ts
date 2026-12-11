@@ -71,6 +71,8 @@ test('two wallets sync from the providers and move the net worth', async ({ page
   const netWorth = page.getByRole('region', { name: 'Net worth' });
   const consoleProblems: string[] = [];
   const requests: { method: string; url: string; body: string | null }[] = [];
+  const listRequests = () =>
+    requests.filter(({ method, url }) => method === 'GET' && new URL(url).pathname === '/api/crypto/wallets');
 
   await test.step('log in', async () => {
     await logIn(page);
@@ -282,10 +284,14 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await page.getByRole('button', { name: 'Archive wallet' }).click();
     await page.getByRole('button', { name: 'Tap again to archive' }).click();
     await expect(toast('Wallet archived')).toBeVisible();
+    const listRequestsAtArchive = listRequests().length;
     await expect(page).toHaveURL(/\/accounts$/);
     await page.getByRole('button', { name: 'Archived (1)' }).click();
     await expect(walletRow('Main Ethereum')).toBeVisible();
     await expect(toast('Wallet archived')).toBeHidden();
+    // Accounts loads the list once; an archived wallet has nothing waiting, so nothing asks again.
+    await page.waitForTimeout(5000);
+    expect(listRequests().length - listRequestsAtArchive).toBeLessThanOrEqual(1);
     await walletRow('Main Ethereum').scrollIntoViewIfNeeded();
     await shot('crypto-10-accounts-archived-wallet');
     await expectPhoneLayout(page);
@@ -294,6 +300,17 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await expect(netWorth).toContainText(`Crypto ${money(SOLANA_VALUE)}`);
     // The 25.00 of income went into the wallet's account, not a bank.
     await expect(netWorth).toContainText(`Banks ${money(10000)}`);
+  });
+
+  await test.step('Unarchive syncs an archived wallet again', async () => {
+    await goTo(page, 'Accounts');
+    await page.getByRole('button', { name: 'Archived (1)' }).click();
+    await walletRow('Main Ethereum').getByRole('link').click();
+    await page.getByRole('button', { name: 'Unarchive wallet' }).click();
+    await expect(toast('Wallet unarchived')).toBeVisible();
+    const chain = page.getByRole('listitem', { name: 'Ethereum' });
+    await expect(chain).toContainText('Synced just now', { timeout: 60_000 });
+    await expect(chain.getByRole('button', { name: 'Refresh' })).toBeEnabled();
   });
 
   expect(consoleProblems).toEqual([]);

@@ -87,7 +87,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Jobs** (each module's `jobs`, started by `server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
   worth snapshot at 23:55, the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
-  queued again. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
+  queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
   keys in `.env` that makes live calls.
 - **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
   unique on `(bill_id, bill_month)`. Unpaying deletes that expense.

@@ -126,12 +126,14 @@ describe('the crypto module jobs', () => {
     expect(crypto.queue.enqueue.mock.calls).toEqual([[id]]);
   });
 
-  it('puts the chains a crash left syncing back to queued on boot, whether or not the jobs run', async () => {
+  it('settles the chains a restart left waiting on boot, by whether the jobs run', async () => {
     const { db } = await testDeps();
     const id = await addChain(db, 'crashed', { status: 'syncing', historyDone: true });
     const deps = moduleDepsOf(await testDeps(), [createCryptoModule(fakeCrypto())]);
+    const statusOf = async () => (await db.select().from(walletChains).where(eq(walletChains.walletId, id)))[0]!.status;
+    await deps.modules[0]!.onBoot!(deps, { jobsEnabled: true });
+    expect(await statusOf()).toBe('queued');
     await deps.modules[0]!.onBoot!(deps, { jobsEnabled: false });
-    const [row] = await db.select().from(walletChains).where(eq(walletChains.walletId, id));
-    expect(row!.status).toBe('queued');
+    expect(await statusOf()).toBe('error');
   });
 });

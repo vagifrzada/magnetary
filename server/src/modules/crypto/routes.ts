@@ -43,6 +43,15 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
     return (await walletDetail(db, id, await loadRateBook(db), currency, clock.today())).wallet;
   }
 
+  /** What Refresh and Unarchive do: every chain that is not already syncing waits for its turn, and the wallet is queued. */
+  async function queueSync(id: string) {
+    await db
+      .update(walletChains)
+      .set({ status: 'queued' })
+      .where(and(eq(walletChains.walletId, id), ne(walletChains.status, 'syncing')));
+    queue.enqueue(id);
+  }
+
   router.get('/wallets', async (req, res) => {
     const { currency } = CurrencyQuery.parse(req.query);
     res.json(await walletViews(db, await loadRateBook(db), currency, clock.today(), { includeArchived: true }));
@@ -90,12 +99,18 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
     refuseSecrets(req.body);
     const body = WalletPatch.parse(req.body);
     const { currency } = CurrencyQuery.parse(req.query);
-    const [wallet] = await db.select({ id: wallets.accountId }).from(wallets).where(eq(wallets.accountId, id));
+    const [wallet] = await db
+      .select({ archived: accounts.archived })
+      .from(wallets)
+      .innerJoin(accounts, eq(accounts.id, wallets.accountId))
+      .where(eq(wallets.accountId, id));
     if (!wallet) throw new HttpError(404, 'not_found');
     const changes: Partial<typeof accounts.$inferInsert> = {};
     if (body.label !== undefined) changes.name = body.label;
     if (body.archived !== undefined) changes.archived = body.archived;
     if (Object.keys(changes).length > 0) await db.update(accounts).set(changes).where(eq(accounts.id, id));
+    // A wallet that comes back syncs again, as if it had been refreshed.
+    if (wallet.archived && body.archived === false) await queueSync(id);
     res.json(await viewOf(id, currency));
   });
 
@@ -109,11 +124,7 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
       .where(eq(wallets.accountId, id));
     if (!wallet) throw new HttpError(404, 'not_found');
     if (wallet.archived) throw new HttpError(409, 'wallet_archived');
-    await db
-      .update(walletChains)
-      .set({ status: 'queued' })
-      .where(and(eq(walletChains.walletId, id), ne(walletChains.status, 'syncing')));
-    queue.enqueue(id);
+    await queueSync(id);
     res.status(202).json(await viewOf(id, currency));
   });
 

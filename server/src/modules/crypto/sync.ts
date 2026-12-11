@@ -72,14 +72,6 @@ export async function refreshPrices(db: Db, prices: PriceClient): Promise<void> 
   }
 }
 
-/**
- * Puts the chains a crash left in `syncing` back to `queued`. Nothing else resets them, and a `syncing` chain keeps
- * Refresh disabled. A database update only, so it is safe to run whatever `BOARD_JOBS` says.
- */
-export async function requeueInterruptedSyncs(db: Db): Promise<void> {
-  await db.update(walletChains).set({ status: 'queued' }).where(eq(walletChains.status, 'syncing'));
-}
-
 export function createSyncQueue({
   db,
   providers,
@@ -215,8 +207,16 @@ export function createSyncQueue({
       .from(wallets)
       .innerJoin(accounts, eq(accounts.id, wallets.accountId))
       .where(eq(wallets.accountId, walletId));
-    // An archived wallet that was queued before it was archived is left as it is.
-    if (!wallet || wallet.archived) return false;
+    if (!wallet) return false;
+    // A wallet archived while it waited is not synced, and its `queued` chains rest as `ok`; everything else stays, so
+    // an archived wallet never keeps the web polling for a sync that will not come.
+    if (wallet.archived) {
+      await db
+        .update(walletChains)
+        .set({ status: 'ok' })
+        .where(and(eq(walletChains.walletId, walletId), eq(walletChains.status, 'queued')));
+      return false;
+    }
     const provider = wallet.family === 'solana' ? providers.solana : providers.evm;
     const rows = (await db.select().from(walletChains).where(eq(walletChains.walletId, walletId))).sort(
       (a, b) => CHAINS.indexOf(a.chain) - CHAINS.indexOf(b.chain),

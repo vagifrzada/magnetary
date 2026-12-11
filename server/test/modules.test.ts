@@ -266,7 +266,9 @@ describe('module boundaries', () => {
       'alpha/dynamic.ts imports beta/internal',
       'alpha/internal-file.ts imports beta/internal',
       'alpha/module-index.ts imports beta',
+      'alpha/re-export.ts imports beta/internal',
       'alpha/schema-from-routes.ts imports beta/schema',
+      'alpha/side-effect.ts imports beta/internal',
     ]);
   });
 

@@ -476,6 +476,41 @@ describe('PATCH /api/crypto/wallets/:id', () => {
     expect(await cryptoUsdMinor(db)).toBe(12500);
   });
 
+  it('unarchiving queues every chain that is not syncing and asks for a sync', async () => {
+    const ctx = await setup();
+    const { db } = ctx.deps;
+    const id = await seedWallet(db, { archived: true, family: 'evm', address: ETH_ADDRESS });
+    await db
+      .update(walletChains)
+      .set({ status: 'error', error: 'Alchemy refused' })
+      .where(eq(walletChains.walletId, id));
+    await db.insert(walletChains).values({ walletId: id, chain: 'solana', status: 'syncing' });
+
+    const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
+
+    expect(res.status).toBe(200);
+    expect(res.body.archived).toBe(false);
+    expect(res.body.chains.map(({ chain, status }: { chain: string; status: string }) => [chain, status])).toEqual([
+      ['solana', 'syncing'],
+      ['ethereum', 'queued'],
+    ]);
+    expect(ctx.enqueueSync.mock.calls).toEqual([[id]]);
+  });
+
+  it('archiving, or archived false on an active wallet, asks for no sync', async () => {
+    const ctx = await setup();
+    const { db } = ctx.deps;
+    const id = await seedWallet(db);
+
+    const unchanged = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
+    expect(unchanged.body.chains[0].status).toBe('ok');
+    const archived = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: true });
+    expect(archived.body).toMatchObject({ archived: true });
+    expect(archived.body.chains[0].status).toBe('ok');
+
+    expect(ctx.enqueueSync).not.toHaveBeenCalled();
+  });
+
   it('leaves everything as it is for an empty patch', async () => {
     const ctx = await setup();
     const id = await seedWallet(ctx.deps.db, { label: 'Same' });

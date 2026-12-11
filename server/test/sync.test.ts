@@ -4,7 +4,7 @@ import type { Chain } from '@board/shared';
 import { fixedClock } from '../src/clock';
 import type { PriceClient } from '../src/modules/crypto/prices';
 import { priceId } from '../src/modules/crypto/prices';
-import { createSyncQueue, refreshPrices, requeueInterruptedSyncs } from '../src/modules/crypto/sync';
+import { createSyncQueue, refreshPrices } from '../src/modules/crypto/sync';
 import {
   MissingKeyError,
   ProviderError,
@@ -689,17 +689,28 @@ describe('the queue', () => {
     expect(await chainRow(db, archived, 'solana')).toMatchObject({ status: 'ok', lastSyncedAt: null });
   });
 
-  it('does nothing for a wallet that was queued and then archived', async () => {
+  it('rests the queued chains of a wallet archived while it waited: ok, cursor and last sync kept, no provider called', async () => {
     const solana = fakeProvider({ holdings: [sol('1')] });
     const { db, queue } = await setup({ solana });
     const id = await newWallet(db);
+    const lastSyncedAt = new Date('2026-12-01T08:00:00.000Z');
+    await db
+      .update(walletChains)
+      .set({ status: 'queued', cursor: 'c5', lastSyncedAt, error: 'Earlier failure', historyDone: true })
+      .where(eq(walletChains.walletId, id));
     await db.update(accounts).set({ archived: true }).where(eq(accounts.id, id));
 
     await run(queue, id);
 
     expect(solana.holdings).not.toHaveBeenCalled();
     expect(solana.historyPage).not.toHaveBeenCalled();
-    expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'queued', lastSyncedAt: null, cursor: null });
+    expect(await chainRow(db, id, 'solana')).toMatchObject({
+      status: 'ok',
+      lastSyncedAt,
+      cursor: 'c5',
+      error: 'Earlier failure',
+      historyDone: true,
+    });
     expect(await db.select().from(walletTokens)).toHaveLength(0);
   });
 
@@ -963,25 +974,5 @@ describe('refreshPrices', () => {
     const prices = fakePrices();
     await refreshPrices(db, prices);
     expect(prices.current).not.toHaveBeenCalled();
-  });
-});
-
-describe('requeueInterruptedSyncs', () => {
-  it('turns every chain left syncing by a crash back into queued and touches nothing else', async () => {
-    const { db } = await setup();
-    const crashed = await seedWallet(db, { label: 'Crashed', family: 'evm', address: ETH_ADDRESS });
-    await db.update(walletChains).set({ status: 'syncing', cursor: 'c7' }).where(eq(walletChains.walletId, crashed));
-    const failed = await seedWallet(db, { label: 'Failed', address: SOL_ADDRESS });
-    await db
-      .update(walletChains)
-      .set({ status: 'error', error: 'Helius is busy.' })
-      .where(eq(walletChains.walletId, failed));
-    const fine = await seedWallet(db, { label: 'Fine', address: OTHER_ETH_ADDRESS, family: 'evm' });
-
-    await requeueInterruptedSyncs(db);
-
-    expect(await chainRow(db, crashed, 'ethereum')).toMatchObject({ status: 'queued', cursor: 'c7' });
-    expect(await chainRow(db, failed, 'solana')).toMatchObject({ status: 'error', error: 'Helius is busy.' });
-    expect(await chainRow(db, fine, 'ethereum')).toMatchObject({ status: 'ok' });
   });
 });
