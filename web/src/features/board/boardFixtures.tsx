@@ -92,9 +92,16 @@ export const CHECKLIST: ChecklistItem[] = [CLAUDE, SPOTIFY, RENT, INTERNET];
 export const DAY: DayView = {
   date: TODAY,
   items: [
-    { id: 'item-domain', text: 'Renew domain', done: false, carriedFrom: '2026-12-07' },
-    { id: 'item-call', text: 'Call supplier', done: true, carriedFrom: null },
-    { id: 'item-gym', text: 'Gym', done: false, carriedFrom: null },
+    {
+      id: 'item-domain',
+      text: 'Renew domain',
+      done: false,
+      carriedFrom: '2026-12-07',
+      templateItemId: null,
+      preview: false,
+    },
+    { id: 'item-call', text: 'Call supplier', done: true, carriedFrom: null, templateItemId: null, preview: false },
+    { id: 'item-gym', text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false },
   ],
   note: 'Ask about the parcel',
 };

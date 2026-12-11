@@ -1,3 +1,4 @@
+import type { DayItemView } from '@board/shared';
 import { eq } from 'drizzle-orm';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -9,7 +10,7 @@ import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 type DayBody = {
   date: string;
-  items: { id: string; text: string; done: boolean; carriedFrom: string | null }[];
+  items: DayItemView[];
   note: string;
 };
 
@@ -52,7 +53,14 @@ describe('POST /api/checklist/days/:date/items', () => {
   it('adds items in order and returns the created item', async () => {
     const res = await agent.post('/api/checklist/days/2026-12-08/items').send({ text: 'Gym' });
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({ id: expect.any(String), text: 'Gym', done: false, carriedFrom: null });
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      text: 'Gym',
+      done: false,
+      carriedFrom: null,
+      templateItemId: null,
+      preview: false,
+    });
     await addItem('2026-12-08', 'Groceries');
     expect(await texts('2026-12-08')).toEqual(['Gym', 'Groceries']);
   });
@@ -150,8 +158,10 @@ describe('PATCH /api/checklist/day-items/:id', () => {
     const id = await addItem('2026-12-08', 'Gym');
     const res = await agent.patch(`/api/checklist/day-items/${id}`).send({ done: true, on: '2026-12-08' });
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, text: 'Gym', done: true, carriedFrom: null });
-    expect((await view('2026-12-08')).items).toEqual([{ id, text: 'Gym', done: true, carriedFrom: null }]);
+    expect(res.body).toEqual({ id, text: 'Gym', done: true, carriedFrom: null, templateItemId: null, preview: false });
+    expect((await view('2026-12-08')).items).toEqual([
+      { id, text: 'Gym', done: true, carriedFrom: null, templateItemId: null, preview: false },
+    ]);
     expect(await texts('2026-12-09')).toEqual([]);
   });
 
@@ -165,10 +175,10 @@ describe('PATCH /api/checklist/day-items/:id', () => {
     const id = await addItem('2026-12-05', 'Renew domain');
     await agent.patch(`/api/checklist/day-items/${id}`).send({ done: true, on: '2026-12-08' });
     expect((await view('2026-12-08')).items).toEqual([
-      { id, text: 'Renew domain', done: true, carriedFrom: '2026-12-05' },
+      { id, text: 'Renew domain', done: true, carriedFrom: '2026-12-05', templateItemId: null, preview: false },
     ]);
     expect((await view('2026-12-07')).items).toEqual([
-      { id, text: 'Renew domain', done: false, carriedFrom: '2026-12-05' },
+      { id, text: 'Renew domain', done: false, carriedFrom: '2026-12-05', templateItemId: null, preview: false },
     ]);
     expect(await texts('2026-12-09')).toEqual([]);
   });
@@ -179,14 +189,16 @@ describe('PATCH /api/checklist/day-items/:id', () => {
     const res = await agent.patch(`/api/checklist/day-items/${id}`).send({ done: false });
     expect(res.status).toBe(200);
     expect(res.body.done).toBe(false);
-    expect((await view('2026-12-08')).items).toEqual([{ id, text: 'Gym', done: false, carriedFrom: null }]);
+    expect((await view('2026-12-08')).items).toEqual([
+      { id, text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false },
+    ]);
   });
 
   it('changes the text and leaves the tick unchanged', async () => {
     const id = await addItem('2026-12-08', 'Gym');
     await agent.patch(`/api/checklist/day-items/${id}`).send({ done: true, on: '2026-12-08' });
     const res = await agent.patch(`/api/checklist/day-items/${id}`).send({ text: 'Swim' });
-    expect(res.body).toEqual({ id, text: 'Swim', done: true, carriedFrom: null });
+    expect(res.body).toEqual({ id, text: 'Swim', done: true, carriedFrom: null, templateItemId: null, preview: false });
   });
 
   it('answers 404 for an unknown id', async () => {
@@ -210,7 +222,7 @@ describe('PATCH /api/checklist/day-items/:id', () => {
     const id = await addItem('2026-12-08', 'Gym');
     const res = await agent.patch(`/api/checklist/day-items/${id}`).send({});
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ id, text: 'Gym', done: false, carriedFrom: null });
+    expect(res.body).toEqual({ id, text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false });
   });
 });
 

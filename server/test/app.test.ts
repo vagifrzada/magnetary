@@ -19,6 +19,8 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['get', '/api/checklist/days/2026-12-08'],
   ['put', '/api/checklist/days/2026-12-08/note'],
   ['patch', `/api/checklist/day-items/${someId}`],
+  ['patch', `/api/checklist/days/2026-12-08/template-items/${someId}`],
+  ['delete', `/api/checklist/days/2026-12-08/template-items/${someId}`],
   ['get', '/api/checklist/templates'],
   ['post', '/api/checklist/templates'],
   ['get', `/api/checklist/templates/${someId}`],
