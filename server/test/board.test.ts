@@ -58,8 +58,7 @@ async function createBill(ctx: Ctx, categoryId: string, body: Record<string, unk
     amount: '25.00',
     currency: 'AZN',
     categoryId,
-    cadence: 'monthly',
-    dueDay: 15,
+    schedule: { kind: 'monthly', day: 15 },
     ...body,
   });
   expect(res.status).toBe(201);
@@ -281,7 +280,7 @@ describe('GET /api/board', () => {
   it('marks a bill past its due date overdue and keeps it in coming up and in the unpaid amount', async () => {
     const ctx = await setup();
     const category = await createCategory(ctx, 'Housing', { limitMinor: 10000, limitCurrency: 'AZN' });
-    await createBill(ctx, category, { dueDay: 3 });
+    await createBill(ctx, category, { schedule: { kind: 'monthly', day: 3 } });
     const body = await board(ctx, 'AZN');
     expect(body.comingUp.map((i: { dueDate: string; overdue: boolean }) => [i.dueDate, i.overdue])).toEqual([
       ['2026-12-03', true],
@@ -294,8 +293,8 @@ describe('GET /api/board', () => {
     const ctx = await setup();
     const account = await createAccount(ctx);
     const category = await createCategory(ctx, 'Housing', { limitMinor: 10000, limitCurrency: 'AZN' });
-    const paidBill = await createBill(ctx, category, { name: 'Rent', amount: '40.00', dueDay: 2 });
-    await createBill(ctx, category, { name: 'Internet', amount: '25.00', dueDay: 20 });
+    const paidBill = await createBill(ctx, category, { name: 'Rent', amount: '40.00', schedule: { kind: 'monthly', day: 2 } });
+    await createBill(ctx, category, { name: 'Internet', amount: '25.00', schedule: { kind: 'monthly', day: 20 } });
     const pay = await ctx.agent.post(`/api/expenses/bills/${paidBill}/pay`).send({ month: '2026-12', accountId: account, amount: '40.00' });
     expect(pay.status).toBe(201);
 
@@ -315,7 +314,7 @@ describe('GET /api/board', () => {
       { date: '2026-12-08', aznPerUnit: 2 },
     ]);
     const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
-    await createBill(ctx, category, { name: 'Claude', amount: '10.00', currency: 'USD', dueDay: 1 });
+    await createBill(ctx, category, { name: 'Claude', amount: '10.00', currency: 'USD', schedule: { kind: 'monthly', day: 1 } });
     const body = await board(ctx, 'AZN');
     expect(body.limits[0].unpaidBillsMinor).toBe(2000);
   });
@@ -341,7 +340,7 @@ describe('GET /api/board', () => {
     it('lists a bill due on the 1st of next month 4 days ahead, without counting it in this month', async () => {
       const ctx = await setup('2026-12-28');
       const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
-      await createBill(ctx, category, { name: 'Claude', dueDay: 1 });
+      await createBill(ctx, category, { name: 'Claude', schedule: { kind: 'monthly', day: 1 } });
 
       const body = await board(ctx, 'AZN');
       expect(dates(body.comingUp)).toEqual([
@@ -356,7 +355,7 @@ describe('GET /api/board', () => {
     it('shows a bill due next month that is not yet due this month, and keeps it out of the unpaid amount', async () => {
       const ctx = await setup('2026-12-28');
       const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
-      await createBill(ctx, category, { name: 'Spotify', dueDay: 2, cadence: 'yearly', dueMonth: 1 });
+      await createBill(ctx, category, { name: 'Spotify', schedule: { kind: 'yearly', month: 1, day: 2 } });
 
       const body = await board(ctx, 'AZN');
       expect(dates(body.comingUp)).toEqual([['Spotify', '2027-01-02', false]]);
@@ -368,7 +367,7 @@ describe('GET /api/board', () => {
       const ctx = await setup('2026-12-28');
       const account = await createAccount(ctx);
       const category = await createCategory(ctx, 'Subscriptions', { limitMinor: 10000, limitCurrency: 'AZN' });
-      const billId = await createBill(ctx, category, { name: 'Claude', dueDay: 1 });
+      const billId = await createBill(ctx, category, { name: 'Claude', schedule: { kind: 'monthly', day: 1 } });
       const pay = await ctx.agent.post(`/api/expenses/bills/${billId}/pay`).send({ month: '2026-12', accountId: account });
       expect(pay.status).toBe(201);
 
@@ -381,14 +380,14 @@ describe('GET /api/board', () => {
     it('leaves out a yearly bill due in March when it is December', async () => {
       const ctx = await setup('2026-12-28');
       const category = await createCategory(ctx, 'Subscriptions');
-      await createBill(ctx, category, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
+      await createBill(ctx, category, { name: 'Domain', schedule: { kind: 'yearly', month: 3, day: 10 } });
       expect((await board(ctx, 'AZN')).comingUp).toEqual([]);
     });
 
     it('rolls over from December into the next year and from January into a shorter February', async () => {
       const dec = await setup('2026-12-31');
       const category = await createCategory(dec, 'Subscriptions');
-      await createBill(dec, category, { name: 'Claude', dueDay: 15 });
+      await createBill(dec, category, { name: 'Claude', schedule: { kind: 'monthly', day: 15 } });
       expect(dates((await board(dec, 'AZN')).comingUp)).toEqual([
         ['Claude', '2026-12-15', true],
         ['Claude', '2027-01-15', false],
@@ -397,7 +396,7 @@ describe('GET /api/board', () => {
       await resetDb(dec.deps.db);
       const jan = await setup('2027-01-31');
       const janCategory = await createCategory(jan, 'Subscriptions');
-      await createBill(jan, janCategory, { name: 'Claude', dueDay: 1 });
+      await createBill(jan, janCategory, { name: 'Claude', schedule: { kind: 'monthly', day: 1 } });
       expect(dates((await board(jan, 'AZN')).comingUp)).toEqual([
         ['Claude', '2027-01-01', true],
         ['Claude', '2027-02-01', false],

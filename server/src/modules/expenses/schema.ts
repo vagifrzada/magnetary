@@ -1,7 +1,7 @@
 import { BILL_CADENCES, type Currency } from '@board/shared';
 import { sql } from 'drizzle-orm';
-import { bigint, boolean, check, integer, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
-import { createdAt } from '../../db/columns';
+import { bigint, check, integer, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
+import { activeFrom, archivedAt, createdAt } from '../../db/columns';
 import { accounts, categories } from '../money/schema';
 
 export const billCadence = pgEnum('bill_cadence', BILL_CADENCES);
@@ -20,7 +20,8 @@ export const bills = pgTable(
     cadence: billCadence('cadence').notNull(),
     dueDay: integer('due_day').notNull(),
     dueMonth: integer('due_month'),
-    active: boolean('active').notNull().default(true),
+    activeFrom: activeFrom(),
+    archivedAt: archivedAt(),
     createdAt: createdAt(),
   },
   (t) => [

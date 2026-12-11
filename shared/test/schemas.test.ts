@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BoardQuery, IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillPatch, BillPay, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
+import { BillCreate, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -225,41 +225,66 @@ describe('day items and notes', () => {
 });
 
 describe('BillCreate', () => {
-  const bill = { name: 'Claude', amount: '100.00', currency: 'USD', categoryId: uuidA, cadence: 'monthly', dueDay: 1 };
+  const bill = {
+    name: 'Claude',
+    amount: '100.00',
+    currency: 'USD',
+    categoryId: uuidA,
+    schedule: { kind: 'monthly', day: 1 },
+  };
 
-  it('accepts a monthly bill without a due month and a yearly bill with one', () => {
+  it('accepts a monthly schedule and a yearly one with its month', () => {
     expect(ok(BillCreate, bill)).toBe(true);
     expect(ok(BillCreate, { ...bill, accountId: null })).toBe(true);
-    expect(ok(BillCreate, { ...bill, cadence: 'yearly', dueMonth: 3 })).toBe(true);
+    expect(ok(BillCreate, { ...bill, id: uuidB })).toBe(true);
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'yearly', month: 3, day: 15 } })).toBe(true);
   });
 
-  it('rejects a yearly bill without a due month', () => {
-    const result = BillCreate.safeParse({ ...bill, cadence: 'yearly' });
+  it('rejects a yearly schedule without a month and a monthly one with a month', () => {
+    const result = BillCreate.safeParse({ ...bill, schedule: { kind: 'yearly', day: 1 } });
     expect(result.success).toBe(false);
-    expect(result.error?.issues[0]).toMatchObject({ path: ['dueMonth'], message: 'Pick the month it’s due.' });
+    expect(result.error?.issues[0]?.path).toEqual(['schedule', 'month']);
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'monthly', day: 1, month: 3 } })).toBe(false);
   });
 
-  it('rejects a monthly bill with a due month', () => {
-    expect(ok(BillCreate, { ...bill, dueMonth: 3 })).toBe(false);
+  it('keeps the day within 1..31 and the month within 1..12', () => {
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'monthly', day: 0 } })).toBe(false);
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'monthly', day: 32 } })).toBe(false);
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'monthly', day: 1.5 } })).toBe(false);
+    expect(ok(BillCreate, { ...bill, schedule: { kind: 'yearly', month: 13, day: 1 } })).toBe(false);
   });
 
-  it('keeps the due day within 1..31 and the due month within 1..12', () => {
-    expect(ok(BillCreate, { ...bill, dueDay: 0 })).toBe(false);
-    expect(ok(BillCreate, { ...bill, dueDay: 32 })).toBe(false);
-    expect(ok(BillCreate, { ...bill, dueDay: 1.5 })).toBe(false);
-    expect(ok(BillCreate, { ...bill, cadence: 'yearly', dueMonth: 13 })).toBe(false);
+  it('refuses the old cadence and due day keys, an unknown key and an id that is not a uuid', () => {
+    const { schedule: _schedule, ...rest } = bill;
+    expect(ok(BillCreate, { ...rest, cadence: 'monthly', dueDay: 1 })).toBe(false);
+    expect(ok(BillCreate, { ...bill, cadence: 'monthly' })).toBe(false);
+    expect(ok(BillCreate, { ...bill, extra: 1 })).toBe(false);
+    expect(ok(BillCreate, { ...bill, id: 'nope' })).toBe(false);
   });
 });
 
 describe('BillPatch', () => {
-  it('accepts a cadence change that brings its due month along', () => {
-    expect(ok(BillPatch, { cadence: 'yearly', dueMonth: 2 })).toBe(true);
-    expect(ok(BillPatch, { active: false })).toBe(true);
+  it('accepts any of the fields alone, the switch and archiving included', () => {
+    expect(ok(BillPatch, { schedule: { kind: 'yearly', month: 2, day: 28 } })).toBe(true);
+    expect(ok(BillPatch, { on: false })).toBe(true);
+    expect(ok(BillPatch, { archived: true })).toBe(true);
+    expect(ok(BillPatch, { accountId: null })).toBe(true);
+    expect(ok(BillPatch, {})).toBe(true);
   });
 
-  it('rejects a yearly cadence without a due month and a monthly one with it', () => {
-    expect(ok(BillPatch, { cadence: 'yearly' })).toBe(false);
-    expect(ok(BillPatch, { cadence: 'monthly', dueMonth: 2 })).toBe(false);
+  it('refuses the old active flag, the old schedule keys and a malformed schedule', () => {
+    expect(ok(BillPatch, { active: false })).toBe(false);
+    expect(ok(BillPatch, { cadence: 'yearly', dueMonth: 2 })).toBe(false);
+    expect(ok(BillPatch, { schedule: { kind: 'yearly', day: 1 } })).toBe(false);
+    expect(ok(BillPatch, { on: 'yes' })).toBe(false);
+  });
+});
+
+describe('BillsQuery', () => {
+  it('takes all=1 or nothing', () => {
+    expect(BillsQuery.parse({})).toEqual({});
+    expect(BillsQuery.parse({ all: '1' })).toEqual({ all: '1' });
+    expect(ok(BillsQuery, { all: '0' })).toBe(false);
   });
 });
 

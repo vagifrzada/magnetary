@@ -32,9 +32,18 @@ describe('the default bills seed', () => {
       dueMonth: null,
       categoryId: subscriptions!.id,
       accountId: null,
-      active: true,
     });
     expect(rows[1]).toMatchObject({ name: 'Spotify', amountMinor: 750, categoryId: subscriptions!.id });
+  });
+
+  it('adds Claude and Spotify switched on from this month', async () => {
+    const { db } = await testDeps();
+    await seedAll();
+    const rows = await db.select().from(bills).orderBy(bills.name);
+    expect(rows.map((row) => [row.name, row.activeFrom, row.archivedAt])).toEqual([
+      ['Claude', '2026-12-01', null],
+      ['Spotify', '2026-12-01', null],
+    ]);
   });
 
   it('adds no bills when no expense category is called Subscriptions', async () => {

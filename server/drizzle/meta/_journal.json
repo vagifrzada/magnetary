@@ -36,6 +36,20 @@
       "when": 1797021711596,
       "tag": "0004_goals_table",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797022709876,
+      "tag": "0005_expenses_bill_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797022713666,
+      "tag": "0006_expenses_drop_bill_active",
+      "breakpoints": true
     }
   ]
 }

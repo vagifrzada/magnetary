@@ -1,17 +1,20 @@
 import { randomUUID } from 'node:crypto';
+import type { BillCreate, BillDetailView, BillView } from '@board/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { fixedClock } from '../src/clock';
 import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
+import { addAccount, addBill, billBody, categoryId } from './expenses-helpers';
 import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const MONTH = '2026-12';
 
-async function setup() {
-  const deps = await testDeps();
+async function setup(today?: string) {
+  const deps = await testDeps(today ? { clock: fixedClock(today) } : {});
   const app = createApp(deps, testModules());
   return { deps, app, agent: await loggedInAgent(app) };
 }
@@ -27,11 +30,6 @@ async function createAccount(agent: Agent, body: Record<string, unknown> = {}): 
   return res.body;
 }
 
-async function categoryId(ctx: Ctx, name: string): Promise<string> {
-  const [row] = await ctx.deps.db.select().from(categories).where(eq(categories.name, name));
-  return row!.id;
-}
-
 async function billId(ctx: Ctx, name: string): Promise<string> {
   const [row] = await ctx.deps.db.select().from(bills).where(eq(bills.name, name));
   return row!.id;
@@ -45,23 +43,28 @@ async function archive(ctx: Ctx, accountId: string): Promise<void> {
   await ctx.deps.db.update(accounts).set({ archived: true }).where(eq(accounts.id, accountId));
 }
 
+const monthly = (day: number) => ({ kind: 'monthly', day }) as const;
+const yearly = (month: number, day: number) => ({ kind: 'yearly', month, day }) as const;
+
 async function postBill(ctx: Ctx, body: Record<string, unknown> = {}) {
   return ctx.agent.post('/api/expenses/bills').send({
-    name: 'Internet',
-    amount: '25.00',
-    currency: 'AZN',
-    categoryId: await categoryId(ctx, 'Housing & utilities'),
-    cadence: 'monthly',
-    dueDay: 15,
+    ...billBody(await categoryId(ctx.deps.db, 'Housing & utilities'), {
+      name: 'Internet',
+      amount: '25.00',
+      schedule: monthly(15),
+    }),
     ...body,
   });
 }
 
-/** Creates a bill through the API and returns its id. */
-async function newBill(ctx: Ctx, body: Record<string, unknown> = {}): Promise<string> {
-  const res = await postBill(ctx, body);
-  expect(res.status).toBe(201);
-  return res.body.id;
+/** Creates a bill through the API and returns its id: Internet on the 15th unless `overrides` say otherwise. */
+async function newBill(ctx: Ctx, overrides: Partial<BillCreate> = {}): Promise<string> {
+  const category = await categoryId(ctx.deps.db, 'Housing & utilities');
+  const bill = await addBill(
+    ctx.agent,
+    billBody(category, { name: 'Rent', amount: '25.00', schedule: monthly(15), ...overrides }),
+  );
+  return bill.id;
 }
 
 async function checklist(ctx: Ctx, month = MONTH) {
@@ -81,7 +84,7 @@ describe('the default bills', () => {
     const ctx = await setup();
     await seedAll();
     const rows = await ctx.deps.db.select().from(bills).orderBy(bills.name);
-    const subscriptions = await categoryId(ctx, 'Subscriptions');
+    const subscriptions = await categoryId(ctx.deps.db, 'Subscriptions');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({
       name: 'Claude',
@@ -92,7 +95,8 @@ describe('the default bills', () => {
       dueMonth: null,
       categoryId: subscriptions,
       accountId: null,
-      active: true,
+      activeFrom: '2026-12-01',
+      archivedAt: null,
     });
     expect(rows[1]).toMatchObject({ name: 'Spotify', amountMinor: 750, currency: 'USD', dueDay: 1, categoryId: subscriptions });
   });
@@ -143,7 +147,7 @@ describe('GET /api/expenses/bills/checklist', () => {
       name: 'Claude',
       amountMinor: 10000,
       currency: 'USD',
-      categoryId: await categoryId(ctx, 'Subscriptions'),
+      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
       accountId: null,
       dueDate: '2026-12-01',
       paid: null,
@@ -152,33 +156,39 @@ describe('GET /api/expenses/bills/checklist', () => {
 
   it('sorts by due date', async () => {
     const ctx = await setup();
-    await newBill(ctx, { name: 'Rent', dueDay: 20 });
-    await newBill(ctx, { name: 'Phone', dueDay: 5 });
+    await newBill(ctx, { name: 'Rent', schedule: monthly(20) });
+    await newBill(ctx, { name: 'Phone', schedule: monthly(5) });
     const items = await checklist(ctx);
     expect(items.map((item) => item.dueDate)).toEqual(['2026-12-01', '2026-12-01', '2026-12-05', '2026-12-20']);
   });
 
-  it('leaves out inactive bills', async () => {
+  it('leaves out bills that are off, archived or not started yet', async () => {
     const ctx = await setup();
-    await ctx.deps.db.update(bills).set({ active: false }).where(eq(bills.name, 'Spotify'));
+    await ctx.deps.db.update(bills).set({ activeFrom: null }).where(eq(bills.name, 'Spotify'));
+    await newBill(ctx, { name: 'Gym' });
+    await ctx.deps.db.update(bills).set({ archivedAt: new Date() }).where(eq(bills.name, 'Gym'));
+    const later = await newBill(ctx, { name: 'Phone' });
+    await ctx.agent.patch(`/api/expenses/bills/${later}`).send({ on: false }).expect(200);
+    await ctx.agent.patch(`/api/expenses/bills/${later}`).send({ on: true }).expect(200);
     expect((await checklist(ctx)).map((item) => item.name)).toEqual(['Claude']);
+    expect((await checklist(ctx, '2027-01')).map((item) => item.name)).toEqual(['Claude', 'Phone']);
   });
 
   it('lists a yearly bill only in its own month', async () => {
     const ctx = await setup();
-    await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
+    await newBill(ctx, { name: 'Domain', schedule: yearly(3, 10) });
     expect((await checklist(ctx, '2026-12')).map((item) => item.name)).toEqual(['Claude', 'Spotify']);
     expect((await checklist(ctx, '2027-03')).map((item) => item.name)).toEqual(['Claude', 'Spotify', 'Domain']);
   });
 
   it.each([
-    ['2026-11', '2026-11-30'],
+    ['2027-04', '2027-04-30'],
     ['2027-02', '2027-02-28'],
     ['2028-02', '2028-02-29'],
     ['2026-12', '2026-12-31'],
   ])('puts a bill due on the 31st on the right day of %s', async (month, dueDate) => {
     const ctx = await setup();
-    await newBill(ctx, { name: 'Loan', dueDay: 31 });
+    await newBill(ctx, { name: 'Loan', schedule: monthly(31) });
     const loan = (await checklist(ctx, month)).find((item) => item.name === 'Loan');
     expect(loan?.dueDate).toBe(dueDate);
   });
@@ -216,7 +226,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
       amountMinor: -17000,
       originalAmountMinor: 10000,
       originalCurrency: 'USD',
-      categoryId: await categoryId(ctx, 'Subscriptions'),
+      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
       billId: claude,
       billMonth: MONTH,
       date: '2026-12-01',
@@ -227,7 +237,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
       name: 'Claude',
       amountMinor: 10000,
       currency: 'USD',
-      categoryId: await categoryId(ctx, 'Subscriptions'),
+      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
       accountId: null,
       dueDate: '2026-12-01',
       paid: { transactionId: row!.id, accountId: account.id, amountMinor: -17000, currency: 'AZN', date: '2026-12-01' },
@@ -302,7 +312,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
   it('answers 400 not_due_this_month for a yearly bill outside its month', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const domain = await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
+    const domain = await newBill(ctx, { name: 'Domain', schedule: yearly(3, 10) });
     const res = await ctx.agent.post(`/api/expenses/bills/${domain}/pay`).send({ month: MONTH, accountId: account.id });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('not_due_this_month');
@@ -312,7 +322,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
   it('pays a yearly bill in its own month', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const domain = await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
+    const domain = await newBill(ctx, { name: 'Domain', schedule: yearly(3, 10) });
     const res = await ctx.agent
       .post(`/api/expenses/bills/${domain}/pay`)
       .send({ month: '2027-03', accountId: account.id, date: '2027-03-10' });
@@ -323,7 +333,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
   it('dates a bill due on the 15th and paid on the 8th on the 8th', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const rent = await newBill(ctx, { name: 'Rent', dueDay: 15 });
+    const rent = await newBill(ctx, { name: 'Rent', schedule: monthly(15) });
     const res = await ctx.agent.post(`/api/expenses/bills/${rent}/pay`).send({ month: MONTH, accountId: account.id });
     expect(res.status).toBe(201);
     expect(res.body.paid.date).toBe(TEST_TODAY);
@@ -332,7 +342,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
   it('dates a bill due on the 1st and paid on the 8th on the 1st', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const rent = await newBill(ctx, { name: 'Rent', dueDay: 1 });
+    const rent = await newBill(ctx, { name: 'Rent', schedule: monthly(1) });
     const res = await ctx.agent.post(`/api/expenses/bills/${rent}/pay`).send({ month: MONTH, accountId: account.id });
     expect(res.status).toBe(201);
     expect(res.body.paid.date).toBe('2026-12-01');
@@ -341,7 +351,7 @@ describe('POST /api/expenses/bills/:id/pay', () => {
   it('uses the date in the body when one is given', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const rent = await newBill(ctx, { name: 'Rent', dueDay: 15 });
+    const rent = await newBill(ctx, { name: 'Rent', schedule: monthly(15) });
     const res = await ctx.agent
       .post(`/api/expenses/bills/${rent}/pay`)
       .send({ month: MONTH, accountId: account.id, date: '2026-12-03' });
@@ -485,9 +495,9 @@ describe('DELETE /api/expenses/bills/:id/pay', () => {
 });
 
 describe('GET /api/expenses/bills', () => {
-  it('lists active bills first, then by name, with every field', async () => {
+  it('lists bills that are on first, then those that are off, each by name, with every field', async () => {
     const ctx = await setup();
-    await ctx.deps.db.update(bills).set({ active: false }).where(eq(bills.name, 'Claude'));
+    await ctx.deps.db.update(bills).set({ activeFrom: null }).where(eq(bills.name, 'Claude'));
     await newBill(ctx, { name: 'Zoo' });
     const res = await ctx.agent.get('/api/expenses/bills');
     expect(res.status).toBe(200);
@@ -497,66 +507,136 @@ describe('GET /api/expenses/bills', () => {
       name: 'Spotify',
       amountMinor: 750,
       currency: 'USD',
-      categoryId: await categoryId(ctx, 'Subscriptions'),
+      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
       accountId: null,
-      cadence: 'monthly',
-      dueDay: 1,
-      dueMonth: null,
-      active: true,
+      schedule: { kind: 'monthly', day: 1 },
+      on: true,
+      activeFrom: '2026-12-01',
+      archived: false,
     });
-    expect(res.body[2].active).toBe(false);
+    expect(res.body[2]).toMatchObject({ on: false, activeFrom: null });
+  });
+
+  it('breaks a tie of names by id', async () => {
+    const ctx = await setup();
+    const ids = [await newBill(ctx, { name: 'Twin' }), await newBill(ctx, { name: 'Twin' })];
+    const res = await ctx.agent.get('/api/expenses/bills');
+    expect(res.body.filter((bill: BillView) => bill.name === 'Twin').map((bill: BillView) => bill.id)).toEqual(
+      ids.sort(),
+    );
   });
 
   it('answers 401 without a session', async () => {
     const ctx = await setup();
     expect((await request(ctx.app).get('/api/expenses/bills')).status).toBe(401);
   });
+
+  it.each([['all=0'], ['all=yes']])('answers 400 for ?%s', async (query) => {
+    const ctx = await setup();
+    const res = await ctx.agent.get(`/api/expenses/bills?${query}`);
+    expect([res.status, res.body.error]).toEqual([400, 'validation']);
+  });
+});
+
+describe('GET /api/expenses/bills/:id', () => {
+  it('shows a bill with every month it was paid, newest first', async () => {
+    const ctx = await setup();
+    const account = await addAccount(ctx.agent, 'USD');
+    const claude = await billId(ctx, 'Claude');
+    for (const month of ['2026-11', '2026-12']) {
+      await ctx.agent
+        .post(`/api/expenses/bills/${claude}/pay`)
+        .send({ month, accountId: account.id, date: `${month}-01` })
+        .expect(201);
+    }
+    const res = await ctx.agent.get(`/api/expenses/bills/${claude}`);
+    expect(res.status).toBe(200);
+    const detail = res.body as BillDetailView;
+    expect(detail).toMatchObject({ id: claude, name: 'Claude', on: true, archived: false });
+    expect(detail.payments.map((payment) => payment.month)).toEqual(['2026-12', '2026-11']);
+    expect(detail.payments[0]).toEqual({
+      transactionId: expect.any(String),
+      accountId: account.id,
+      amountMinor: -10000,
+      currency: 'USD',
+      date: '2026-12-01',
+      month: '2026-12',
+    });
+  });
+
+  it('shows no payments for a bill that was never paid, and an archived bill too', async () => {
+    const ctx = await setup();
+    const id = await newBill(ctx);
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: true }).expect(200);
+    const res = await ctx.agent.get(`/api/expenses/bills/${id}`);
+    expect(res.body).toMatchObject({ id, archived: true, payments: [] });
+  });
+
+  it('answers 404 for an unknown bill and 400 for a malformed id', async () => {
+    const ctx = await setup();
+    const missing = await ctx.agent.get(`/api/expenses/bills/${MISSING_ID}`);
+    expect([missing.status, missing.body.error]).toEqual([404, 'not_found']);
+    const malformed = await ctx.agent.get('/api/expenses/bills/nope');
+    expect([malformed.status, malformed.body.error]).toEqual([400, 'validation']);
+  });
+
+  it('answers 401 without a session', async () => {
+    const ctx = await setup();
+    expect((await request(ctx.app).get(`/api/expenses/bills/${MISSING_ID}`)).status).toBe(401);
+  });
 });
 
 describe('POST /api/expenses/bills', () => {
-  it('creates a monthly bill with a default account', async () => {
+  it('creates a bill that is on from this month, with its schedule', async () => {
+    const ctx = await setup();
+    const body = billBody(await categoryId(ctx.deps.db, 'Housing & utilities'));
+    const res = await ctx.agent.post('/api/expenses/bills').send(body);
+    expect(res.status).toBe(201);
+    expect(res.body).toEqual({
+      id: expect.any(String),
+      name: 'Rent',
+      amountMinor: 80000,
+      currency: 'AZN',
+      categoryId: body.categoryId,
+      accountId: null,
+      schedule: { kind: 'monthly', day: 1 },
+      on: true,
+      activeFrom: '2026-12-01',
+      archived: false,
+    });
+  });
+
+  it('creates a bill with a default account', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
     const res = await postBill(ctx, { accountId: account.id });
     expect(res.status).toBe(201);
-    expect(res.body).toEqual({
-      id: expect.any(String),
-      name: 'Internet',
-      amountMinor: 2500,
-      currency: 'AZN',
-      categoryId: await categoryId(ctx, 'Housing & utilities'),
-      accountId: account.id,
-      cadence: 'monthly',
-      dueDay: 15,
-      dueMonth: null,
-      active: true,
-    });
+    expect(res.body.accountId).toBe(account.id);
   });
 
-  it('creates a yearly bill with a due month', async () => {
+  it('accepts a yearly schedule and refuses a bad one', async () => {
     const ctx = await setup();
-    const res = await postBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
-    expect(res.status).toBe(201);
-    expect(res.body).toMatchObject({ cadence: 'yearly', dueMonth: 3, dueDay: 10 });
-  });
+    const yearlyBill = await postBill(ctx, { name: 'Domain', schedule: yearly(3, 15) });
+    expect(yearlyBill.status).toBe(201);
+    expect(yearlyBill.body.schedule).toEqual({ kind: 'yearly', month: 3, day: 15 });
 
-  it('answers 400 for a yearly bill without a due month', async () => {
-    const ctx = await setup();
-    const res = await postBill(ctx, { cadence: 'yearly' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
-  });
-
-  it('answers 400 for a monthly bill with a due month', async () => {
-    const ctx = await setup();
-    const res = await postBill(ctx, { dueMonth: 3 });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
+    for (const extra of [
+      { schedule: { kind: 'monthly', day: 32 } },
+      { schedule: { kind: 'yearly', day: 1 } },
+      { schedule: { kind: 'monthly', day: 1, month: 3 } },
+      { cadence: 'monthly', dueDay: 1, schedule: undefined },
+      { cadence: 'monthly' },
+      { colour: 'red' },
+    ]) {
+      const res = await postBill(ctx, extra);
+      expect([res.status, res.body.error], JSON.stringify(extra)).toEqual([400, 'validation']);
+    }
+    expect(await ctx.deps.db.select().from(bills).where(eq(bills.name, 'Internet'))).toEqual([]);
   });
 
   it('answers 400 category_kind_mismatch for an income category', async () => {
     const ctx = await setup();
-    const res = await postBill(ctx, { categoryId: await categoryId(ctx, 'Salary') });
+    const res = await postBill(ctx, { categoryId: await categoryId(ctx.deps.db, 'Salary') });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('category_kind_mismatch');
   });
@@ -590,14 +670,14 @@ describe('POST /api/expenses/bills', () => {
 
   it.each([
     ['an empty name', { name: ' ' }],
+    ['a name over 60 characters', { name: 'x'.repeat(61) }],
     ['a zero amount', { amount: '0' }],
     ['three decimals', { amount: '1.005' }],
     ['an unsupported currency', { currency: 'JPY' }],
-    ['a due day of 0', { dueDay: 0 }],
-    ['a due day of 32', { dueDay: 32 }],
-    ['a due month of 13', { cadence: 'yearly', dueMonth: 13 }],
-    ['an unknown cadence', { cadence: 'weekly' }],
+    ['a day of 0', { schedule: monthly(0) }],
+    ['a month of 13', { schedule: yearly(13, 1) }],
     ['a category that is not a uuid', { categoryId: 'nope' }],
+    ['an id that is not a uuid', { id: 'nope' }],
   ])('answers 400 for %s', async (_name, extra) => {
     const ctx = await setup();
     const res = await postBill(ctx, extra);
@@ -606,15 +686,71 @@ describe('POST /api/expenses/bills', () => {
   });
 });
 
+describe('POST /api/expenses/bills with a client id', () => {
+  const count = async (ctx: Ctx) => (await ctx.deps.db.select().from(bills)).length;
+
+  it('creates once and answers the stored bill again with 200 when the same id and body come twice', async () => {
+    const ctx = await setup();
+    const body = { id: randomUUID() };
+    const first = await postBill(ctx, body);
+    const second = await postBill(ctx, body);
+    expect([first.status, second.status]).toEqual([201, 200]);
+    expect(first.body.id).toBe(body.id);
+    expect(second.body).toEqual(first.body);
+    expect(await count(ctx)).toBe(3);
+  });
+
+  it('answers the stored bill again after it was archived', async () => {
+    const ctx = await setup();
+    const body = { id: randomUUID() };
+    await postBill(ctx, body);
+    await ctx.agent.patch(`/api/expenses/bills/${body.id}`).send({ archived: true }).expect(200);
+    const again = await postBill(ctx, body);
+    expect([again.status, again.body]).toMatchObject([200, { id: body.id, archived: true }]);
+  });
+
+  it('creates one bill when the same id is posted twice at the same time', async () => {
+    const ctx = await setup();
+    const body = { id: randomUUID() };
+    const [a, b] = await Promise.all([postBill(ctx, body), postBill(ctx, body)]);
+    expect([a.status, b.status].sort()).toEqual([200, 201]);
+    expect(b.body).toEqual(a.body);
+    expect(await count(ctx)).toBe(3);
+  });
+
+  it.each([
+    ['another name', { name: 'Water' }],
+    ['another amount', { amount: '26.00' }],
+    ['another currency', { currency: 'USD' }],
+    ['another schedule', { schedule: monthly(16) }],
+    ['a default account', { accountId: randomUUID() }],
+  ])('answers 409 id_conflict and changes nothing when the same id comes with %s', async (_name, change) => {
+    const ctx = await setup();
+    const body = { id: randomUUID() };
+    const first = await postBill(ctx, body);
+    const res = await postBill(ctx, { ...body, ...change });
+    expect([res.status, res.body]).toEqual([409, { error: 'id_conflict' }]);
+    expect((await ctx.agent.get(`/api/expenses/bills/${body.id}`)).body).toMatchObject(first.body);
+    expect(await count(ctx)).toBe(3);
+  });
+
+  it('answers 409 id_conflict for an id that belongs to another bill', async () => {
+    const ctx = await setup();
+    const claude = await billId(ctx, 'Claude');
+    const res = await postBill(ctx, { id: claude });
+    expect([res.status, res.body]).toEqual([409, { error: 'id_conflict' }]);
+  });
+});
+
 describe('PATCH /api/expenses/bills/:id', () => {
-  it('changes the amount, name and active flag', async () => {
+  it('changes the amount, name and currency', async () => {
     const ctx = await setup();
     const claude = await billId(ctx, 'Claude');
     const res = await ctx.agent
       .patch(`/api/expenses/bills/${claude}`)
-      .send({ name: 'Claude Max', amount: '200.00', active: false });
+      .send({ name: 'Claude Max', amount: '200.00', currency: 'EUR' });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id: claude, name: 'Claude Max', amountMinor: 20000, active: false });
+    expect(res.body).toMatchObject({ id: claude, name: 'Claude Max', amountMinor: 20000, currency: 'EUR' });
   });
 
   it('moves a bill to another account and clears it with null', async () => {
@@ -627,58 +763,112 @@ describe('PATCH /api/expenses/bills/:id', () => {
     expect(cleared.body.accountId).toBeNull();
   });
 
-  it('turns a monthly bill into a yearly one when the due month comes with it', async () => {
+  it('turns a monthly bill into a yearly one and back', async () => {
     const ctx = await setup();
     const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ cadence: 'yearly', dueMonth: 6 });
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ cadence: 'yearly', dueMonth: 6 });
+    const yearlyRes = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ schedule: yearly(6, 30) });
+    expect(yearlyRes.body.schedule).toEqual({ kind: 'yearly', month: 6, day: 30 });
+    expect(await ctx.deps.db.select().from(bills).where(eq(bills.id, claude))).toMatchObject([
+      { cadence: 'yearly', dueDay: 30, dueMonth: 6 },
+    ]);
+    const monthlyRes = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ schedule: monthly(2) });
+    expect(monthlyRes.body.schedule).toEqual({ kind: 'monthly', day: 2 });
+    expect(await ctx.deps.db.select().from(bills).where(eq(bills.id, claude))).toMatchObject([
+      { cadence: 'monthly', dueDay: 2, dueMonth: null },
+    ]);
   });
 
-  it('turns a yearly bill into a monthly one when its due month is cleared', async () => {
+  it('switches off to activeFrom null and on again from next month, keeping the start when already on', async () => {
     const ctx = await setup();
-    const domain = await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
-    const res = await ctx.agent.patch(`/api/expenses/bills/${domain}`).send({ cadence: 'monthly', dueMonth: null });
-    expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ cadence: 'monthly', dueMonth: null });
+    const id = await billId(ctx, 'Claude');
+    const patch = (body: object) => ctx.agent.patch(`/api/expenses/bills/${id}`).send(body);
+
+    expect((await patch({ on: false })).body).toMatchObject({ on: false, activeFrom: null });
+    expect((await patch({ on: true })).body).toMatchObject({ on: true, activeFrom: '2027-01-01' });
+    expect((await patch({ on: true })).body).toMatchObject({ on: true, activeFrom: '2027-01-01' });
+    expect((await patch({ on: false })).body).toMatchObject({ on: false, activeFrom: null });
+    expect((await patch({ on: false })).body).toMatchObject({ on: false, activeFrom: null });
+
+    const eve = await setup('2026-11-30');
+    const eveBill = await newBill(eve);
+    await eve.agent.patch(`/api/expenses/bills/${eveBill}`).send({ on: false }).expect(200);
+    const on = await eve.agent.patch(`/api/expenses/bills/${eveBill}`).send({ on: true });
+    expect(on.body.activeFrom).toBe('2026-12-01');
   });
 
-  it('answers 400 when it makes a monthly bill yearly without a due month', async () => {
+  it('moves the start to next month when the schedule changes, not when the name, amount or account does', async () => {
     const ctx = await setup();
-    const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ cadence: 'yearly' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
+    const account = await createAccount(ctx.agent);
+    const id = await newBill(ctx);
+    const patch = (body: object) => ctx.agent.patch(`/api/expenses/bills/${id}`).send(body);
+
+    expect((await patch({ name: 'Flat', amount: '900.00', accountId: account.id })).body.activeFrom).toBe('2026-12-01');
+    expect((await patch({ schedule: monthly(20) })).body.activeFrom).toBe('2027-01-01');
+
+    const fresh = await newBill(ctx, { name: 'Same' });
+    const same = await ctx.agent.patch(`/api/expenses/bills/${fresh}`).send({ schedule: monthly(15) });
+    expect(same.body.activeFrom).toBe('2026-12-01');
   });
 
-  it('answers 400 when a due month is added to a monthly bill', async () => {
+  it('keeps a bill that is off off when its schedule changes', async () => {
     const ctx = await setup();
-    const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ dueMonth: 6 });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
+    const id = await newBill(ctx);
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ on: false }).expect(200);
+    const res = await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ schedule: yearly(5, 5) });
+    expect(res.body).toMatchObject({ on: false, activeFrom: null });
   });
 
-  it('answers 400 when the due month of a yearly bill is cleared', async () => {
+  it('archives keeping the switch, hides it unless all=1, and restores a bill that was on from next month at the earliest', async () => {
     const ctx = await setup();
-    const domain = await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
-    const res = await ctx.agent.patch(`/api/expenses/bills/${domain}`).send({ dueMonth: null });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
+    const id = await newBill(ctx);
+    const off = await newBill(ctx, { name: 'Gym' });
+    await ctx.agent.patch(`/api/expenses/bills/${off}`).send({ on: false }).expect(200);
+
+    const archived = await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: true });
+    expect(archived.body).toMatchObject({ archived: true, on: true, activeFrom: '2026-12-01' });
+    await ctx.agent.patch(`/api/expenses/bills/${off}`).send({ archived: true }).expect(200);
+
+    const names = async (query: string) =>
+      ((await ctx.agent.get(`/api/expenses/bills${query}`)).body as BillView[]).map((bill) => bill.name);
+    expect(await names('')).toEqual(['Claude', 'Spotify']);
+    expect(await names('?all=1')).toEqual(['Claude', 'Rent', 'Spotify', 'Gym']);
+
+    const restored = await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: false });
+    expect(restored.body).toMatchObject({ archived: false, on: true, activeFrom: '2027-01-01' });
+    const restoredOff = await ctx.agent.patch(`/api/expenses/bills/${off}`).send({ archived: false });
+    expect(restoredOff.body).toMatchObject({ archived: false, on: false, activeFrom: null });
   });
 
-  it('changes the due month of a yearly bill', async () => {
+  it('keeps a later start when the bill is restored', async () => {
     const ctx = await setup();
-    const domain = await newBill(ctx, { name: 'Domain', cadence: 'yearly', dueMonth: 3, dueDay: 10 });
-    const res = await ctx.agent.patch(`/api/expenses/bills/${domain}`).send({ dueMonth: 9 });
-    expect(res.status).toBe(200);
-    expect(res.body.dueMonth).toBe(9);
+    const id = await newBill(ctx);
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ on: false }).expect(200);
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ on: true }).expect(200);
+    await ctx.deps.db.update(bills).set({ activeFrom: '2027-03-01' }).where(eq(bills.id, id));
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: true }).expect(200);
+    const res = await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: false });
+    expect(res.body.activeFrom).toBe('2027-03-01');
+  });
+
+  it('refuses changes to an archived bill except restoring it', async () => {
+    const ctx = await setup();
+    const id = await newBill(ctx);
+    await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: true }).expect(200);
+    for (const body of [{ name: 'Rent 2' }, { on: false }, { archived: true }, {}]) {
+      const res = await ctx.agent.patch(`/api/expenses/bills/${id}`).send(body);
+      expect([res.status, res.body.error], JSON.stringify(body)).toEqual([409, 'bill_archived']);
+    }
+    const restored = await ctx.agent.patch(`/api/expenses/bills/${id}`).send({ archived: false, name: 'Rent 2' });
+    expect(restored.status).toBe(200);
+    expect(restored.body).toMatchObject({ name: 'Rent 2', archived: false });
   });
 
   it('answers 400 category_kind_mismatch for an income category', async () => {
     const ctx = await setup();
     const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.patch(`/api/expenses/bills/${claude}`).send({ categoryId: await categoryId(ctx, 'Salary') });
+    const res = await ctx.agent
+      .patch(`/api/expenses/bills/${claude}`)
+      .send({ categoryId: await categoryId(ctx.deps.db, 'Salary') });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('category_kind_mismatch');
   });
@@ -717,8 +907,11 @@ describe('PATCH /api/expenses/bills/:id', () => {
   it.each([
     ['an empty name', { name: '' }],
     ['a negative amount', { amount: '-5.00' }],
-    ['a due day of 40', { dueDay: 40 }],
-    ['an active flag that is not a boolean', { active: 'yes' }],
+    ['a day of 40', { schedule: monthly(40) }],
+    ['a switch that is not a boolean', { on: 'yes' }],
+    ['the old active flag', { active: false }],
+    ['the old cadence keys', { cadence: 'yearly', dueMonth: 3 }],
+    ['an archived flag that is not a boolean', { archived: 'yes' }],
   ])('answers 400 for %s', async (_name, body) => {
     const ctx = await setup();
     const claude = await billId(ctx, 'Claude');
