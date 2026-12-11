@@ -31,7 +31,7 @@ export const MonthSchedule = z.discriminatedUnion('kind', [
 ]);
 export type MonthSchedule = z.infer<typeof MonthSchedule>;
 
-export const ListSchedule = z.union([DaySchedule, MonthSchedule]);
+export const ListSchedule = z.discriminatedUnion('kind', [...DaySchedule.options, ...MonthSchedule.options]);
 export type ListSchedule = z.infer<typeof ListSchedule>;
 
 export type PeriodState = 'past' | 'current' | 'future';
@@ -85,7 +85,9 @@ export function isActiveIn(activeFrom: string | null, kind: PeriodKind, key: str
   return activeFrom !== null && activeFrom <= periodStart(kind, key);
 }
 
+/** Throws RangeError for a key of another kind. */
 export function periodState(kind: PeriodKind, key: string, today: string): PeriodState {
+  if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
   const current = periodKey(kind, today);
   if (key === current) return 'current';
   return key < current ? 'past' : 'future';
