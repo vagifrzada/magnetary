@@ -85,7 +85,9 @@ export function isActiveIn(activeFrom: string | null, kind: PeriodKind, key: str
   return activeFrom !== null && activeFrom <= periodStart(kind, key);
 }
 
+/** Throws RangeError for a key of another kind. */
 export function periodState(kind: PeriodKind, key: string, today: string): PeriodState {
+  if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
   const current = periodKey(kind, today);
   if (key === current) return 'current';
   return key < current ? 'past' : 'future';

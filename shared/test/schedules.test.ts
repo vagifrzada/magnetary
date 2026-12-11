@@ -32,6 +32,26 @@ describe('occurrenceIn', () => {
     expect(occurrenceIn({ kind: 'monthly', day: 1 }, '2027-01')).toBe('2027-01-01');
   });
 
+  it('clamps monthly days 29, 30 and 31 to the month end, leap and century years included', () => {
+    const table: [string, string, string, string][] = [
+      ['2026-02', '2026-02-28', '2026-02-28', '2026-02-28'],
+      ['2028-02', '2028-02-29', '2028-02-29', '2028-02-29'],
+      ['2026-04', '2026-04-29', '2026-04-30', '2026-04-30'],
+      ['1900-02', '1900-02-28', '1900-02-28', '1900-02-28'],
+      ['2100-02', '2100-02-28', '2100-02-28', '2100-02-28'],
+    ];
+    for (const [month, ...expected] of table) {
+      const actual = ([29, 30, 31] as const).map((day) => occurrenceIn({ kind: 'monthly', day }, month));
+      expect(actual, month).toEqual(expected);
+    }
+  });
+
+  it('puts a yearly Feb 30 on the last day of February', () => {
+    const feb30 = { kind: 'yearly', month: 2, day: 30 } as const;
+    expect(occurrenceIn(feb30, '2027-02')).toBe('2027-02-28');
+    expect(occurrenceIn(feb30, '2028-02')).toBe('2028-02-29');
+  });
+
   it('falls on Feb 29 only in leap years, and only in its month', () => {
     const feb29 = { kind: 'yearly', month: 2, day: 29 } as const;
     expect(occurrenceIn(feb29, '2027-02')).toBe('2027-02-28');
@@ -70,6 +90,12 @@ describe('start rules', () => {
     expect(activeFromOnSwitchOn('week', '2026-12-11')).toBe('2026-12-14');
     expect(activeFromOnSwitchOn('week', '2026-12-13')).toBe('2026-12-14');
     expect(activeFromOnSwitchOn('year', '2026-12-31')).toBe('2027-01-01');
+    expect(activeFromOnSwitchOn('day', '2028-02-28')).toBe('2028-02-29');
+    expect(activeFromOnSwitchOn('week', '2028-02-28')).toBe('2028-03-06');
+    expect(activeFromOnSwitchOn('month', '2028-02-28')).toBe('2028-03-01');
+    expect(activeFromOnSwitchOn('week', '2026-12-31')).toBe('2027-01-04');
+    expect(activeFromOnSwitchOn('month', '2027-12-31')).toBe('2028-01-01');
+    expect(activeFromOnSwitchOn('year', '2027-12-31')).toBe('2028-01-01');
   });
 
   it('is active only once switched on and started', () => {
@@ -90,6 +116,11 @@ describe('periodState', () => {
     expect(periodState('month', '2026-12', '2026-12-31')).toBe('current');
     expect(periodState('month', '2027-01', '2026-12-31')).toBe('future');
     expect(periodState('month', '2026-11', '2026-12-01')).toBe('past');
+  });
+
+  it('throws for a key of the wrong kind', () => {
+    expect(() => periodState('day', '2026-12', '2026-12-11')).toThrow(RangeError);
+    expect(() => periodState('month', '2026-12-11', '2026-12-11')).toThrow(RangeError);
   });
 });
 
