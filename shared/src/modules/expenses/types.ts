@@ -61,7 +61,13 @@ export type MonthBillView = {
   preview: boolean;
 };
 
-export type MonthView = { month: string; state: PeriodState; bills: MonthBillView[] };
+export type MonthView = {
+  month: string;
+  state: PeriodState;
+  bills: MonthBillView[];
+  /** The month's markdown note; '' when there is none. */
+  note: string;
+};
 
 export type LimitView = {
   categoryId: string;

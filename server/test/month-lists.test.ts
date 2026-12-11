@@ -81,7 +81,7 @@ describe('GET /api/expenses/months/:month', () => {
 
   it('never fills a past month', async () => {
     const ctx = await setup();
-    expect(await monthOn(ctx.agent, '2026-11')).toEqual({ month: '2026-11', state: 'past', bills: [] });
+    expect(await monthOn(ctx.agent, '2026-11')).toEqual({ month: '2026-11', state: 'past', bills: [], note: '' });
     expect(await storedRows(ctx.deps.db, '2026-11')).toHaveLength(0);
   });
 

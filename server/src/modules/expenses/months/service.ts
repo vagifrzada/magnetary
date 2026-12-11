@@ -1,5 +1,13 @@
-import { occurrenceIn, type BillPay, type ChecklistItem, type MonthBillView, type MonthView } from '@board/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import {
+  monthOf,
+  occurrenceIn,
+  type BillPay,
+  type ChecklistItem,
+  type MonthBillView,
+  type MonthView,
+  type OneOffBillCreate,
+} from '@board/shared';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError, isUniqueViolation } from '../../../errors';
 import { amountToMinor } from '../../../money';
@@ -8,12 +16,13 @@ import {
   insertTransaction,
   loadRateBook,
   monthBillPayments,
+  requireCategoryOfKind,
   requireManualAccount,
   requireOpenAccount,
   type BillPayment,
   type DbExecutor,
 } from '../../money/public';
-import { monthBills } from '../schema';
+import { monthBills, monthNotes } from '../schema';
 import { ensureMonth } from './lists';
 
 export type MonthBillRow = typeof monthBills.$inferSelect;
@@ -39,7 +48,7 @@ const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
 /**
  * The bills of one month, as `GET /months/:month` answers it. Reading the current month stores its list; a future
  * month only previews the bills due then that have no row yet (a dropped row counts as one), and a past month shows
- * what was stored. By due date, name and id.
+ * what was stored. By due date, name and id. `note` is '' when the month has none.
  */
 export async function monthFor(db: DbExecutor, month: string, today: string): Promise<MonthView> {
   const { state, due } = await ensureMonth(db, month, today, 'read');
@@ -68,7 +77,8 @@ export async function monthFor(db: DbExecutor, month: string, today: string): Pr
       });
     }
   }
-  return { month, state, bills: bills.sort(byDueDateNameId) };
+  const [note] = await db.select({ body: monthNotes.body }).from(monthNotes).where(eq(monthNotes.month, month));
+  return { month, state, bills: bills.sort(byDueDateNameId), note: note?.body ?? '' };
 }
 
 /**
@@ -140,9 +150,104 @@ export async function payMonthBill(db: Db, id: string, body: BillPay, today: str
 
 /** Deletes the expense that paid a row. 404 `not_found` for an unknown row, `not_paid` for one with no payment. */
 export async function unpayMonthBill(db: Db, id: string): Promise<void> {
-  const [row] = await db.select({ id: monthBills.id }).from(monthBills).where(eq(monthBills.id, id));
+  const [row] = await db
+    .select({ id: monthBills.id })
+    .from(monthBills)
+    .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
   if (!row) throw new HttpError(404, 'not_found');
   if (!(await deleteMonthBillPayment(db, id))) throw new HttpError(404, 'not_paid');
+}
+
+/**
+ * What a repeated create with a known id answers: the stored row if the body and month match it, else 409
+ * `id_conflict`. Null when the body has no id or nothing is stored under it.
+ */
+async function replayOneOff(db: DbExecutor, month: string, input: OneOffBillCreate): Promise<MonthBillView | null> {
+  if (!input.id) return null;
+  const [row] = await db.select().from(monthBills).where(eq(monthBills.id, input.id));
+  if (!row) return null;
+  const same =
+    row.billId === null &&
+    row.droppedAt === null &&
+    row.month === month &&
+    row.name === input.name &&
+    row.amountMinor === amountToMinor(input.amount, 'amount') &&
+    row.currency === input.currency &&
+    row.categoryId === input.categoryId &&
+    row.accountId === (input.accountId ?? null) &&
+    row.dueDate === input.dueDate;
+  if (!same) throw new HttpError(409, 'id_conflict');
+  const payments = await monthBillPayments(db, [row.id]);
+  return toMonthBillView(row, payments.get(row.id) ?? null);
+}
+
+/**
+ * Adds a bill that belongs to one month. 400 `not_in_month` unless the due date is in the month; the month's list is
+ * stored first, even a future month's. `created` is false when the same id was posted before with the same body.
+ */
+export async function addOneOffBill(
+  db: Db,
+  month: string,
+  today: string,
+  input: OneOffBillCreate,
+): Promise<{ view: MonthBillView; created: boolean }> {
+  const repeated = await replayOneOff(db, month, input);
+  if (repeated) return { view: repeated, created: false };
+  if (monthOf(input.dueDate) !== month) throw new HttpError(400, 'not_in_month');
+  await requireCategoryOfKind(db, input.categoryId, 'expense');
+  if (input.accountId) requireManualAccount(await requireOpenAccount(db, input.accountId));
+  await ensureMonth(db, month, today, 'act');
+  const [row] = await db
+    .insert(monthBills)
+    .values({
+      id: input.id,
+      month,
+      billId: null,
+      name: input.name,
+      amountMinor: amountToMinor(input.amount, 'amount'),
+      currency: input.currency,
+      categoryId: input.categoryId,
+      accountId: input.accountId ?? null,
+      dueDate: input.dueDate,
+    })
+    .onConflictDoNothing({ target: monthBills.id })
+    .returning();
+  if (row) return { view: toMonthBillView(row, null), created: true };
+  // A twin request with the same id won the race between the check above and the insert.
+  const twin = await replayOneOff(db, month, input);
+  if (twin) return { view: twin, created: false };
+  throw new HttpError(409, 'id_conflict');
+}
+
+/**
+ * Takes a row off its month: a one-off is deleted and a bill's row is marked dropped, so the bill never fills that
+ * month again. 404 `not_found` for a missing or dropped row, 409 `bill_paid` for a paid one.
+ */
+export async function removeMonthBill(db: Db, id: string): Promise<void> {
+  const [row] = await db
+    .select()
+    .from(monthBills)
+    .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
+  if (!row) throw new HttpError(404, 'not_found');
+  if ((await monthBillPayments(db, [id])).has(id)) throw new HttpError(409, 'bill_paid');
+  if (row.billId === null) await db.delete(monthBills).where(eq(monthBills.id, id));
+  else
+    await db
+      .update(monthBills)
+      .set({ droppedAt: sql`now()` })
+      .where(eq(monthBills.id, id));
+}
+
+/** An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. */
+export async function saveMonthNote(db: Db, month: string, body: string): Promise<void> {
+  if (body === '') {
+    await db.delete(monthNotes).where(eq(monthNotes.month, month));
+    return;
+  }
+  await db
+    .insert(monthNotes)
+    .values({ month, body })
+    .onConflictDoUpdate({ target: monthNotes.month, set: { body, updatedAt: sql`now()` } });
 }
 
 /** @deprecated The bills tile's old shape of a month; the legacy routes and the board read it until they use `monthFor`. */

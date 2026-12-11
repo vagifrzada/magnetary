@@ -1,6 +1,18 @@
 import { BILL_CADENCES, type Currency } from '@board/shared';
 import { sql } from 'drizzle-orm';
-import { bigint, check, date, index, integer, pgEnum, pgTable, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import {
+  bigint,
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
 import { activeFrom, archivedAt, createdAt, droppedAt } from '../../db/columns';
 import { accounts, categories } from '../money/schema';
 
@@ -60,3 +72,10 @@ export const monthBills = pgTable(
     check('month_bills_dropped_from_bill', sql`${t.droppedAt} is null or ${t.billId} is not null`),
   ],
 );
+
+/** A month's markdown note, one row per month that has one. */
+export const monthNotes = pgTable('month_notes', {
+  month: text('month').primaryKey(),
+  body: text('body').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

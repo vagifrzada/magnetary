@@ -1,8 +1,16 @@
-import { BillPay, Month } from '@board/shared';
+import { BillPay, Month, NoteBody, OneOffBillCreate } from '@board/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';
-import { monthFor, payMonthBill, storedBillRow, unpayMonthBill } from './service';
+import {
+  addOneOffBill,
+  monthFor,
+  payMonthBill,
+  removeMonthBill,
+  saveMonthNote,
+  storedBillRow,
+  unpayMonthBill,
+} from './service';
 
 const IdParam = z.uuid();
 
@@ -13,6 +21,32 @@ export function monthsRouter(deps: ModuleDeps): Router {
 
   router.get('/months/:month', async (req, res) => {
     res.json(await monthFor(db, Month.parse(req.params.month), clock.today()));
+  });
+
+  router.post('/months/:month/bills', async (req, res) => {
+    const month = Month.parse(req.params.month);
+    const { view, created } = await addOneOffBill(db, month, clock.today(), OneOffBillCreate.parse(req.body));
+    res.status(created ? 201 : 200).json(view);
+  });
+
+  // The way to remove a preview: stores the month, then drops the bill's row from it.
+  router.delete('/months/:month/bills/:billId', async (req, res) => {
+    const month = Month.parse(req.params.month);
+    const billId = IdParam.parse(req.params.billId);
+    const row = await storedBillRow(db, month, clock.today(), billId);
+    await removeMonthBill(db, row.id);
+    res.status(204).end();
+  });
+
+  router.put('/months/:month/note', async (req, res) => {
+    const month = Month.parse(req.params.month);
+    await saveMonthNote(db, month, NoteBody.parse(req.body).body);
+    res.status(204).end();
+  });
+
+  router.delete('/month-bills/:id', async (req, res) => {
+    await removeMonthBill(db, IdParam.parse(req.params.id));
+    res.status(204).end();
   });
 
   // The way to pay a preview: stores the month, then pays the bill's row in it.

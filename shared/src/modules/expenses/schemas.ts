@@ -15,6 +15,18 @@ export const BillCreate = z.strictObject({
 });
 export type BillCreate = z.infer<typeof BillCreate>;
 
+/** A bill for one month only; its due date must fall in the month of the path. */
+export const OneOffBillCreate = z.strictObject({
+  id: Uuid.optional(),
+  name: BillName,
+  amount: PositiveMoneyString,
+  currency: CurrencyCode,
+  categoryId: Uuid,
+  accountId: Uuid.nullable().optional(),
+  dueDate: IsoDate,
+});
+export type OneOffBillCreate = z.infer<typeof OneOffBillCreate>;
+
 export const BillPatch = z
   .strictObject({
     name: BillName,
