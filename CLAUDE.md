@@ -92,7 +92,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
   queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
   keys in `.env` that makes live calls.
-- **Lists and templates.** A day's to-do list (and later a month's bill list) is stored from templates by one toolkit:
+- **Lists and templates.** A day's to-do list (and a month's bill list) is stored from templates by one toolkit:
   `shared/src/periods.ts`, `shared/src/schedules.ts` and `shared/src/notes.ts`, with `server/src/lists/ensure.ts` on
   the server. A module gives `ensurePeriod(store, key, today, mode)` a `PeriodListStore` (its candidates, and
   `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
@@ -153,7 +153,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Queries.** Query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks live in its own
   `hooks.ts`. After any change that moves money,
   call `invalidateMoney(client)`, which reloads Home, accounts, transactions, spending and net worth. `useDay` and
-  `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
+  `useMonth` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts` and
   test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,
   `crypto/public`); `modules/contract.test.tsx` enforces it. The display currency is a context

@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
-import { jsonResponse, mockApi, requestsTo } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
 import { CATEGORIES } from '../../money/settings/settingsFixtures';
 import { AZN_ACCOUNT, MONTH, monthBill, NOW, URLS, USD_ACCOUNT } from '../monthFixtures';
 import { OneOffBillSheet } from './OneOffBillSheet';
@@ -25,7 +25,7 @@ afterEach(() => {
 
 const CREATE = (month: string) => `POST /api/expenses/months/${month}/bills`;
 
-function setup(month: string, answer: Response = jsonResponse(201, monthBill({ billId: null, name: 'Plumber' }))) {
+function setup(month: string, answer: Route = jsonResponse(201, monthBill({ billId: null, name: 'Plumber' }))) {
   const fetchMock = mockApi({
     [URLS.categories]: jsonResponse(200, CATEGORIES),
     [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]),
@@ -141,7 +141,21 @@ describe('OneOffBillSheet', () => {
     expect(requestsTo(fetchMock, CREATE(MONTH))).toHaveLength(0);
   });
 
-  it('says Adding bill… while it sends, and keeps the sheet open with a message when it fails', async () => {
+  it('says Adding bill… while it sends', async () => {
+    const user = userEvent.setup();
+    const sent = deferred();
+    setup(MONTH, () => sent.promise);
+    const dialog = await openDialog('Add a bill for December');
+    await fillPlumber(user, dialog);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+
+    expect(await within(dialog).findByRole('button', { name: 'Adding bill…' })).toBeDisabled();
+    sent.resolve(jsonResponse(201, monthBill({ billId: null, name: 'Plumber' })));
+    expect(await screen.findByText('Bill added to December')).toBeInTheDocument();
+  });
+
+  it('keeps the sheet open with a message when adding fails', async () => {
     const user = userEvent.setup();
     const { onClose } = setup(MONTH, jsonResponse(500, { error: 'internal' }));
     const dialog = await openDialog('Add a bill for December');
@@ -152,5 +166,33 @@ describe('OneOffBillSheet', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
     await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Add bill' })).toBeEnabled());
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('sends the same id when a failed add is tried again, and a new one after id_conflict', async () => {
+    const user = userEvent.setup();
+    const answers = [
+      jsonResponse(500, { error: 'internal' }),
+      jsonResponse(409, { error: 'id_conflict' }),
+      jsonResponse(201, monthBill({ billId: null, name: 'Plumber' })),
+    ];
+    const { fetchMock } = setup(MONTH, () => answers.shift()!);
+    const dialog = await openDialog('Add a bill for December');
+    await fillPlumber(user, dialog);
+
+    const failures = [
+      'Couldn’t save. Try again.',
+      'An earlier try may have been saved. Check the list, then save again.',
+    ];
+    for (const message of failures) {
+      await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+      expect(await within(dialog).findByText(message)).toBeInTheDocument();
+    }
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+    expect(await screen.findByText('Bill added to December')).toBeInTheDocument();
+
+    const ids = requestsTo(fetchMock, CREATE(MONTH)).map((body) => (body as { id: string }).id);
+    expect(ids).toHaveLength(3);
+    expect(ids[1]).toBe(ids[0]);
+    expect(ids[2]).not.toBe(ids[0]);
   });
 });

@@ -337,7 +337,7 @@ describe('Edit bill', () => {
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['bill', 'bill-claude']);
     expect(keys).toContainEqual(['bills-month']);
-    expect(keys).toContainEqual(['checklist']);
+    expect(keys).not.toContainEqual(['checklist']);
   });
 
   it('switches a yearly bill to monthly and sends the schedule whole', async () => {

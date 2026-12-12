@@ -65,13 +65,7 @@ export function useBill(id: string) {
 
 /** A bill's change reaches the lists, its page, the months it joins and Home's tiles (a new bill joins this month). */
 function refreshBills(client: QueryClient, id?: string): void {
-  const keys = [
-    ['bills'],
-    ...(id === undefined ? [] : [expensesKeys.bill(id)]),
-    ['bills-month'],
-    ['checklist'],
-    ['home'],
-  ];
+  const keys = [['bills'], ...(id === undefined ? [] : [expensesKeys.bill(id)]), ['bills-month'], ['home']];
   for (const queryKey of keys) {
     void client.invalidateQueries({ queryKey });
   }
@@ -104,16 +98,27 @@ function withRow(month: MonthView, id: string, change: (row: MonthBillView) => M
 const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
   a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
+/**
+ * Pay, unpay and remove of one month share this key prefix, so each can tell whether another is still waiting for its
+ * answer.
+ */
+const monthActionKey = (month: string, action: 'pay' | 'unpay' | 'remove') => ['bills-month', month, action] as const;
+
 /** A month's change reaches its list and Home's bills tile. */
 function refreshMonth(client: QueryClient, month: string): void {
   refresh(client, expensesKeys.month(month));
   refresh(client, ['home']);
 }
 
-/** Paying or unpaying a bill moves money, so everything that shows an amount reloads with the month. */
-function refreshWithMoney(client: QueryClient, month: string): void {
-  invalidateMoney(client);
-  refresh(client, expensesKeys.month(month));
+/**
+ * Reloads the month and Home's tile once no pay, unpay or removal of it is waiting for its answer, so a
+ * removal that is still on its way is not undone by another action's reload. Not returned, so the action that calls it
+ * can finish while the check waits a beat; until then it still counts as pending, so 1 means no other is waiting.
+ */
+function refreshMonthWhenIdle(client: QueryClient, month: string): void {
+  void Promise.resolve().then(() => {
+    if (client.isMutating({ mutationKey: expensesKeys.month(month) }) <= 1) refreshMonth(client, month);
+  });
 }
 
 export type PayBillInput = {
@@ -127,6 +132,7 @@ export type PayBillInput = {
 export function usePayBill(month: string) {
   const client = useQueryClient();
   return useMutation({
+    mutationKey: monthActionKey(month, 'pay'),
     mutationFn: ({ bill, accountId, amount }: PayBillInput) => {
       const body: BillPay = amount === undefined ? { accountId } : { accountId, amount };
       const path = bill.preview
@@ -140,7 +146,10 @@ export function usePayBill(month: string) {
       client.setQueryData<MonthView>(expensesKeys.month(month), (view) => view && withRow(view, paid.id, () => paid));
     },
     // Also after a failure: "already paid" means the list on screen is out of date.
-    onSettled: () => refreshWithMoney(client, month),
+    onSettled: () => {
+      invalidateMoney(client);
+      refreshMonthWhenIdle(client, month);
+    },
   });
 }
 
@@ -153,9 +162,8 @@ export function useUnpayBill(month: string) {
   const client = useQueryClient();
   const toast = useToast();
   const key = expensesKeys.month(month);
-  const mutationKey = ['bills-month', 'unpay', month];
   return useMutation({
-    mutationKey,
+    mutationKey: monthActionKey(month, 'unpay'),
     mutationFn: (bill: MonthBillView) => api<void>(`/api/expenses/month-bills/${bill.id}/pay`, { method: 'DELETE' }),
     onMutate: (bill) =>
       changeCache<MonthView>(client, key, (view) => withRow(view, bill.id, (row) => ({ ...row, paid: null }))),
@@ -168,11 +176,7 @@ export function useUnpayBill(month: string) {
     },
     onSettled: () => {
       invalidateMoney(client);
-      // Not returned, so this undo can finish while the check waits a beat. Until then this undo still counts as
-      // pending, so 1 means no other undo is waiting for its answer.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) <= 1) refresh(client, key);
-      });
+      refreshMonthWhenIdle(client, month);
     },
   });
 }
@@ -197,9 +201,8 @@ export function useRemoveMonthBill(month: string) {
   const client = useQueryClient();
   const toast = useToast();
   const key = expensesKeys.month(month);
-  const mutationKey = ['bills-month', 'remove', month];
   return useMutation({
-    mutationKey,
+    mutationKey: monthActionKey(month, 'remove'),
     mutationFn: async (bill: MonthBillView) => {
       const path = bill.preview
         ? `/api/expenses/months/${month}/bills/${bill.billId}`
@@ -216,27 +219,27 @@ export function useRemoveMonthBill(month: string) {
         bills: view.bills.filter((row) => row.id !== bill.id),
       })),
     onSuccess: () => toast(`Removed from ${formatMonthName(month)}`),
-    onError: (_error, bill) => {
+    onError: (error, bill) => {
       client.setQueryData<MonthView>(
         key,
         (view) =>
           view && { ...view, bills: [...view.bills.filter((row) => row.id !== bill.id), bill].sort(byDueDateNameId) },
       );
-      toast('Couldn’t remove the bill. Try again.');
+      // A bill paid since the list was loaded can't be removed; the reload shows it paid.
+      toast(
+        error instanceof ApiError && error.code === 'bill_paid'
+          ? 'That bill is paid. Mark it unpaid first.'
+          : 'Couldn’t remove the bill. Try again.',
+      );
     },
-    onSettled: () => {
-      // Not returned, so this removal can finish while the check waits a beat. Until then it still counts as
-      // pending, so 1 means no other removal is waiting for its answer.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) <= 1) refreshMonth(client, month);
-      });
-    },
+    onSettled: () => refreshMonthWhenIdle(client, month),
   });
 }
 
 /** Saves the month's note. A page that opens again shows the cached month first, so the cache holds the saved note. */
 export function useSaveMonthNote(month: string) {
   const client = useQueryClient();
+  const toast = useToast();
   return useMutation({
     mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
       api<void>(`/api/expenses/months/${month}/note`, { method: 'PUT', body: { body }, keepalive }),
@@ -244,5 +247,7 @@ export function useSaveMonthNote(month: string) {
       client.setQueryData<MonthView>(expensesKeys.month(month), (view) => view && { ...view, note: body });
       refreshMonth(client, month);
     },
+    // Here, not per call: a save sent as the note goes away has no component left to report it.
+    onError: () => toast('Couldn’t save the note. Try again.'),
   });
 }

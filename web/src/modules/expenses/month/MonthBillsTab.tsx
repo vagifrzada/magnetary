@@ -1,11 +1,10 @@
 import type { MonthBillView, PeriodState } from '@board/shared';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { NoteEditor } from '../../../components/NoteEditor';
 import { SECONDARY_BUTTON_CLASS } from '../../../components/formControls';
 import { LoadError, SkeletonRows } from '../../../components/parts';
 import { TileFrame } from '../../../components/Tile';
-import { useToast } from '../../../components/Toast';
 import { formatMonthName } from '../../../lib/format';
 import { useAllAccounts } from '../../money/public';
 import { useMonth, useSaveMonthNote } from '../hooks';
@@ -23,10 +22,9 @@ type MonthBillsTabProps = {
 export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
   const view = useMonth(month);
   const accounts = useAllAccounts();
-  const saveNote = useSaveMonthNote(month);
-  const toast = useToast();
   const [paying, setPaying] = useState<MonthBillView | null>(null);
   const [adding, setAdding] = useState(false);
+  const addButton = useRef<HTMLButtonElement>(null);
   const bills = view.data?.bills;
   const monthName = formatMonthName(month);
   const accountNames = new Map(accounts.data?.map((account) => [account.id, account.name]));
@@ -55,13 +53,15 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
             ) : (
               <ul>
                 {bills.map((bill) => (
-                  <li key={bill.id}>
+                  // Preview ids repeat from month to month, so a row's own state never moves to another month.
+                  <li key={`${month}:${bill.id}`}>
                     <MonthBillRow
                       bill={bill}
                       month={month}
                       today={today}
                       paidFrom={bill.paid ? accountNames.get(bill.paid.accountId) : undefined}
                       onPay={setPaying}
+                      addButton={addButton}
                     />
                   </li>
                 ))}
@@ -79,7 +79,7 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
         </div>
       </TileFrame>
       <div className="flex flex-wrap gap-2.5">
-        <button type="button" onClick={() => setAdding(true)} className={SECONDARY_BUTTON_CLASS}>
+        <button ref={addButton} type="button" onClick={() => setAdding(true)} className={SECONDARY_BUTTON_CLASS}>
           Add a bill for {monthName}
         </button>
         <Link to="/expenses/bills" className={`inline-flex items-center ${SECONDARY_BUTTON_CLASS}`}>
@@ -88,21 +88,23 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
       </div>
       {view.data && (
         <TileFrame title="Note" tone="white">
-          <NoteEditor
-            key={month}
-            saved={view.data.note}
-            placeholder="Anything to remember this month"
-            onSave={(body, options) =>
-              saveNote.mutate(
-                { body, keepalive: options?.keepalive },
-                { onError: () => toast('Couldn’t save the note. Try again.') },
-              )
-            }
-          />
+          <MonthNote key={month} month={month} saved={view.data.note} />
         </TileFrame>
       )}
       <PayBillSheet bill={paying} month={month} onClose={() => setPaying(null)} />
       <OneOffBillSheet month={month} open={adding} onClose={() => setAdding(false)} />
     </div>
+  );
+}
+
+/** The month's note. It saves through its own month's mutation, so a save that waits as the month changes still goes to the month it was written in. */
+function MonthNote({ month, saved }: { month: string; saved: string }) {
+  const saveNote = useSaveMonthNote(month);
+  return (
+    <NoteEditor
+      saved={saved}
+      placeholder="Anything to remember this month"
+      onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
+    />
   );
 }

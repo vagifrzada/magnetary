@@ -257,7 +257,7 @@ describe('BillsPage', () => {
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['bills-month']);
-    expect(keys).toContainEqual(['checklist']);
+    expect(keys).not.toContainEqual(['checklist']);
     expect(keys).toContainEqual(['bill', expect.any(String)]);
   });
 

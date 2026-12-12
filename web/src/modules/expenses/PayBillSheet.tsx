@@ -74,8 +74,7 @@ function amountFor(bill: MonthBillView, account: AccountView): string {
 }
 
 function payErrorMessage(error: Error): string {
-  if (error instanceof ApiError && error.code === 'already_paid')
-    return 'This bill is already marked paid.';
+  if (error instanceof ApiError && error.code === 'already_paid') return 'This bill is already marked paid.';
   if (error instanceof ApiError && error.code === 'rates_missing') {
     return 'Exchange rates aren’t loaded yet. Enter the amount yourself.';
   }

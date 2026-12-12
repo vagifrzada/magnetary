@@ -1,5 +1,5 @@
 import { formatMoney, type MonthBillView } from '@board/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';
 import { useRemoveMonthBill, useUnpayBill } from '../hooks';
@@ -14,10 +14,12 @@ type MonthBillRowProps = {
   /** The name of the account a paid bill came out of, when it is known. */
   paidFrom: string | undefined;
   onPay: (bill: MonthBillView) => void;
+  /** Where focus goes when the last row is removed. */
+  addButton: RefObject<HTMLElement | null>;
 };
 
 /** One bill of the month: ticking it opens the pay sheet (or undoes the payment), and an unpaid one can be removed. */
-export function MonthBillRow({ bill, month, today, paidFrom, onPay }: MonthBillRowProps) {
+export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }: MonthBillRowProps) {
   const unpay = useUnpayBill(month);
   const { paid } = bill;
   // A stored row that is unpaid and past its due date; a preview is not due yet.
@@ -43,28 +45,53 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay }: MonthBillR
           truncate
           tag={bill.preview ? 'Preview' : bill.billId === null ? 'One-off' : undefined}
           meta={
-            <span className="flex flex-col items-end">
+            // A long account name is cut here, so it can't squeeze the bill's name or push past the screen.
+            <span className="flex max-w-40 flex-col items-end">
               <span>{amount}</span>{' '}
               {overdue ? (
                 <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-pomegranate">
                   Overdue
                 </span>
               ) : (
-                <span className="text-ink/72">{detail}</span>
+                <span className="max-w-full truncate text-ink/72">{detail}</span>
               )}
             </span>
           }
         />
       </div>
-      {paid === null && <RemoveBill bill={bill} month={month} />}
+      {paid === null && <RemoveBill bill={bill} month={month} addButton={addButton} />}
     </div>
   );
 }
 
+/**
+ * Keeps the keyboard where it was when a bill goes: the next row's checkbox, else the previous row's, else the Add a
+ * bill button. Focus that has meanwhile moved somewhere else is left alone.
+ */
+function focusNeighbour(removeButton: HTMLElement | null, fallback: HTMLElement | null) {
+  const row = removeButton?.parentElement;
+  const list = removeButton?.closest('ul');
+  if (!row || !list) return;
+  const active = document.activeElement;
+  if (active && active !== document.body && !row.contains(active)) return;
+  const boxes = [...list.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+  const here = boxes.findIndex((box) => row.contains(box));
+  (boxes[here + 1] ?? boxes[here - 1] ?? fallback)?.focus();
+}
+
 /** A quiet remove at the end of an unpaid bill: the first tap asks, the second removes, and the question lapses after 3 seconds. */
-function RemoveBill({ bill, month }: { bill: MonthBillView; month: string }) {
+function RemoveBill({
+  bill,
+  month,
+  addButton,
+}: {
+  bill: MonthBillView;
+  month: string;
+  addButton: RefObject<HTMLElement | null>;
+}) {
   const remove = useRemoveMonthBill(month);
   const [asked, setAsked] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (!asked) return;
@@ -78,12 +105,15 @@ function RemoveBill({ bill, month }: { bill: MonthBillView; month: string }) {
       return;
     }
     setAsked(false);
-    // The row goes at once and the hook reports a failure, so nothing here outlives it.
+    // The row goes at once, taking this button with it, so focus moves first.
+    focusNeighbour(button.current, addButton.current);
+    // The hook reports a failure, so nothing here outlives the row.
     remove.mutate(bill);
   }
 
   return (
     <button
+      ref={button}
       type="button"
       onClick={press}
       aria-label={asked ? `Tap again to remove ${bill.name}` : `Remove ${bill.name} from ${formatMonthName(month)}`}

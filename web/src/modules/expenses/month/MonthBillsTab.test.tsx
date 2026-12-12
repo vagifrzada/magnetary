@@ -79,6 +79,26 @@ describe('MonthBillsTab', () => {
     await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Paid from Kapital USD'));
   });
 
+  it('lets a 60-character account name shrink, and keeps the bill name and the full text readable', async () => {
+    const accountName = 'Kapital family household savings account'.padEnd(60, 'x');
+    const account = { ...USD_ACCOUNT, name: accountName };
+    renderExpenses(
+      '/expenses',
+      monthRoutes({
+        [URLS.allAccounts]: jsonResponse(200, [account, AZN_ACCOUNT]),
+        [URLS.month()]: jsonResponse(200, monthView({ bills: [CLAUDE, SPOTIFY] })),
+      }),
+    );
+
+    const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
+
+    await waitFor(() => expect(spotify).toHaveAccessibleDescription(`$7.50 Paid from ${accountName}`));
+    const detail = within(spotify).getByText(`Paid from ${accountName}`);
+    expect(detail).toHaveClass('truncate');
+    expect(detail.parentElement).toHaveClass('max-w-40');
+    expect(within(spotify).getByText('Spotify')).toHaveClass('truncate');
+  });
+
   it('shows the payment date on a paid bill when its account is unknown', async () => {
     renderExpenses('/expenses', monthRoutes({ [URLS.allAccounts]: jsonResponse(200, []) }));
 
@@ -241,6 +261,30 @@ describe('MonthBillsTab', () => {
       expect(await within(bills).findByRole('checkbox', { name: 'Rent' })).toBeInTheDocument();
       expect(screen.queryByRole('checkbox', { name: 'Claude' })).not.toBeInTheDocument();
     });
+
+    it('does not carry a Tap again question into another month’s row for the same bill', async () => {
+      const user = userEvent.setup();
+      renderExpenses(
+        '/expenses?month=2027-02',
+        monthRoutes({
+          [URLS.month('2027-01')]: JANUARY([RENT_PREVIEW]),
+          [URLS.month('2027-02')]: jsonResponse(
+            200,
+            monthView({ month: '2027-02', state: 'future', bills: [previewOf(RENT, '2027-02-15')] }),
+          ),
+        }),
+      );
+      await screen.findByRole('button', { name: 'Remove Rent from February' });
+      await user.click(screen.getByRole('button', { name: 'Previous month' }));
+      await user.click(await screen.findByRole('button', { name: 'Remove Rent from January' }));
+      expect(screen.getByRole('button', { name: 'Tap again to remove Rent' })).toBeInTheDocument();
+
+      // February is cached, so its rows are drawn at once, in the place January's were.
+      await user.click(screen.getByRole('button', { name: 'Next month' }));
+
+      expect(await screen.findByRole('button', { name: 'Remove Rent from February' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Tap again to remove Rent' })).not.toBeInTheDocument();
+    });
   });
 
   it('tags a one-off and an overdue bill, and truncates a 60-character name', async () => {
@@ -265,6 +309,7 @@ describe('MonthBillsTab', () => {
   describe('removing a bill', () => {
     const REMOVE_RENT = 'Remove Rent from December';
     const rentUrl = 'DELETE /api/expenses/month-bills/row-rent';
+    const internetUrl = 'DELETE /api/expenses/month-bills/row-internet';
 
     it('removes a bill from the month with two taps', async () => {
       const user = userEvent.setup();
@@ -293,6 +338,45 @@ describe('MonthBillsTab', () => {
       expect(requestsTo(fetchMock, rentUrl)).toHaveLength(1);
       expect(await screen.findByText('1 of 3 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
+    });
+
+    it('goes to the next row’s checkbox', async () => {
+      const user = userEvent.setup();
+      renderExpenses('/expenses', monthRoutes({ [rentUrl]: jsonResponse(204) }));
+      const button = await screen.findByRole('button', { name: REMOVE_RENT });
+
+      await user.click(button);
+      await user.click(button);
+
+      expect(screen.getByRole('checkbox', { name: 'Internet' })).toHaveFocus();
+    });
+
+    it('goes to the previous row’s checkbox for the last row', async () => {
+      const user = userEvent.setup();
+      renderExpenses('/expenses', monthRoutes({ [internetUrl]: jsonResponse(204) }));
+      const button = await screen.findByRole('button', { name: 'Remove Internet from December' });
+
+      await user.click(button);
+      await user.click(button);
+
+      expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveFocus();
+    });
+
+    it('goes to Add a bill for December when no row is left', async () => {
+      const user = userEvent.setup();
+      renderExpenses(
+        '/expenses',
+        monthRoutes({
+          [URLS.month()]: jsonResponse(200, monthView({ bills: [RENT] })),
+          [rentUrl]: jsonResponse(204),
+        }),
+      );
+      const button = await screen.findByRole('button', { name: REMOVE_RENT });
+
+      await user.click(button);
+      await user.click(button);
+
+      expect(screen.getByRole('button', { name: 'Add a bill for December' })).toHaveFocus();
     });
 
     it('drops the question after 3 seconds', async () => {
@@ -345,6 +429,72 @@ describe('MonthBillsTab', () => {
 
       expect(screen.queryByRole('button', { name: /^Remove Spotify/ })).not.toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Remove Claude from December' })).toBeInTheDocument();
+    });
+
+    it('says to mark the bill unpaid first when it turns out to be paid, and puts the row back', async () => {
+      const user = userEvent.setup();
+      renderExpenses('/expenses', monthRoutes({ [rentUrl]: jsonResponse(409, { error: 'bill_paid' }) }));
+      const button = await screen.findByRole('button', { name: REMOVE_RENT });
+
+      await user.click(button);
+      await user.click(button);
+
+      expect(await screen.findByText('That bill is paid. Mark it unpaid first.')).toBeInTheDocument();
+      expect(screen.queryByText('Couldn’t remove the bill. Try again.')).not.toBeInTheDocument();
+      expect(await screen.findByRole('checkbox', { name: 'Rent' })).toBeInTheDocument();
+    });
+
+    it('keeps the month from reloading under a removal that is still waiting, after an unpay', async () => {
+      const user = userEvent.setup();
+      const removal = deferred();
+      const fetchMock = renderExpenses(
+        '/expenses',
+        monthRoutes({
+          [rentUrl]: () => removal.promise,
+          'DELETE /api/expenses/month-bills/row-spotify/pay': jsonResponse(204),
+        }),
+      ).fetchMock;
+      await user.click(await screen.findByRole('button', { name: REMOVE_RENT }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to remove Rent' }));
+
+      await user.click(screen.getByRole('checkbox', { name: 'Spotify' }));
+
+      await waitFor(() =>
+        expect(requestsTo(fetchMock, 'DELETE /api/expenses/month-bills/row-spotify/pay')).toHaveLength(1),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(requestsTo(fetchMock, URLS.month())).toHaveLength(1);
+      expect(screen.queryByRole('checkbox', { name: 'Rent' })).not.toBeInTheDocument();
+
+      removal.resolve(jsonResponse(204));
+
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
+    });
+
+    it('keeps the month from reloading under a removal that is still waiting, after a payment', async () => {
+      const user = userEvent.setup();
+      const removal = deferred();
+      const payUrl = 'POST /api/expenses/month-bills/row-claude/pay';
+      const fetchMock = renderExpenses(
+        '/expenses',
+        monthRoutes({
+          [rentUrl]: () => removal.promise,
+          [payUrl]: jsonResponse(201, { ...CLAUDE, paid: PAID_SPOTIFY }),
+        }),
+      ).fetchMock;
+      await user.click(await screen.findByRole('button', { name: REMOVE_RENT }));
+      await user.click(screen.getByRole('button', { name: 'Tap again to remove Rent' }));
+      const sheet = await openPaySheet(user, 'Claude');
+
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+
+      expect(await screen.findByText('Marked paid')).toBeInTheDocument();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(requestsTo(fetchMock, URLS.month())).toHaveLength(1);
+
+      removal.resolve(jsonResponse(204));
+
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });
 
     it('puts the row back and says so when removing fails', async () => {
@@ -450,6 +600,41 @@ describe('MonthBillsTab', () => {
       await vi.advanceTimersByTimeAsync(600);
 
       expect(requestsTo(fetchMock, NOTE_URL)).toEqual([{ body: 'Pay the landlord on the 15th' }]);
+    });
+
+    it('saves a waiting note to its own month when the owner moves to another month', async () => {
+      const user = userEvent.setup();
+      const fetchMock = renderExpenses(
+        '/expenses',
+        monthRoutes({
+          [URLS.month('2027-01')]: jsonResponse(200, monthView({ month: '2027-01', state: 'future' })),
+          [NOTE_URL]: jsonResponse(204),
+        }),
+      ).fetchMock;
+      fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), { target: { value: 'Call back' } });
+
+      await user.click(screen.getByRole('button', { name: 'Next month' }));
+
+      await waitFor(() => expect(requestsTo(fetchMock, NOTE_URL)).toEqual([{ body: 'Call back' }]));
+      expect(requestsTo(fetchMock, 'PUT /api/expenses/months/2027-01/note')).toHaveLength(0);
+    });
+
+    it('sends a waiting note with keepalive when the page is left, and an ordinary save without it', async () => {
+      const fetchMock = renderExpenses('/expenses', monthRoutes({ [NOTE_URL]: jsonResponse(204) })).fetchMock;
+      const field = await screen.findByRole('textbox', { name: 'Note' });
+      const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => init);
+
+      fireEvent.change(field, { target: { value: 'Call back' } });
+      fireEvent(window, new Event('pagehide'));
+      await waitFor(() => expect(puts()).toHaveLength(1));
+      expect(puts()[0]).toMatchObject({ keepalive: true });
+
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+      fireEvent.change(field, { target: { value: 'Call back later' } });
+      await vi.advanceTimersByTimeAsync(600);
+      expect(puts()).toHaveLength(2);
+      expect(puts()[1]).not.toHaveProperty('keepalive');
     });
 
     it('starts empty with a placeholder, and says so when saving fails', async () => {
