@@ -92,8 +92,9 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 ### Server
 
 - **The server contract** is `server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, onBoot?, jobs?,
-  tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and tile
-  order: money before expenses (the bill seed needs its categories), `home` last (it reads every other module's tiles).
+  tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and job
+  order (the web lays out Home's tiles by each tile's `order`): money before expenses (the bill seed needs its
+  categories), `home` last (it reads every other module's tiles).
   `server/src/modules/runtime.ts` checks the registry (`assertModules`: a repeated, reserved or badly spelled id, or a
   repeated tile id throws) and walks it: `mountModules` puts each router at `/api/<id>` behind the session check,
   `seedModules` and `bootModules` run the hooks one module at a time, and `server/src/jobs` (`startModuleJobs`)
@@ -167,7 +168,10 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   previewed (`preview:<billId>`) until a bill in it is paid, removed or added to. Paying a row inserts an expense
   through money's `insertTransaction`, linked to the row and unique on it; unpaying deletes that expense
   (`deleteMonthBillPayment`). Removing a bill drops its row from one month (a one-off bill is deleted), and a paid row
-  cannot be removed.
+  cannot be removed. Inside its transaction, `patchBill` brings the change to the bill's unpaid, not-dropped rows in
+  stored months after the current one (`followBillInLaterMonths`): new name, amount, currency, category, account and
+  due date, or the row is deleted when the bill is switched off, archived or rescheduled out of that month (the month it
+  now falls in gets it when that month is stored).
 - **Analytics.** `GET /api/expenses/analytics?month=&currency=` answers all seven charts of one month in one call,
   built by the pure functions in `modules/expenses/analytics/charts.ts`; Home's pace and spent tiles use the same ones,
   so they always agree with Analytics.
@@ -202,7 +206,9 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   math is BigInt (`server/src/modules/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as
   unpriced.
 - **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
-  `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`.
+  `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`,
+  whose list answers `{ wallets, totalMinor }`. A total in the display currency is always the summed USD converted
+  once (`cryptoTotalMinor`), so the Accounts page, the crypto tile and net worth agree to the cent.
 - **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is
   checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
@@ -213,9 +219,12 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   the injected `Clock`, never `new Date()`. The web app hard-codes Asia/Baku (`web/src/lib/today.ts`).
 - **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a
   request with the same id and body returns the stored row. The same id with a different body is 409 `id_conflict`.
-- **A list is stored, never rebuilt.** Template changes (an edit, a switch, a new item, archiving) reach only periods
-  that are not stored yet, and a past period is never filled. Before any template write the current period is stored
-  from the template as it was. A stored row is a copy: later template edits never touch it.
+- **A list is stored, never rebuilt.** A past period is never filled. Before any template write the current period is
+  stored from the template as it was. A future period stored early (by acting on it) still previews what it lacks, and
+  new items and switched-on templates due then join it when it becomes the current period. A stored row is a copy:
+  later edits, switches and archiving never touch it, with one exception: a bill's change reaches its unpaid,
+  not-dropped rows in stored months after the current one (an edit copies the new fields and due date; a switch-off,
+  an archive or a schedule that leaves the month deletes the row). Paid, dropped, current and past rows never change.
 - **Notes are markdown stored as typed** (at most 5000 characters, `NOTE_MAX_LENGTH`); nothing is converted on save.
   An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters).
 
@@ -234,7 +243,7 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   other path shows the not-found page.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
   `tiles/` and test fixtures. A module file imports another module only through that module's `public.ts`
-  (`money/public`: `QuickAddSheet`, `useAccounts`, `useAllAccounts`, `useCategories`, `useAllCategories`, `useNetworth`;
+  (`money/public`: `QuickAddSheet`, `useAccounts`, `useAllAccounts`, `useCategories`, `useAllCategories`;
   `crypto/public`: `CryptoSection`, `walletLabel`, `useWallets`). `AppShell` and the registry, which sit outside every
   module, may also use a module's `index`. `modules/contract.test.tsx` enforces both. The display currency is a context
   (`web/src/lib/currency.tsx`) saved in localStorage.
@@ -253,10 +262,14 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
   `invalid_password` sends the user to `/login`.
 - **Queries.** The shared query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks, and
-  the keys only it uses, live in its own `hooks.ts`. After any change that moves money, call `invalidateMoney(client)`,
-  which reloads Home, accounts, transactions, analytics and net worth; a change that only alters a tile's data
-  invalidates `['home']`. `useDay` and `useMonth` opt out of `keepPreviousData` on purpose: another day's or month's
-  data must never show in their place.
+  the keys only it uses, live in its own `hooks.ts`. A key two modules reload is shared there (`billsMonth`, `bill`
+  and `analytics` belong to expenses, but money's changes reload them too). After any change that moves money, call
+  `invalidateMoney(client)`, which reloads Home, accounts, transactions and analytics; a change that only alters a
+  tile's data invalidates `['home']`. `useDay` and `useMonth` opt out of `keepPreviousData` on purpose: another day's
+  or month's data must never show in their place. An optimistic change (a tick, a reorder, an unpay) undoes only the
+  failed item, reports a failure from the hook's own `onError` (a per-call callback dies with its component), and
+  reloads through `afterLastMutation(client, mutationKey, then)` from `onSettled`, which runs once no mutation under
+  that key is pending, however their microtasks interleave.
 - **Notes and lists.** `Markdown` (`web/src/components/Markdown.tsx`) renders a note with react-markdown, GFM and
   `remark-breaks`: raw HTML is skipped, an address the URL transform clears becomes plain text, links open in a new tab
   with `rel="noopener noreferrer"`, an image is never loaded (it is a link named by its alt text), headings are two
@@ -270,7 +283,7 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview
   is), Fill from template (`FillSheet`, from today on; its toast comes from `useFillDay`, so it survives the sheet
   closing) and the day's note. `/checklist/templates` and `/checklist/templates/:id` add, edit, switch, reorder,
-  archive and restore templates and their items.
+  archive and restore templates and their items; an item is renamed by tapping its text (`RenameItemSheet`).
 - **Expenses** (`web/src/modules/expenses/`): `/expenses` has a Monthly bills tab and an Analytics tab
   (`?tab=analytics`) under one month switcher (`?month=`). Monthly bills is the month's stored list (a future month's
   rows are previews that can be paid early): Mark paid opens `PayBillSheet`, a bill can be removed from the month, Add a
@@ -285,7 +298,8 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   (`tiles/GoalsTile.tsx`, wide, lilac, order 65, between the spending pace and spent this month tiles) shows this week's
   ticked count and the furthest goal with its percent and a bar, and opens the page. A tick follows
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
-  reload once no tick of that period is waiting.
+  reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
+  A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
   fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
