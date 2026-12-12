@@ -187,7 +187,10 @@ describe('sessions and the password', () => {
     expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
 
     const newHash = await hashPassword('another-pass', 4);
-    const restarted = createApp(await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }), testModules());
+    const restarted = createApp(
+      await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }),
+      testModules(),
+    );
     const res = await request(restarted).get('/api/auth/me').set('cookie', cookie);
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: 'unauthorized' });

@@ -6,11 +6,7 @@ export function CurrencySwitch() {
   const { currency, setCurrency } = useCurrency();
 
   return (
-    <div
-      role="group"
-      aria-label="Display currency"
-      className="inline-flex rounded-full bg-white p-0.5"
-    >
+    <div role="group" aria-label="Display currency" className="inline-flex rounded-full bg-white p-0.5">
       {DISPLAY_CURRENCIES.map((option) => {
         const active = option === currency;
         return (

@@ -95,9 +95,7 @@ export function accountsServer(initial: AccountView[] = ACCOUNTS) {
       ...wallets.routes,
     } as Record<string, Route>,
     update(id: string, change: Partial<AccountView>) {
-      accounts = accounts.map((account) =>
-        account.id === id ? { ...account, ...change } : account,
-      );
+      accounts = accounts.map((account) => (account.id === id ? { ...account, ...change } : account));
     },
     add(account: AccountView) {
       accounts = [...accounts, account];

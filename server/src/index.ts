@@ -9,7 +9,9 @@ import { bootModules, moduleDepsOf, seedModules } from './modules/runtime';
 
 const config = loadConfig();
 if (!config.passwordHash) {
-  throw new Error('BOARD_PASSWORD_HASH is not set. Run npm run hash-password -w server -- \'<password>\' and put the hash in .env.');
+  throw new Error(
+    "BOARD_PASSWORD_HASH is not set. Run npm run hash-password -w server -- '<password>' and put the hash in .env.",
+  );
 }
 
 const { db } = createDb(config.databaseUrl);

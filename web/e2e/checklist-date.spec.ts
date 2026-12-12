@@ -6,10 +6,7 @@ test.beforeAll(() => resetDatabase());
 // A phone's date field is a picker; typing a year is what a keyboard on a desktop does.
 test.use({ isMobile: false, hasTouch: false, viewport: { width: 1280, height: 800 } });
 
-test('typing a year into the Checklist date field lands on that day', async ({
-  page,
-  browserName,
-}) => {
+test('typing a year into the Checklist date field lands on that day', async ({ page, browserName }) => {
   await logIn(page);
   await expect(page).not.toHaveURL(/\/login$/);
   await page.goto('/checklist');

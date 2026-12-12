@@ -65,7 +65,9 @@ export function TextInput({ className = '', ...props }: ComponentProps<'input'>)
 
 /** A multi-line box in the shared look; it grows with what is typed. */
 export function TextArea({ className = '', ...props }: ComponentProps<'textarea'>) {
-  return <textarea {...props} className={`${CONTROL} ${FIELD} min-h-24 py-3 text-base field-sizing-content ${className}`} />;
+  return (
+    <textarea {...props} className={`${CONTROL} ${FIELD} min-h-24 py-3 text-base field-sizing-content ${className}`} />
+  );
 }
 
 type AmountInputProps = ControlProps & {

@@ -1,10 +1,4 @@
-import {
-  createBrowserRouter,
-  redirect,
-  useLoaderData,
-  type DataRouter,
-  type RouteObject,
-} from 'react-router';
+import { createBrowserRouter, redirect, useLoaderData, type DataRouter, type RouteObject } from 'react-router';
 import { LoginPage } from './auth/LoginPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { ModulesProvider } from '../modules/context';
@@ -49,7 +43,11 @@ export function createRoutes(modules: readonly WebModule[] = webModules): RouteO
         {
           element: <SessionGate modules={modules} />,
           loader: requireSession,
-          HydrateFallback: () => <p role="status" className="p-6 text-ink">Loading…</p>,
+          HydrateFallback: () => (
+            <p role="status" className="p-6 text-ink">
+              Loading…
+            </p>
+          ),
           children: [...modules.flatMap((module) => module.routes), { path: '*', element: <NotFoundPage /> }],
         },
       ],

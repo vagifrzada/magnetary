@@ -37,7 +37,8 @@ describe('parseCbarXml', () => {
   });
 
   it('reads a nominal such as "1 t.u." as 1', () => {
-    const xml = '<ValCurs Date="04.12.2026"><Valute Code="USD"><Nominal>1 t.u.</Nominal><Value>1.7</Value></Valute></ValCurs>';
+    const xml =
+      '<ValCurs Date="04.12.2026"><Valute Code="USD"><Nominal>1 t.u.</Nominal><Value>1.7</Value></Valute></ValCurs>';
     expect(parseCbarXml(xml).rates.USD).toBe(1.7);
   });
 
@@ -118,8 +119,13 @@ describe('createRateBook', () => {
 
 describe('fetchValyutaRate', () => {
   it('reads the rate and its bulletin date', async () => {
-    const fetchImpl = vi.fn(async () => json({ body: [{ from: 'RUB', to: 'AZN', result: 0.020481, date: '2026-12-04', source: 'cbar' }], code: 200 }));
-    expect(await fetchValyutaRate('RUB', '2026-12-05', fetchImpl)).toEqual({ date: '2026-12-04', aznPerUnit: 0.020481 });
+    const fetchImpl = vi.fn(async () =>
+      json({ body: [{ from: 'RUB', to: 'AZN', result: 0.020481, date: '2026-12-04', source: 'cbar' }], code: 200 }),
+    );
+    expect(await fetchValyutaRate('RUB', '2026-12-05', fetchImpl)).toEqual({
+      date: '2026-12-04',
+      aznPerUnit: 0.020481,
+    });
     expect(fetchImpl).toHaveBeenCalledWith('https://valyuta.com/api/calculator/RUB/AZN/2026-12-05');
   });
 
@@ -152,7 +158,9 @@ describe('fetchValyutaRate', () => {
 
   it('throws on a rate that is not a positive number', async () => {
     for (const result of [0, -1, '1.7', null]) {
-      const fetchImpl = vi.fn(async () => json({ body: [{ from: 'USD', to: 'AZN', result, date: '2026-12-04' }], code: 200 }));
+      const fetchImpl = vi.fn(async () =>
+        json({ body: [{ from: 'USD', to: 'AZN', result, date: '2026-12-04' }], code: 200 }),
+      );
       await expect(fetchValyutaRate('USD', '2026-12-05', fetchImpl)).rejects.toThrow(/valyuta/i);
     }
   });
@@ -200,7 +208,8 @@ describe('syncRates', () => {
   it('falls back to the CBAR xml when valyuta.com fails', async () => {
     const { db } = await testDeps();
     const fake = fakeFetch(async (url) =>
-      url.includes('valyuta.com') ? json({ body: [], code: 200 }) : new Response(fixture));
+      url.includes('valyuta.com') ? json({ body: [], code: 200 }) : new Response(fixture),
+    );
     expect(await syncRates(db, '2026-12-05', fake)).toEqual({ date: '2026-12-04', source: 'cbar' });
     expect(fake).toHaveBeenCalledWith('https://www.cbar.az/currencies/05.12.2026.xml');
     const rows = await db.select().from(fxRates);
@@ -251,7 +260,8 @@ describe('syncRates', () => {
   it('rejects and writes nothing when CBAR answers with HTTP 404', async () => {
     const { db } = await testDeps();
     const fake = fakeFetch(async (url) =>
-      url.includes('valyuta.com') ? json({ error: 'x' }) : new Response('not found', { status: 404 }));
+      url.includes('valyuta.com') ? json({ error: 'x' }) : new Response('not found', { status: 404 }),
+    );
     await expect(syncRates(db, '2026-12-05', fake)).rejects.toThrow(/CBAR/);
     expect(await db.select().from(fxRates)).toEqual([]);
   });
@@ -259,7 +269,8 @@ describe('syncRates', () => {
   it('rejects and writes nothing when the CBAR xml is malformed', async () => {
     const { db } = await testDeps();
     const fake = fakeFetch(async (url) =>
-      url.includes('valyuta.com') ? json({ body: [] }) : new Response('<html>maintenance</html>'));
+      url.includes('valyuta.com') ? json({ body: [] }) : new Response('<html>maintenance</html>'),
+    );
     await expect(syncRates(db, '2026-12-05', fake)).rejects.toThrow(/CBAR/);
     expect(await db.select().from(fxRates)).toEqual([]);
   });
@@ -267,8 +278,7 @@ describe('syncRates', () => {
   it('rejects and writes nothing when the CBAR xml lacks a supported currency', async () => {
     const { db } = await testDeps();
     const partial = fixture.replace('<Valute Code="GBP">', '<Valute Code="GBX">');
-    const fake = fakeFetch(async (url) =>
-      url.includes('valyuta.com') ? json({ body: [] }) : new Response(partial));
+    const fake = fakeFetch(async (url) => (url.includes('valyuta.com') ? json({ body: [] }) : new Response(partial)));
     await expect(syncRates(db, '2026-12-05', fake)).rejects.toThrow(/GBP/);
     expect(await db.select().from(fxRates)).toEqual([]);
   });

@@ -75,9 +75,7 @@ describe('LoginPage', () => {
 
     await logIn('nope');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Too many attempts. Try again in 15 minutes.',
-    );
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many attempts. Try again in 15 minutes.');
   });
 
   it('shows a generic message when the server is unreachable', async () => {

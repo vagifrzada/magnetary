@@ -32,7 +32,11 @@ function signedAmount(kind: 'expense' | 'income' | 'to_crypto' | 'from_crypto', 
   return kind === 'expense' || kind === 'to_crypto' ? -minor : minor;
 }
 
-export async function requireCategoryOfKind(db: DbExecutor, categoryId: string | null | undefined, kind: 'expense' | 'income') {
+export async function requireCategoryOfKind(
+  db: DbExecutor,
+  categoryId: string | null | undefined,
+  kind: 'expense' | 'income',
+) {
   const [category] = categoryId ? await db.select().from(categories).where(eq(categories.id, categoryId)) : [];
   if (!category) throw new HttpError(400, 'unknown_category');
   if (category.kind !== kind) throw new HttpError(400, 'category_kind_mismatch');
@@ -59,7 +63,11 @@ export async function insertTransaction(db: DbExecutor, row: NewTransaction): Pr
       : new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
   }
   if (row.kind === 'expense' || row.kind === 'income') await requireCategoryOfKind(db, row.categoryId, row.kind);
-  const [inserted] = await db.insert(transactions).values(row).onConflictDoNothing({ target: transactions.id }).returning();
+  const [inserted] = await db
+    .insert(transactions)
+    .values(row)
+    .onConflictDoNothing({ target: transactions.id })
+    .returning();
   if (!inserted) throw new HttpError(409, 'id_conflict');
   return toTransactionView(inserted, account.currency);
 }
@@ -117,7 +125,8 @@ export async function createExpenseOrIncome(
     accountId: input.accountId,
     kind: input.kind,
     amountMinor: signedAmount(input.kind, input.amount),
-    originalAmountMinor: input.originalAmount === undefined ? null : amountToMinor(input.originalAmount, 'originalAmount'),
+    originalAmountMinor:
+      input.originalAmount === undefined ? null : amountToMinor(input.originalAmount, 'originalAmount'),
     originalCurrency: input.originalCurrency ?? null,
     categoryId: input.categoryId,
     date: input.date,
@@ -128,7 +137,11 @@ export async function createExpenseOrIncome(
 type TransferPair = { out: TransactionView; in: TransactionView };
 
 /** What a repeated transfer POST answers: the stored pair if the body matches it, else 409. */
-async function replayTransfer(db: DbExecutor, groupId: string, wanted: [NewTransaction, NewTransaction]): Promise<TransferPair | null> {
+async function replayTransfer(
+  db: DbExecutor,
+  groupId: string,
+  wanted: [NewTransaction, NewTransaction],
+): Promise<TransferPair | null> {
   const rows = await db.select().from(transactions).where(eq(transactions.transferGroupId, groupId));
   if (rows.length === 0) return null;
   const out = rows.find((row) => row.amountMinor < 0);
@@ -146,10 +159,7 @@ async function replayTransfer(db: DbExecutor, groupId: string, wanted: [NewTrans
  * Two rows that share a transfer group, written in one database transaction. The client `id` is the group id:
  * posting the same id and body again answers with the stored pair (`created` false).
  */
-export async function createTransfer(
-  db: Db,
-  input: TransferCreate,
-): Promise<{ view: TransferPair; created: boolean }> {
+export async function createTransfer(db: Db, input: TransferCreate): Promise<{ view: TransferPair; created: boolean }> {
   const transferGroupId = input.id ?? randomUUID();
   const note = input.note ?? '';
   const outRow: NewTransaction = {
@@ -217,7 +227,10 @@ export async function listTransactions(db: Db, query: TransactionsQuery): Promis
   if (!query.currency) return views;
   const display: DisplayCurrency = query.currency;
   const rates = await loadRateBook(db);
-  return views.map((view) => ({ ...view, displayMinor: rates.convert(view.amountMinor, view.currency, display, view.date) }));
+  return views.map((view) => ({
+    ...view,
+    displayMinor: rates.convert(view.amountMinor, view.currency, display, view.date),
+  }));
 }
 
 /**
@@ -233,7 +246,10 @@ export async function patchTransaction(db: Db, id: string, patch: TransactionPat
   const changes: Partial<typeof transactions.$inferInsert> = {};
   if (patch.amount !== undefined) {
     const minor = amountToMinor(patch.amount, 'amount');
-    const negative = existing.kind === 'correction' ? existing.amountMinor < 0 : existing.kind === 'expense' || existing.kind === 'to_crypto';
+    const negative =
+      existing.kind === 'correction'
+        ? existing.amountMinor < 0
+        : existing.kind === 'expense' || existing.kind === 'to_crypto';
     changes.amountMinor = negative ? -minor : minor;
   }
   if (patch.categoryId !== undefined) {
@@ -244,7 +260,8 @@ export async function patchTransaction(db: Db, id: string, patch: TransactionPat
   if (patch.date !== undefined) changes.date = patch.date;
   if (patch.note !== undefined) changes.note = patch.note;
   if (patch.originalAmount !== undefined) {
-    changes.originalAmountMinor = patch.originalAmount === null ? null : amountToMinor(patch.originalAmount, 'originalAmount');
+    changes.originalAmountMinor =
+      patch.originalAmount === null ? null : amountToMinor(patch.originalAmount, 'originalAmount');
     changes.originalCurrency = patch.originalCurrency ?? null;
   }
 
@@ -261,6 +278,8 @@ export async function deleteTransaction(db: Db, id: string): Promise<void> {
     if (!existing) throw new HttpError(404, 'not_found');
     await tx
       .delete(transactions)
-      .where(existing.transferGroupId ? eq(transactions.transferGroupId, existing.transferGroupId) : eq(transactions.id, id));
+      .where(
+        existing.transferGroupId ? eq(transactions.transferGroupId, existing.transferGroupId) : eq(transactions.id, id),
+      );
   });
 }

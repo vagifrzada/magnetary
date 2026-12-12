@@ -29,8 +29,7 @@ const clockFormatter = new Intl.DateTimeFormat('en-GB', {
 export function msUntilBakuMidnight(now: Date = new Date()): number {
   const parts = clockFormatter.formatToParts(now);
   const part = (type: string) => Number(parts.find((p) => p.type === type)?.value);
-  const elapsed =
-    ((part('hour') * 60 + part('minute')) * 60 + part('second')) * 1000 + now.getMilliseconds();
+  const elapsed = ((part('hour') * 60 + part('minute')) * 60 + part('second')) * 1000 + now.getMilliseconds();
   return 24 * 60 * 60 * 1000 - elapsed;
 }
 

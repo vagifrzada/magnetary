@@ -134,10 +134,7 @@ describe('bills due-date constraints', () => {
   });
 
   it('rejects a due month outside 1 to 12', async () => {
-    await rejects(
-      ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }),
-      'bills_due_month_range',
-    );
+    await rejects(ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }), 'bills_due_month_range');
   });
 });
 
@@ -160,7 +157,14 @@ describe('month bill constraints', () => {
   async function newBill(): Promise<string> {
     const [bill] = await ctx.db
       .insert(bills)
-      .values({ name: 'Internet', amountMinor: 2500, currency: 'AZN', categoryId: ctx.category.id, cadence: 'monthly', dueDay: 15 })
+      .values({
+        name: 'Internet',
+        amountMinor: 2500,
+        currency: 'AZN',
+        categoryId: ctx.category.id,
+        cadence: 'monthly',
+        dueDay: 15,
+      })
       .returning();
     return bill!.id;
   }

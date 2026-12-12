@@ -93,9 +93,7 @@ describe('api', () => {
     setUnauthorizedHandler(handler);
     stubFetch(jsonResponse(401, { error: 'invalid_password' }));
 
-    const error = await failureOf(
-      api('/api/auth/login', { method: 'POST', body: { password: 'nope' } }),
-    );
+    const error = await failureOf(api('/api/auth/login', { method: 'POST', body: { password: 'nope' } }));
 
     expect(error.status).toBe(401);
     expect(error.code).toBe('invalid_password');

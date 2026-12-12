@@ -92,11 +92,7 @@ export function BottomNav() {
           <AnimatePresence>
             {moreOpen && (
               <>
-                <div
-                  data-testid="more-backdrop"
-                  className="fixed inset-0 -z-10"
-                  onClick={() => setMoreOpen(false)}
-                />
+                <div data-testid="more-backdrop" className="fixed inset-0 -z-10" onClick={() => setMoreOpen(false)} />
                 <motion.div
                   id={menuId}
                   initial={{ opacity: 0, y: 8 }}

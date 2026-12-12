@@ -1,4 +1,10 @@
-import { CryptoMoveCreate, TransactionCreate, TransactionPatch, TransactionsQuery, TransferCreate } from '@board/shared';
+import {
+  CryptoMoveCreate,
+  TransactionCreate,
+  TransactionPatch,
+  TransactionsQuery,
+  TransferCreate,
+} from '@board/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';

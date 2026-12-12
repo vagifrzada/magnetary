@@ -20,7 +20,12 @@ const RATES: Record<string, number> = { USD: 1.7, EUR: 1.8, GEL: 0.65, GBP: 2.2,
 const valyutaFetch = () =>
   vi.fn<typeof fetch>(async (input) => {
     const code = String(input).split('/')[5];
-    return new Response(JSON.stringify({ body: [{ from: code, to: 'AZN', result: RATES[code], date: TODAY, source: 'cbar' }], code: 200 }));
+    return new Response(
+      JSON.stringify({
+        body: [{ from: code, to: 'AZN', result: RATES[code], date: TODAY, source: 'cbar' }],
+        code: 200,
+      }),
+    );
   });
 
 const neverResolves = () =>
@@ -46,10 +51,20 @@ function recorder() {
 const startMoneyJobs = (deps: Awaited<ReturnType<typeof testDeps>>, schedule: Schedule) =>
   startModuleJobs(moduleDepsOf(deps, [moneyModule]), { timezone: 'Asia/Baku', schedule });
 
-async function addAccount(db: Awaited<ReturnType<typeof testDeps>>['db'], values: Partial<typeof accounts.$inferInsert> = {}) {
+async function addAccount(
+  db: Awaited<ReturnType<typeof testDeps>>['db'],
+  values: Partial<typeof accounts.$inferInsert> = {},
+) {
   const [row] = await db
     .insert(accounts)
-    .values({ name: 'Kapital', type: 'bank', currency: 'USD', openingBalanceMinor: 12000, openedOn: '2026-01-01', ...values })
+    .values({
+      name: 'Kapital',
+      type: 'bank',
+      currency: 'USD',
+      openingBalanceMinor: 12000,
+      openedOn: '2026-01-01',
+      ...values,
+    })
     .returning();
   return row!;
 }
@@ -81,7 +96,7 @@ describe('takeSnapshot', () => {
     ]);
   });
 
-  it('stores the wallets\' crypto value on its own and adds it to the total, not to the banks', async () => {
+  it("stores the wallets' crypto value on its own and adds it to the total, not to the banks", async () => {
     const { db } = await testDeps();
     await addAccount(db, { openingBalanceMinor: 12000 });
     const walletId = await seedWallet(db, {
@@ -98,7 +113,9 @@ describe('takeSnapshot', () => {
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
     });
     // Income recorded against a wallet is not bank money.
-    await db.insert(transactions).values({ accountId: walletId, kind: 'income', amountMinor: 50000, date: '2026-12-02' });
+    await db
+      .insert(transactions)
+      .values({ accountId: walletId, kind: 'income', amountMinor: 50000, date: '2026-12-02' });
     await takeSnapshot(db, rates, TODAY);
     expect(await db.select().from(networthSnapshots)).toEqual([
       { date: TODAY, totalUsdMinor: 22000, banksUsdMinor: 12000, cryptoUsdMinor: 10000 },
@@ -108,7 +125,9 @@ describe('takeSnapshot', () => {
   it('adds the transactions to the opening balance', async () => {
     const { db } = await testDeps();
     const account = await addAccount(db, { openingBalanceMinor: 0, currency: 'AZN' });
-    await db.insert(transactions).values({ accountId: account.id, kind: 'income', amountMinor: 34000, date: '2026-12-02' });
+    await db
+      .insert(transactions)
+      .values({ accountId: account.id, kind: 'income', amountMinor: 34000, date: '2026-12-02' });
     await takeSnapshot(db, rates, TODAY);
     const [row] = await db.select().from(networthSnapshots);
     expect(row.totalUsdMinor).toBe(20000);
@@ -170,7 +189,7 @@ describe('the money jobs', () => {
     ]);
   });
 
-  it('stores the rates for today, then writes today\'s snapshot, once at startup', async () => {
+  it("stores the rates for today, then writes today's snapshot, once at startup", async () => {
     const deps = await testDeps({ fetchImpl: valyutaFetch() });
     await addAccount(deps.db, { currency: 'AZN', openingBalanceMinor: 17000 });
     await startMoneyJobs(deps, recorder().schedule);
@@ -341,7 +360,7 @@ describe('the money jobs', () => {
   });
 
   describe('scheduled callbacks', () => {
-    it('the rates job fetches today\'s rates and logs the source', async () => {
+    it("the rates job fetches today's rates and logs the source", async () => {
       const clock = fixedClock(TODAY);
       const deps = await testDeps({ clock, fetchImpl: valyutaFetch() });
       await deps.db.insert(fxRates).values({ date: TODAY, code: 'USD', aznPerUnit: 1.7 }); // so startup skips the sync

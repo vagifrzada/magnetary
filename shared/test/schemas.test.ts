@@ -50,7 +50,8 @@ describe('IsoDate', () => {
   it('accepts real YYYY-MM-DD dates only', () => {
     expect(ok(IsoDate, '2026-12-08')).toBe(true);
     expect(ok(IsoDate, '2028-02-29')).toBe(true);
-    for (const bad of ['2026-02-30', '2026-13-01', '2026-12-8', '08.12.2026']) expect(ok(IsoDate, bad), bad).toBe(false);
+    for (const bad of ['2026-02-30', '2026-13-01', '2026-12-8', '08.12.2026'])
+      expect(ok(IsoDate, bad), bad).toBe(false);
   });
 });
 

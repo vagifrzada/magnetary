@@ -37,9 +37,7 @@ describe('an error no page handles', () => {
     ]);
     render(<RouterProvider router={router} />);
 
-    expect(
-      await screen.findByRole('heading', { level: 1, name: 'Something went wrong.' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Something went wrong.' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Reload' }));
 
     expect(go).toHaveBeenCalledWith(0);
@@ -128,9 +126,7 @@ describe('router', () => {
 
     renderAt('/accounts');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Can’t reach the server' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Can’t reach the server' })).toBeInTheDocument();
     expect(screen.getByText('Check your connection and try again.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
@@ -141,9 +137,7 @@ describe('router', () => {
 
     renderAt('/');
 
-    expect(
-      await screen.findByRole('heading', { name: 'Can’t reach the server' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Can’t reach the server' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
   });
@@ -160,9 +154,7 @@ describe('router', () => {
     await user.click(await screen.findByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Accounts' })).toBeInTheDocument();
-    expect(
-      screen.queryByRole('heading', { name: 'Can’t reach the server' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Can’t reach the server' })).not.toBeInTheDocument();
   });
 
   it('keeps the error state when Try again fails again', async () => {
@@ -182,9 +174,7 @@ describe('router', () => {
     let calls = 0;
     mockApi({
       'GET /api/auth/me': () =>
-        ++calls === 1
-          ? jsonResponse(500, { error: 'internal' })
-          : jsonResponse(401, { error: 'unauthorized' }),
+        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(401, { error: 'unauthorized' }),
     });
     const router = renderAt('/');
 

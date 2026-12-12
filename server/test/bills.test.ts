@@ -88,7 +88,13 @@ describe('the default bills', () => {
       activeFrom: '2026-12-01',
       archivedAt: null,
     });
-    expect(rows[1]).toMatchObject({ name: 'Spotify', amountMinor: 750, currency: 'USD', dueDay: 1, categoryId: subscriptions });
+    expect(rows[1]).toMatchObject({
+      name: 'Spotify',
+      amountMinor: 750,
+      currency: 'USD',
+      dueDay: 1,
+      categoryId: subscriptions,
+    });
   });
 
   it('keeps a seeded bill the owner edited instead of recreating it', async () => {

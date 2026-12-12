@@ -17,9 +17,7 @@ type Rgb = [number, number, number];
 /** The palette as the app uses it: every `--color-<name>: #rrggbb;` in the theme. */
 function readPalette(): Record<string, Rgb> {
   const palette: Record<string, Rgb> = { white: [255, 255, 255] };
-  for (const [, name, hex] of readFileSync(THEME, 'utf8').matchAll(
-    /--color-([a-z-]+):\s*#([0-9a-f]{6})\b/gi,
-  )) {
+  for (const [, name, hex] of readFileSync(THEME, 'utf8').matchAll(/--color-([a-z-]+):\s*#([0-9a-f]{6})\b/gi)) {
     palette[name!] = [0, 2, 4].map((at) => parseInt(hex!.slice(at, at + 2), 16)) as Rgb;
   }
   return palette;
@@ -99,22 +97,20 @@ for (const file of sourceFiles(SRC)) {
   if (chartToneMark.test(source) && colouredTile.test(source)) {
     failures.push(`${file} draws a category chart tone beside a coloured tile; keep those tones on white`);
   }
-  source
-    .split('\n')
-    .forEach((line, index) => {
-      const where = `${file}:${index + 1}`;
-      for (const [, opacity] of line.matchAll(/text-ink\/(\d+)/g)) {
-        if (Number(opacity) < MIN_SECONDARY) {
-          failures.push(`${where} uses text-ink/${opacity}, needs ${MIN_SECONDARY} or more`);
-        }
+  source.split('\n').forEach((line, index) => {
+    const where = `${file}:${index + 1}`;
+    for (const [, opacity] of line.matchAll(/text-ink\/(\d+)/g)) {
+      if (Number(opacity) < MIN_SECONDARY) {
+        failures.push(`${where} uses text-ink/${opacity}, needs ${MIN_SECONDARY} or more`);
       }
-      for (const [, name] of line.matchAll(marksOnlyText)) {
-        failures.push(`${where} uses text-${name}, a colour for marks only`);
-      }
-      if (line.includes('text-pomegranate') && /(?<![\w-])bg-(blush|lilac)(?![\w-])/.test(line)) {
-        failures.push(`${where} puts text-pomegranate on blush or lilac`);
-      }
-    });
+    }
+    for (const [, name] of line.matchAll(marksOnlyText)) {
+      failures.push(`${where} uses text-${name}, a colour for marks only`);
+    }
+    if (line.includes('text-pomegranate') && /(?<![\w-])bg-(blush|lilac)(?![\w-])/.test(line)) {
+      failures.push(`${where} puts text-pomegranate on blush or lilac`);
+    }
+  });
 }
 
 if (failures.length > 0) {

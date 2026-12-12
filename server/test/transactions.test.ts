@@ -148,15 +148,13 @@ describe('POST /api/money/transactions', () => {
   it('stores the original amount and currency as given', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const res = await ctx.agent
-      .post('/api/money/transactions')
-      .send(
-        expenseBody(account.id, await categoryId(ctx, 'Travel'), {
-          amount: '170.00',
-          originalAmount: '100.00',
-          originalCurrency: 'USD',
-        }),
-      );
+    const res = await ctx.agent.post('/api/money/transactions').send(
+      expenseBody(account.id, await categoryId(ctx, 'Travel'), {
+        amount: '170.00',
+        originalAmount: '100.00',
+        originalCurrency: 'USD',
+      }),
+    );
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ amountMinor: -17000, originalAmountMinor: 10000, originalCurrency: 'USD' });
     const list = await ctx.agent.get('/api/money/transactions?month=2026-12');
@@ -310,9 +308,14 @@ describe('POST /api/money/transfers', () => {
     const ctx = await setup();
     const azn = await createAccount(ctx.agent, { name: 'Kapital AZN', openingBalance: '1500.00' });
     const usd = await createAccount(ctx.agent, { name: 'Wise USD', currency: 'USD', openingBalance: '0.00' });
-    const res = await ctx.agent
-      .post('/api/money/transfers')
-      .send({ fromAccountId: azn.id, toAccountId: usd.id, amountOut: '170', amountIn: '100', date: TEST_TODAY, note: 'top up' });
+    const res = await ctx.agent.post('/api/money/transfers').send({
+      fromAccountId: azn.id,
+      toAccountId: usd.id,
+      amountOut: '170',
+      amountIn: '100',
+      date: TEST_TODAY,
+      note: 'top up',
+    });
     expect(res.status).toBe(201);
     const { out, in: incoming } = res.body;
     expect(out).toMatchObject({
@@ -373,9 +376,9 @@ describe('POST /api/money/transfers', () => {
       .send({ fromAccountId: a.id, toAccountId: b.id, amountOut: '25.00', amountIn: '25.00', date: TEST_TODAY })
       .expect(201);
     const list = await ctx.agent.get('/api/money/transactions?month=2026-12&kind=transfer');
-    expect(list.body.map((row: { amountMinor: number }) => row.amountMinor).sort((x: number, y: number) => x - y)).toEqual([
-      -2500, 2500,
-    ]);
+    expect(
+      list.body.map((row: { amountMinor: number }) => row.amountMinor).sort((x: number, y: number) => x - y),
+    ).toEqual([-2500, 2500]);
     const accountList = await ctx.agent.get('/api/money/accounts');
     expect(accountList.body.map((acc: { balanceMinor: number }) => acc.balanceMinor)).toEqual([147500, 2500]);
   });
@@ -506,7 +509,9 @@ describe('POST /api/money/transfers with a client id', () => {
     const { azn, usd } = await twoAccounts(ctx);
     const body = transferBody(azn.id, usd.id, { id: randomUUID() });
     await ctx.agent.post('/api/money/transfers').send(body).expect(201);
-    const res = await ctx.agent.post('/api/money/transfers').send({ ...body, fromAccountId: usd.id, toAccountId: azn.id });
+    const res = await ctx.agent
+      .post('/api/money/transfers')
+      .send({ ...body, fromAccountId: usd.id, toAccountId: azn.id });
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('id_conflict');
   });
@@ -706,13 +711,44 @@ describe('GET /api/money/transactions', () => {
     const groceries = await categoryId(ctx, 'Groceries');
     const transport = await categoryId(ctx, 'Transport');
     const salary = await categoryId(ctx, 'Salary');
-    const post = async (body: Record<string, unknown>) => (await ctx.agent.post('/api/money/transactions').send(body).expect(201)).body;
+    const post = async (body: Record<string, unknown>) =>
+      (await ctx.agent.post('/api/money/transactions').send(body).expect(201)).body;
     const rows = {
-      novGroceries: await post({ accountId: a.id, kind: 'expense', amount: '1.00', categoryId: groceries, date: '2026-11-30' }),
-      decGroceriesA: await post({ accountId: a.id, kind: 'expense', amount: '2.00', categoryId: groceries, date: '2026-12-01' }),
-      decTransportA: await post({ accountId: a.id, kind: 'expense', amount: '3.00', categoryId: transport, date: '2026-12-05' }),
-      decGroceriesB: await post({ accountId: b.id, kind: 'expense', amount: '4.00', categoryId: groceries, date: '2026-12-05' }),
-      decSalaryA: await post({ accountId: a.id, kind: 'income', amount: '5.00', categoryId: salary, date: '2026-12-31' }),
+      novGroceries: await post({
+        accountId: a.id,
+        kind: 'expense',
+        amount: '1.00',
+        categoryId: groceries,
+        date: '2026-11-30',
+      }),
+      decGroceriesA: await post({
+        accountId: a.id,
+        kind: 'expense',
+        amount: '2.00',
+        categoryId: groceries,
+        date: '2026-12-01',
+      }),
+      decTransportA: await post({
+        accountId: a.id,
+        kind: 'expense',
+        amount: '3.00',
+        categoryId: transport,
+        date: '2026-12-05',
+      }),
+      decGroceriesB: await post({
+        accountId: b.id,
+        kind: 'expense',
+        amount: '4.00',
+        categoryId: groceries,
+        date: '2026-12-05',
+      }),
+      decSalaryA: await post({
+        accountId: a.id,
+        kind: 'income',
+        amount: '5.00',
+        categoryId: salary,
+        date: '2026-12-31',
+      }),
     };
     return { a, b, groceries, transport, salary, rows };
   }
@@ -753,7 +789,10 @@ describe('GET /api/money/transactions', () => {
     const account = await createAccount(ctx.agent);
     const groceries = await categoryId(ctx, 'Groceries');
     const post = (date: string) =>
-      ctx.agent.post('/api/money/transactions').send(expenseBody(account.id, groceries, { date })).expect(201);
+      ctx.agent
+        .post('/api/money/transactions')
+        .send(expenseBody(account.id, groceries, { date }))
+        .expect(201);
     await post('2028-02-29');
     await post('2028-03-01');
     const res = await ctx.agent.get('/api/money/transactions?month=2028-02');
@@ -813,7 +852,11 @@ describe('GET /api/money/transactions', () => {
     const inAzn = await ctx.agent.get('/api/money/transactions?month=2026-12&currency=AZN');
     expect(inAzn.status).toBe(200);
     expect(
-      inAzn.body.map((row: { date: string; accountId: string; displayMinor: number }) => [row.date, row.accountId === usd.id, row.displayMinor]),
+      inAzn.body.map((row: { date: string; accountId: string; displayMinor: number }) => [
+        row.date,
+        row.accountId === usd.id,
+        row.displayMinor,
+      ]),
     ).toEqual([
       ['2026-12-06', true, -1800],
       ['2026-12-02', false, -1000],
@@ -895,9 +938,13 @@ describe('PATCH /api/money/transactions/:id', () => {
   it('keeps the income sign when the amount changes', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const created = await ctx.agent
-      .post('/api/money/transactions')
-      .send({ accountId: account.id, kind: 'income', amount: '10', categoryId: await categoryId(ctx, 'Salary'), date: TEST_TODAY });
+    const created = await ctx.agent.post('/api/money/transactions').send({
+      accountId: account.id,
+      kind: 'income',
+      amount: '10',
+      categoryId: await categoryId(ctx, 'Salary'),
+      date: TEST_TODAY,
+    });
     const res = await ctx.agent.patch(`/api/money/transactions/${created.body.id}`).send({ amount: '15.25' });
     expect(res.body.amountMinor).toBe(1525);
   });
@@ -911,8 +958,12 @@ describe('PATCH /api/money/transactions/:id', () => {
     const back = await ctx.agent
       .post('/api/money/crypto-moves')
       .send({ accountId: account.id, direction: 'from_crypto', amount: '5', date: TEST_TODAY });
-    expect((await ctx.agent.patch(`/api/money/transactions/${out.body.id}`).send({ amount: '7' })).body.amountMinor).toBe(-700);
-    expect((await ctx.agent.patch(`/api/money/transactions/${back.body.id}`).send({ amount: '8' })).body.amountMinor).toBe(800);
+    expect(
+      (await ctx.agent.patch(`/api/money/transactions/${out.body.id}`).send({ amount: '7' })).body.amountMinor,
+    ).toBe(-700);
+    expect(
+      (await ctx.agent.patch(`/api/money/transactions/${back.body.id}`).send({ amount: '8' })).body.amountMinor,
+    ).toBe(800);
   });
 
   it('changes the date, the note and the category, and the balance follows', async () => {
@@ -990,8 +1041,12 @@ describe('PATCH /api/money/transactions/:id', () => {
   it('changes the amount and the note of a correction and keeps its sign (the shared schema takes positive amounts only)', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const down = await ctx.agent.post(`/api/money/accounts/${account.id}/set-balance`).send({ balance: '1400.00', date: TEST_TODAY });
-    const up = await ctx.agent.post(`/api/money/accounts/${account.id}/set-balance`).send({ balance: '1450.00', date: TEST_TODAY });
+    const down = await ctx.agent
+      .post(`/api/money/accounts/${account.id}/set-balance`)
+      .send({ balance: '1400.00', date: TEST_TODAY });
+    const up = await ctx.agent
+      .post(`/api/money/accounts/${account.id}/set-balance`)
+      .send({ balance: '1450.00', date: TEST_TODAY });
     expect(down.body.correction.amountMinor).toBe(-10000);
     expect(up.body.correction.amountMinor).toBe(5000);
 
@@ -1000,17 +1055,23 @@ describe('PATCH /api/money/transactions/:id', () => {
       .send({ amount: '120.00', note: 'recount' });
     expect(patchedDown.status).toBe(200);
     expect(patchedDown.body).toMatchObject({ kind: 'correction', amountMinor: -12000, note: 'recount' });
-    const patchedUp = await ctx.agent.patch(`/api/money/transactions/${up.body.correction.id}`).send({ amount: '60.00' });
+    const patchedUp = await ctx.agent
+      .patch(`/api/money/transactions/${up.body.correction.id}`)
+      .send({ amount: '60.00' });
     expect(patchedUp.body.amountMinor).toBe(6000);
 
-    const negative = await ctx.agent.patch(`/api/money/transactions/${down.body.correction.id}`).send({ amount: '-120.00' });
+    const negative = await ctx.agent
+      .patch(`/api/money/transactions/${down.body.correction.id}`)
+      .send({ amount: '-120.00' });
     expect(negative.status).toBe(400);
   });
 
   it('refuses to give a correction a category', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const fixed = await ctx.agent.post(`/api/money/accounts/${account.id}/set-balance`).send({ balance: '10.00', date: TEST_TODAY });
+    const fixed = await ctx.agent
+      .post(`/api/money/accounts/${account.id}/set-balance`)
+      .send({ balance: '10.00', date: TEST_TODAY });
     const res = await ctx.agent
       .patch(`/api/money/transactions/${fixed.body.correction.id}`)
       .send({ categoryId: await categoryId(ctx, 'Groceries') });
@@ -1156,15 +1217,21 @@ describe('wallet accounts', () => {
 
   async function walletSetup() {
     const ctx = await setup();
-    const walletId = await seedWallet(ctx.deps.db, { tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 }] });
+    const walletId = await seedWallet(ctx.deps.db, {
+      tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 }],
+    });
     return { ctx, walletId, bank: await createAccount(ctx.agent) };
   }
 
   it('takes income, and the wallet value does not move', async () => {
     const { ctx, walletId } = await walletSetup();
-    const res = await ctx.agent
-      .post('/api/money/transactions')
-      .send({ accountId: walletId, kind: 'income', amount: '250.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
+    const res = await ctx.agent.post('/api/money/transactions').send({
+      accountId: walletId,
+      kind: 'income',
+      amount: '250.00',
+      categoryId: await categoryId(ctx, 'Crypto income'),
+      date: TEST_TODAY,
+    });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ accountId: walletId, kind: 'income', amountMinor: 25000, currency: 'USD' });
     expect(await cryptoUsdMinor(ctx.deps.db)).toBe(10000);
@@ -1173,25 +1240,37 @@ describe('wallet accounts', () => {
 
   it('lets an income on a wallet be edited and deleted, and an archived wallet refuses new income', async () => {
     const { ctx, walletId } = await walletSetup();
-    const created = await ctx.agent
-      .post('/api/money/transactions')
-      .send({ accountId: walletId, kind: 'income', amount: '250.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
-    const patched = await ctx.agent.patch(`/api/money/transactions/${created.body.id}`).send({ amount: '300.00', note: 'airdrop' });
+    const created = await ctx.agent.post('/api/money/transactions').send({
+      accountId: walletId,
+      kind: 'income',
+      amount: '250.00',
+      categoryId: await categoryId(ctx, 'Crypto income'),
+      date: TEST_TODAY,
+    });
+    const patched = await ctx.agent
+      .patch(`/api/money/transactions/${created.body.id}`)
+      .send({ amount: '300.00', note: 'airdrop' });
     expect(patched.status).toBe(200);
     expect(patched.body).toMatchObject({ amountMinor: 30000, note: 'airdrop' });
     expect((await ctx.agent.delete(`/api/money/transactions/${created.body.id}`)).status).toBe(204);
 
     await archive(ctx, walletId);
-    const again = await ctx.agent
-      .post('/api/money/transactions')
-      .send({ accountId: walletId, kind: 'income', amount: '1.00', categoryId: await categoryId(ctx, 'Crypto income'), date: TEST_TODAY });
+    const again = await ctx.agent.post('/api/money/transactions').send({
+      accountId: walletId,
+      kind: 'income',
+      amount: '1.00',
+      categoryId: await categoryId(ctx, 'Crypto income'),
+      date: TEST_TODAY,
+    });
     expect(again.status).toBe(409);
     expect(again.body.error).toBe('account_archived');
   });
 
   it('refuses an expense with 400 wallet_income_only and stores nothing', async () => {
     const { ctx, walletId } = await walletSetup();
-    const res = await ctx.agent.post('/api/money/transactions').send(expenseBody(walletId, await categoryId(ctx, 'Groceries')));
+    const res = await ctx.agent
+      .post('/api/money/transactions')
+      .send(expenseBody(walletId, await categoryId(ctx, 'Groceries')));
     expect(res.status).toBe(400);
     expect(res.body).toEqual(INCOME_ONLY);
     expect(await ctx.deps.db.select().from(transactions)).toEqual([]);

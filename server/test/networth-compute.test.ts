@@ -26,8 +26,16 @@ describe('netWorth', () => {
     expect(netWorth(accounts, book, 'USD', TODAY, 0)).toEqual({ totalMinor: 14000, banksMinor: 14000, cryptoMinor: 0 });
     expect(netWorth(accounts, book, 'AZN', TODAY, 0)).toEqual({ totalMinor: 23800, banksMinor: 23800, cryptoMinor: 0 });
     // $100.00 of crypto is 170.00 AZN, and joins the total without touching the banks.
-    expect(netWorth(accounts, book, 'USD', TODAY, 10000)).toEqual({ totalMinor: 24000, banksMinor: 14000, cryptoMinor: 10000 });
-    expect(netWorth(accounts, book, 'AZN', TODAY, 10000)).toEqual({ totalMinor: 40800, banksMinor: 23800, cryptoMinor: 17000 });
+    expect(netWorth(accounts, book, 'USD', TODAY, 10000)).toEqual({
+      totalMinor: 24000,
+      banksMinor: 14000,
+      cryptoMinor: 10000,
+    });
+    expect(netWorth(accounts, book, 'AZN', TODAY, 10000)).toEqual({
+      totalMinor: 40800,
+      banksMinor: 23800,
+      cryptoMinor: 17000,
+    });
   });
 
   it('leaves out archived accounts', () => {
@@ -49,12 +57,16 @@ describe('netWorth', () => {
   it('needs the USD rate for crypto, but only when there is some', () => {
     expect(netWorth([], createRateBook([]), 'AZN', TODAY, 0).cryptoMinor).toBe(0);
     expect(() => netWorth([], createRateBook([]), 'AZN', TODAY, 100)).toThrow(RatesMissingError);
-    expect(netWorth([], createRateBook([]), 'USD', TODAY, 100)).toEqual({ totalMinor: 100, banksMinor: 0, cryptoMinor: 100 });
+    expect(netWorth([], createRateBook([]), 'USD', TODAY, 100)).toEqual({
+      totalMinor: 100,
+      banksMinor: 0,
+      cryptoMinor: 100,
+    });
   });
 
   it('throws RatesMissingError when a needed rate is missing', () => {
-    expect(() => netWorth([account({ currency: 'USD', balanceMinor: 100 })], createRateBook([]), 'AZN', TODAY, 0)).toThrow(
-      RatesMissingError,
-    );
+    expect(() =>
+      netWorth([account({ currency: 'USD', balanceMinor: 100 })], createRateBook([]), 'AZN', TODAY, 0),
+    ).toThrow(RatesMissingError);
   });
 });

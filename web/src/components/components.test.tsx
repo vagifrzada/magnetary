@@ -540,9 +540,7 @@ describe('ReorderList', () => {
     expect(screen.getByText('Stretch')).toBeInTheDocument();
     expect(screen.queryByRole('group')).not.toBeInTheDocument();
 
-    rerender(
-      <ReorderList items={[]} idOf={() => ''} labelOf={() => ''} onReorder={vi.fn()} renderRow={() => null} />,
-    );
+    rerender(<ReorderList items={[]} idOf={() => ''} labelOf={() => ''} onReorder={vi.fn()} renderRow={() => null} />);
     expect(screen.queryByRole('list')).not.toBeInTheDocument();
   });
 });
@@ -835,9 +833,17 @@ describe('ChartTable', () => {
     );
 
     const table = screen.getByRole('table', { name: 'Spending in the last six months' });
-    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Month', 'Spent']);
+    expect(
+      within(table)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent),
+    ).toEqual(['Month', 'Spent']);
     expect(within(table).getByRole('rowheader', { name: 'December 2026' })).toBeInTheDocument();
-    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['$5,475.00', '$1,284.00']);
+    expect(
+      within(table)
+        .getAllByRole('cell')
+        .map((cell) => cell.textContent),
+    ).toEqual(['$5,475.00', '$1,284.00']);
   });
 
   it('is visually hidden, not hidden from a screen reader', () => {
@@ -860,7 +866,11 @@ describe('TileFrame title style', () => {
   it('draws the title as a small label by default', () => {
     renderTile();
 
-    expect(screen.getByRole('heading', { name: 'Where it went' })).toHaveClass('text-xs', 'font-semibold', 'text-ink/72');
+    expect(screen.getByRole('heading', { name: 'Where it went' })).toHaveClass(
+      'text-xs',
+      'font-semibold',
+      'text-ink/72',
+    );
   });
 
   it('draws a heading title at 16 px and weight 800', () => {

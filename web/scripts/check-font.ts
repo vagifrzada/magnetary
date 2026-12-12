@@ -9,9 +9,7 @@ const GLYPHS = 'əğışçöüƏĞİŞÇÖÜ₼’−';
 const HEAVIEST_NEEDED = 800;
 
 function openSubset(subset: string): fontkit.Font {
-  const file = fileURLToPath(
-    import.meta.resolve(`${PACKAGE}/files/${FILE_PREFIX}-${subset}-wght-normal.woff2`),
-  );
+  const file = fileURLToPath(import.meta.resolve(`${PACKAGE}/files/${FILE_PREFIX}-${subset}-wght-normal.woff2`));
   const font = fontkit.openSync(file);
   if (!('hasGlyphForCodePoint' in font)) throw new Error(`${file} is a font collection`);
   return font;
@@ -24,8 +22,7 @@ const failures: string[] = [];
 
 const missing = [...GLYPHS].filter(
   (glyph) =>
-    !latin.hasGlyphForCodePoint(glyph.codePointAt(0)!) &&
-    !latinExt.hasGlyphForCodePoint(glyph.codePointAt(0)!),
+    !latin.hasGlyphForCodePoint(glyph.codePointAt(0)!) && !latinExt.hasGlyphForCodePoint(glyph.codePointAt(0)!),
 );
 if (missing.length > 0) failures.push(`font is missing glyphs: ${missing.join(' ')}`);
 

@@ -155,7 +155,9 @@ describe('POST /api/crypto/wallets', () => {
         vi.spyOn(console, method).mockImplementation(() => {}),
       );
       const ctx = await setup();
-      const res = await ctx.agent.post('/api/crypto/wallets').send({ label: PHRASE, family: 'solana', address: SOL_ADDRESS });
+      const res = await ctx.agent
+        .post('/api/crypto/wallets')
+        .send({ label: PHRASE, family: 'solana', address: SOL_ADDRESS });
       expect(res.status).toBe(400);
       expect(res.body).toEqual({ error: 'looks_like_secret', details: SECRET_MESSAGE });
       expectNothingSeen(
@@ -413,7 +415,9 @@ describe('PUT /api/crypto/token-modes', () => {
       tokens,
     });
 
-    const hide = await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'solana', token: 'usdc', mode: 'hidden' });
+    const hide = await ctx.agent
+      .put('/api/crypto/token-modes')
+      .send({ chain: 'solana', token: 'usdc', mode: 'hidden' });
     expect(hide.status).toBe(204);
     for (const id of [first, second]) {
       const { body } = await ctx.agent.get(`/api/crypto/wallets/${id}`);
@@ -424,7 +428,8 @@ describe('PUT /api/crypto/token-modes', () => {
 
   it('replaces a mode that is already set and removes it for auto', async () => {
     const ctx = await setup();
-    const put = (mode: string) => ctx.agent.put('/api/crypto/token-modes').send({ chain: 'ethereum', token: '0xabc', mode });
+    const put = (mode: string) =>
+      ctx.agent.put('/api/crypto/token-modes').send({ chain: 'ethereum', token: '0xabc', mode });
     await put('hidden');
     await put('shown');
     expect(await ctx.deps.db.select().from(tokenModes)).toEqual([{ chain: 'ethereum', token: '0xabc', mode: 'shown' }]);
@@ -435,9 +440,9 @@ describe('PUT /api/crypto/token-modes', () => {
 
   it('answers 400 for an unknown mode or chain', async () => {
     const ctx = await setup();
-    expect((await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'solana', token: 'x', mode: 'pinned' })).status).toBe(
-      400,
-    );
+    expect(
+      (await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'solana', token: 'x', mode: 'pinned' })).status,
+    ).toBe(400);
     expect(
       (await ctx.agent.put('/api/crypto/token-modes').send({ chain: 'bitcoin', token: 'x', mode: 'hidden' })).status,
     ).toBe(400);

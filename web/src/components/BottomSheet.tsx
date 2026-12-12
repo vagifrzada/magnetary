@@ -1,18 +1,5 @@
-import {
-  AnimatePresence,
-  motion,
-  useDragControls,
-  useReducedMotion,
-  type PanInfo,
-} from 'motion/react';
-import {
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useRef,
-  type KeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'motion/react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type BottomSheetProps = {
@@ -22,14 +9,8 @@ type BottomSheetProps = {
   children: ReactNode;
 };
 
-const FIRST_INPUT =
-  'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
-const FOCUSABLE = [
-  'a[href]',
-  'button:not([disabled])',
-  FIRST_INPUT,
-  '[tabindex]:not([tabindex="-1"])',
-].join(', ');
+const FIRST_INPUT = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
+const FOCUSABLE = ['a[href]', 'button:not([disabled])', FIRST_INPUT, '[tabindex]:not([tabindex="-1"])'].join(', ');
 
 /* Pulling the sheet down this far, or flicking it this fast, closes it. */
 const DISMISS_OFFSET = 96;
@@ -173,12 +154,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
             className="-mr-2 grid size-11 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
-              <path
-                d="M5 5l10 10M15 5 5 15"
-                stroke="currentColor"
-                strokeWidth={2}
-                strokeLinecap="round"
-              />
+              <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
             </svg>
           </button>
         </div>

@@ -13,7 +13,9 @@ describe('loadConfig APP_TZ', () => {
   });
 
   it('throws a clear error for an unknown time zone', () => {
-    expect(() => loadConfig(env({ APP_TZ: 'Mars/Olympus' }))).toThrow('APP_TZ "Mars/Olympus" is not a valid time zone.');
+    expect(() => loadConfig(env({ APP_TZ: 'Mars/Olympus' }))).toThrow(
+      'APP_TZ "Mars/Olympus" is not a valid time zone.',
+    );
   });
 });
 

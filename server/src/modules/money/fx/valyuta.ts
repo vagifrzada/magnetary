@@ -14,7 +14,12 @@ export async function fetchValyutaRate(
   const row = Array.isArray(payload.body) ? payload.body[0] : undefined;
   if (!row) throw new Error(`valyuta.com returned no rate for ${code}`);
   const { result, date: rateDate } = row as { result?: unknown; date?: unknown };
-  if (typeof result !== 'number' || !(result > 0) || typeof rateDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)) {
+  if (
+    typeof result !== 'number' ||
+    !(result > 0) ||
+    typeof rateDate !== 'string' ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(rateDate)
+  ) {
     throw new Error(`valyuta.com returned an unusable rate for ${code}`);
   }
   return { date: rateDate, aznPerUnit: result };

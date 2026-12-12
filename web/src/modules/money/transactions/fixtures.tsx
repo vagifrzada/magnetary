@@ -55,12 +55,7 @@ export const ACCOUNTS = [KAPITAL_USD, KAPITAL_AZN, CASH];
 /** What `GET /api/money/accounts?all=1` answers. */
 export const ALL_ACCOUNTS = [...ACCOUNTS, OLD_CARD];
 
-function category(
-  n: number,
-  name: string,
-  kind: CategoryView['kind'],
-  archived = false,
-): CategoryView {
+function category(n: number, name: string, kind: CategoryView['kind'], archived = false): CategoryView {
   return {
     id: uuid(100 + n),
     name,

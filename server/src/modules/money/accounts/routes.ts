@@ -46,7 +46,10 @@ export function accountsRouter(deps: ModuleDeps): Router {
     const rates = await loadRateBook(db);
     const today = clock.today();
     res.json(
-      views.map((view) => ({ ...view, displayMinor: rates.convert(view.balanceMinor, view.currency, currency, today) })),
+      views.map((view) => ({
+        ...view,
+        displayMinor: rates.convert(view.balanceMinor, view.currency, currency, today),
+      })),
     );
   });
 

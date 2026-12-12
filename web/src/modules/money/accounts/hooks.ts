@@ -41,8 +41,7 @@ export function useAccountsList(currency: DisplayCurrency) {
 export function useCreateAccount() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: AccountCreate) =>
-      api<AccountView>('/api/money/accounts', { method: 'POST', body }),
+    mutationFn: (body: AccountCreate) => api<AccountView>('/api/money/accounts', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -86,8 +85,7 @@ export function useTransfer() {
 export function useCryptoMove() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: CryptoMoveWithId) =>
-      api<unknown>('/api/money/crypto-moves', { method: 'POST', body }),
+    mutationFn: (body: CryptoMoveWithId) => api<unknown>('/api/money/crypto-moves', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }

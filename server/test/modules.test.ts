@@ -81,13 +81,11 @@ describe('assertModules', () => {
 
 describe('seed and boot', () => {
   const recorder = (calls: string[]) =>
-    ['a', 'b'].map(
-      (id): ServerModule => ({
-        id,
-        seed: async () => void calls.push(`${id}:seed`),
-        onBoot: async (_deps, ctx) => void calls.push(`${id}:boot:${ctx.jobsEnabled}`),
-      }),
-    );
+    ['a', 'b'].map((id): ServerModule => ({
+      id,
+      seed: async () => void calls.push(`${id}:seed`),
+      onBoot: async (_deps, ctx) => void calls.push(`${id}:boot:${ctx.jobsEnabled}`),
+    }));
 
   it('seeds every module, then boots every module, in registry order', async () => {
     const calls: string[] = [];
@@ -106,7 +104,7 @@ describe('seed and boot', () => {
     await expect(bootModules(await depsFor(failing('onBoot')), { jobsEnabled: true })).rejects.toThrow('boom');
   });
 
-  it('stops at the first failure and runs the later modules\' hooks not at all', async () => {
+  it("stops at the first failure and runs the later modules' hooks not at all", async () => {
     const calls: string[] = [];
     const modules = [
       dummy({ id: 'a', seed: async () => Promise.reject(new Error('boom')) }),
@@ -144,13 +142,25 @@ describe('startModuleJobs', () => {
       dummy({
         id: 'a',
         jobs: [
-          { name: 'one', cron: '1 * * * *', run: async () => void calls.push('a:one:run'), atStart: async () => void calls.push('a:one:start') },
+          {
+            name: 'one',
+            cron: '1 * * * *',
+            run: async () => void calls.push('a:one:run'),
+            atStart: async () => void calls.push('a:one:start'),
+          },
           { name: 'two', cron: '2 * * * *', run: async () => void calls.push('a:two:run') },
         ],
       }),
       dummy({
         id: 'b',
-        jobs: [{ name: 'three', cron: '3 * * * *', run: async () => {}, atStart: async () => void calls.push('b:three:start') }],
+        jobs: [
+          {
+            name: 'three',
+            cron: '3 * * * *',
+            run: async () => {},
+            atStart: async () => void calls.push('b:three:start'),
+          },
+        ],
       }),
     ];
     await startModuleJobs(await depsFor(modules), { timezone: 'Asia/Baku', schedule });
@@ -173,7 +183,12 @@ describe('startModuleJobs', () => {
         jobs: [
           { name: 'bad-run', cron: '1 * * * *', run: async () => Promise.reject(run) },
           { name: 'bad-start', cron: '2 * * * *', run: async () => {}, atStart: async () => Promise.reject(start) },
-          { name: 'later', cron: '3 * * * *', run: async () => {}, atStart: async () => void calls.push('later:start') },
+          {
+            name: 'later',
+            cron: '3 * * * *',
+            run: async () => {},
+            atStart: async () => void calls.push('later:start'),
+          },
         ],
       }),
     ];
@@ -189,7 +204,9 @@ describe('startModuleJobs', () => {
       throw new Error('bad zone');
     };
     const modules = [dummy({ jobs: [{ name: 'one', cron: '1 * * * *', run: async () => {} }] })];
-    await expect(startModuleJobs(await depsFor(modules), { timezone: 'Mars/Olympus', schedule })).rejects.toThrow('bad zone');
+    await expect(startModuleJobs(await depsFor(modules), { timezone: 'Mars/Olympus', schedule })).rejects.toThrow(
+      'bad zone',
+    );
   });
 });
 
@@ -197,7 +214,10 @@ describe('the real registry', () => {
   it('mounts every real module router at its own /api/<id>', async () => {
     const markers = serverModules
       .filter((m) => m.router)
-      .map((m): ServerModule => ({ ...m, router: () => Router().get('/__marker', (_q, r) => void r.json({ module: m.id })) }));
+      .map((m): ServerModule => ({
+        ...m,
+        router: () => Router().get('/__marker', (_q, r) => void r.json({ module: m.id })),
+      }));
     const agent = await loggedInAgent(createApp(await testDeps(), markers));
     for (const { id } of markers) {
       const res = await agent.get(`/api/${id}/__marker`);
@@ -288,7 +308,7 @@ describe('module boundaries', () => {
 
 describe('home tiles', () => {
   const ctx = { today: '2026-12-08', currency: 'USD' } as const;
-  const tile = <T,>(id: string, load: () => Promise<T>): Pick<ServerModule, 'tiles'> => ({ tiles: [{ id, load }] });
+  const tile = <T>(id: string, load: () => Promise<T>): Pick<ServerModule, 'tiles'> => ({ tiles: [{ id, load }] });
 
   it('turns a failing tile into an error for that tile only', async () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});

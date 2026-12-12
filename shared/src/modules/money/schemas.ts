@@ -122,7 +122,11 @@ export const TransferCreate = z
   })
   .superRefine((value, ctx) => {
     if (value.toAccountId === value.fromAccountId) {
-      ctx.addIssue({ code: 'custom', message: 'Pick a different account to move the money to.', path: ['toAccountId'] });
+      ctx.addIssue({
+        code: 'custom',
+        message: 'Pick a different account to move the money to.',
+        path: ['toAccountId'],
+      });
     }
   });
 export type TransferCreate = z.infer<typeof TransferCreate>;

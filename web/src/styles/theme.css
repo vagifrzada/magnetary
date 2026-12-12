@@ -2,25 +2,25 @@
 
 @theme {
   /* The page, the text and the tiles. */
-  --color-mist: #EEF0F5;
-  --color-ink: #18202B;
-  --color-teal: #0E3B43;
-  --color-butter: #FFD95C;
-  --color-blush: #F6B8C4;
-  --color-lilac: #C9BFFF;
-  --color-mint: #BDEBD8;
-  --color-pomegranate: #B4233C;
+  --color-mist: #eef0f5;
+  --color-ink: #18202b;
+  --color-teal: #0e3b43;
+  --color-butter: #ffd95c;
+  --color-blush: #f6b8c4;
+  --color-lilac: #c9bfff;
+  --color-mint: #bdebd8;
+  --color-pomegranate: #b4233c;
   /* Marks only, never text: bar tracks, the warning bar and the chart tones. */
-  --color-track: #E3E6EE;
-  --color-warn: #C9861A;
-  --color-butter-deep: #E5B92E;
-  --color-blush-deep: #E8728A;
-  --color-lilac-deep: #8B7BE8;
-  --color-mint-deep: #4FB08C;
-  --color-slate: #9AA3B2;
+  --color-track: #e3e6ee;
+  --color-warn: #c9861a;
+  --color-butter-deep: #e5b92e;
+  --color-blush-deep: #e8728a;
+  --color-lilac-deep: #8b7be8;
+  --color-mint-deep: #4fb08c;
+  --color-slate: #9aa3b2;
   /* Text on the dark tiles (teal, ink) only. */
-  --color-gain: #8FE3C4;
-  --color-loss: #FFA3B1;
+  --color-gain: #8fe3c4;
+  --color-loss: #ffa3b1;
   --font-sans: 'Onest Variable', system-ui, sans-serif;
 }
 

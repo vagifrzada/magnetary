@@ -16,8 +16,7 @@ function useRefreshCategories() {
 export function useCreateCategory() {
   const refresh = useRefreshCategories();
   return useMutation({
-    mutationFn: (body: CategoryCreate) =>
-      api<CategoryView>('/api/money/categories', { method: 'POST', body }),
+    mutationFn: (body: CategoryCreate) => api<CategoryView>('/api/money/categories', { method: 'POST', body }),
     onSuccess: refresh,
   });
 }

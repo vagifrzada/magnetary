@@ -32,11 +32,9 @@ describe('seed module inside a bundle', () => {
       `import { getUnrecordedId, seedCategories } from '${seedModule}';\n` +
         'console.log(typeof seedCategories, typeof getUnrecordedId);\n',
     );
-    await run(
-      'npx',
-      ['tsup', entry, '--format', 'esm', '--platform', 'node', '--out-dir', join(workDir, 'dist')],
-      { cwd: serverDir },
-    );
+    await run('npx', ['tsup', entry, '--format', 'esm', '--platform', 'node', '--out-dir', join(workDir, 'dist')], {
+      cwd: serverDir,
+    });
 
     const { stdout, stderr } = await run('node', [join(workDir, 'dist', 'entry.js')], {
       cwd: serverDir,

@@ -20,5 +20,8 @@ export async function networthHistory(
     .where(and(gte(networthSnapshots.date, addDays(today, 1 - days)), lte(networthSnapshots.date, today)))
     .orderBy(asc(networthSnapshots.date));
   const rates = await loadRateBook(db);
-  return rows.map((row) => ({ date: row.date, totalMinor: rates.convert(row.totalUsdMinor, 'USD', currency, row.date) }));
+  return rows.map((row) => ({
+    date: row.date,
+    totalMinor: rates.convert(row.totalUsdMinor, 'USD', currency, row.date),
+  }));
 }

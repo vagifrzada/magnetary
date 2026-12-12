@@ -355,7 +355,12 @@ describe('wallet accounts', () => {
     const { deps, agent } = await setup();
     await createAccount(agent, { name: 'Bank' });
     await seedWallet(deps.db, { label: 'Phantom' });
-    await seedWallet(deps.db, { label: 'Old wallet', address: '0x0000000000000000000000000000000000000001', family: 'evm', archived: true });
+    await seedWallet(deps.db, {
+      label: 'Old wallet',
+      address: '0x0000000000000000000000000000000000000001',
+      family: 'evm',
+      archived: true,
+    });
     for (const path of ['/api/money/accounts', '/api/money/accounts?all=1', '/api/money/accounts?currency=AZN']) {
       const res = await agent.get(path);
       expect(res.status).toBe(200);

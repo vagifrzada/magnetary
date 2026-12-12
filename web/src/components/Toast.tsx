@@ -1,13 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 
 type ShowToast = (message: string) => void;
 

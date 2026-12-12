@@ -98,15 +98,7 @@ const CORRECTION = transaction({
   date: '2026-12-05',
 });
 
-const ROWS = [
-  GROCERIES_TODAY,
-  EATING_TODAY,
-  SALARY_YESTERDAY,
-  TRANSFER_OUT,
-  TRANSFER_IN,
-  FROM_CRYPTO,
-  CORRECTION,
-];
+const ROWS = [GROCERIES_TODAY, EATING_TODAY, SALARY_YESTERDAY, TRANSFER_OUT, TRANSFER_IN, FROM_CRYPTO, CORRECTION];
 
 const row = (name: string | RegExp) => screen.findByRole('button', { name });
 
@@ -116,9 +108,7 @@ describe('TransactionsPage', () => {
       const fetchMock = mockApi(transactionsRoutes(ROWS));
       renderPage();
 
-      expect(
-        await screen.findByRole('heading', { level: 1, name: 'Transactions' }),
-      ).toBeInTheDocument();
+      expect(await screen.findByRole('heading', { level: 1, name: 'Transactions' })).toBeInTheDocument();
       expect(screen.getByText('December 2026')).toBeInTheDocument();
       await row(/Groceries/);
       expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
@@ -136,12 +126,8 @@ describe('TransactionsPage', () => {
       expect(headings).toEqual(['Tue, Dec 8', 'Mon, Dec 7', 'Sat, Dec 5']);
       const today = screen.getByRole('list', { name: 'Tue, Dec 8' });
       expect(within(today).getAllByRole('button')).toHaveLength(2);
-      expect(
-        within(screen.getByRole('list', { name: 'Mon, Dec 7' })).getAllByRole('button'),
-      ).toHaveLength(3);
-      expect(
-        within(screen.getByRole('list', { name: 'Sat, Dec 5' })).getAllByRole('button'),
-      ).toHaveLength(2);
+      expect(within(screen.getByRole('list', { name: 'Mon, Dec 7' })).getAllByRole('button')).toHaveLength(3);
+      expect(within(screen.getByRole('list', { name: 'Sat, Dec 5' })).getAllByRole('button')).toHaveLength(2);
     });
 
     it('shows the category, the account and the note of an expense', async () => {
@@ -187,9 +173,7 @@ describe('TransactionsPage', () => {
 
     it('shows the amount paid in another currency with the row', async () => {
       mockApi(
-        transactionsRoutes([
-          transaction({ originalAmountMinor: 990, originalCurrency: 'EUR', amountMinor: -1750 }),
-        ]),
+        transactionsRoutes([transaction({ originalAmountMinor: 990, originalCurrency: 'EUR', amountMinor: -1750 })]),
       );
       renderPage();
 
@@ -217,11 +201,7 @@ describe('TransactionsPage', () => {
     });
 
     it('labels a move to crypto', async () => {
-      mockApi(
-        transactionsRoutes([
-          transaction({ kind: 'to_crypto', categoryId: null, amountMinor: -3000 }),
-        ]),
-      );
+      mockApi(transactionsRoutes([transaction({ kind: 'to_crypto', categoryId: null, amountMinor: -3000 })]));
       renderPage();
 
       expect(await row(/To crypto/)).toBeInTheDocument();
@@ -229,9 +209,7 @@ describe('TransactionsPage', () => {
 
     it('keeps showing a row whose category or account has since been archived', async () => {
       mockApi(
-        transactionsRoutes([
-          transaction({ accountId: OLD_CARD.id, categoryId: OLD_HOBBY.id, amountMinor: -300 }),
-        ]),
+        transactionsRoutes([transaction({ accountId: OLD_CARD.id, categoryId: OLD_HOBBY.id, amountMinor: -300 })]),
       );
       renderPage();
 
@@ -322,9 +300,7 @@ describe('TransactionsPage', () => {
       mockApi(transactionsRoutes([]));
       renderPage();
 
-      expect(
-        await screen.findByText('No transactions this month. Add one with the button below.'),
-      ).toBeInTheDocument();
+      expect(await screen.findByText('No transactions this month. Add one with the button below.')).toBeInTheDocument();
     });
 
     it('names the month in the empty state when it is not the current one', async () => {
@@ -358,8 +334,7 @@ describe('TransactionsPage', () => {
       let calls = 0;
       mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl()]: () =>
-            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ROWS),
+          [listUrl()]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, ROWS)),
         }),
       );
       renderPage();
@@ -372,9 +347,7 @@ describe('TransactionsPage', () => {
     });
 
     it('says the list did not load when the accounts did not', async () => {
-      mockApi(
-        transactionsRoutes(ROWS, { [URLS.allAccounts]: jsonResponse(500, { error: 'internal' }) }),
-      );
+      mockApi(transactionsRoutes(ROWS, { [URLS.allAccounts]: jsonResponse(500, { error: 'internal' }) }));
       renderPage();
 
       expect(await screen.findByText('Couldn’t load your transactions.')).toBeInTheDocument();
@@ -394,9 +367,7 @@ describe('TransactionsPage', () => {
 
       expect(within(groceries).getByText('-12.50 ₼')).toBeInTheDocument();
       expect(within(groceries).queryByText('-$7.35')).not.toBeInTheDocument();
-      expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain(
-        '/api/money/transactions?month=2026-12',
-      );
+      expect(fetchMock.mock.calls.map(([input]) => String(input))).toContain('/api/money/transactions?month=2026-12');
     });
 
     it('recovers with Try again when another month fails to load', async () => {
@@ -426,9 +397,7 @@ describe('TransactionsPage', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl({ month: '2026-11' })]: jsonResponse(200, [
-            transaction({ date: '2026-11-30', amountMinor: -400 }),
-          ]),
+          [listUrl({ month: '2026-11' })]: jsonResponse(200, [transaction({ date: '2026-11-30', amountMinor: -400 })]),
         }),
       );
       const { router } = renderPage();
@@ -474,11 +443,10 @@ describe('TransactionsPage', () => {
       const fetchMock = mockApi(
         transactionsRoutes(ROWS, {
           [listUrl({ accountId: KAPITAL_AZN.id })]: jsonResponse(200, [GROCERIES_TODAY]),
-          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id })]: jsonResponse(200, [
+          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id })]: jsonResponse(200, [GROCERIES_TODAY]),
+          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id, kind: 'expense' })]: jsonResponse(200, [
             GROCERIES_TODAY,
           ]),
-          [listUrl({ accountId: KAPITAL_AZN.id, categoryId: GROCERIES.id, kind: 'expense' })]:
-            jsonResponse(200, [GROCERIES_TODAY]),
         }),
       );
       const { router } = renderPage();
@@ -493,9 +461,7 @@ describe('TransactionsPage', () => {
           `/api/money/transactions?month=2026-12&accountId=${KAPITAL_AZN.id}&categoryId=${GROCERIES.id}&kind=expense&currency=USD`,
         ),
       );
-      expect(router.state.location.search).toBe(
-        `?accountId=${KAPITAL_AZN.id}&categoryId=${GROCERIES.id}&kind=expense`,
-      );
+      expect(router.state.location.search).toBe(`?accountId=${KAPITAL_AZN.id}&categoryId=${GROCERIES.id}&kind=expense`);
       expect(screen.queryByRole('button', { name: /Eating out/ })).not.toBeInTheDocument();
     });
 
@@ -571,9 +537,7 @@ describe('TransactionsPage', () => {
     it('reads the filters from the address, so a refresh keeps them', async () => {
       const fetchMock = mockApi(
         transactionsRoutes(ROWS, {
-          [listUrl({ month: '2026-11', accountId: CASH.id, kind: 'transfer' })]: jsonResponse(200, [
-            TRANSFER_IN,
-          ]),
+          [listUrl({ month: '2026-11', accountId: CASH.id, kind: 'transfer' })]: jsonResponse(200, [TRANSFER_IN]),
         }),
       );
       renderPage(`/transactions?month=2026-11&accountId=${CASH.id}&kind=transfer`);
@@ -590,21 +554,18 @@ describe('TransactionsPage', () => {
       );
     });
 
-    it.each([
-      ['month=2026-13'],
-      ['month=november'],
-      ['kind=bogus'],
-      ['accountId=not-an-id'],
-      ['categoryId=nope'],
-    ])('ignores a bad value in the address (%s) and shows this month unfiltered', async (query) => {
-      mockApi(transactionsRoutes(ROWS));
-      renderPage(`/transactions?${query}`);
+    it.each([['month=2026-13'], ['month=november'], ['kind=bogus'], ['accountId=not-an-id'], ['categoryId=nope']])(
+      'ignores a bad value in the address (%s) and shows this month unfiltered',
+      async (query) => {
+        mockApi(transactionsRoutes(ROWS));
+        renderPage(`/transactions?${query}`);
 
-      await row(/Groceries/);
+        await row(/Groceries/);
 
-      expect(screen.getByText('December 2026')).toBeInTheDocument();
-      expect(screen.getByLabelText('Type')).toHaveValue('');
-    });
+        expect(screen.getByText('December 2026')).toBeInTheDocument();
+        expect(screen.getByLabelText('Type')).toHaveValue('');
+      },
+    );
 
     it('can be used from the keyboard', async () => {
       const user = userEvent.setup();
@@ -757,9 +718,7 @@ describe('TransactionsPage', () => {
       await user.click(await row(/Salary/));
 
       const dialog = await screen.findByRole('dialog', { name: 'Edit income' });
-      const radios = within(
-        within(dialog).getByRole('radiogroup', { name: 'Category' }),
-      ).getAllByRole('radio');
+      const radios = within(within(dialog).getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio');
       expect(radios.map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
         'Salary',
         'Freelance',
@@ -804,9 +763,7 @@ describe('TransactionsPage', () => {
       mockApi(
         transactionsRoutes(ROWS, {
           [URLS.patch(GROCERIES_TODAY.id)]: () =>
-            ++calls === 1
-              ? jsonResponse(500, { error: 'internal' })
-              : jsonResponse(200, GROCERIES_TODAY),
+            ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, GROCERIES_TODAY),
         }),
       );
       renderPage();
@@ -897,9 +854,7 @@ describe('TransactionsPage', () => {
         transactionsRoutes(ROWS, {
           [URLS.patch(GROCERIES_TODAY.id)]: jsonResponse(400, {
             error: 'validation',
-            issues: [
-              { path: ['note'], message: 'Too big: expected string to have <=500 characters' },
-            ],
+            issues: [{ path: ['note'], message: 'Too big: expected string to have <=500 characters' }],
           }),
         }),
       );
@@ -945,9 +900,7 @@ describe('TransactionsPage', () => {
 
     it('needs a second tap: the first only asks, the second deletes, closes and reloads', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(
-        transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }),
-      );
+      const fetchMock = mockApi(transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }));
       renderPage();
       const remove = await openGroceries(user);
 
@@ -987,9 +940,7 @@ describe('TransactionsPage', () => {
     it('sends one request when the second tap is a double tap', async () => {
       const user = userEvent.setup();
       const pending = deferred();
-      const fetchMock = mockApi(
-        transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: () => pending.promise }),
-      );
+      const fetchMock = mockApi(transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: () => pending.promise }));
       renderPage();
       await user.click(await openGroceries(user));
 
@@ -1000,9 +951,7 @@ describe('TransactionsPage', () => {
         fireEvent.click(button);
       });
 
-      await waitFor(() =>
-        expect(requestsTo(fetchMock, URLS.remove(GROCERIES_TODAY.id))).toHaveLength(1),
-      );
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.remove(GROCERIES_TODAY.id))).toHaveLength(1));
       expect(screen.getByRole('button', { name: 'Deleting…' })).toBeDisabled();
       pending.resolve(jsonResponse(204));
       await screen.findByText('Expense deleted');
@@ -1011,9 +960,7 @@ describe('TransactionsPage', () => {
 
     it('can be done from the keyboard', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(
-        transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }),
-      );
+      const fetchMock = mockApi(transactionsRoutes(ROWS, { [URLS.remove(GROCERIES_TODAY.id)]: jsonResponse(204) }));
       renderPage();
       const remove = await openGroceries(user);
 
@@ -1058,9 +1005,7 @@ describe('TransactionsPage', () => {
       await user.click(await openGroceries(user));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete' }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(
-        'You’re offline. Try again when you’re back online.',
-      );
+      expect(await screen.findByRole('alert')).toHaveTextContent('You’re offline. Try again when you’re back online.');
     });
 
     it('treats a transaction that is already gone as deleted', async () => {
@@ -1105,9 +1050,7 @@ describe('TransactionsPage', () => {
   describe('rows that cannot be edited', () => {
     it('opens a transfer with no fields to edit, only Delete transfer, which deletes both sides', async () => {
       const user = userEvent.setup();
-      const fetchMock = mockApi(
-        transactionsRoutes(ROWS, { [URLS.remove(TRANSFER_OUT.id)]: jsonResponse(204) }),
-      );
+      const fetchMock = mockApi(transactionsRoutes(ROWS, { [URLS.remove(TRANSFER_OUT.id)]: jsonResponse(204) }));
       renderPage();
 
       await user.click(await row(/Transfer to Cash/));
@@ -1116,9 +1059,7 @@ describe('TransactionsPage', () => {
       expect(within(dialog).queryByLabelText('Amount')).not.toBeInTheDocument();
       expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
       expect(within(dialog).getByText('-100.00 ₼')).toBeInTheDocument();
-      expect(
-        within(dialog).getByText('Both sides of a transfer are deleted together.'),
-      ).toBeInTheDocument();
+      expect(within(dialog).getByText('Both sides of a transfer are deleted together.')).toBeInTheDocument();
 
       await user.click(within(dialog).getByRole('button', { name: 'Delete transfer' }));
       await user.click(within(dialog).getByRole('button', { name: 'Tap again to delete' }));

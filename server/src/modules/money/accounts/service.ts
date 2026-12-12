@@ -28,7 +28,10 @@ export function requireManualAccount(account: AccountRow): AccountRow {
 /** The opening balance plus every signed transaction amount, in the account's minor units. */
 export async function balanceOf(db: DbExecutor, accountId: string): Promise<number> {
   const account = await getAccountOrThrow(db, accountId);
-  const [sum] = await db.select({ total: transactionSum }).from(transactions).where(eq(transactions.accountId, accountId));
+  const [sum] = await db
+    .select({ total: transactionSum })
+    .from(transactions)
+    .where(eq(transactions.accountId, accountId));
   return account.openingBalanceMinor + (sum?.total ?? 0);
 }
 

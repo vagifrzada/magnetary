@@ -1,10 +1,4 @@
-import type {
-  DisplayCurrency,
-  TransactionCreate,
-  TransactionPatch,
-  TransactionView,
-  TxKind,
-} from '@board/shared';
+import type { DisplayCurrency, TransactionCreate, TransactionPatch, TransactionView, TxKind } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney } from '../../../lib/queries';
@@ -47,8 +41,7 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
         throw error;
       }
     },
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[2] === currency ? previous : undefined,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === currency ? previous : undefined),
   });
 }
 
@@ -63,8 +56,7 @@ function invalidateMoneyAndBills(client: QueryClient): void {
 export function useCreateTransaction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TransactionCreate) =>
-      api<TransactionView>('/api/money/transactions', { method: 'POST', body }),
+    mutationFn: (body: TransactionCreate) => api<TransactionView>('/api/money/transactions', { method: 'POST', body }),
     onSuccess: () => invalidateMoney(client),
   });
 }
