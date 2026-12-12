@@ -973,6 +973,14 @@ describe('the goals tile', () => {
     });
   });
 
+  it('never picks an archived goal as the furthest, even an unfinished one with the highest percent', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { title: 'Archived', target: '10', current: '9' }, { archived: true });
+    await addGoal(ctx, { title: 'Live', target: '10', current: '2' });
+
+    expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'Live', percent: 20 });
+  });
+
   it('gives zeros and no furthest goal without goals', async () => {
     const ctx = await setup();
     await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'Ticked only' });

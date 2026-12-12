@@ -146,8 +146,8 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Goals** (`web/src/modules/goals/`) are the fourth place in the bottom nav, which reads Home, Expenses, Checklist,
   Goals, More. The page has a tab for the week, the month and the year (`?tab=`, `?period=`), each period's goals in a
   lilac tile that can be reordered, and a sheet to add, edit, move to the next period or archive a goal. Its Home tile
-  (`tiles/GoalsTile.tsx`, half width, lilac) shows this week's ticked count with a bar and the furthest goal with its
-  percent, and opens the page. A tick follows `useToggleTileItem`'s rules: only the failed goal flips back, the toast
+  (`tiles/GoalsTile.tsx`, wide, lilac, order 65 between the spending pace and spent this month tiles) shows this
+  week's ticked count with a bar beside the furthest goal with its percent and a bar, and opens the page. A tick follows `useToggleTileItem`'s rules: only the failed goal flips back, the toast
   comes from the hook, and the list and Home reload once no tick of that period is waiting.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations.

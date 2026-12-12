@@ -5,15 +5,13 @@ import { defineTile, type TileProps } from '../../types';
 import { formatGoalProgress } from '../format';
 import { ProgressBar } from '../ProgressBar';
 
-/** A label and its figure on one line, the 12 px / 600 row of the mockup, with a bar under it. */
-function Row({ label, figure, children }: { label: ReactNode; figure?: ReactNode; children?: ReactNode }) {
+/** A label over its 26 px figure and a bar, the rhythm of the other wide tiles. The label truncates, the figure never does. */
+function Block({ label, figure, children }: { label: ReactNode; figure: ReactNode; children?: ReactNode }) {
   return (
-    <div className="mt-1.5 text-xs font-semibold">
-      <div className="flex items-baseline justify-between gap-2">
-        {label}
-        {figure}
-      </div>
-      {children && <div className="mt-[3px]">{children}</div>}
+    <div className="min-w-0">
+      <div className="truncate text-xs font-semibold">{label}</div>
+      <div className="num mt-1 text-[26px] leading-none font-extrabold tracking-[-0.02em]">{figure}</div>
+      {children && <div className="mt-2.5">{children}</div>}
     </div>
   );
 }
@@ -26,32 +24,29 @@ function GoalsTileView({ data }: TileProps<GoalsWeekTile>) {
       {total === 0 && furthest === null ? (
         <p className="mt-2 text-sm">No goals for this week yet. Add one on the Goals page.</p>
       ) : (
-        <>
-          <Row
-            label={<span>This week</span>}
+        <div className={`mt-2 grid gap-x-4 ${furthest === null ? 'grid-cols-1' : 'grid-cols-2'}`}>
+          <Block
+            label="This week"
             figure={
               total === 0 ? (
-                <span>None yet</span>
+                'None yet'
               ) : (
-                <span className="num">
+                <>
                   {done} of {total}
                   <span className="sr-only"> done</span>
-                </span>
+                </>
               )
             }
           >
             {total > 0 && <ProgressBar percent={Math.floor((done * 100) / total)} label="This week’s goals done" />}
-          </Row>
+          </Block>
           {furthest !== null && (
-            <Row
-              label={<span className="truncate">{furthest.title}</span>}
-              figure={<span className="num shrink-0">{furthest.percent}%</span>}
-            >
+            <Block label={furthest.title} figure={`${furthest.percent}%`}>
               <ProgressBar percent={furthest.percent} label={furthest.title} />
               <span className="sr-only">{formatGoalProgress(furthest)}</span>
-            </Row>
+            </Block>
           )}
-        </>
+        </div>
       )}
     </TileFrame>
   );
@@ -60,7 +55,7 @@ function GoalsTileView({ data }: TileProps<GoalsWeekTile>) {
 export const goalsTile = defineTile<GoalsWeekTile>({
   id: GOALS_TILES.week,
   title: 'Goals',
-  order: 50,
-  size: 'half',
+  order: 65,
+  size: 'wide',
   Component: GoalsTileView,
 });

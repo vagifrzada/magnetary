@@ -28,10 +28,10 @@ const tile = (over: Partial<GoalsWeekTile> = {}): GoalsWeekTile => ({
 const region = () => screen.getByRole('region', { name: 'Goals' });
 
 describe('GoalsTile', () => {
-  it('is the half-width lilac Goals tile that opens the Goals page', () => {
+  it('is the wide lilac Goals tile that opens the Goals page, after pace and before spent', () => {
     renderTile(tile());
 
-    expect(goalsTile).toMatchObject({ id: GOALS_TILES.week, title: 'Goals', order: 50, size: 'half' });
+    expect(goalsTile).toMatchObject({ id: GOALS_TILES.week, title: 'Goals', order: 65, size: 'wide' });
     expect(region()).toHaveClass('bg-lilac');
     expect(within(region()).getByRole('link', { name: 'Goals' })).toHaveAttribute('href', '/goals');
   });
@@ -46,6 +46,22 @@ describe('GoalsTile', () => {
       'aria-valuenow',
       '33',
     );
+  });
+
+  it('sets the count and the furthest goal side by side as 26 px figures', () => {
+    renderTile(tile());
+
+    const count = within(region()).getByText('1 of 3');
+    const percent = within(region()).getByText('62%');
+    for (const figure of [count, percent]) expect(figure).toHaveClass('text-[26px]', 'font-extrabold');
+    expect(count.closest('.grid')).toBe(percent.closest('.grid'));
+    expect(count.closest('.grid')).toHaveClass('grid-cols-2');
+  });
+
+  it('gives the count the whole width when no goal has a number to reach', () => {
+    renderTile(tile({ furthest: null }));
+
+    expect(within(region()).getByText('1 of 3').closest('.grid')).toHaveClass('grid-cols-1');
   });
 
   it('shows the furthest goal with its percent and its progress for screen readers', () => {
