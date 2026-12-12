@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { Link } from 'react-router';
 
 type SectionProps = {
   title: string;
@@ -61,5 +62,27 @@ export function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
         {retrying ? 'Trying…' : 'Try again'}
       </button>
     </div>
+  );
+}
+
+/** A way back up one level: a link of 44 px height with a chevron, for the top of a page. */
+export function BackLink({ to, children }: { to: string; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-full pr-3 pl-1 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+    >
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
+        <path
+          d="m12 4-6 6 6 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {children}
+    </Link>
   );
 }
