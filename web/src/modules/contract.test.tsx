@@ -207,7 +207,10 @@ describe('web module contract', () => {
       routes: [{ path: '/dummy', element: <h1>Dummy page</h1> }],
     };
     mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyHomeRoutes() });
-    const router = createMemoryRouter(createRoutes([...webModules, dummy]), { initialEntries: ['/'] });
+    // The dummy stands in for Goals, the fourth nav entry: a fifth would not fit the bar.
+    const router = createMemoryRouter(createRoutes([...webModules.filter((module) => module.id !== 'goals'), dummy]), {
+      initialEntries: ['/'],
+    });
     render(<RouterProvider router={router} />);
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
