@@ -49,7 +49,7 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
   const tallest = Math.max(0, ...sums);
 
   if (tallest === 0) {
-    return <p className="px-2 py-3 text-base text-ink/72">No spending in these months yet.</p>;
+    return <p className="py-3 text-base text-ink/72">No spending in these months yet.</p>;
   }
 
   const top = 24;

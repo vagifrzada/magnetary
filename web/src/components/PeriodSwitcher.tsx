@@ -30,23 +30,25 @@ function StepButton({
   onClick: () => void;
 }) {
   return (
-    // The circle is 40 px; the ::after reaches the 44 px a thumb needs.
+    // The button is the 44 px a thumb needs; the white circle drawn inside it is 40 px.
     <button
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="relative grid size-10 shrink-0 place-items-center rounded-full bg-white text-ink outline-offset-2 after:absolute after:-inset-0.5 after:content-[''] focus-visible:outline-2 focus-visible:outline-teal active:bg-track"
+      className="group grid size-11 shrink-0 place-items-center text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
     >
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
-        <path
-          d={direction === 'previous' ? 'M12.5 4 6.5 10l6 6' : 'M7.5 4l6 6-6 6'}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.25}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+      <span className="grid size-10 place-items-center rounded-full bg-white group-active:bg-track">
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+          <path
+            d={direction === 'previous' ? 'M12.5 4 6.5 10l6 6' : 'M7.5 4l6 6-6 6'}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={2.25}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </span>
     </button>
   );
 }
