@@ -9,6 +9,8 @@ const AA_BODY = 4.5;
 const MIN_SECONDARY = 72;
 /** Colours for marks (bars, chart tones, tracks), too light or too saturated to read as text anywhere. */
 const MARKS_ONLY = ['track', 'warn', 'butter-deep', 'blush-deep', 'lilac-deep', 'mint-deep', 'slate'];
+/** The chart tones that tell categories apart, as in the Where it went donut. */
+const CHART_TONES = ['butter-deep', 'blush-deep', 'lilac-deep', 'mint-deep', 'slate'];
 
 type Rgb = [number, number, number];
 
@@ -88,8 +90,16 @@ for (const [name, text, background] of pairs) {
 }
 
 const marksOnlyText = new RegExp(String.raw`(?<![\w-])text-(${MARKS_ONLY.join('|')})(?![\w-])`, 'g');
+// The category chart tones are fainter still on a coloured tile than on white (butter-deep is 1.4:1 on mint), so a
+// file that draws them may only draw white tiles.
+const chartToneMark = new RegExp(String.raw`(?<![\w-])(stroke|fill|bg)-(${CHART_TONES.join('|')})(?![\w-])`);
+const colouredTile = /tone="(?!white")[a-z]+"/;
 for (const file of sourceFiles(SRC)) {
-  readFileSync(file, 'utf8')
+  const source = readFileSync(file, 'utf8');
+  if (chartToneMark.test(source) && colouredTile.test(source)) {
+    failures.push(`${file} draws a category chart tone beside a coloured tile; keep those tones on white`);
+  }
+  source
     .split('\n')
     .forEach((line, index) => {
       const where = `${file}:${index + 1}`;

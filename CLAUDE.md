@@ -296,8 +296,8 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   and primary actions, `butter` (checklist), `blush` (bills), `lilac` (goals), `mint` (spending and positive change),
   white tiles, `pomegranate` for over a limit and negatives. Marks only, never text: `track`, `warn` and the chart tones
   `butter-deep`, `blush-deep`, `lilac-deep`, `mint-deep`, `slate`. Text on the dark tiles (teal, ink) only: `gain` and
-  `loss`. Secondary text is `text-ink/72`; pomegranate text never sits on blush or lilac. `check-contrast.ts` checks all
-  of it.
+  `loss`. Secondary text is `text-ink/72`; pomegranate text never sits on blush or lilac. The category chart tones are
+  drawn on white only; charts on coloured tiles use ink, teal or white marks. `check-contrast.ts` checks all of it.
 - **Type** is Onest (`@fontsource-variable/onest`, checked by `check-font.ts` for every Azerbaijani letter and tabular
   figures). Page title 32 px / 800; greeting 30 px; net worth 44 px / 800 (34 px when the amount is long); tile figure
   26 px / 800; tile label 12 px / 600 at 72 % (75 % white on dark tiles). Every amount gets the `num` utility for
