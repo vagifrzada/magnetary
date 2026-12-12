@@ -52,7 +52,7 @@ function withDayTick(day: DayView, id: string, done: boolean): DayView {
  * Ticks an item on the viewed day; a preview is stored by the tick, which gives it a new id. The day shows the tick at
  * once. If saving fails, that one item goes back and the others stay as they are, so ticks that overlap never undo each
  * other, and the failure is reported here. The answer only says whether the item is ticked on any day, so the day
- * reloads rather than being patched from it: once the last tick is over, and after any tick of a preview.
+ * reloads rather than being patched from it, once the last tick is over.
  */
 export function useToggleDayItem(date: string) {
   const client = useQueryClient();
@@ -68,11 +68,11 @@ export function useToggleDayItem(date: string) {
       client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done));
       toast('Couldn’t update the to-do. Try again.');
     },
-    onSettled: (_item, _error, { item }) => {
+    onSettled: () => {
       // Not returned, so this tick can finish while the check waits a beat. Until then this tick still counts as
       // pending, so 1 means no other tick is waiting for its answer.
       void Promise.resolve().then(() => {
-        if (!item.preview && client.isMutating({ mutationKey }) > 1) return;
+        if (client.isMutating({ mutationKey }) > 1) return;
         refresh(client, key);
       });
     },
@@ -166,17 +166,21 @@ export function useDeleteDayItem(date: string) {
 
 /**
  * Fills the day from a template: the day shows the answer at once, and Home reloads since today's tiles may have
- * changed. A repeated fill adds nothing new, so a retry is safe.
+ * changed. The toast is shown here, so it still comes when the sheet was dismissed while the fill ran. A repeated fill
+ * adds nothing new, so a retry is safe.
  */
 export function useFillDay(date: string) {
   const client = useQueryClient();
+  const toast = useToast();
   return useMutation({
-    mutationFn: (templateId: string) =>
+    mutationFn: ({ templateId }: { templateId: string; name: string }) =>
       api<FillResult>(`/api/checklist/days/${date}/fill`, { method: 'POST', body: { templateId } }),
-    onSuccess: (result) => {
-      client.setQueryData(queryKeys.day(date), result.day);
+    onSuccess: ({ added, day }, { name }) => {
+      client.setQueryData(queryKeys.day(date), day);
       refresh(client, ['home']);
+      toast(added === 0 ? `Nothing new to add from ${name}.` : `Filled from ${name}.`);
     },
+    onError: () => toast('Couldn’t fill from the template. Try again.'),
   });
 }
 
@@ -194,9 +198,9 @@ export function useSaveNote(date: string) {
 
 /**
  * Saves the order of the day's own items (`ids` is exactly those items, in the new order; carried rows stay first and
- * previews last). The list shows the new order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is
- * waiting, the order from before the first of the overlapping saves comes back; while another is waiting, the cache
- * is left to it. The day loads again once the last save is over.
+ * previews last). The list shows the new order at once. A failure is reported here, so it outlives the page. When a
+ * save fails and no other one is waiting, the order from before the first of the overlapping saves comes back; while
+ * another is waiting, the cache is left to it. The day loads again once the last save is over.
  */
 export function useReorderDay(date: string) {
   const client = useQueryClient();

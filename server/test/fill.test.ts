@@ -70,6 +70,27 @@ describe('POST /api/checklist/days/:date/fill', () => {
     ]);
   });
 
+  it('brings a ticked, dropped to-do back unticked', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    const [stretch] = await itemsOn(agent, TEST_TODAY);
+    const ticked = await agent.patch(`/api/checklist/day-items/${stretch!.id}`).send({ done: true, on: TEST_TODAY });
+    expect(ticked.body).toMatchObject({ done: true });
+    expect((await agent.delete(`/api/checklist/day-items/${stretch!.id}`)).status).toBe(204);
+
+    const res = await fill(TEST_TODAY, morning.id);
+
+    expect(res.body.added).toBe(1);
+    expect((res.body.day as DayView).items.map((item) => [item.text, item.done])).toEqual([
+      ['Stretch', false],
+      ['Water the plants', false],
+    ]);
+    const rows = await storedRows(deps.db, TEST_TODAY);
+    expect(rows.map((row) => [row.text, row.droppedAt, row.completedOn])).toEqual([
+      ['Stretch', null, null],
+      ['Water the plants', null, null],
+    ]);
+  });
+
   it('adds nothing when filled again', async () => {
     const weekend = await addTemplate(agent, WEEKEND);
     expect((await fill(TEST_TODAY, weekend.id)).body.added).toBe(1);

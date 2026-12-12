@@ -5,6 +5,11 @@ import { NOTE_SAVE_DELAY_MS, NoteEditor } from './NoteEditor';
 
 const note = () => screen.getByRole('textbox', { name: 'Note' });
 
+function setVisibility(state: 'hidden' | 'visible') {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+
 describe('NoteEditor', () => {
   it('opens on Write for an empty note and on Preview for a saved one', () => {
     const { unmount } = render(<NoteEditor saved="" onSave={() => {}} />);
@@ -68,6 +73,29 @@ describe('NoteEditor', () => {
     expect(screen.getByRole('tab', { name: 'Preview' })).toHaveFocus();
   });
 
+  it('leaves focus on the tab when an arrow key moves to Write', async () => {
+    const user = userEvent.setup();
+    render(<NoteEditor saved="Ask" onSave={() => {}} />);
+    screen.getByRole('tab', { name: 'Preview' }).focus();
+
+    await user.keyboard('{ArrowLeft}');
+
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveFocus();
+    expect(note()).not.toHaveFocus();
+  });
+
+  it('does not take focus later when the active Write tab is clicked again', async () => {
+    const user = userEvent.setup();
+    render(<NoteEditor saved="" onSave={() => {}} />);
+
+    await user.click(screen.getByRole('tab', { name: 'Write' }));
+    fireEvent.change(note(), { target: { value: 'Call' } });
+
+    expect(screen.getByRole('tab', { name: 'Write' })).toHaveFocus();
+    expect(note()).not.toHaveFocus();
+  });
+
   describe('saving', () => {
     beforeEach(() => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -102,6 +130,50 @@ describe('NoteEditor', () => {
       expect(onSave).toHaveBeenLastCalledWith('Call Murad');
       await act(() => vi.advanceTimersByTimeAsync(2000));
       expect(onSave).toHaveBeenCalledTimes(2);
+    });
+
+    describe.each([
+      ['the page is hidden', () => setVisibility('hidden')],
+      ['the page is left', () => window.dispatchEvent(new Event('pagehide'))],
+    ])('when %s', (_name, leave) => {
+      afterEach(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+      });
+
+      it('sends a waiting save at once, once', async () => {
+        const onSave = vi.fn();
+        render(<NoteEditor saved="" onSave={onSave} />);
+        fireEvent.change(note(), { target: { value: 'Call Murad' } });
+        await act(() => vi.advanceTimersByTimeAsync(100));
+
+        act(leave);
+
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave).toHaveBeenCalledWith('Call Murad');
+        await act(() => vi.advanceTimersByTimeAsync(2000));
+        expect(onSave).toHaveBeenCalledTimes(1);
+      });
+
+      it('sends nothing when no save is waiting', () => {
+        const onSave = vi.fn();
+        render(<NoteEditor saved="Ask" onSave={onSave} />);
+
+        act(leave);
+
+        expect(onSave).not.toHaveBeenCalled();
+      });
+    });
+
+    it('keeps a waiting save when the page becomes visible again', async () => {
+      const onSave = vi.fn();
+      render(<NoteEditor saved="" onSave={onSave} />);
+      fireEvent.change(note(), { target: { value: 'Call' } });
+
+      act(() => setVisibility('visible'));
+      expect(onSave).not.toHaveBeenCalled();
+      await act(() => vi.advanceTimersByTimeAsync(NOTE_SAVE_DELAY_MS));
+
+      expect(onSave).toHaveBeenCalledWith('Call');
     });
 
     it('does not save on leaving when nothing was typed', () => {

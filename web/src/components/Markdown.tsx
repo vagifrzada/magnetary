@@ -14,17 +14,25 @@ function heading(Tag: HeadingLevel) {
   };
 }
 
-const COMPONENTS: Components = {
-  a: ({ href, children }) => (
+/** A link that opens in a new tab; an address the URL transform cleared is shown as plain text instead. */
+function ExternalLink({ href, children }: { href?: string; children?: ReactNode }) {
+  if (!href) return <span>{children}</span>;
+  return (
     <a href={href} target="_blank" rel="noopener noreferrer" className={LINK}>
       {children}
     </a>
-  ),
+  );
+}
+
+const COMPONENTS: Components = {
+  a: ({ href, children }) => <ExternalLink href={href}>{children}</ExternalLink>,
   // An image is never loaded: it is a link to the picture, named by its alt text.
-  img: ({ src, alt }) => (
-    <a href={typeof src === 'string' ? src : undefined} target="_blank" rel="noopener noreferrer" className={LINK}>
-      {alt || 'Image'}
-    </a>
+  img: ({ src, alt }) => <ExternalLink href={typeof src === 'string' ? src : undefined}>{alt || 'Image'}</ExternalLink>,
+  // A task list item's box is a static glyph: nothing here can be ticked.
+  input: ({ checked }) => (
+    <span role="img" aria-label={checked ? 'Done' : 'Not done'} className="mr-1.5">
+      {checked ? '☑' : '☐'}
+    </span>
   ),
   h1: heading('h3'),
   h2: heading('h4'),
@@ -34,7 +42,7 @@ const COMPONENTS: Components = {
   h6: heading('h6'),
   p: ({ children }) => <p className="mt-2 first:mt-0">{children}</p>,
   ul: ({ children, className }) => (
-    <ul className={`mt-2 pl-5 first:mt-0 ${className === 'contains-task-list' ? 'list-none pl-0' : 'list-disc'}`}>
+    <ul className={`mt-2 first:mt-0 ${className === 'contains-task-list' ? 'list-none' : 'list-disc pl-5'}`}>
       {children}
     </ul>
   ),

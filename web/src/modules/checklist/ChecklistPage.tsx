@@ -21,9 +21,7 @@ const FIRST_DAY = '2000-01-01';
 function validDate(value: string | null): string | null {
   if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
-    ? value
-    : null;
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
 }
 
 /** Past, present and future days: their to-dos (the day's own ones can be reordered) and their note. */
@@ -111,11 +109,7 @@ function DayList({ date, today }: { date: string; today: string }) {
           {day.data ? (
             <DayContent date={date} today={today} items={day.data.items} />
           ) : day.isError ? (
-            <LoadError
-              message="Couldn’t load this day."
-              onRetry={() => void day.refetch()}
-              retrying={day.isFetching}
-            />
+            <LoadError message="Couldn’t load this day." onRetry={() => void day.refetch()} retrying={day.isFetching} />
           ) : (
             <SkeletonRows count={3} />
           )}

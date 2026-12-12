@@ -39,6 +39,28 @@ describe('Markdown', () => {
     expect(targets.filter((href) => href?.startsWith('javascript:'))).toEqual([]);
   });
 
+  it('shows a link whose address was cleared as plain text, not an empty link', () => {
+    const { container } = render(<Markdown source="[click me](javascript:alert(1)) and ![pic](javascript:alert(2))" />);
+
+    expect(container.querySelector('a')).toBeNull();
+    expect(screen.getByText('click me').tagName).toBe('SPAN');
+    expect(screen.getByText('pic').tagName).toBe('SPAN');
+  });
+
+  it('shows a task list with static glyphs and one padding rule, and no checkboxes', () => {
+    const { container } = render(<Markdown source={'- [x] Call Elvin\n- [ ] Buy milk\n\nThen\n\n- plain'} />);
+
+    expect(container.querySelector('input')).toBeNull();
+    expect(screen.getByRole('img', { name: 'Done' })).toHaveTextContent('☑');
+    expect(screen.getByRole('img', { name: 'Not done' })).toHaveTextContent('☐');
+    expect(screen.getByText(/Call Elvin/)).toBeInTheDocument();
+    const [tasks, plain] = container.querySelectorAll('ul');
+    expect(tasks).toHaveClass('list-none');
+    expect(tasks).not.toHaveClass('pl-5');
+    expect(tasks).not.toHaveClass('pl-0');
+    expect(plain).toHaveClass('list-disc', 'pl-5');
+  });
+
   it('turns a bare address into a link', () => {
     render(<Markdown source="See https://example.com" />);
 

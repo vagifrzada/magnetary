@@ -33,7 +33,7 @@ export function NoteEditor({
   const unsaved = useRef<string | null>(null);
   const latestOnSave = useRef(onSave);
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  // Set when the owner chooses Write, so the field takes focus once it is on the page.
+  // Set when the owner clicks Write while Preview is showing, so the field takes focus once it is on the page.
   const focusField = useRef(false);
 
   useEffect(() => {
@@ -50,10 +50,25 @@ export function NoteEditor({
   );
 
   function save() {
+    clearTimeout(timer.current);
     if (unsaved.current === null) return;
     latestOnSave.current(unsaved.current);
     unsaved.current = null;
   }
+
+  // A phone may drop the page to the background or close it without running the cleanup above, so a waiting save is
+  // sent as soon as the page is hidden or left.
+  useEffect(() => {
+    const flush = () => {
+      if (document.visibilityState === 'hidden') save();
+    };
+    document.addEventListener('visibilitychange', flush);
+    window.addEventListener('pagehide', save);
+    return () => {
+      document.removeEventListener('visibilitychange', flush);
+      window.removeEventListener('pagehide', save);
+    };
+  }, []);
 
   function change(value: string) {
     setBody(value);
@@ -62,10 +77,10 @@ export function NoteEditor({
     timer.current = setTimeout(save, NOTE_SAVE_DELAY_MS);
   }
 
-  function select(index: number) {
+  function select(index: number, byClick = false) {
     const next = TABS[index]!;
     tabRefs.current[index]?.focus();
-    focusField.current = next === 'Write';
+    focusField.current = byClick && next === 'Write' && tab !== 'Write';
     setTab(next);
   }
 
@@ -106,7 +121,7 @@ export function NoteEditor({
               aria-selected={active}
               aria-controls={active ? `${baseId}-panel` : undefined}
               tabIndex={active ? 0 : -1}
-              onClick={() => select(index)}
+              onClick={() => select(index, true)}
               className={`min-h-11 flex-1 rounded-full px-4 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
                 active ? 'bg-ink text-white' : 'text-ink'
               }`}

@@ -30,7 +30,7 @@ npm run e2e                        # Playwright on an iPhone 13: chromium, chrom
 
 npm test -w server -- test/bills.test.ts               # one file
 npm test -w web -- src/modules/checklist -t '<test name>'  # a path and a test name
-npm run e2e -w web -- e2e/days-date.spec.ts --project=webkit
+npm run e2e -w web -- e2e/checklist-date.spec.ts --project=webkit
 
 npm run db:generate -w server      # after editing server/src/db/schema.ts: writes SQL to server/drizzle/
 npm run db:migrate -w server
@@ -53,7 +53,10 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
   shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
 - **Migrations**: Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
-  `account_type`, so no migration that can run in the same batch as `0002` may use that value.
+  `account_type`, so no migration that can run in the same batch as `0002` may use that value. Every pending migration
+  runs in one transaction, and a migration never uses an enum value it adds. `server/test/migrations.ts` tests one:
+  `freshTestDatabase` makes a scratch database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts
+  old-shape rows with raw SQL, and `runMigrations` applies the rest (see `server/test/checklist-migration.test.ts`).
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
   starts with `board_test` on localhost.
 
@@ -89,6 +92,24 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
   queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
   keys in `.env` that makes live calls.
+- **Lists and templates.** A day's to-do list (and later a month's bill list) is stored from templates by one toolkit:
+  `shared/src/periods.ts` (day, week, month and year keys: `periodKey`, `periodStart`, `periodEnd`, `nextPeriod`),
+  `shared/src/schedules.ts` (`DaySchedule`, `MonthSchedule`, `occurrenceIn`, `activeFromOnCreate`, `activeFromOnSwitchOn`,
+  `isActiveIn`, `periodState`) and `shared/src/notes.ts` (`NoteBody`, `noteLines`, `noteExcerpt`), with
+  `server/src/lists/ensure.ts` on the server. A module gives `ensurePeriod(store, key, today, mode)` a
+  `PeriodListStore` (its candidates, and `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index
+  `(template item, period)`). A past period reads and stores nothing; the current one stores its missing rows on every
+  read; a future one is only previewed on `'read'` and stored on `'act'`. The Checklist's version is
+  `modules/checklist/lists.ts` (`checklistStore`, `ensureDay`) with its job `ensure today` at 00:05, which also runs at
+  start (reads ensure too, so `BOARD_JOBS=off` still works). A future day shows its due template items as previews:
+  `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes through
+  `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated to-do
+  sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
+  deleted. Templates (`/api/checklist/templates`, items under `template-items`) follow the conventions in
+  `server/src/db/columns.ts`: `active_from` is null for off, else the first period it fills (creating joins the
+  current period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
+  `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
+  `<thing>_archived`. Fill from template (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
 - **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
   unique on `(bill_id, bill_month)`. Unpaying deletes that expense.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
@@ -117,6 +138,11 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`). On the
   server, "today" is the date in `APP_TZ` and comes from the injected `Clock`, never `new Date()`. The web app
   hard-codes Asia/Baku (`web/src/lib/today.ts`).
+- **A list is stored, never rebuilt.** Template changes (an edit, a switch, a new item, archiving) reach only periods
+  that are not stored yet, and a past period is never filled. Before any template write the current period is stored
+  from the template as it was. A stored row is a copy: later template edits never touch it.
+- **Notes are markdown stored as typed** (at most 5000 characters, `NOTE_MAX_LENGTH`); nothing is converted on save.
+  An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters).
 - **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a request
   with the same id and body returns the stored row. The same id with a different body is 409 `id_conflict`.
 
@@ -132,6 +158,16 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,
   `crypto/public`); `modules/contract.test.tsx` enforces it. The display currency is a context
   (`web/src/lib/currency.tsx`) saved in localStorage.
+- **Notes and lists.** `Markdown` (`web/src/components/Markdown.tsx`) renders a note with react-markdown, GFM and
+  `remark-breaks`: raw HTML is skipped, an address the URL transform clears becomes plain text, links open in a new tab
+  with `rel="noopener noreferrer"`, an image is never loaded (it is a link named by its alt text), headings are two
+  levels lower, task-list boxes are static glyphs, and wide tables and code scroll inside their own box.
+  `NoteEditor` (`NoteEditor.tsx`) has `Write` and `Preview` tabs, opens on Preview when a note exists, and saves 600 ms
+  after typing pauses, when the page is hidden or left, and on unmount; key it by the day. The Checklist's Templates
+  pages (`modules/checklist/templates/`) and its day list share `ReorderList` (drag handle plus Move up and Move down
+  buttons, the new order shown until the save settles), `Switch`, `ArchivedGroup` and `web/src/lib/schedule.ts`
+  (`scheduleLabel`, `startsLabel`). A preview row is a `CheckRow` tagged `Preview` under a line saying what a preview
+  is. `FillSheet` fills the day from a template; its toast comes from `useFillDay`, so it survives the sheet closing.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations.
 

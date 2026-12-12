@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
 import { dayItem } from './checklistFixtures';
 import { FillSheet } from './FillSheet';
 import { CHORES, MORNING, NOW } from './templates/templateFixtures';
@@ -30,18 +30,19 @@ function renderSheet() {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const onClose = vi.fn();
-  const view = render(
+  const sheet = (open: boolean) => (
     <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
         <ToastProvider>
           <MemoryRouter>
-            <FillSheet date={DATE} open onClose={onClose} />
+            <FillSheet date={DATE} open={open} onClose={onClose} />
           </MemoryRouter>
         </ToastProvider>
       </MotionConfig>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { ...view, client, onClose };
+  const view = render(sheet(true));
+  return { ...view, client, onClose, dismiss: () => view.rerender(sheet(false)) };
 }
 
 const filled = (added: number): { added: number; day: DayView } => ({
@@ -100,6 +101,35 @@ describe('FillSheet', () => {
     expect(await screen.findByText('Couldn’t fill from the template. Try again.')).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByRole('button', { name: /Morning routine/ })).toBeEnabled());
+  });
+
+  it('still says how the fill went when the sheet is dismissed while it runs', async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    mockApi({ [TEMPLATES]: jsonResponse(200, [MORNING]), [FILL]: () => answer.promise });
+    const { client, dismiss } = renderSheet();
+    await user.click(await screen.findByRole('button', { name: /Morning routine/ }));
+
+    dismiss();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    answer.resolve(jsonResponse(200, filled(1)));
+
+    expect(await screen.findByText('Filled from Morning routine.')).toBeInTheDocument();
+    expect(client.getQueryData<DayView>(['day', DATE])?.items).toHaveLength(1);
+  });
+
+  it('still says so when a fill fails after the sheet is dismissed', async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    mockApi({ [TEMPLATES]: jsonResponse(200, [MORNING]), [FILL]: () => answer.promise });
+    const { dismiss } = renderSheet();
+    await user.click(await screen.findByRole('button', { name: /Morning routine/ }));
+
+    dismiss();
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    answer.resolve(jsonResponse(500, { error: 'internal' }));
+
+    expect(await screen.findByText('Couldn’t fill from the template. Try again.')).toBeInTheDocument();
   });
 
   it('points to the Templates page when there are none', async () => {

@@ -499,6 +499,5 @@ describe('the to-dos of the day', () => {
       await vi.waitFor(() => expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument());
       expect(note).toHaveValue('Call Murad');
     });
-
   });
 });

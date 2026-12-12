@@ -2,7 +2,6 @@ import { useRef } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '../../components/BottomSheet';
 import { LoadError, SkeletonRows } from '../../components/parts';
-import { useToast } from '../../components/Toast';
 import { useFillDay } from './hooks';
 import { templateSummary } from './templates/summary';
 import { useTemplates } from './templates/hooks';
@@ -22,23 +21,21 @@ export function FillSheet({ date, open, onClose }: FillSheetProps) {
 function Templates({ date, onClose }: { date: string; onClose: () => void }) {
   const templates = useTemplates();
   const fill = useFillDay(date);
-  const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
 
   function choose(id: string, name: string) {
     if (sending.current) return;
     sending.current = true;
-    fill.mutate(id, {
-      onSuccess: ({ added }) => {
-        toast(added === 0 ? `Nothing new to add from ${name}.` : `Filled from ${name}.`);
-        onClose();
+    fill.mutate(
+      { templateId: id, name },
+      {
+        onSuccess: onClose,
+        onSettled: () => {
+          sending.current = false;
+        },
       },
-      onError: () => toast('Couldn’t fill from the template. Try again.'),
-      onSettled: () => {
-        sending.current = false;
-      },
-    });
+    );
   }
 
   return templates.data ? (

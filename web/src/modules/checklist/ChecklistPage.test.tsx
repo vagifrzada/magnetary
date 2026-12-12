@@ -117,9 +117,7 @@ describe('ChecklistPage: which day', () => {
       [dayUrl('2026-12-01')]: jsonResponse(200, day('2026-12-01')),
     });
     const first = renderChecklist('/checklist?date=2026-12-09');
-    expect(await screen.findByRole('heading', { name: /Wed, Dec 9/ })).toHaveTextContent(
-      'Tomorrow',
-    );
+    expect(await screen.findByRole('heading', { name: /Wed, Dec 9/ })).toHaveTextContent('Tomorrow');
     first.unmount();
 
     renderChecklist('/checklist?date=2026-12-01');
@@ -127,16 +125,13 @@ describe('ChecklistPage: which day', () => {
     expect(heading).not.toHaveTextContent(/Today|Yesterday|Tomorrow/);
   });
 
-  it.each(['abc', '2026-02-30', '2026-13-01', '2026-1-5', ''])(
-    'falls back to today for the date %j',
-    async (bad) => {
-      mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
-      renderChecklist(`/checklist?date=${bad}`);
+  it.each(['abc', '2026-02-30', '2026-13-01', '2026-1-5', ''])('falls back to today for the date %j', async (bad) => {
+    mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
+    renderChecklist(`/checklist?date=${bad}`);
 
-      expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-      expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
-    },
-  );
+    expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
+    expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
+  });
 
   it('goes to the previous and the next day with the buttons', async () => {
     const user = userEvent.setup();
@@ -204,9 +199,7 @@ describe('ChecklistPage: which day', () => {
 
     expect(location()).toBe('/checklist');
     expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([
-      '/api/checklist/days/2026-12-08',
-    ]);
+    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual(['/api/checklist/days/2026-12-08']);
   });
 
   it('ignores a cleared date field', async () => {
@@ -275,9 +268,7 @@ describe('ChecklistPage: states', () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
     renderChecklist();
 
-    expect(
-      await screen.findByText('No to-dos yet. Add the first one for today.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No to-dos yet. Add the first one for today.')).toBeInTheDocument();
   });
 
   it('says nothing was planned on an empty past day', async () => {
@@ -292,9 +283,7 @@ describe('ChecklistPage: states', () => {
     mockApi({ [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12')) });
     renderChecklist('/checklist?date=2026-12-12');
 
-    expect(
-      await screen.findByText('Nothing planned yet. Add a to-do or fill from a template.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('Nothing planned yet. Add a to-do or fill from a template.')).toBeInTheDocument();
     expect(screen.queryByText('Nothing was planned for this day.')).not.toBeInTheDocument();
   });
 
@@ -307,10 +296,18 @@ describe('ChecklistPage: states', () => {
   });
 
   it('shows the future hint on no other day', async () => {
-    mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
+    mockApi({
+      [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
+      [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
+    });
     renderChecklist();
 
-    await screen.findByRole('checkbox', { name: 'Call supplier' });
+    expect(await screen.findByText(/No to-dos yet/)).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Previous day' }));
+
+    expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
     expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
   });
 });
@@ -330,9 +327,7 @@ describe('ChecklistPage: items', () => {
     await user.click(box);
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([
-        { done: true, on: '2026-12-07' },
-      ]),
+      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([{ done: true, on: '2026-12-07' }]),
     );
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
     expect(screen.getByRole('checkbox', { name: 'Call supplier' })).toBeChecked();
@@ -349,9 +344,7 @@ describe('ChecklistPage: items', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([
-        { done: false, on: '2026-12-07' },
-      ]),
+      expect(calls(fetchMock, 'PATCH /api/checklist/day-items/i-call')).toEqual([{ done: false, on: '2026-12-07' }]),
     );
   });
 
@@ -373,10 +366,7 @@ describe('ChecklistPage: items', () => {
     renderChecklist('/checklist?date=2026-12-12');
 
     server.set([dayItem('i-new', 'Buy flowers')]);
-    await user.type(
-      await screen.findByRole('textbox', { name: 'Add a to-do' }),
-      'Buy flowers{Enter}',
-    );
+    await user.type(await screen.findByRole('textbox', { name: 'Add a to-do' }), 'Buy flowers{Enter}');
 
     expect(await screen.findByRole('checkbox', { name: 'Buy flowers' })).toBeInTheDocument();
     expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/items')).toEqual([{ text: 'Buy flowers' }]);
@@ -393,9 +383,7 @@ describe('ChecklistPage: items', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
 
     expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
-    await waitFor(() =>
-      expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked(),
-    );
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked());
   });
 });
 
@@ -419,9 +407,7 @@ describe('ChecklistPage: deleting', () => {
     expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
     expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(1);
     await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
-    await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument());
     expect(screen.getByRole('checkbox', { name: 'Pack parcels' })).toBeInTheDocument();
   });
 
@@ -443,9 +429,7 @@ describe('ChecklistPage: deleting', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
     await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Delete Call supplier' }));
     await user.click(screen.getByRole('button', { name: 'Tap again to delete Call supplier' }));
 
@@ -530,9 +514,7 @@ describe('ChecklistPage: the note', () => {
     fireEvent.change(note, { target: { value: '**Parcel** came late' } });
     await vi.advanceTimersByTimeAsync(600);
 
-    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([
-      { body: '**Parcel** came late' },
-    ]);
+    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([{ body: '**Parcel** came late' }]);
   });
 
   it('saves an edited note of a past day to that day', async () => {
@@ -548,9 +530,7 @@ describe('ChecklistPage: the note', () => {
     fireEvent.change(note, { target: { value: 'Parcel came late' } });
     await vi.advanceTimersByTimeAsync(600);
 
-    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([
-      { body: 'Parcel came late' },
-    ]);
+    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([{ body: 'Parcel came late' }]);
   });
 
   it('saves a waiting note to its own day when the owner moves to another day', async () => {
@@ -598,9 +578,7 @@ describe('ChecklistPage: order', () => {
     const group = screen.getByRole('group', { name: 'Call supplier' });
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
-    await waitFor(() =>
-      expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-gym', 'i-call', 'i-pack'] }]),
-    );
+    await waitFor(() => expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-gym', 'i-call', 'i-pack'] }]));
     expect(order()).toEqual(['Renew domain', 'Gym', 'Call supplier', 'Pack parcels']);
   });
 
@@ -628,9 +606,7 @@ describe('ChecklistPage: order', () => {
     const group = screen.getByRole('group', { name: 'Pack parcels' });
     await user.click(within(group).getByRole('button', { name: 'Move up' }));
 
-    await waitFor(() =>
-      expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-call', 'i-pack', 'i-gym'] }]),
-    );
+    await waitFor(() => expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-call', 'i-pack', 'i-gym'] }]));
     expect(order()).toEqual(['Call supplier', 'Pack parcels', 'Gym']);
   });
 
@@ -652,9 +628,7 @@ describe('ChecklistPage: order', () => {
     expect(down).toHaveFocus();
     await user.keyboard('{Enter}');
 
-    await waitFor(() =>
-      expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-gym', 'i-call', 'i-pack'] }]),
-    );
+    await waitFor(() => expect(calls(fetchMock, reorderUrl)).toEqual([{ ids: ['i-gym', 'i-call', 'i-pack'] }]));
   });
 
   it('cannot move the first item up or the last item down', async () => {
@@ -690,9 +664,7 @@ describe('ChecklistPage: order', () => {
     await user.click(within(group).getByRole('button', { name: 'Move down' }));
 
     await waitFor(() =>
-      expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/reorder')).toEqual([
-        { ids: ['i-gym', 'i-call'] },
-      ]),
+      expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/reorder')).toEqual([{ ids: ['i-gym', 'i-call'] }]),
     );
   });
 
@@ -983,7 +955,10 @@ describe('ChecklistPage: previews', () => {
       const fetchMock = mockApi({
         [dayUrl(FUTURE)]: server.route,
         'GET /api/checklist/templates': jsonResponse(200, [MORNING]),
-        [`POST /api/checklist/days/${FUTURE}/fill`]: jsonResponse(200, { added: 1, day: day(FUTURE, [STORED_STRETCH]) }),
+        [`POST /api/checklist/days/${FUTURE}/fill`]: jsonResponse(200, {
+          added: 1,
+          day: day(FUTURE, [STORED_STRETCH]),
+        }),
       });
       renderChecklist(`/checklist?date=${FUTURE}`);
 
@@ -1035,6 +1010,31 @@ describe('ChecklistPage: overlapping ticks', () => {
     saves[1]!.resolve(jsonResponse(200, { ...GYM, done: true }));
     await waitFor(() => expect(calls(fetchMock, dayUrl(DATE))).toHaveLength(2));
     expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked();
+  });
+
+  it('waits for a stored to-do’s save before reloading after a preview to-do is ticked', async () => {
+    const user = userEvent.setup();
+    const future = '2026-12-12';
+    const preview = dayItem('preview:ti-stretch', 'Stretch', { preview: true, templateItemId: 'ti-stretch' });
+    const stored = dayItem('i-stretch', 'Stretch', { templateItemId: 'ti-stretch' });
+    const held = deferred();
+    const fetchMock = mockApi({
+      [dayUrl(future)]: jsonResponse(200, day(future, [CALL, preview])),
+      [patchOf('i-call')]: () => held.promise,
+      [`PATCH /api/checklist/days/${future}/template-items/ti-stretch`]: jsonResponse(200, { ...stored, done: true }),
+    });
+    renderChecklist(`/checklist?date=${future}`);
+    await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Stretch' }));
+
+    await waitFor(() =>
+      expect(calls(fetchMock, `PATCH /api/checklist/days/${future}/template-items/ti-stretch`)).toHaveLength(1),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls(fetchMock, dayUrl(future))).toHaveLength(1);
+
+    held.resolve(jsonResponse(200, { ...CALL, done: true }));
+    await waitFor(() => expect(calls(fetchMock, dayUrl(future))).toHaveLength(2));
   });
 
   it('reloads the day once when two failing saves end together', async () => {
