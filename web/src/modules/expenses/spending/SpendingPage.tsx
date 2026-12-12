@@ -5,7 +5,8 @@ import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
 import { formatMonthYear } from '../../../lib/format';
 import { RATES_MISSING_ERROR } from '../../../lib/sheetErrors';
-import { LoadError, Section, SkeletonRows } from '../../../components/parts';
+import { LoadError, SkeletonRows } from '../../../components/parts';
+import { TileFrame } from '../../../components/Tile';
 import { useNetworth } from '../../money/public';
 import { useSpending, type SpendingData } from './hooks';
 import { NetWorthLine, StackedColumns } from './SpendingCharts';
@@ -26,48 +27,53 @@ export function SpendingPage() {
   const [shown, setShown] = useState<6 | 12>(6);
 
   return (
-    <div className="flex flex-col gap-9">
+    <div className="flex flex-col gap-2.5">
       {spending.data ? (
         <>
           <ByCategory data={spending.data} month={month} onMonth={setMonth} />
-          <Section title="Month by month">
-            <MonthsToggle shown={shown} onChange={setShown} />
+          <TileFrame title="Month by month" tone="mint">
+            <div className="mt-2">
+              <MonthsToggle shown={shown} onChange={setShown} />
+            </div>
             <div className="mt-3">
               <StackedColumns data={spending.data} shown={shown} />
             </div>
-          </Section>
+          </TileFrame>
         </>
       ) : spending.isError ? (
-        <Section title="By category">
+        <TileFrame title="By category">
           <LoadError
             message={loadErrorMessage(spending.error, 'Couldn’t load spending.')}
             onRetry={() => void spending.refetch()}
             retrying={spending.isFetching}
           />
-        </Section>
+        </TileFrame>
       ) : (
         <>
-          <Section title="By category" busy>
+          <TileFrame title="By category" busy>
             <SkeletonRows count={4} />
-          </Section>
-          <Section title="Month by month" busy>
+          </TileFrame>
+          <TileFrame title="Month by month" tone="mint" busy>
             <SkeletonRows count={2} />
-          </Section>
+          </TileFrame>
         </>
       )}
-      <Section title="Net worth" busy={networth.isPending}>
-        {networth.data ? (
-          <NetWorthLine data={networth.data} />
-        ) : networth.isError ? (
-          <LoadError
-            message={loadErrorMessage(networth.error, 'Couldn’t load net worth history.')}
-            onRetry={() => void networth.refetch()}
-            retrying={networth.isFetching}
-          />
-        ) : (
-          <SkeletonRows count={2} />
-        )}
-      </Section>
+      {/* Teal for the chart; the loading and error states are drawn for a light tile. */}
+      <TileFrame title="Net worth" tone={networth.data ? 'teal' : 'white'} busy={networth.isPending}>
+        <div className="mt-2">
+          {networth.data ? (
+            <NetWorthLine data={networth.data} />
+          ) : networth.isError ? (
+            <LoadError
+              message={loadErrorMessage(networth.error, 'Couldn’t load net worth history.')}
+              onRetry={() => void networth.refetch()}
+              retrying={networth.isFetching}
+            />
+          ) : (
+            <SkeletonRows count={2} />
+          )}
+        </div>
+      </TileFrame>
     </div>
   );
 }
@@ -91,56 +97,58 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
   const largest = rows[0]?.amount ?? 0;
 
   return (
-    <Section title="By category">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 pb-2">
-        <div className="flex items-center gap-2">
-          <label htmlFor={pickerId} className="text-sm font-medium text-ink/72">
-            Month
-          </label>
-          {/* The shared select: Safari ignores the height of a select drawn natively. */}
-          <Select
-            compact
-            id={pickerId}
-            value={chosen}
-            onChange={(event) => onMonth(event.target.value)}
-          >
-            {[...data.months].reverse().map((value) => (
-              <option key={value} value={value}>
-                {formatMonthYear(value)}
-              </option>
-            ))}
-          </Select>
+    <TileFrame title="By category">
+      <div className="-mx-2 mt-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-2 pb-2">
+          <div className="flex items-center gap-2">
+            <label htmlFor={pickerId} className="text-sm font-medium text-ink/72">
+              Month
+            </label>
+            {/* The shared select: Safari ignores the height of a select drawn natively. */}
+            <Select
+              compact
+              id={pickerId}
+              value={chosen}
+              onChange={(event) => onMonth(event.target.value)}
+            >
+              {[...data.months].reverse().map((value) => (
+                <option key={value} value={value}>
+                  {formatMonthYear(value)}
+                </option>
+              ))}
+            </Select>
+          </div>
+          {rows.length > 0 && (
+            <span className="num text-[26px] leading-none font-extrabold text-ink">
+              {formatMoney(total, data.currency)}
+            </span>
+          )}
         </div>
-        {rows.length > 0 && (
-          <span className="num text-2xl font-semibold text-ink">
-            {formatMoney(total, data.currency)}
-          </span>
+        {rows.length === 0 ? (
+          <p className="px-2 py-3 text-base text-ink/72">No spending this month yet.</p>
+        ) : (
+          <ul aria-label="Spending by category">
+            {rows.map((row) => (
+              <li key={row.categoryId} className="px-2 py-2">
+                <div className="flex items-baseline justify-between gap-4">
+                  <span className="min-w-0 text-base text-ink">{row.name}</span>
+                  <span className="num flex shrink-0 items-baseline gap-3 text-sm text-ink">
+                    <span>{formatMoney(row.amount, data.currency)}</span>
+                    <span className="w-10 text-right text-ink/72">{share(row.amount, total)}</span>
+                  </span>
+                </div>
+                <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-track">
+                  <div
+                    className="h-full rounded-full bg-teal"
+                    style={{ width: `${(row.amount / largest) * 100}%` }}
+                  />
+                </div>
+              </li>
+            ))}
+          </ul>
         )}
       </div>
-      {rows.length === 0 ? (
-        <p className="px-2 py-3 text-base text-ink/72">No spending this month yet.</p>
-      ) : (
-        <ul aria-label="Spending by category">
-          {rows.map((row) => (
-            <li key={row.categoryId} className="px-2 py-2">
-              <div className="flex items-baseline justify-between gap-4">
-                <span className="min-w-0 text-base text-ink">{row.name}</span>
-                <span className="num flex shrink-0 items-baseline gap-3 text-sm text-ink">
-                  <span>{formatMoney(row.amount, data.currency)}</span>
-                  <span className="w-10 text-right text-ink/72">{share(row.amount, total)}</span>
-                </span>
-              </div>
-              <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-teal/10">
-                <div
-                  className="h-full rounded-full bg-teal"
-                  style={{ width: `${(row.amount / largest) * 100}%` }}
-                />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
+    </TileFrame>
   );
 }
 
@@ -155,7 +163,7 @@ function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 
     <div
       role="radiogroup"
       aria-label="Months shown"
-      className="mx-2 inline-flex rounded-full bg-teal/10 p-1"
+      className="inline-flex rounded-full bg-white p-1"
     >
       {([6, 12] as const).map((count) => (
         <label key={count} className="relative">
@@ -166,7 +174,7 @@ function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 
             onChange={() => onChange(count)}
             className="peer sr-only"
           />
-          <span className="flex min-h-11 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-teal transition-colors peer-checked:bg-teal peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
+          <span className="flex min-h-11 min-w-24 items-center justify-center rounded-full px-4 text-sm font-medium text-ink transition-colors peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
             {count} months
           </span>
         </label>

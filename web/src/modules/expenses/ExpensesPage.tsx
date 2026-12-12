@@ -53,7 +53,7 @@ export function ExpensesPage() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Expenses</h1>
-      <div role="tablist" aria-label="Expenses" onKeyDown={onKeyDown} className="flex gap-1 rounded-full bg-track p-1">
+      <div role="tablist" aria-label="Expenses" onKeyDown={onKeyDown} className="flex gap-1 rounded-full bg-white p-1">
         {TABS.map((tab, index) => {
           const active = tab.id === selected;
           return (
@@ -70,7 +70,7 @@ export function ExpensesPage() {
               tabIndex={active ? 0 : -1}
               onClick={() => select(index)}
               className={`min-h-11 flex-1 rounded-full px-4 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-                active ? 'bg-teal text-white' : 'text-ink'
+                active ? 'bg-ink text-white' : 'text-ink'
               }`}
             >
               {tab.label}
@@ -80,7 +80,7 @@ export function ExpensesPage() {
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
         {selected === 'bills' ? (
-          <div className="flex flex-col gap-9">
+          <div className="flex flex-col gap-2.5">
             <BillsChecklist month={monthOf(today)} today={today} />
             <BillsList />
           </div>

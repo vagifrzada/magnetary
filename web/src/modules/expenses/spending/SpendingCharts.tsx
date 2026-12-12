@@ -12,8 +12,6 @@ import {
 import type { NetworthData } from '../../money/public';
 import type { SpendingData } from './hooks';
 
-// Charts sit on white tiles, and a white gap separates the segments.
-const SURFACE = '#FFFFFF';
 const WIDTH = 360;
 const MAX_BAR = 24;
 const GAP = 2;
@@ -51,7 +49,7 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
   const tallest = Math.max(0, ...sums);
 
   if (tallest === 0) {
-    return <p className="px-2 py-3 text-base text-ink/72">No spending in these months yet.</p>;
+    return <p className="py-3 text-base text-ink/72">No spending in these months yet.</p>;
   }
 
   const top = 24;
@@ -63,7 +61,7 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
 
   return (
     <div>
-      <div className="rounded-2xl bg-white px-3 pt-3 pb-2">
+      <div>
         <svg
           viewBox={`0 0 ${WIDTH} ${top + plotHeight + 26}`}
           role="img"
@@ -175,7 +173,7 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
 
   if (points.length < 2) {
     return (
-      <p className="px-2 py-3 text-base text-ink/72">
+      <p className="text-sm text-white/75">
         Net worth history starts after the first full day.
       </p>
     );
@@ -204,7 +202,7 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
 
   return (
     <div>
-      <div className="rounded-2xl bg-white px-3 pt-3 pb-2">
+      <div>
         <svg
           viewBox={`0 0 ${WIDTH} ${top + plotHeight + 30}`}
           role="img"
@@ -212,19 +210,19 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
           className="block h-auto w-full"
         >
           <title id={titleId}>{title}</title>
-          <text x={0} y={12} className="num fill-ink/72 text-[11px]">
+          <text x={0} y={12} className="num fill-white/75 text-[11px]">
             {formatMoney(high, currency)}
           </text>
-          <line x1={0} x2={WIDTH} y1={top} y2={top} className="stroke-teal/15" strokeWidth={1} />
+          <line x1={0} x2={WIDTH} y1={top} y2={top} className="stroke-white/15" strokeWidth={1} />
           <line
             x1={0}
             x2={WIDTH}
             y1={top + plotHeight}
             y2={top + plotHeight}
-            className="stroke-teal/15"
+            className="stroke-white/15"
             strokeWidth={1}
           />
-          <text x={0} y={top + plotHeight + 14} className="num fill-ink/72 text-[11px]">
+          <text x={0} y={top + plotHeight + 14} className="num fill-white/75 text-[11px]">
             {formatMoney(low, currency)}
           </text>
           <g transform={`translate(${padX} ${top})`}>
@@ -232,21 +230,21 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
               data-line=""
               d={d}
               fill="none"
-              className="stroke-teal"
+              className="stroke-mint"
               strokeWidth={2}
               strokeLinejoin="round"
               strokeLinecap="round"
             />
-            <circle cx={end[0]} cy={end[1]} r={4} fill="#0E3B43" stroke={SURFACE} strokeWidth={2} />
+            <circle cx={end[0]} cy={end[1]} r={4} className="fill-mint stroke-teal" strokeWidth={2} />
           </g>
-          <text x={0} y={top + plotHeight + 28} className="fill-ink/72 text-[11px]">
+          <text x={0} y={top + plotHeight + 28} className="fill-white/75 text-[11px]">
             {formatFullDate(first.date)}
           </text>
           <text
             x={WIDTH}
             y={top + plotHeight + 28}
             textAnchor="end"
-            className="fill-ink/72 text-[11px]"
+            className="fill-white/75 text-[11px]"
           >
             {formatFullDate(last.date)}
           </text>

@@ -347,14 +347,14 @@ describe('SpendingPage: months', () => {
       within(legend)
         .getAllByRole('listitem')
         .map((item) => item.textContent),
-    ).toEqual(['A', 'B', 'C', 'D', 'E', 'Other']);
+    ).toEqual(['A', 'B', 'C', 'D', 'E', 'F', 'Other']);
     const table = within(section).getByRole('table');
     const last = within(table).getAllByRole('row').at(-1)!;
     expect(
       within(last)
         .getAllByRole('cell')
         .map((c) => c.textContent),
-    ).toEqual(['$80.00', '$70.00', '$60.00', '$50.00', '$40.00', '$60.00', '$360.00']);
+    ).toEqual(['$80.00', '$70.00', '$60.00', '$50.00', '$40.00', '$30.00', '$30.00', '$360.00']);
     const by = screen.getByRole('region', { name: 'By category' });
     expect(breakdownRows(by)).toHaveLength(8);
     expect(within(by).queryByText('Other')).not.toBeInTheDocument();

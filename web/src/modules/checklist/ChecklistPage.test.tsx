@@ -98,7 +98,7 @@ describe('ChecklistPage: which day', () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
     renderChecklist();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Checklist' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Checklist' })).not.toHaveClass('sr-only');
     await findDay();
   });
 

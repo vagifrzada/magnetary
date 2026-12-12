@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { foldCategories, linePath, stackColumns } from './charts';
+import { CATEGORY_COLORS, foldCategories, linePath, stackColumns } from './charts';
 
 describe('linePath', () => {
   it('maps the first point to the bottom left and the last to the top right', () => {
@@ -169,5 +169,19 @@ describe('foldCategories', () => {
 
   it('gives nothing for no categories', () => {
     expect(foldCategories([], 6)).toEqual([]);
+  });
+});
+
+describe('CATEGORY_COLORS', () => {
+  it('runs through the Playground chart tones: teal, blush, lilac, butter, mint, slate, then ink for Other', () => {
+    expect(CATEGORY_COLORS.map((color) => color.toLowerCase())).toEqual([
+      '#0e3b43',
+      '#e8728a',
+      '#8b7be8',
+      '#e5b92e',
+      '#4fb08c',
+      '#9aa3b2',
+      '#18202b',
+    ]);
   });
 });

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { PRIMARY_BUTTON_CLASS, TextInput } from '../../components/formControls';
 import { api, ApiError } from '../../lib/api';
 
 function messageFor(error: unknown): string {
@@ -35,40 +36,34 @@ export function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-dvh flex-col justify-center bg-teal px-6 py-10 text-mist">
+    <main className="flex min-h-dvh flex-col justify-center bg-mist px-6 py-10 text-ink">
       <form onSubmit={submit} noValidate className="mx-auto w-full max-w-sm">
-        <h1 className="text-4xl font-semibold tracking-tight">Board</h1>
-        <label htmlFor="password" className="mt-10 block text-sm font-medium">
-          Password
-        </label>
-        <input
-          id="password"
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          autoFocus
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          aria-invalid={error !== null}
-          aria-describedby={error === null ? undefined : 'login-error'}
-          className="mt-2 w-full rounded-xl bg-white px-4 py-3 text-base text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-mist"
-        />
-        {error !== null && (
-          <p
-            id="login-error"
-            role="alert"
-            className="mt-3 rounded-lg bg-white px-3 py-2 text-sm text-pomegranate"
-          >
-            {error}
-          </p>
-        )}
-        <button
-          type="submit"
-          disabled={pending}
-          className="mt-6 w-full rounded-xl bg-mist px-4 py-3 text-base font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-mist disabled:opacity-70"
-        >
-          {pending ? 'Logging in…' : 'Log in'}
-        </button>
+        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em]">Board</h1>
+        <div className="mt-6 rounded-[26px] bg-white p-3.5">
+          <label htmlFor="password" className="block text-sm font-medium">
+            Password
+          </label>
+          <TextInput
+            id="password"
+            name="password"
+            type="password"
+            autoComplete="current-password"
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            aria-invalid={error !== null}
+            aria-describedby={error === null ? undefined : 'login-error'}
+            className="mt-1.5"
+          />
+          {error !== null && (
+            <p id="login-error" role="alert" className="mt-3 text-sm text-pomegranate">
+              {error}
+            </p>
+          )}
+          <button type="submit" disabled={pending} className={`mt-4 w-full ${PRIMARY_BUTTON_CLASS}`}>
+            {pending ? 'Logging in…' : 'Log in'}
+          </button>
+        </div>
       </form>
     </main>
   );
