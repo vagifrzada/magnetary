@@ -40,7 +40,7 @@ Grouped by feature, oldest first.
 
 1. **Renamed to Magnetary and moved into Docker.**
    - Board became Magnetary everywhere.
-   - `Dockerfile`, `docker-compose.yml` and `docker/nginx.conf` were added; `docker-compose.dev.yml` is gone.
+   - `Dockerfile`, `docker-compose.yml` and `docker/Caddyfile` were added (Caddy serves the web app; the owner wants Caddy, not nginx); `docker-compose.dev.yml` is gone.
    - `npm run up` builds the app, migrates on boot and serves it on :8080.
 2. **Desktop first.**
    - `SideNav` with sub-pages.

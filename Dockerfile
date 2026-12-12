@@ -34,8 +34,8 @@ USER node
 EXPOSE 4000
 CMD ["node", "server/dist/index.js"]
 
-# The web app: the built SPA behind nginx, which also passes /api to the server.
-FROM nginx:1.27-alpine AS web
-COPY docker/nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=build-web /app/web/dist /usr/share/nginx/html
+# The web app: the built SPA served by Caddy, which also passes /api to the server (docker/Caddyfile).
+FROM caddy:2-alpine AS web
+COPY docker/Caddyfile /etc/caddy/Caddyfile
+COPY --from=build-web /app/web/dist /srv
 EXPOSE 80

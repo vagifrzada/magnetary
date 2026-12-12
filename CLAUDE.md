@@ -27,12 +27,12 @@ data that has no backup, how the owner likes to work): `docs/status.md`. Keep it
 
 Node 22+ and Docker. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
 `docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: the
-bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on nginx,
-`docker/nginx.conf`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_PASSWORD_HASH` is
+bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
+`docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_PASSWORD_HASH` is
 required, `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change.
 
 ```sh
-npm run up                         # the whole app in Docker: Postgres, the API, nginx with the web app on :8080
+npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :8080
 npm run down                       # stops it (the database volume stays)
 npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test)
 npm run dev                        # API on :4000 (tsx watch) + Vite on :5173, which proxies /api
