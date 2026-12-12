@@ -12,7 +12,7 @@ import {
 } from '@board/shared';
 import { expensesBetween, listCategoryViews, loadRateBook } from '../money/public';
 import type { TileProvider } from '../types';
-import { checklistFor } from './bills/service';
+import { checklistFor } from './months/service';
 import { computeLimits } from './limits';
 import { spendingPace } from './pace';
 
@@ -22,12 +22,12 @@ const billsTile: TileProvider<BillsTile> = {
   id: EXPENSES_TILES.bills,
   async load({ db }, { today, currency }) {
     const month = monthOf(today);
-    const items = await checklistFor(db, month);
+    const items = await checklistFor(db, month, today);
     const due = unpaid(items);
 
     // The month ahead only supplies "next": the counts and what is due stay on this month.
     const nextMonth = monthOf(addDays(`${month}-${lastDayOfMonth(month)}`, 1));
-    const upcoming = due[0] ?? unpaid(await checklistFor(db, nextMonth))[0];
+    const upcoming = due[0] ?? unpaid(await checklistFor(db, nextMonth, today))[0];
 
     const rates = await loadRateBook(db);
     return {
@@ -74,7 +74,7 @@ const spentTile: TileProvider<SpentTile> = {
         expenses: expenses.flatMap(({ categoryId, amountMinor, currency, date }) =>
           categoryId === null ? [] : [{ categoryId, amountMinor, currency, date }],
         ),
-        unpaidBills: unpaid(await checklistFor(db, month)),
+        unpaidBills: unpaid(await checklistFor(db, month, today)),
         rates,
         today,
       }),

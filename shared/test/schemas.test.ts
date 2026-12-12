@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
 import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
+import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -290,10 +290,20 @@ describe('BillsQuery', () => {
 });
 
 describe('BillPay', () => {
-  it('needs the month and the account, with an optional amount and date', () => {
-    expect(ok(BillPay, { month: '2026-12', accountId: uuidA })).toBe(true);
-    expect(ok(BillPay, { month: '2026-12', accountId: uuidA, amount: '170.00', date: '2026-12-01' })).toBe(true);
-    expect(ok(BillPay, { month: '2026-13', accountId: uuidA })).toBe(false);
+  it('needs the account, with an optional amount and date, and nothing else', () => {
+    expect(ok(BillPay, { accountId: uuidA })).toBe(true);
+    expect(ok(BillPay, { accountId: uuidA, amount: '170.00', date: '2026-12-01' })).toBe(true);
+    expect(ok(BillPay, {})).toBe(false);
+    expect(ok(BillPay, { accountId: uuidA, month: '2026-12' })).toBe(false);
+  });
+});
+
+describe('BillMonthPay', () => {
+  it('also needs the month', () => {
+    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA })).toBe(true);
+    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA, amount: '170.00', date: '2026-12-01' })).toBe(true);
+    expect(ok(BillMonthPay, { month: '2026-13', accountId: uuidA })).toBe(false);
+    expect(ok(BillMonthPay, { accountId: uuidA })).toBe(false);
   });
 });
 

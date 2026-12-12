@@ -50,6 +50,20 @@
       "when": 1797022713666,
       "tag": "0006_expenses_drop_bill_active",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797023522559,
+      "tag": "0007_expenses_month_lists",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797024909001,
+      "tag": "0008_expenses_month_notes",
+      "breakpoints": true
     }
   ]
 }

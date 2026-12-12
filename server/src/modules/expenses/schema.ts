@@ -1,7 +1,19 @@
 import { BILL_CADENCES, type Currency } from '@board/shared';
 import { sql } from 'drizzle-orm';
-import { bigint, check, integer, pgEnum, pgTable, text, uuid } from 'drizzle-orm/pg-core';
-import { activeFrom, archivedAt, createdAt } from '../../db/columns';
+import {
+  bigint,
+  check,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from 'drizzle-orm/pg-core';
+import { activeFrom, archivedAt, createdAt, droppedAt } from '../../db/columns';
 import { accounts, categories } from '../money/schema';
 
 export const billCadence = pgEnum('bill_cadence', BILL_CADENCES);
@@ -30,3 +42,40 @@ export const bills = pgTable(
     check('bills_due_month_range', sql`${t.dueMonth} between 1 and 12`),
   ],
 );
+
+/**
+ * A bill's entry in one month's stored list, copied from the bill when the list is filled so later edits never change
+ * it. `billId` is null for a one-off.
+ */
+export const monthBills = pgTable(
+  'month_bills',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    month: text('month').notNull(),
+    billId: uuid('bill_id').references(() => bills.id),
+    name: text('name').notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    currency: text('currency').$type<Currency>().notNull(),
+    categoryId: uuid('category_id')
+      .notNull()
+      .references(() => categories.id),
+    accountId: uuid('account_id').references(() => accounts.id),
+    dueDate: date('due_date', { mode: 'string' }).notNull(),
+    droppedAt: droppedAt(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('month_bills_bill_month').on(t.billId, t.month),
+    index('month_bills_month').on(t.month),
+    check('month_bills_due_in_month', sql`to_char(${t.dueDate}, 'YYYY-MM') = ${t.month}`),
+    check('month_bills_amount_positive', sql`${t.amountMinor} > 0`),
+    check('month_bills_dropped_from_bill', sql`${t.droppedAt} is null or ${t.billId} is not null`),
+  ],
+);
+
+/** A month's markdown note, one row per month that has one. */
+export const monthNotes = pgTable('month_notes', {
+  month: text('month').primaryKey(),
+  body: text('body').notNull(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});

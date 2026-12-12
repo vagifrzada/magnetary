@@ -1,13 +1,15 @@
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { bills } from '../src/modules/expenses/schema';
+import { bills, monthBills } from '../src/modules/expenses/schema';
 import {
+  accountNames,
   billPaymentHistory,
-  billPayments,
   categoryIdByName,
-  deleteBillPayment,
+  deleteMonthBillPayment,
   expensesBetween,
+  incomeBetween,
   listCategoryViews,
+  monthBillPayments,
 } from '../src/modules/money/public';
 import { accounts, categories, transactions } from '../src/modules/money/schema';
 import { resetDb, seedAll, testDeps } from './helpers';
@@ -48,6 +50,15 @@ async function newBill(ctx: Ctx, name: string): Promise<string> {
       cadence: 'monthly',
       dueDay: 1,
     })
+    .returning();
+  return row!.id;
+}
+
+/** A stored one-off row of `month`, which needs no bill; answers its id. */
+async function newMonthRow(ctx: Ctx, name: string, month: string): Promise<string> {
+  const [row] = await ctx.db
+    .insert(monthBills)
+    .values({ month, name, amountMinor: 1000, currency: 'USD', categoryId: ctx.subscriptions, dueDate: `${month}-01` })
     .returning();
   return row!.id;
 }
@@ -96,6 +107,7 @@ describe('expensesBetween', () => {
         date: '2026-12-01',
         note: 'expense',
         billId: null,
+        monthBillId: null,
       },
       {
         accountId: ctx.usd,
@@ -105,14 +117,16 @@ describe('expensesBetween', () => {
         date: '2026-12-31',
         note: 'expense',
         billId: null,
+        monthBillId: null,
       },
     ]);
     expect(rows.every((r) => typeof r.id === 'string')).toBe(true);
   });
 
-  it('carries the bill an expense paid', async () => {
+  it('carries the bill and the month row an expense paid', async () => {
     const ctx = await setup();
     const billId = await newBill(ctx, 'Claude');
+    const monthBillId = await newMonthRow(ctx, 'Claude', '2026-12');
     await ctx.db.insert(transactions).values({
       accountId: ctx.azn,
       kind: 'expense',
@@ -121,20 +135,21 @@ describe('expensesBetween', () => {
       date: '2026-12-01',
       billId,
       billMonth: '2026-12',
+      monthBillId,
     });
     expect(await expensesBetween(ctx.db, '2026-12-01', '2026-12-31')).toMatchObject([
-      { billId, amountMinor: 1700, currency: 'AZN' },
+      { billId, monthBillId, amountMinor: 1700, currency: 'AZN' },
     ]);
   });
 });
 
-describe('billPayments', () => {
-  it('maps each bill paid in the month to its payment, in the account currency', async () => {
+describe('monthBillPayments', () => {
+  it('maps each paid month row to its payment, in the account currency', async () => {
     const ctx = await setup();
-    const claude = await newBill(ctx, 'Claude');
-    const spotify = await newBill(ctx, 'Spotify');
-    await newBill(ctx, 'Unpaid');
-    const [paidClaude] = await ctx.db
+    const [paidRow, otherPaid, unpaid] = await Promise.all(
+      ['Claude', 'Spotify', 'Unpaid'].map((name) => newMonthRow(ctx, name, '2026-12')),
+    );
+    const [payment] = await ctx.db
       .insert(transactions)
       .values({
         accountId: ctx.azn,
@@ -144,8 +159,7 @@ describe('billPayments', () => {
         originalCurrency: 'USD',
         categoryId: ctx.subscriptions,
         date: '2026-12-01',
-        billId: claude,
-        billMonth: '2026-12',
+        monthBillId: paidRow,
       })
       .returning();
     await ctx.db.insert(transactions).values({
@@ -153,22 +167,21 @@ describe('billPayments', () => {
       kind: 'expense',
       amountMinor: -750,
       categoryId: ctx.subscriptions,
-      date: '2026-11-01',
-      billId: spotify,
-      billMonth: '2026-11',
+      date: '2026-12-02',
+      monthBillId: otherPaid,
     });
 
-    const payments = await billPayments(ctx.db, '2026-12');
-    expect([...payments.keys()]).toEqual([claude]);
-    expect(payments.get(claude)).toEqual({
-      transactionId: paidClaude!.id,
+    const payments = await monthBillPayments(ctx.db, [paidRow!, unpaid!]);
+    expect([...payments.keys()]).toEqual([paidRow]);
+    expect(payments.get(paidRow!)).toEqual({
+      transactionId: payment!.id,
       accountId: ctx.azn,
       amountMinor: -17000,
       currency: 'AZN',
       date: '2026-12-01',
     });
-    expect([...(await billPayments(ctx.db, '2026-11')).keys()]).toEqual([spotify]);
-    expect((await billPayments(ctx.db, '2027-01')).size).toBe(0);
+    expect([...(await monthBillPayments(ctx.db, [otherPaid!])).keys()]).toEqual([otherPaid]);
+    expect((await monthBillPayments(ctx.db, [])).size).toBe(0);
   });
 });
 
@@ -211,25 +224,24 @@ describe('billPaymentHistory', () => {
   });
 });
 
-describe('deleteBillPayment', () => {
-  it('removes only that month’s payment and says whether there was one', async () => {
+describe('deleteMonthBillPayment', () => {
+  it('removes only that row’s payment and says whether there was one', async () => {
     const ctx = await setup();
-    const rent = await newBill(ctx, 'Rent');
+    const rows = await Promise.all(['2026-11', '2026-12'].map((month) => newMonthRow(ctx, 'Rent', month)));
     await ctx.db.insert(transactions).values(
-      ['2026-11', '2026-12'].map((month) => ({
+      rows.map((monthBillId) => ({
         accountId: ctx.azn,
         kind: 'expense' as const,
         amountMinor: -500,
         categoryId: ctx.subscriptions,
-        date: `${month}-01`,
-        billId: rent,
-        billMonth: month,
+        date: '2026-12-01',
+        monthBillId,
       })),
     );
 
-    expect(await deleteBillPayment(ctx.db, rent, '2026-12')).toBe(true);
-    expect(await deleteBillPayment(ctx.db, rent, '2026-12')).toBe(false);
-    expect([...(await billPayments(ctx.db, '2026-11')).keys()]).toEqual([rent]);
+    expect(await deleteMonthBillPayment(ctx.db, rows[1]!)).toBe(true);
+    expect(await deleteMonthBillPayment(ctx.db, rows[1]!)).toBe(false);
+    expect([...(await monthBillPayments(ctx.db, rows)).keys()]).toEqual([rows[0]]);
   });
 });
 
@@ -251,5 +263,60 @@ describe('categoryIdByName', () => {
     expect(await categoryIdByName(ctx.db, 'Subscriptions', 'expense')).toBe(ctx.subscriptions);
     expect(await categoryIdByName(ctx.db, 'Subscriptions', 'income')).toBeNull();
     expect(await categoryIdByName(ctx.db, 'Nope', 'expense')).toBeNull();
+  });
+});
+
+describe('incomeBetween', () => {
+  it('returns only income rows, positive, both ends inclusive', async () => {
+    const ctx = await setup();
+    const row = (
+      date: string,
+      kind: 'expense' | 'income' | 'transfer' | 'correction' | 'from_crypto',
+      amountMinor: number,
+      accountId = ctx.usd,
+    ) => ({
+      accountId,
+      kind,
+      amountMinor,
+      categoryId: kind === 'income' ? ctx.salary : kind === 'expense' ? ctx.groceries : null,
+      date,
+      note: kind,
+    });
+    await ctx.db
+      .insert(transactions)
+      .values([
+        row('2026-12-01', 'income', 500000, ctx.azn),
+        row('2026-12-31', 'income', 2500),
+        row('2026-11-30', 'income', 999),
+        row('2027-01-01', 'income', 998),
+        row('2026-12-10', 'expense', -300),
+        row('2026-12-10', 'transfer', 700),
+        row('2026-12-10', 'correction', 400),
+        row('2026-12-10', 'from_crypto', 600),
+      ]);
+
+    const rows = await incomeBetween(ctx.db, '2026-12-01', '2026-12-31');
+    expect(rows.map(({ id, ...rest }) => rest).sort((a, b) => a.date.localeCompare(b.date))).toEqual([
+      {
+        accountId: ctx.azn,
+        categoryId: ctx.salary,
+        amountMinor: 500000,
+        currency: 'AZN',
+        date: '2026-12-01',
+      },
+      { accountId: ctx.usd, categoryId: ctx.salary, amountMinor: 2500, currency: 'USD', date: '2026-12-31' },
+    ]);
+    expect(rows.every((r) => typeof r.id === 'string')).toBe(true);
+  });
+});
+
+describe('accountNames', () => {
+  it('names every account, archived ones too', async () => {
+    const ctx = await setup();
+    await ctx.db.update(accounts).set({ archived: true }).where(eq(accounts.id, ctx.usd));
+    const names = await accountNames(ctx.db);
+    expect(names.get(ctx.azn)).toBe('Kapital AZN');
+    expect(names.get(ctx.usd)).toBe('Cash USD');
+    expect(names.size).toBe(2);
   });
 });

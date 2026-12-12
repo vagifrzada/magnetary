@@ -1,4 +1,4 @@
-import type { BillCreate, BillPatch, BillPay, BillView, ChecklistItem } from '@board/shared';
+import type { BillCreate, BillMonthPay, BillPatch, BillView, ChecklistItem } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
@@ -64,7 +64,7 @@ export function usePayBill(month: string) {
   const key = queryKeys.checklist(month);
   return useMutation({
     mutationFn: ({ billId, accountId, amount }: PayBillInput) => {
-      const body: BillPay = amount === undefined ? { month, accountId } : { month, accountId, amount };
+      const body: BillMonthPay = amount === undefined ? { month, accountId } : { month, accountId, amount };
       return api<ChecklistItem>(`/api/expenses/bills/${billId}/pay`, { method: 'POST', body });
     },
     // The answer is the bill's checklist row for this month, so the row can show it right away.

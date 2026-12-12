@@ -15,7 +15,7 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core';
 import { createdAt } from '../../db/columns';
-import { bills } from '../expenses/schema';
+import { bills, monthBills } from '../expenses/schema';
 
 export const categoryKind = pgEnum('category_kind', CATEGORY_KINDS);
 export const accountType = pgEnum('account_type', ACCOUNT_TYPES);
@@ -76,10 +76,12 @@ export const transactions = pgTable(
     transferGroupId: uuid('transfer_group_id'),
     billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
     billMonth: text('bill_month'),
+    monthBillId: uuid('month_bill_id').references(() => monthBills.id),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex('tx_bill_month').on(t.billId, t.billMonth),
+    uniqueIndex('tx_month_bill').on(t.monthBillId),
     check('transactions_original_pair', sql`(${t.originalAmountMinor} is null) = (${t.originalCurrency} is null)`),
   ],
 );

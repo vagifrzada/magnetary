@@ -4,6 +4,7 @@ import {
   bills,
   categories,
   goals,
+  monthBills,
   tokenModes,
   transactions,
   walletTransfers,
@@ -137,6 +138,71 @@ describe('bills due-date constraints', () => {
       ctx.db.insert(bills).values({ ...base(), cadence: 'yearly', dueMonth: 13 }),
       'bills_due_month_range',
     );
+  });
+});
+
+describe('month bill constraints', () => {
+  let ctx: Awaited<ReturnType<typeof setup>>;
+  beforeEach(async () => {
+    ctx = await setup();
+  });
+
+  const base = (overrides: Partial<typeof monthBills.$inferInsert> = {}) => ({
+    month: '2026-12',
+    name: 'Internet',
+    amountMinor: 2500,
+    currency: 'AZN' as const,
+    categoryId: ctx.category.id,
+    dueDate: '2026-12-15',
+    ...overrides,
+  });
+
+  async function newBill(): Promise<string> {
+    const [bill] = await ctx.db
+      .insert(bills)
+      .values({ name: 'Internet', amountMinor: 2500, currency: 'AZN', categoryId: ctx.category.id, cadence: 'monthly', dueDay: 15 })
+      .returning();
+    return bill!.id;
+  }
+
+  it('accepts a row for a bill and a one-off row', async () => {
+    await ctx.db.insert(monthBills).values(base({ billId: await newBill() }));
+    await ctx.db.insert(monthBills).values([base(), base()]);
+  });
+
+  it('rejects a due date outside its month', async () => {
+    await rejects(ctx.db.insert(monthBills).values(base({ dueDate: '2027-01-01' })), 'month_bills_due_in_month');
+    await rejects(ctx.db.insert(monthBills).values(base({ dueDate: '2026-11-30' })), 'month_bills_due_in_month');
+  });
+
+  it('rejects an amount that is not positive', async () => {
+    await rejects(ctx.db.insert(monthBills).values(base({ amountMinor: 0 })), 'month_bills_amount_positive');
+  });
+
+  it('rejects a dropped one-off', async () => {
+    await rejects(ctx.db.insert(monthBills).values(base({ droppedAt: new Date() })), 'month_bills_dropped_from_bill');
+    await ctx.db.insert(monthBills).values(base({ billId: await newBill(), droppedAt: new Date() }));
+  });
+
+  it('rejects a second row for the same bill and month', async () => {
+    const billId = await newBill();
+    await ctx.db.insert(monthBills).values(base({ billId }));
+    await rejects(ctx.db.insert(monthBills).values(base({ billId })), 'month_bills_bill_month', '23505');
+    await ctx.db.insert(monthBills).values(base({ billId, month: '2027-01', dueDate: '2027-01-15' }));
+  });
+
+  it('rejects a second payment for one row', async () => {
+    const [row] = await ctx.db.insert(monthBills).values(base()).returning();
+    const payment = () => ({
+      accountId: ctx.account.id,
+      categoryId: ctx.category.id,
+      kind: 'expense' as const,
+      amountMinor: -2500,
+      date: '2026-12-15',
+      monthBillId: row!.id,
+    });
+    await ctx.db.insert(transactions).values(payment());
+    await rejects(ctx.db.insert(transactions).values(payment()), 'tx_month_bill', '23505');
   });
 });
 
