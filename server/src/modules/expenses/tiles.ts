@@ -6,19 +6,28 @@ import {
   monthsBack,
   type AnalyticsPace,
   type BillsTile,
-  type ChecklistItem,
   type DisplayCurrency,
+  type MonthBillView,
   type PaceTile,
   type SpentTile,
 } from '@board/shared';
-import { expensesBetween, listCategoryViews, loadRateBook, type ExpenseRow, type RateBook } from '../money/public';
+import { isNull } from 'drizzle-orm';
+import {
+  expensesBetween,
+  listCategoryViews,
+  loadRateBook,
+  type DbExecutor,
+  type ExpenseRow,
+  type RateBook,
+} from '../money/public';
 import type { TileProvider } from '../types';
 import { paceChart } from './analytics/charts';
 import { toSpendPoints } from './analytics/points';
-import { checklistFor } from './months/service';
 import { computeLimits } from './limits';
+import { monthFor } from './months/service';
+import { bills, monthBills } from './schema';
 
-const unpaid = (items: ChecklistItem[]) => items.filter((item) => item.paid === null);
+const unpaid = (items: MonthBillView[]) => items.filter((item) => item.paid === null);
 
 /** The month of `today` against the month before, as Analytics paces it: nothing dated after today counts. */
 function currentPace(
@@ -31,22 +40,31 @@ function currentPace(
   return paceChart(toSpendPoints(upToToday, rates, currency), monthOf(today), today, 'current');
 }
 
+/** Whether a bill that is not archived exists, or a one-off that was not removed: anything to show a month. */
+async function anyBill(db: DbExecutor): Promise<boolean> {
+  const [bill] = await db.select({ id: bills.id }).from(bills).where(isNull(bills.archivedAt)).limit(1);
+  if (bill) return true;
+  const [row] = await db.select({ id: monthBills.id }).from(monthBills).where(isNull(monthBills.droppedAt)).limit(1);
+  return row !== undefined;
+}
+
 const billsTile: TileProvider<BillsTile> = {
   id: EXPENSES_TILES.bills,
   async load({ db }, { today, currency }) {
     const month = monthOf(today);
-    const items = await checklistFor(db, month, today);
+    const { bills: items } = await monthFor(db, month, today);
     const due = unpaid(items);
 
     // The month ahead only supplies "next": the counts and what is due stay on this month.
     const nextMonth = monthOf(addDays(`${month}-${lastDayOfMonth(month)}`, 1));
-    const upcoming = due[0] ?? unpaid(await checklistFor(db, nextMonth, today))[0];
+    const upcoming = due[0] ?? unpaid((await monthFor(db, nextMonth, today)).bills)[0];
 
     const rates = await loadRateBook(db);
     return {
       month,
       paid: items.length - due.length,
       total: items.length,
+      hasBills: await anyBill(db),
       dueMinor: due.reduce((sum, bill) => sum + rates.convert(bill.amountMinor, bill.currency, currency, today), 0),
       next: upcoming ? { name: upcoming.name, dueDate: upcoming.dueDate, overdue: upcoming.dueDate < today } : null,
     };
@@ -86,7 +104,7 @@ const spentTile: TileProvider<SpentTile> = {
         categories: await listCategoryViews(db),
         expenses: limitRows.filter((row) => row.date <= today),
         planned: limitRows.filter((row) => row.date > today),
-        unpaidBills: unpaid(await checklistFor(db, month, today)),
+        unpaidBills: unpaid((await monthFor(db, month, today)).bills),
         rates,
         today,
       }),

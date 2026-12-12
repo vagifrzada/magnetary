@@ -7,8 +7,11 @@ export const EXPENSES_TILES = { bills: 'expenses-bills', pace: 'expenses-pace', 
 export type BillsTile = {
   /** The month the bills fall due in, YYYY-MM. */
   month: string;
+  /** Paid and all of this month's bills, one-offs included and bills dropped from the month left out. */
   paid: number;
   total: number;
+  /** Whether any bill exists at all: a bill that is not archived, or a one-off. False means nothing was ever set up. */
+  hasBills: boolean;
   /** What the unpaid bills of the month still add up to. */
   dueMinor: number;
   /** The earliest unpaid bill of the month (an overdue one counts), else of next month; null when none is left. */

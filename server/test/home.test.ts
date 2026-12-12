@@ -5,6 +5,7 @@ import {
   type CryptoTile,
   type GreetingTile,
   type HomeView,
+  type MonthView,
   type NetWorthTile,
   type NoteTile,
   type PaceTile,
@@ -142,7 +143,7 @@ describe('GET /api/home', () => {
     expect(view.tiles['checklist-note']).toEqual({ ok: true, data: { date: '2027-02-03', excerpt: '', more: false } });
     expect(view.tiles['expenses-bills']).toEqual({
       ok: true,
-      data: { month: '2027-02', paid: 0, total: 0, dueMinor: 0, next: null },
+      data: { month: '2027-02', paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null },
     });
     expect(view.tiles['expenses-spent']).toEqual({
       ok: true,
@@ -518,6 +519,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 1,
       total: 3,
+      hasBills: true,
       dueMinor: 3250,
       next: { name: 'Spotify', dueDate: '2026-12-03', overdue: true },
     });
@@ -534,7 +536,14 @@ describe('the bills tile', () => {
   it('answers zeros and no next with no bills, and needs no rate', async () => {
     const ctx = await setup();
 
-    expect(await billsTile(ctx, 'AZN')).toEqual({ month: '2026-12', paid: 0, total: 0, dueMinor: 0, next: null });
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 0,
+      hasBills: false,
+      dueMinor: 0,
+      next: null,
+    });
   });
 
   it('takes next from January when every bill of December is paid, and leaves January out of the counts', async () => {
@@ -545,6 +554,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 1,
       total: 1,
+      hasBills: true,
       dueMinor: 0,
       next: { name: 'Claude', dueDate: '2027-01-01', overdue: false },
     });
@@ -570,6 +580,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 0,
       total: 0,
+      hasBills: true,
       dueMinor: 0,
       next: { name: 'Spotify', dueDate: '2027-01-02', overdue: false },
     });
@@ -607,6 +618,71 @@ describe('the bills tile', () => {
     expect((await billsTile(ctx, 'USD')).dueMinor).toBe(1000 + 1250);
   });
 
+  const oneOff = (ctx: Ctx, categoryId: string, month: string, dueDate: string, amount = '60.00') =>
+    ctx.agent
+      .post(`/api/expenses/months/${month}/bills`)
+      .send({ name: 'Plumber', amount, currency: 'AZN', categoryId, dueDate });
+
+  it('counts a one-off bill of this month: in the total, in what is due and as next', async () => {
+    const { ctx, add, subscriptions } = await setupBills();
+    await add('Internet', { amount: '25.00', schedule: { kind: 'monthly', day: 20 } });
+    expect((await oneOff(ctx, subscriptions, '2026-12', '2026-12-10')).status).toBe(201);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 2,
+      hasBills: true,
+      dueMinor: 8500,
+      next: { name: 'Plumber', dueDate: '2026-12-10', overdue: false },
+    });
+  });
+
+  it('counts a paid one-off in paid, and takes next from a one-off of next month', async () => {
+    const { ctx, subscriptions } = await setupBills();
+    const account = await createAccount(ctx);
+    const plumber = await oneOff(ctx, subscriptions, '2026-12', '2026-12-05');
+    await ctx.agent.post(`/api/expenses/month-bills/${plumber.body.id}/pay`).send({ accountId: account }).expect(201);
+    await oneOff(ctx, subscriptions, '2027-01', '2027-01-09').expect(201);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 1,
+      total: 1,
+      hasBills: true,
+      dueMinor: 0,
+      next: { name: 'Plumber', dueDate: '2027-01-09', overdue: false },
+    });
+  });
+
+  it('knows a bill exists when only a one-off does, and not when the only bill is archived', async () => {
+    const { ctx, add, subscriptions } = await setupBills();
+    const claude = await add('Claude', { schedule: { kind: 'yearly', month: 6, day: 1 } });
+    expect((await billsTile(ctx, 'AZN')).hasBills).toBe(true);
+    await ctx.agent.patch(`/api/expenses/bills/${claude.id}`).send({ archived: true }).expect(200);
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 0, hasBills: false, next: null });
+    await oneOff(ctx, subscriptions, '2026-12', '2026-12-10').expect(201);
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 1, hasBills: true });
+  });
+
+  it('leaves a bill dropped from this month out of the counts, what is due and next', async () => {
+    const { ctx, add } = await setupBills();
+    await add('Rent', { amount: '40.00', schedule: { kind: 'monthly', day: 2 } });
+    await add('Internet', { amount: '25.00', schedule: { kind: 'monthly', day: 20 } });
+    const december = (await ctx.agent.get('/api/expenses/months/2026-12')).body as MonthView;
+    const rent = december.bills.find((bill) => bill.name === 'Rent')!;
+    await ctx.agent.delete(`/api/expenses/month-bills/${rent.id}`).expect(204);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 1,
+      hasBills: true,
+      dueMinor: 2500,
+      next: { name: 'Internet', dueDate: '2026-12-20', overdue: false },
+    });
+  });
+
   it('counts the seeded default bills as unpaid until they are paid', async () => {
     const ctx = await setup();
     await addRates(ctx);
@@ -616,6 +692,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 0,
       total: 2,
+      hasBills: true,
       dueMinor: 10750,
       next: { name: 'Claude', dueDate: '2026-12-01', overdue: true },
     });
@@ -891,6 +968,23 @@ describe('the spent tile', () => {
     const paid = await spentTile(ctx, 'AZN');
     expect(paid.limits[0]).toMatchObject({ spentMinor: 4000, unpaidBillsMinor: 2500, remainingMinor: 3500 });
     expect(paid.totalMinor).toBe(4000);
+  });
+
+  it('counts an unpaid one-off bill of this month against its category limit, and a dropped bill not at all', async () => {
+    const ctx = await setup();
+    const housing = await createCategory(ctx, 'Housing', 'expense', { limitMinor: 20000, limitCurrency: 'AZN' });
+    const rent = await addBill(
+      ctx.agent,
+      billBody(housing, { name: 'Rent', amount: '40.00', currency: 'AZN', schedule: { kind: 'monthly', day: 2 } }),
+    );
+    await ctx.agent
+      .post('/api/expenses/months/2026-12/bills')
+      .send({ name: 'Plumber', amount: '60.00', currency: 'AZN', categoryId: housing, dueDate: '2026-12-20' })
+      .expect(201);
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ unpaidBillsMinor: 10000, remainingMinor: 10000 });
+
+    await ctx.agent.delete(`/api/expenses/months/2026-12/bills/${rent.id}`).expect(204);
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ unpaidBillsMinor: 6000, remainingMinor: 14000 });
   });
 
   it('counts only this month’s unpaid bills: a bill due in January stays out', async () => {

@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { MonthBillView } from '@board/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { fxRates, monthBills, monthNotes, transactions } from '../src/db/schema';
 import { expensesModule } from '../src/modules/expenses';
+import { insertTransaction } from '../src/modules/money/public';
 import { moduleDepsOf } from '../src/modules/runtime';
 import { addAccount, addBill, billBody, categoryId, monthOn, payRow, storedRows } from './expenses-helpers';
 import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
@@ -299,6 +300,68 @@ describe('removing a bill from a month', () => {
     await ctx.agent.delete(`/api/expenses/month-bills/${claude.id}`).expect(204);
     await ctx.agent.patch(`/api/expenses/bills/${claude.billId}`).send({ amount: '120.00' }).expect(200);
     expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Spotify']);
+  });
+});
+
+describe('a drop and a payment of the same row', () => {
+  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it('answers 404 for a payment that was waiting on a drop, and records no expense', async () => {
+    const ctx = await setup();
+    const claude = await rowOf(ctx, 'Claude');
+    const account = await addAccount(ctx.agent, 'USD');
+    let paying: ReturnType<typeof payRow> | undefined;
+    await ctx.deps.db.transaction(async (tx) => {
+      await tx
+        .update(monthBills)
+        .set({ droppedAt: sql`now()` })
+        .where(eq(monthBills.id, claude.id));
+      paying = payRow(ctx.agent, claude, '2026-12', account.id);
+      void paying.then(() => undefined);
+      await wait(250);
+    });
+    const res = await paying!;
+    expect([res.status, res.body]).toEqual([404, { error: 'not_found' }]);
+    expect(await ctx.deps.db.select().from(transactions).where(eq(transactions.monthBillId, claude.id))).toEqual([]);
+  });
+
+  it('answers 409 bill_paid for a drop that was waiting on a payment, and keeps the row', async () => {
+    const ctx = await setup();
+    const claude = await rowOf(ctx, 'Claude');
+    const account = await addAccount(ctx.agent, 'USD');
+    let dropping: ReturnType<typeof ctx.agent.delete> | undefined;
+    await ctx.deps.db.transaction(async (tx) => {
+      await insertTransaction(tx, {
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -10000,
+        categoryId: claude.categoryId,
+        date: '2026-12-08',
+        note: 'Claude',
+        billId: claude.billId,
+        billMonth: '2026-12',
+        monthBillId: claude.id,
+      });
+      dropping = ctx.agent.delete(`/api/expenses/month-bills/${claude.id}`);
+      void dropping.then(() => undefined);
+      await wait(250);
+    });
+    const res = await dropping!;
+    expect([res.status, res.body]).toEqual([409, { error: 'bill_paid' }]);
+    const [stored] = await ctx.deps.db.select().from(monthBills).where(eq(monthBills.id, claude.id));
+    expect(stored!.droppedAt).toBeNull();
+    expect((await rowOf(ctx, 'Claude')).paid).not.toBeNull();
+  });
+});
+
+describe('a one-off in a past month', () => {
+  it('is stored as a row of that month, which is never filled otherwise', async () => {
+    const ctx = await setup();
+    const res = await postOneOff(ctx, '2026-11', { dueDate: '2026-11-20' });
+    expect([res.status, res.body.dueDate, res.body.preview]).toEqual([201, '2026-11-20', false]);
+    const november = await monthOn(ctx.agent, '2026-11');
+    expect([november.state, names(november.bills)]).toEqual(['past', ['Plumber']]);
+    expect(await storedRows(ctx.deps.db, '2026-11')).toHaveLength(1);
   });
 });
 
