@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -6,7 +6,9 @@ import { BottomSheet } from './BottomSheet';
 import { CheckRow } from './CheckRow';
 import { LimitBar } from './LimitBar';
 import { PeriodSwitcher } from './PeriodSwitcher';
+import { ReorderList } from './ReorderList';
 import { RollingNumber } from './RollingNumber';
+import { Switch } from './Switch';
 import { ToastProvider, useToast } from './Toast';
 
 /*
@@ -401,6 +403,140 @@ describe('PeriodSwitcher', () => {
     expect(label.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe('Switch', () => {
+  it('is a switch named by its label and described by its hint, and reports the new state', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Switch label="Active" hint="Bills that are off stay out." checked={false} onChange={onChange} />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: 'Active' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription('Bills that are off stay out.');
+
+    await user.click(toggle);
+    expect(onChange).toHaveBeenLastCalledWith(true);
+
+    rerender(<Switch label="Active" hint="Bills that are off stay out." checked onChange={onChange} />);
+    expect(screen.getByRole('switch', { name: 'Active' })).toBeChecked();
+    await user.click(screen.getByRole('switch', { name: 'Active' }));
+    expect(onChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('works without a hint and can be disabled', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<Switch label="Fills Checklist" checked={false} onChange={onChange} disabled />);
+
+    const toggle = screen.getByRole('switch', { name: 'Fills Checklist' });
+    expect(toggle).toBeDisabled();
+    expect(toggle).not.toHaveAttribute('aria-describedby');
+    await user.click(toggle);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('ReorderList', () => {
+  const ITEMS = [
+    { id: 'a', text: 'Stretch' },
+    { id: 'b', text: 'Water the plants' },
+    { id: 'c', text: 'Read' },
+  ];
+
+  function renderList(onReorder: (ids: string[]) => Promise<unknown>, items = ITEMS) {
+    return render(
+      <ReorderList
+        items={items}
+        idOf={(item) => item.id}
+        labelOf={(item) => item.text}
+        onReorder={onReorder}
+        renderRow={(item) => <span>{item.text}</span>}
+      />,
+    );
+  }
+
+  const order = () => screen.getAllByRole('listitem').map((row) => row.textContent);
+
+  it('saves the order after Move down and shows it at once', async () => {
+    const user = userEvent.setup();
+    const saving = deferredPromise();
+    const onReorder = vi.fn(() => saving.promise);
+    renderList(onReorder);
+
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+
+    expect(onReorder).toHaveBeenCalledWith(['b', 'a', 'c']);
+    // The save has not settled, and the new order is already there.
+    expect(order()).toEqual(['Water the plants', 'Stretch', 'Read']);
+    saving.resolve();
+  });
+
+  it('disables Move up on the first row and Move down on the last', () => {
+    renderList(vi.fn(() => Promise.resolve()));
+
+    const first = screen.getByRole('group', { name: 'Stretch' });
+    const last = screen.getByRole('group', { name: 'Read' });
+    expect(within(first).getByRole('button', { name: 'Move up' })).toBeDisabled();
+    expect(within(first).getByRole('button', { name: 'Move down' })).toBeEnabled();
+    expect(within(last).getByRole('button', { name: 'Move down' })).toBeDisabled();
+    expect(within(last).getByRole('button', { name: 'Move up' })).toBeEnabled();
+  });
+
+  it('shows the items’ own order again when saving fails', async () => {
+    const user = userEvent.setup();
+    const onReorder = vi.fn(() => Promise.reject(new Error('offline')));
+    renderList(onReorder);
+
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+
+    await waitFor(() => expect(order()).toEqual(['Stretch', 'Water the plants', 'Read']));
+    expect(onReorder).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the newest order shown until every save has settled', async () => {
+    const user = userEvent.setup();
+    const first = deferredPromise();
+    const second = deferredPromise();
+    const onReorder = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderList(onReorder);
+
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+    expect(onReorder).toHaveBeenLastCalledWith(['b', 'c', 'a']);
+    expect(order()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+    first.resolve();
+    await act(async () => {
+      await first.promise;
+    });
+    // The second save is still in flight, so its order stays.
+    expect(order()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+    second.resolve();
+    await waitFor(() => expect(order()).toEqual(['Stretch', 'Water the plants', 'Read']));
+  });
+
+  it('gives a lone row no move buttons and an empty list nothing', () => {
+    const { rerender } = renderList(vi.fn(), ITEMS.slice(0, 1));
+    expect(screen.getByText('Stretch')).toBeInTheDocument();
+    expect(screen.queryByRole('group')).not.toBeInTheDocument();
+
+    rerender(
+      <ReorderList items={[]} idOf={() => ''} labelOf={() => ''} onReorder={vi.fn()} renderRow={() => null} />,
+    );
+    expect(screen.queryByRole('list')).not.toBeInTheDocument();
+  });
+});
+
+function deferredPromise() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
 
 describe('BottomSheet', () => {
   it('renders nothing while closed', () => {

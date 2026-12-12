@@ -7,6 +7,7 @@ import {
   type TodayTile,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { changeCache, queryKeys, refresh } from '../../lib/queries';
@@ -144,29 +145,44 @@ export function useSaveNote(date: string) {
 }
 
 /**
- * Saves the order of the day's own items (`ids` is exactly those items, in the new order). The list shows
- * the new order at once, goes back to the old one if saving fails, and the day is loaded again either way.
+ * Saves the order of the day's own items (`ids` is exactly those items, in the new order). The list shows the new
+ * order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is
+ * waiting, the order from before the first of the overlapping saves comes back; while another is waiting, the cache
+ * is left to it. The day loads again once the last save is over.
  */
 export function useReorderDay(date: string) {
   const client = useQueryClient();
+  const toast = useToast();
   const key = queryKeys.day(date);
+  const mutationKey = ['day', 'reorder', date];
+  // The day as it was before the first of the saves that overlap.
+  const before = useRef<DayView | undefined>(undefined);
   return useMutation({
+    mutationKey,
     mutationFn: (ids: string[]) => api<void>(`/api/checklist/days/${date}/reorder`, { method: 'POST', body: { ids } }),
     onMutate: async (ids) => {
-      await client.cancelQueries({ queryKey: key });
-      const previous = client.getQueryData<DayView>(key);
-      client.setQueryData<DayView>(key, (day) => {
-        if (!day) return day;
+      const { previous } = await changeCache<DayView>(client, key, (day) => {
         const own = new Map(day.items.filter((i) => i.carriedFrom === null).map((i) => [i.id, i]));
         const carried = day.items.filter((i) => i.carriedFrom !== null);
         return { ...day, items: [...carried, ...ids.flatMap((id) => own.get(id) ?? [])] };
       });
-      return { previous };
+      before.current ??= previous;
     },
-    onError: (_error, _ids, context) => client.setQueryData(key, context?.previous),
-    // Not returned: the call site's own callbacks (the toast, ending the drag) would wait for the reload.
+    onError: async () => {
+      toast('Couldn’t save the order. Try again.');
+      // This save still counts as pending here, so 1 means no other save is waiting for its answer.
+      await Promise.resolve();
+      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
+        client.setQueryData(key, before.current);
+      }
+    },
     onSettled: () => {
-      void client.invalidateQueries({ queryKey: key });
+      // Not returned, so this save can finish while the check waits a beat.
+      void Promise.resolve().then(() => {
+        if (client.isMutating({ mutationKey }) > 1) return;
+        before.current = undefined;
+        refresh(client, key);
+      });
     },
   });
 }

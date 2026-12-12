@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { deferred, jsonResponse, mockApi, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
 
 // "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -696,7 +696,7 @@ describe('ChecklistPage: order', () => {
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
 
-  it('puts the old order back at once when saving fails, without waiting for the reload', async () => {
+  it('says so at once when saving fails, without waiting for the reload, then shows the server’s order', async () => {
     const user = userEvent.setup();
     let reload: (response: Response) => void = () => {};
     let loads = 0;
@@ -714,8 +714,88 @@ describe('ChecklistPage: order', () => {
 
     expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(loads).toBe(2));
+    // The refused order is gone while the reload is still on its way.
     expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
     reload(jsonResponse(200, day('2026-12-07', OWN)));
+    await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
+  });
+
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it('puts the old order back when saving fails and the reload fails too', async () => {
+    const user = userEvent.setup();
+    let loads = 0;
+    mockApi({
+      [dayUrl('2026-12-07')]: () =>
+        ++loads === 1 ? jsonResponse(200, day('2026-12-07', OWN)) : Promise.reject(new Error('offline')),
+      [reorderUrl]: jsonResponse(400, { error: 'invalid_reorder' }),
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    const group = await screen.findByRole('group', { name: 'Call supplier' });
+
+    await user.click(within(group).getByRole('button', { name: 'Move down' }));
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2));
+    await pause();
+    expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
+  });
+
+  describe('overlapping saves', () => {
+    const down = async (name: string) =>
+      within(await screen.findByRole('group', { name })).getByRole('button', { name: 'Move down' });
+
+    it('keeps both moves and loads the day once, after the last save', async () => {
+      const user = userEvent.setup();
+      const server = dayServer(day('2026-12-07', OWN));
+      const first = deferred();
+      const second = deferred();
+      const fetchMock = mockApi({
+        [dayUrl('2026-12-07')]: server.route,
+        [reorderUrl]: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      renderChecklist('/checklist?date=2026-12-07');
+
+      await user.click(await down('Call supplier'));
+      await user.click(await down('Call supplier'));
+      expect(order()).toEqual(['Gym', 'Pack parcels', 'Call supplier']);
+
+      first.resolve(jsonResponse(204));
+      await pause();
+      expect(order()).toEqual(['Gym', 'Pack parcels', 'Call supplier']);
+      expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(1);
+
+      server.set([GYM, PACK, CALL]);
+      second.resolve(jsonResponse(204));
+      await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
+      await waitFor(() => expect(order()).toEqual(['Gym', 'Pack parcels', 'Call supplier']));
+    });
+
+    it('says so once for the failed save and ends in the server’s order when a later one works', async () => {
+      const user = userEvent.setup();
+      const server = dayServer(day('2026-12-07', OWN));
+      const first = deferred();
+      const second = deferred();
+      const fetchMock = mockApi({
+        [dayUrl('2026-12-07')]: server.route,
+        [reorderUrl]: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      renderChecklist('/checklist?date=2026-12-07');
+
+      await user.click(await down('Call supplier'));
+      await user.click(await down('Call supplier'));
+
+      first.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+      expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+      expect(order()).toEqual(['Gym', 'Pack parcels', 'Call supplier']);
+      expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(1);
+
+      server.set([GYM, PACK, CALL]);
+      second.resolve(jsonResponse(204));
+      await waitFor(() => expect(calls(fetchMock, dayUrl('2026-12-07'))).toHaveLength(2));
+      await waitFor(() => expect(order()).toEqual(['Gym', 'Pack parcels', 'Call supplier']));
+      expect(screen.getAllByText('Couldn’t save the order. Try again.')).toHaveLength(1);
+    });
   });
 
   it('says the same when the order cannot be saved for another reason', async () => {
