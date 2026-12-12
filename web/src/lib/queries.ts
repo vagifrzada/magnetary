@@ -18,10 +18,10 @@ export const queryKeys = {
 
 /**
  * Money moved: everything that shows an amount reloads, wherever it is on screen (Home, the
- * account balances, the transaction lists, the spending report and the net worth history).
+ * account balances, the transaction lists, the analytics and the net worth history).
  */
 export function invalidateMoney(client: QueryClient): void {
-  const keys = [['home'], queryKeys.accounts, ['transactions'], ['spending'], ['networth']];
+  const keys = [['home'], queryKeys.accounts, ['transactions'], ['analytics'], ['networth']];
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 

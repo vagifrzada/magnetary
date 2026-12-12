@@ -65,6 +65,10 @@ for (const surface of ['mist', 'white', 'butter', 'blush', 'lilac', 'mint']) {
   pair(`ink at 72% on ${surface}`, over(color('ink'), color(surface), 0.72), color(surface));
 }
 for (const surface of ['mist', 'white', 'mint']) pair(`teal on ${surface}`, color('teal'), color(surface));
+// The day-by-day calendar shades a day with ink at 12, 28 and 55 % over the butter tile; the numbers are ink on the first
+// two (the 12 % shade is lighter than the 28 % one, which is checked) and white on the 55 % one.
+pair('ink on ink at 28% over butter', color('ink'), over(color('ink'), color('butter'), 0.28));
+pair('white on ink at 55% over butter', color('white'), over(color('ink'), color('butter'), 0.55));
 // The dark tiles: white, white at 75 %, and the gain and loss tones.
 for (const surface of ['teal', 'ink']) {
   pair(`white on ${surface}`, color('white'), color(surface));

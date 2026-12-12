@@ -145,6 +145,23 @@ describe('GET /api/expenses/months/:month', () => {
     ]);
   });
 
+  it('stores the month with the values from before an edit made on a month that was not stored yet', async () => {
+    const ctx = await setup();
+    const { Claude } = await billsOf(ctx);
+    expect(await storedRows(ctx.deps.db, '2026-12')).toEqual([]);
+    await ctx.agent
+      .patch(`/api/expenses/bills/${Claude!.id}`)
+      .send({ amount: '120.00', schedule: { kind: 'monthly', day: 15 } })
+      .expect(200);
+
+    const december = await monthOn(ctx.agent, '2026-12');
+    expect(december.bills.map((bill) => [bill.name, bill.amountMinor, bill.dueDate])).toEqual([
+      ['Claude', 10000, '2026-12-01'],
+      ['Spotify', 750, '2026-12-01'],
+    ]);
+    expect(await storedRows(ctx.deps.db, '2026-12')).toHaveLength(2);
+  });
+
   it('starts a bill switched on today from next month', async () => {
     const ctx = await setup('2026-11-30');
     const category = await categoryId(ctx.deps.db, 'Housing & utilities');
@@ -164,6 +181,7 @@ describe('GET /api/expenses/months/:month', () => {
       monthOn(ctx.agent, '2026-12'),
       monthOn(ctx.agent, '2026-12'),
       monthOn(ctx.agent, '2026-12'),
+      ctx.agent.get('/api/home?currency=USD').expect(200),
       job.run(moduleDepsOf(ctx.deps, [expensesModule])),
     ]);
     expect(await storedRows(ctx.deps.db, '2026-12')).toHaveLength(2);

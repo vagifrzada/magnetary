@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
-import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
+import { DayItemCreate, DayItemPatch, ReorderBody } from '../src/modules/checklist';
+import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -212,7 +212,7 @@ describe('CryptoMoveCreate', () => {
 });
 
 describe('day items and notes', () => {
-  it('validates to-do text, patches, reorders and notes', () => {
+  it('validates to-do text, patches and reorders', () => {
     expect(ok(DayItemCreate, { text: 'Gym' })).toBe(true);
     expect(ok(DayItemCreate, { text: '' })).toBe(false);
     expect(ok(DayItemCreate, { text: 'x'.repeat(201) })).toBe(false);
@@ -220,8 +220,6 @@ describe('day items and notes', () => {
     expect(ok(DayItemPatch, { on: '2026-12-32' })).toBe(false);
     expect(ok(ReorderBody, { ids: [uuidA, uuidB] })).toBe(true);
     expect(ok(ReorderBody, { ids: ['a'] })).toBe(false);
-    expect(ok(NoteBody, { body: '' })).toBe(true);
-    expect(ok(NoteBody, { body: 'x'.repeat(5001) })).toBe(false);
   });
 });
 
@@ -320,12 +318,6 @@ describe('query schemas', () => {
     expect(ok(HomeQuery, { currency: 'USD' })).toBe(true);
     expect(ok(HomeQuery, {})).toBe(false);
     expect(ok(HomeQuery, { currency: 'EUR' })).toBe(false);
-  });
-
-  it('defaults spending to 6 months and allows 1 to 24', () => {
-    expect(SpendingQuery.parse({ currency: 'AZN' })).toEqual({ currency: 'AZN', months: 6 });
-    expect(SpendingQuery.parse({ currency: 'AZN', months: '12' })).toEqual({ currency: 'AZN', months: 12 });
-    for (const months of ['0', '25', '1.5', 'abc', '']) expect(ok(SpendingQuery, { currency: 'AZN', months }), months).toBe(false);
   });
 
   it('defaults net worth to 365 days and allows 1 to 730', () => {

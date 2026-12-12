@@ -1,7 +1,35 @@
-import type { BillCreate, BillDetailView, BillMonthPay, BillPatch, BillView, ChecklistItem } from '@board/shared';
+import type {
+  AnalyticsView,
+  BillCreate,
+  BillDetailView,
+  BillMonthPay,
+  BillPatch,
+  BillView,
+  ChecklistItem,
+  DisplayCurrency,
+} from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
+
+export const expensesKeys = {
+  analytics: (month: string, currency: DisplayCurrency) => ['analytics', month, currency] as const,
+  bills: (all: boolean) => ['bills', all ? 'all' : 'active'] as const,
+  bill: (id: string) => ['bill', id] as const,
+};
+
+/**
+ * One month's charts in one currency. While the other currency loads, the same month's old answer stays (it carries its
+ * own currency); another month's answer never stands in.
+ */
+export function useAnalytics(month: string, currency: DisplayCurrency, enabled: boolean) {
+  return useQuery({
+    queryKey: expensesKeys.analytics(month, currency),
+    queryFn: () => api<AnalyticsView>(`/api/expenses/analytics?month=${month}&currency=${currency}`),
+    enabled,
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === month ? previous : undefined),
+  });
+}
 
 /* Last month's bills must not stand in for this month's either. */
 export function useChecklist(month: string) {
@@ -11,11 +39,6 @@ export function useChecklist(month: string) {
     placeholderData: undefined,
   });
 }
-
-export const expensesKeys = {
-  bills: (all: boolean) => ['bills', all ? 'all' : 'active'] as const,
-  bill: (id: string) => ['bill', id] as const,
-};
 
 /** The active bills, or with `all` the archived ones too. */
 export function useBills(all = false) {

@@ -339,7 +339,8 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     await goTo(page, 'Expenses');
     await page.getByRole('tab', { name: 'Analytics' }).click();
     await expect(page).toHaveURL(/\/expenses\?tab=analytics$/);
-    await expect(page.getByRole('heading', { name: 'By category' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Spent so far' })).toBeVisible();
+    await expect(page.getByRole('list', { name: 'Spending by category' })).toBeVisible();
     await shot('19-spending');
     await expectPhoneLayout(page);
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));

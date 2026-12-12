@@ -22,15 +22,9 @@ import {
 } from '../../money/public';
 import { ensureMonth } from '../months/lists';
 import { bills } from '../schema';
+import { toMonthSchedule } from './schedule';
 
 type BillRow = typeof bills.$inferSelect;
-
-/** The schedule a row's three columns stand for. */
-export function toMonthSchedule(row: Pick<BillRow, 'cadence' | 'dueDay' | 'dueMonth'>): MonthSchedule {
-  if (row.cadence === 'yearly' && row.dueMonth !== null)
-    return { kind: 'yearly', month: row.dueMonth, day: row.dueDay };
-  return { kind: 'monthly', day: row.dueDay };
-}
 
 /** The columns that store a schedule; the table's checks keep them consistent. */
 export function scheduleColumns(

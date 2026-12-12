@@ -4,36 +4,67 @@ import {
   lastDayOfMonth,
   monthOf,
   monthsBack,
-  sameDayLastMonth,
+  type AnalyticsPace,
   type BillsTile,
-  type ChecklistItem,
+  type DisplayCurrency,
+  type MonthBillView,
   type PaceTile,
   type SpentTile,
 } from '@board/shared';
-import { expensesBetween, listCategoryViews, loadRateBook } from '../money/public';
+import { isNull } from 'drizzle-orm';
+import {
+  expensesBetween,
+  listCategoryViews,
+  loadRateBook,
+  type DbExecutor,
+  type ExpenseRow,
+  type RateBook,
+} from '../money/public';
 import type { TileProvider } from '../types';
-import { checklistFor } from './months/service';
+import { paceChart } from './analytics/charts';
+import { toSpendPoints } from './analytics/points';
 import { computeLimits } from './limits';
-import { spendingPace } from './pace';
+import { monthFor } from './months/service';
+import { bills, monthBills } from './schema';
 
-const unpaid = (items: ChecklistItem[]) => items.filter((item) => item.paid === null);
+const unpaid = (items: MonthBillView[]) => items.filter((item) => item.paid === null);
+
+/** The month of `today` against the month before, as Analytics paces it: nothing dated after today counts. */
+function currentPace(
+  rows: readonly ExpenseRow[],
+  rates: RateBook,
+  currency: DisplayCurrency,
+  today: string,
+): AnalyticsPace & { projectedMinor: number } {
+  const upToToday = rows.filter((row) => row.date <= today);
+  return paceChart(toSpendPoints(upToToday, rates, currency), monthOf(today), today, 'current');
+}
+
+/** Whether a bill that is not archived exists, or a one-off that was not removed: anything to show a month. */
+async function anyBill(db: DbExecutor): Promise<boolean> {
+  const [bill] = await db.select({ id: bills.id }).from(bills).where(isNull(bills.archivedAt)).limit(1);
+  if (bill) return true;
+  const [row] = await db.select({ id: monthBills.id }).from(monthBills).where(isNull(monthBills.droppedAt)).limit(1);
+  return row !== undefined;
+}
 
 const billsTile: TileProvider<BillsTile> = {
   id: EXPENSES_TILES.bills,
   async load({ db }, { today, currency }) {
     const month = monthOf(today);
-    const items = await checklistFor(db, month, today);
+    const { bills: items } = await monthFor(db, month, today);
     const due = unpaid(items);
 
     // The month ahead only supplies "next": the counts and what is due stay on this month.
     const nextMonth = monthOf(addDays(`${month}-${lastDayOfMonth(month)}`, 1));
-    const upcoming = due[0] ?? unpaid(await checklistFor(db, nextMonth, today))[0];
+    const upcoming = due[0] ?? unpaid((await monthFor(db, nextMonth, today)).bills)[0];
 
     const rates = await loadRateBook(db);
     return {
       month,
       paid: items.length - due.length,
       total: items.length,
+      hasBills: await anyBill(db),
       dueMinor: due.reduce((sum, bill) => sum + rates.convert(bill.amountMinor, bill.currency, currency, today), 0),
       next: upcoming ? { name: upcoming.name, dueDate: upcoming.dueDate, overdue: upcoming.dueDate < today } : null,
     };
@@ -45,10 +76,8 @@ const paceTile: TileProvider<PaceTile> = {
   async load({ db }, { today, currency }) {
     const rates = await loadRateBook(db);
     const expenses = await expensesBetween(db, `${monthsBack(monthOf(today), 2)[0]}-01`, today);
-    return spendingPace(
-      expenses.map((e) => ({ date: e.date, minor: rates.convert(e.amountMinor, e.currency, currency, e.date) })),
-      today,
-    );
+    const { spentMinor, projectedMinor, thisMonth, lastMonth } = currentPace(expenses, rates, currency, today);
+    return { month: monthOf(today), spentMinor, projectedMinor, thisMonth, lastMonth };
   },
 };
 
@@ -56,25 +85,26 @@ const spentTile: TileProvider<SpentTile> = {
   id: EXPENSES_TILES.spent,
   async load({ db }, { today, currency }) {
     const month = monthOf(today);
-    const comparedTo = sameDayLastMonth(today);
     const rates = await loadRateBook(db);
 
-    const expenses = await expensesBetween(db, `${month}-01`, `${month}-${lastDayOfMonth(month)}`);
-    const lastMonth = await expensesBetween(db, `${monthOf(comparedTo)}-01`, comparedTo);
-    const inDisplay = (rows: typeof expenses) =>
-      rows.reduce((sum, e) => sum + rates.convert(e.amountMinor, e.currency, currency, e.date), 0);
+    // One read covers last month, for the pace, and the whole of this one, for the limits.
+    const rows = await expensesBetween(db, `${monthsBack(month, 2)[0]}-01`, `${month}-${lastDayOfMonth(month)}`);
+    const { spentMinor, comparedTo, lastMonthToDateMinor } = currentPace(rows, rates, currency, today);
+    const limitRows = rows.flatMap(({ categoryId, amountMinor, currency, date }) =>
+      categoryId === null || monthOf(date) !== month ? [] : [{ categoryId, amountMinor, currency, date }],
+    );
 
     return {
       month,
-      totalMinor: inDisplay(expenses),
+      totalMinor: spentMinor,
       comparedTo,
-      lastMonthToDateMinor: inDisplay(lastMonth),
+      lastMonthToDateMinor,
+      // Like the total, a limit counts spending through today; what is dated later only lowers what is left.
       limits: computeLimits({
         categories: await listCategoryViews(db),
-        expenses: expenses.flatMap(({ categoryId, amountMinor, currency, date }) =>
-          categoryId === null ? [] : [{ categoryId, amountMinor, currency, date }],
-        ),
-        unpaidBills: unpaid(await checklistFor(db, month, today)),
+        expenses: limitRows.filter((row) => row.date <= today),
+        planned: limitRows.filter((row) => row.date > today),
+        unpaidBills: unpaid((await monthFor(db, month, today)).bills),
         rates,
         today,
       }),

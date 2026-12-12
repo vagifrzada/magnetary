@@ -4,6 +4,9 @@ import { expectPhoneLayout, goTo, resetDatabase, screenshots, whenStill } from '
 
 test.beforeAll(() => resetDatabase());
 
+/** The month the app calls this one: Baku's, as the web app hard-codes it. */
+const thisMonth = new Date().toLocaleString('en-US', { month: 'long', timeZone: 'Asia/Baku' });
+
 test('a fresh install on a phone: the password and the empty screens', async ({
   page,
 }, testInfo) => {
@@ -59,14 +62,14 @@ test('a fresh install on a phone: the password and the empty screens', async ({
     await expectPhoneLayout(page);
     await goTo(page, 'Expenses');
     await page.getByRole('tab', { name: 'Analytics' }).click();
-    await expect(page.getByText('No spending this month yet.')).toBeVisible();
+    await expect(page.getByText(`Nothing spent in ${thisMonth} yet.`)).toBeVisible();
     await shot('setup-4-spending-empty');
     await expectPhoneLayout(page);
   });
 
   await test.step('the session outlives a reload', async () => {
     await page.reload();
-    await expect(page.getByText('No spending this month yet.')).toBeVisible();
+    await expect(page.getByText(`Nothing spent in ${thisMonth} yet.`)).toBeVisible();
     await expect(page).not.toHaveURL(/\/login$/);
   });
 });

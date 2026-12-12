@@ -5,6 +5,7 @@ import {
   type CryptoTile,
   type GreetingTile,
   type HomeView,
+  type MonthView,
   type NetWorthTile,
   type NoteTile,
   type PaceTile,
@@ -19,7 +20,7 @@ import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots, transactions, walletTransfers } from '../src/db/schema';
 import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
-import { addTemplate } from './checklist-helpers';
+import { addTemplate, forgetStoredDays, MORNING } from './checklist-helpers';
 import { addBill, billBody } from './expenses-helpers';
 import { seedWallet } from './wallet-fixtures';
 
@@ -142,7 +143,7 @@ describe('GET /api/home', () => {
     expect(view.tiles['checklist-note']).toEqual({ ok: true, data: { date: '2027-02-03', excerpt: '', more: false } });
     expect(view.tiles['expenses-bills']).toEqual({
       ok: true,
-      data: { month: '2027-02', paid: 0, total: 0, dueMinor: 0, next: null },
+      data: { month: '2027-02', paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null },
     });
     expect(view.tiles['expenses-spent']).toEqual({
       ok: true,
@@ -309,18 +310,38 @@ describe('the checklist tiles', () => {
     });
   });
 
-  it('fill today from a switched-on template without the Checklist page being opened', async () => {
+  it('shows a switched-on template’s items on the Today tile and counts them in the greeting without Checklist being opened', async () => {
     const ctx = await setup();
-    await addTemplate(ctx.agent);
+    await addTemplate(ctx.agent, MORNING);
+    await forgetStoredDays(ctx.deps.db);
 
     const { tiles } = await home(ctx);
 
-    expect((tiles['checklist-greeting'] as { ok: true; data: GreetingTile }).data).toMatchObject({ open: 2, total: 2 });
-    expect((tiles['checklist-today'] as { ok: true; data: TodayTile }).data.items.map((i) => i.text)).toEqual([
-      'Stretch',
-      'Water the plants',
+    expect((tiles['checklist-greeting'] as { ok: true; data: GreetingTile }).data).toEqual({
+      date: TEST_TODAY,
+      open: 2,
+      total: 2,
+    });
+    const today = (tiles['checklist-today'] as { ok: true; data: TodayTile }).data;
+    expect(today.items.map((i) => i.text)).toEqual(['Stretch', 'Water the plants']);
+    expect(today.items.map((i) => [i.templateItemId === null, i.preview])).toEqual([
+      [false, false],
+      [false, false],
     ]);
     expect((tiles['checklist-note'] as { ok: true; data: NoteTile }).data.excerpt).toBe('');
+  });
+
+  it('gives today’s note on its tile as plain text', async () => {
+    const ctx = await setup();
+    const note = '**Buy** milk\n- Call [Elvin](https://x.az)';
+    expect((await ctx.agent.put(`/api/checklist/days/${TEST_TODAY}/note`).send({ body: note })).status).toBe(204);
+
+    const { tiles } = await home(ctx);
+
+    expect(tiles['checklist-note']).toEqual({
+      ok: true,
+      data: { date: TEST_TODAY, excerpt: 'Buy milk\nCall Elvin', more: false },
+    });
   });
 });
 
@@ -498,6 +519,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 1,
       total: 3,
+      hasBills: true,
       dueMinor: 3250,
       next: { name: 'Spotify', dueDate: '2026-12-03', overdue: true },
     });
@@ -514,7 +536,14 @@ describe('the bills tile', () => {
   it('answers zeros and no next with no bills, and needs no rate', async () => {
     const ctx = await setup();
 
-    expect(await billsTile(ctx, 'AZN')).toEqual({ month: '2026-12', paid: 0, total: 0, dueMinor: 0, next: null });
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 0,
+      hasBills: false,
+      dueMinor: 0,
+      next: null,
+    });
   });
 
   it('takes next from January when every bill of December is paid, and leaves January out of the counts', async () => {
@@ -525,6 +554,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 1,
       total: 1,
+      hasBills: true,
       dueMinor: 0,
       next: { name: 'Claude', dueDate: '2027-01-01', overdue: false },
     });
@@ -550,6 +580,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 0,
       total: 0,
+      hasBills: true,
       dueMinor: 0,
       next: { name: 'Spotify', dueDate: '2027-01-02', overdue: false },
     });
@@ -587,6 +618,71 @@ describe('the bills tile', () => {
     expect((await billsTile(ctx, 'USD')).dueMinor).toBe(1000 + 1250);
   });
 
+  const oneOff = (ctx: Ctx, categoryId: string, month: string, dueDate: string, amount = '60.00') =>
+    ctx.agent
+      .post(`/api/expenses/months/${month}/bills`)
+      .send({ name: 'Plumber', amount, currency: 'AZN', categoryId, dueDate });
+
+  it('counts a one-off bill of this month: in the total, in what is due and as next', async () => {
+    const { ctx, add, subscriptions } = await setupBills();
+    await add('Internet', { amount: '25.00', schedule: { kind: 'monthly', day: 20 } });
+    expect((await oneOff(ctx, subscriptions, '2026-12', '2026-12-10')).status).toBe(201);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 2,
+      hasBills: true,
+      dueMinor: 8500,
+      next: { name: 'Plumber', dueDate: '2026-12-10', overdue: false },
+    });
+  });
+
+  it('counts a paid one-off in paid, and takes next from a one-off of next month', async () => {
+    const { ctx, subscriptions } = await setupBills();
+    const account = await createAccount(ctx);
+    const plumber = await oneOff(ctx, subscriptions, '2026-12', '2026-12-05');
+    await ctx.agent.post(`/api/expenses/month-bills/${plumber.body.id}/pay`).send({ accountId: account }).expect(201);
+    await oneOff(ctx, subscriptions, '2027-01', '2027-01-09').expect(201);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 1,
+      total: 1,
+      hasBills: true,
+      dueMinor: 0,
+      next: { name: 'Plumber', dueDate: '2027-01-09', overdue: false },
+    });
+  });
+
+  it('knows a bill exists when only a one-off does, and not when the only bill is archived', async () => {
+    const { ctx, add, subscriptions } = await setupBills();
+    const claude = await add('Claude', { schedule: { kind: 'yearly', month: 6, day: 1 } });
+    expect((await billsTile(ctx, 'AZN')).hasBills).toBe(true);
+    await ctx.agent.patch(`/api/expenses/bills/${claude.id}`).send({ archived: true }).expect(200);
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 0, hasBills: false, next: null });
+    await oneOff(ctx, subscriptions, '2026-12', '2026-12-10').expect(201);
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 1, hasBills: true });
+  });
+
+  it('leaves a bill dropped from this month out of the counts, what is due and next', async () => {
+    const { ctx, add } = await setupBills();
+    await add('Rent', { amount: '40.00', schedule: { kind: 'monthly', day: 2 } });
+    await add('Internet', { amount: '25.00', schedule: { kind: 'monthly', day: 20 } });
+    const december = (await ctx.agent.get('/api/expenses/months/2026-12')).body as MonthView;
+    const rent = december.bills.find((bill) => bill.name === 'Rent')!;
+    await ctx.agent.delete(`/api/expenses/month-bills/${rent.id}`).expect(204);
+
+    expect(await billsTile(ctx, 'AZN')).toEqual({
+      month: '2026-12',
+      paid: 0,
+      total: 1,
+      hasBills: true,
+      dueMinor: 2500,
+      next: { name: 'Internet', dueDate: '2026-12-20', overdue: false },
+    });
+  });
+
   it('counts the seeded default bills as unpaid until they are paid', async () => {
     const ctx = await setup();
     await addRates(ctx);
@@ -596,6 +692,7 @@ describe('the bills tile', () => {
       month: '2026-12',
       paid: 0,
       total: 2,
+      hasBills: true,
       dueMinor: 10750,
       next: { name: 'Claude', dueDate: '2026-12-01', overdue: true },
     });
@@ -628,16 +725,46 @@ describe('the spent tile', () => {
     expect(await spentTile(end)).toMatchObject({ month: '2026-12', comparedTo: '2026-11-30' });
   });
 
-  it('counts December from the 1st to the 31st, both included, and nothing from November or January', async () => {
+  it('counts December from the 1st through today, both included, and nothing from November, later in December or January', async () => {
     const { ctx, account, food } = await setupSpent();
     await spend(ctx, account, food, '10.00', '2026-11-30');
     await spend(ctx, account, food, '20.00', '2026-12-01');
-    await spend(ctx, account, food, '40.00', '2026-12-31');
-    await spend(ctx, account, food, '80.00', '2027-01-01');
+    await spend(ctx, account, food, '40.00', '2026-12-08');
+    await spend(ctx, account, food, '80.00', '2026-12-09');
+    await spend(ctx, account, food, '160.00', '2026-12-31');
+    await spend(ctx, account, food, '320.00', '2027-01-01');
 
     const tile = await spentTile(ctx, 'AZN');
     expect(tile.totalMinor).toBe(6000);
+    // Like the total, a limit's spent counts through today; what is dated later only lowers what is left.
     expect(tile.limits[0]!.spentMinor).toBe(6000);
+    expect(tile.limits[0]!.spentMinor).toBe(tile.totalMinor);
+    expect(tile.limits[0]).toMatchObject({ remainingMinor: 100000 - 6000 - 24000, state: 'ok' });
+  });
+
+  it('keeps a limit under when only a future-dated expense would push it over, as Analytics does', async () => {
+    const { ctx, account, food } = await setupSpent();
+    await spend(ctx, account, food, '40.00', '2026-12-08');
+    await spend(ctx, account, food, '990.00', '2026-12-20');
+
+    const tile = await spentTile(ctx, 'AZN');
+    expect(tile.limits[0]).toMatchObject({ spentMinor: 4000, remainingMinor: -3000, ratio: 0.04, state: 'ok' });
+
+    const analytics = await ctx.agent.get('/api/expenses/analytics?month=2026-12&currency=AZN');
+    expect(analytics.body.categories).toEqual([{ categoryId: food, name: 'Food', spentMinor: 4000, over: false }]);
+  });
+
+  it('converts a future-dated expense into the limit currency at its own date when lowering what is left', async () => {
+    const ctx = await setup();
+    await addRates(ctx, [
+      { date: '2026-12-01', aznPerUnit: 1.7 },
+      { date: '2026-12-15', aznPerUnit: 1.8 },
+    ]);
+    const usd = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '500.00' });
+    const food = await createCategory(ctx, 'Food', 'expense', { limitMinor: 100000, limitCurrency: 'AZN' });
+    await spend(ctx, usd, food, '100.00', '2026-12-16');
+
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ spentMinor: 0, remainingMinor: 100000 - 18000 });
   });
 
   it('adds last month up to the same day, the day itself included, and nothing after it', async () => {
@@ -843,6 +970,23 @@ describe('the spent tile', () => {
     expect(paid.totalMinor).toBe(4000);
   });
 
+  it('counts an unpaid one-off bill of this month against its category limit, and a dropped bill not at all', async () => {
+    const ctx = await setup();
+    const housing = await createCategory(ctx, 'Housing', 'expense', { limitMinor: 20000, limitCurrency: 'AZN' });
+    const rent = await addBill(
+      ctx.agent,
+      billBody(housing, { name: 'Rent', amount: '40.00', currency: 'AZN', schedule: { kind: 'monthly', day: 2 } }),
+    );
+    await ctx.agent
+      .post('/api/expenses/months/2026-12/bills')
+      .send({ name: 'Plumber', amount: '60.00', currency: 'AZN', categoryId: housing, dueDate: '2026-12-20' })
+      .expect(201);
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ unpaidBillsMinor: 10000, remainingMinor: 10000 });
+
+    await ctx.agent.delete(`/api/expenses/months/2026-12/bills/${rent.id}`).expect(204);
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ unpaidBillsMinor: 6000, remainingMinor: 14000 });
+  });
+
   it('counts only this month’s unpaid bills: a bill due in January stays out', async () => {
     const ctx = await setup('2026-12-28');
     const subs = await createCategory(ctx, 'Subscriptions', 'expense', { limitMinor: 10000, limitCurrency: 'AZN' });
@@ -930,5 +1074,46 @@ describe('the spending pace tile', () => {
     expect(aznTile.thisMonth).toEqual([0, 1700, 1700, 2600, 2600, 2600, 2600, 2600]);
     expect(aznTile.lastMonth[29]).toBe(1600 + 800);
     expect(aznTile.projectedMinor).toBe(10075);
+  });
+});
+
+describe('the pace and spent tiles beside Analytics', () => {
+  it('gives the pace and spent tiles the same figures as Analytics for this month', async () => {
+    const ctx = await setup();
+    await addRates(ctx, [
+      { date: '2026-11-01', aznPerUnit: 1.6 },
+      { date: '2026-12-01', aznPerUnit: 1.7 },
+      { date: '2026-12-04', aznPerUnit: 1.8 },
+    ]);
+    const azn = await createAccount(ctx);
+    const usd = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '100.00' });
+    const food = await createCategory(ctx, 'Food', 'expense', { limitMinor: 100000, limitCurrency: 'AZN' });
+    await spend(ctx, azn, food, '16.00', '2026-10-05');
+    await spend(ctx, azn, food, '16.00', '2026-11-03');
+    await spend(ctx, usd, food, '5.00', '2026-11-08');
+    await spend(ctx, usd, food, '7.00', '2026-11-09');
+    await spend(ctx, azn, food, '17.00', '2026-12-02');
+    await spend(ctx, usd, food, '5.00', '2026-12-04');
+    await spend(ctx, azn, food, '99.00', '2026-12-20'); // after today
+
+    for (const currency of ['USD', 'AZN'] as const) {
+      const res = await ctx.agent.get(`/api/expenses/analytics?month=2026-12&currency=${currency}`);
+      expect(res.status).toBe(200);
+      const { pace } = res.body;
+      expect(await paceTile(ctx, currency)).toEqual({
+        month: '2026-12',
+        spentMinor: pace.spentMinor,
+        projectedMinor: pace.projectedMinor,
+        thisMonth: pace.thisMonth,
+        lastMonth: pace.lastMonth,
+      });
+      expect(await spentTile(ctx, currency)).toMatchObject({
+        month: '2026-12',
+        totalMinor: pace.spentMinor,
+        comparedTo: pace.comparedTo,
+        lastMonthToDateMinor: pace.lastMonthToDateMinor,
+      });
+    }
+    expect((await spentTile(ctx, 'AZN')).lastMonthToDateMinor).toBe(1600 + 800);
   });
 });

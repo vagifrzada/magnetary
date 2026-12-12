@@ -83,12 +83,6 @@ export type LimitView = {
   state: LimitState;
 };
 
-export type SpendingView = {
-  months: string[];
-  categories: { categoryId: string; name: string; totals: number[] }[];
-  totals: number[];
-};
-
 export type AnalyticsPace = {
   spentMinor: number;
   /** Running totals, one per day through `asOf`. */

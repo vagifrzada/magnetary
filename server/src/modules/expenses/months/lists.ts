@@ -8,7 +8,7 @@ import {
   type PeriodListStore,
 } from '../../../lists/ensure';
 import type { DbExecutor } from '../../money/public';
-import { toMonthSchedule } from '../bills/service';
+import { toMonthSchedule } from '../bills/schedule';
 import { bills, monthBills } from '../schema';
 
 /** `templateItemId` is the bill's id and `activeFrom` the bill's. */

@@ -13,9 +13,6 @@ export type DayItemPatch = z.infer<typeof DayItemPatch>;
 export const ReorderBody = z.object({ ids: z.array(Uuid) });
 export type ReorderBody = z.infer<typeof ReorderBody>;
 
-export const NoteBody = z.object({ body: z.string().max(5000) });
-export type NoteBody = z.infer<typeof NoteBody>;
-
 export const TemplateName = z.string().trim().min(1).max(60);
 
 export const TemplateCreate = z.strictObject({

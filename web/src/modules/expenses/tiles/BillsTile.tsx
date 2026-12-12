@@ -19,7 +19,7 @@ function BillsTileView({ data, currency, today }: TileProps<BillsTile>) {
   const { next } = data;
   const title = `Monthly bills (${formatMonthName(data.month)})`;
 
-  if (data.total === 0 && next === null) {
+  if (!data.hasBills) {
     return (
       <TileFrame title={title} to="/expenses" tone="blush">
         <p className="mt-2 text-sm">No bills yet. Add the ones you pay every month.</p>
@@ -36,7 +36,9 @@ function BillsTileView({ data, currency, today }: TileProps<BillsTile>) {
         </p>
       )}
       <p className="mt-2 text-sm">
-        {data.dueMinor > 0 ? (
+        {data.total === 0 ? (
+          `Nothing due in ${formatMonthName(data.month)}.`
+        ) : data.paid < data.total ? (
           <>
             <span className="num">{formatMoney(data.dueMinor, currency)}</span> still due.
           </>

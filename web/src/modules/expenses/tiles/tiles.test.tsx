@@ -35,6 +35,7 @@ const bills = (over: Partial<BillsTile> = {}): BillsTile => ({
   month: '2026-12',
   paid: 2,
   total: 5,
+  hasBills: true,
   dueMinor: 11800,
   next: next('Spotify', '2026-12-12'),
   ...over,
@@ -100,11 +101,35 @@ describe('BillsTile', () => {
     expect(tile()).toHaveTextContent(`still due. ${long} next, Sat`);
   });
 
-  it('asks for the first bill when there are none', () => {
-    renderTile(billsTile, bills({ paid: 0, total: 0, dueMinor: 0, next: null }));
+  it('asks for the first bill when none exists at all', () => {
+    renderTile(billsTile, bills({ paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null }));
 
     expect(within(tile()).getByText('No bills yet. Add the ones you pay every month.')).toBeInTheDocument();
     expect(within(tile()).queryByText(/of 0/)).not.toBeInTheDocument();
+    expect(tile()).not.toHaveTextContent('Nothing due');
+  });
+
+  it('says nothing is due this month, not All paid or No bills yet, when bills exist but none fall due', () => {
+    renderTile(billsTile, bills({ paid: 0, total: 0, dueMinor: 0, next: null }));
+
+    expect(tile()).toHaveTextContent('Nothing due in December.');
+    expect(tile()).not.toHaveTextContent('All paid');
+    expect(tile()).not.toHaveTextContent('No bills yet');
+    expect(within(tile()).queryByText(/of 0/)).not.toBeInTheDocument();
+  });
+
+  it('names the next bill after saying nothing is due this month', () => {
+    renderTile(billsTile, bills({ paid: 0, total: 0, dueMinor: 0, next: next('Domain', '2027-01-02') }));
+
+    expect(tile()).toHaveTextContent('Nothing due in December. Domain next, Jan 2');
+    expect(tile()).not.toHaveTextContent('still due');
+  });
+
+  it('still says what is due when a rounded amount comes to nothing', () => {
+    renderTile(billsTile, bills({ paid: 4, total: 5, dueMinor: 0, next: null }));
+
+    expect(tile()).toHaveTextContent('$0.00 still due.');
+    expect(tile()).not.toHaveTextContent('All paid');
   });
 });
 

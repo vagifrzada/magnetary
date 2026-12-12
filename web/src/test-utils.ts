@@ -55,7 +55,7 @@ const emptyTileData = (date: string) =>
     [CHECKLIST_TILES.greeting]: { date, open: 0, total: 0 },
     [CHECKLIST_TILES.today]: { date, items: [] },
     [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
-    [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, dueMinor: 0, next: null },
+    [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null },
     [EXPENSES_TILES.pace]: { month: date.slice(0, 7), spentMinor: 0, projectedMinor: 0, thisMonth: [], lastMonth: [] },
     [EXPENSES_TILES.spent]: {
       month: date.slice(0, 7),

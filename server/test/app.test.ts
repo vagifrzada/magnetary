@@ -50,7 +50,7 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['post', `/api/crypto/wallets/${someId}/refresh`],
   ['put', '/api/crypto/token-modes'],
   ['get', '/api/home?currency=USD'],
-  ['get', '/api/expenses/spending?currency=USD'],
+  ['get', '/api/expenses/analytics?month=2026-12&currency=USD'],
   ['get', '/api/money/networth?currency=USD'],
   ['get', '/api/anything-else'],
 ];
@@ -94,7 +94,7 @@ it('no longer answers /api/days/:date or /api/day-items/:id', async () => {
   }
 });
 
-it('no longer answers /api/bills or /api/spending', async () => {
+it('no longer answers /api/bills, /api/spending or /api/expenses/spending', async () => {
   const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
   for (const [method, path] of [
     ['get', '/api/bills'],
@@ -104,6 +104,7 @@ it('no longer answers /api/bills or /api/spending', async () => {
     ['post', `/api/bills/${someId}/pay`],
     ['delete', `/api/bills/${someId}/pay?month=2026-12`],
     ['get', '/api/spending?currency=USD'],
+    ['get', '/api/expenses/spending?currency=USD&months=12'],
   ] as const) {
     const res = await agent[method](path).send({});
     expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
