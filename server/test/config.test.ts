@@ -19,11 +19,11 @@ describe('loadConfig APP_TZ', () => {
   });
 });
 
-describe('loadConfig BOARD_JOBS', () => {
-  it('turns jobs off only for BOARD_JOBS=off', () => {
+describe('loadConfig MAGNETARY_JOBS', () => {
+  it('turns jobs off only for MAGNETARY_JOBS=off', () => {
     expect(loadConfig(env()).jobsEnabled).toBe(true);
-    expect(loadConfig(env({ BOARD_JOBS: '' })).jobsEnabled).toBe(true);
-    expect(loadConfig(env({ BOARD_JOBS: 'on' })).jobsEnabled).toBe(true);
-    expect(loadConfig(env({ BOARD_JOBS: 'off' })).jobsEnabled).toBe(false);
+    expect(loadConfig(env({ MAGNETARY_JOBS: '' })).jobsEnabled).toBe(true);
+    expect(loadConfig(env({ MAGNETARY_JOBS: 'on' })).jobsEnabled).toBe(true);
+    expect(loadConfig(env({ MAGNETARY_JOBS: 'off' })).jobsEnabled).toBe(false);
   });
 });

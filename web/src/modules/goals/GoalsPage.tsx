@@ -1,6 +1,7 @@
-import { isPeriodKey, nextPeriod, periodKey, previousPeriod, type GoalKind } from '@board/shared';
+import { isPeriodKey, nextPeriod, periodKey, previousPeriod, type GoalKind } from '@magnetary/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
+import { PAGE_TITLE_CLASS, SEGMENTED_CLASS, segmentClass } from '../../components/formControls';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { useToday } from '../../lib/useToday';
 import { formatPeriod, relativePeriod } from './format';
@@ -64,39 +65,32 @@ export function GoalsPage() {
   const relative = relativePeriod(kind, period, today);
 
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Goals</h1>
-      <div
-        role="tablist"
-        aria-label="Goal period"
-        onKeyDown={onKeyDown}
-        className="flex gap-1 rounded-full bg-white p-1"
-      >
-        {TABS.map((tab, index) => {
-          const active = tab.kind === kind;
-          return (
-            <button
-              key={tab.kind}
-              ref={(element) => {
-                tabRefs.current[index] = element;
-              }}
-              type="button"
-              role="tab"
-              id={`${baseId}-${tab.kind}`}
-              aria-selected={active}
-              aria-controls={active ? `${baseId}-panel` : undefined}
-              tabIndex={active ? 0 : -1}
-              onClick={() => select(index)}
-              className={`min-h-11 flex-1 rounded-full px-2 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-                active ? 'bg-ink text-white' : 'text-ink'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${kind}`} className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
+      <h1 className={PAGE_TITLE_CLASS}>Goals</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Goal period" onKeyDown={onKeyDown} className={SEGMENTED_CLASS}>
+          {TABS.map((tab, index) => {
+            const active = tab.kind === kind;
+            return (
+              <button
+                key={tab.kind}
+                ref={(element) => {
+                  tabRefs.current[index] = element;
+                }}
+                type="button"
+                role="tab"
+                id={`${baseId}-${tab.kind}`}
+                aria-selected={active}
+                aria-controls={active ? `${baseId}-panel` : undefined}
+                tabIndex={active ? 0 : -1}
+                onClick={() => select(index)}
+                className={segmentClass(active)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
         <PeriodSwitcher
           previousLabel={`Previous ${kind}`}
           nextLabel={`Next ${kind}`}
@@ -109,6 +103,8 @@ export function GoalsPage() {
             </h2>
           }
         />
+      </div>
+      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${kind}`} className="flex flex-col gap-4">
         <GoalList key={kind + period} kind={kind} period={period} today={today} />
       </div>
     </div>

@@ -1,5 +1,12 @@
 import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from 'motion/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+
+/** How long a finger has to rest on a row before it lifts; moving sooner is a scroll. */
+const HOLD_MS = 250;
+/** How far a finger may wander during the hold, and how far a mouse moves with its button down before it drags. */
+const HOLD_SLOP_PX = 5;
+/** Every trailing button of a row is this wide. */
+const BUTTON_PX = 44;
 
 export type ReorderListProps<T> = {
   items: readonly T[];
@@ -8,12 +15,21 @@ export type ReorderListProps<T> = {
   labelOf(item: T): string;
   /** Saves a new order. The list shows it at once and until this and every other save has settled; the caller reports a failure. */
   onReorder(ids: string[]): Promise<unknown>;
-  /** The row's content; the drag handle sits after it, and the row's own trailing button must be 44 px wide. */
+  /** The row's content. A press held on it lifts the row to drag; its trailing buttons must be 44 px wide each. */
   renderRow(item: T): ReactNode;
+  /** How many 44 px buttons end each row, so the Move buttons sit left of them. Default 1. */
+  trailingButtons?: number;
 };
 
-/** A list whose rows can be dragged by their handle or moved with the Move up and Move down buttons. */
-export function ReorderList<T>({ items, idOf, labelOf, onReorder, renderRow }: ReorderListProps<T>) {
+/** A list whose rows are dragged after a press held on them, or moved with the Move up and Move down buttons. */
+export function ReorderList<T>({
+  items,
+  idOf,
+  labelOf,
+  onReorder,
+  renderRow,
+  trailingButtons = 1,
+}: ReorderListProps<T>) {
   const reduceMotion = useReducedMotion();
   // The order while it is being changed, until the save has settled.
   const [pending, setPending] = useState<string[] | null>(null);
@@ -70,6 +86,7 @@ export function ReorderList<T>({ items, idOf, labelOf, onReorder, renderRow }: R
             onMove={(by) => move(index, by)}
             onDrop={() => pending && save(pending)}
             reduceMotion={reduceMotion ?? false}
+            trailingButtons={trailingButtons}
           >
             {renderRow(item)}
           </ReorderRow>
@@ -87,11 +104,60 @@ type ReorderRowProps = {
   onMove: (by: -1 | 1) => void;
   onDrop: () => void;
   reduceMotion: boolean;
+  trailingButtons: number;
   children: ReactNode;
 };
 
-function ReorderRow({ id, label, canMoveUp, canMoveDown, onMove, onDrop, reduceMotion, children }: ReorderRowProps) {
+function ReorderRow({
+  id,
+  label,
+  canMoveUp,
+  canMoveDown,
+  onMove,
+  onDrop,
+  reduceMotion,
+  trailingButtons,
+  children,
+}: ReorderRowProps) {
   const controls = useDragControls();
+  const press = useRef<{ event: PointerEvent<HTMLLIElement>; timer: number | null } | null>(null);
+  // Set once the row has lifted, so the click that ends the press does not also tick or open what is under it.
+  const lifted = useRef(false);
+  const [dragging, setDragging] = useState(false);
+
+  const endPress = () => {
+    if (press.current?.timer != null) window.clearTimeout(press.current.timer);
+    press.current = null;
+  };
+  useEffect(() => endPress, []);
+
+  function lift(event: PointerEvent<HTMLLIElement>) {
+    endPress();
+    lifted.current = true;
+    setDragging(true);
+    controls.start(event);
+  }
+
+  /**
+   * A mouse drags as soon as it moves a few pixels with its button down, and a click that stays put stays a click. A
+   * finger has to rest on the row first, so a swipe still scrolls the page.
+   */
+  function pointerDown(event: PointerEvent<HTMLLIElement>) {
+    if (event.button !== 0 || (event.target as HTMLElement).closest('input, textarea, [data-no-drag]')) return;
+    endPress();
+    lifted.current = false;
+    const touch = event.pointerType === 'touch';
+    press.current = { event, timer: touch ? window.setTimeout(() => lift(event), HOLD_MS) : null };
+  }
+
+  function pointerMove(event: PointerEvent<HTMLLIElement>) {
+    const start = press.current;
+    if (!start) return;
+    const moved = Math.hypot(event.clientX - start.event.clientX, event.clientY - start.event.clientY);
+    if (moved <= HOLD_SLOP_PX) return;
+    if (start.timer === null) lift(start.event);
+    else endPress();
+  }
 
   return (
     <Reorder.Item
@@ -99,44 +165,48 @@ function ReorderRow({ id, label, canMoveUp, canMoveDown, onMove, onDrop, reduceM
       value={id}
       dragListener={false}
       dragControls={controls}
-      onDragEnd={onDrop}
+      onPointerDown={pointerDown}
+      onPointerMove={pointerMove}
+      onPointerUp={endPress}
+      onPointerCancel={endPress}
+      onClickCapture={(event) => {
+        if (!lifted.current) return;
+        lifted.current = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+      onContextMenu={(event) => dragging && event.preventDefault()}
+      onDragEnd={() => {
+        setDragging(false);
+        onDrop();
+      }}
+      onPointerUpCapture={() => setDragging(false)}
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#FFFFFF' }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-      className="relative flex items-center rounded-xl"
+      className={`relative rounded-xl select-none ${
+        dragging ? 'z-10 cursor-grabbing shadow-[0_8px_24px_rgba(20,30,40,0.14)]' : ''
+      }`}
     >
-      <div className="min-w-0 flex-1">{children}</div>
+      {children}
       {/*
-        The Move buttons are for the keyboard and screen readers; a finger or a mouse drags the handle.
+        The Move buttons are for the keyboard and screen readers; a finger or a mouse holds the row and drags it.
         Until focus reaches them they are visually hidden but still read, and nothing invisible sits
         over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath. Shown,
-        they sit left of the row's own 44 px button and the drag handle (44 px), not over them, level with the
+        they sit left of the row's own 44 px buttons, not over them, level with the
         row's first 44 px line so a tall row's second line (a goal's progress) is not covered.
       */}
       <div
         role="group"
         aria-label={label}
-        className="absolute top-5.5 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
+        style={{ right: trailingButtons * BUTTON_PX + 4 }}
+        className="absolute top-5.5 flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
       >
         <MoveButton label="Move up" direction="up" disabled={!canMoveUp} onClick={() => onMove(-1)} />
         <MoveButton label="Move down" direction="down" disabled={!canMoveDown} onClick={() => onMove(1)} />
       </div>
-      <span
-        aria-hidden="true"
-        onPointerDown={(event) => controls.start(event)}
-        className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-teal/60 active:cursor-grabbing"
-      >
-        <svg viewBox="0 0 20 20" className="size-5" fill="currentColor">
-          {[5, 10, 15].map((y) => (
-            <g key={y}>
-              <circle cx={7.5} cy={y} r={1.4} />
-              <circle cx={12.5} cy={y} r={1.4} />
-            </g>
-          ))}
-        </svg>
-      </span>
     </Reorder.Item>
   );
 }

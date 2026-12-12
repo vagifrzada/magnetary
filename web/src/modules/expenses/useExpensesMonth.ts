@@ -1,4 +1,4 @@
-import { isPeriodKey, monthOf, periodState, type PeriodState } from '@board/shared';
+import { isPeriodKey, monthOf, periodState, type PeriodState } from '@magnetary/shared';
 import { useSearchParams } from 'react-router';
 import { useToday } from '../../lib/useToday';
 

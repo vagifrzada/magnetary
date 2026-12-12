@@ -1,4 +1,4 @@
-import type { Chain, WalletFamily } from '@board/shared';
+import type { Chain, WalletFamily } from '@magnetary/shared';
 import { accounts, walletChains, walletTokens, wallets } from '../src/db/schema';
 import type { Db } from '../src/db/client';
 

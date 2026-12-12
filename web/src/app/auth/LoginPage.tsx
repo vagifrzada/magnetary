@@ -38,7 +38,7 @@ export function LoginPage() {
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-mist px-6 py-10 text-ink">
       <form onSubmit={submit} noValidate className="mx-auto w-full max-w-sm">
-        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em]">Board</h1>
+        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em]">Magnetary</h1>
         <div className="mt-6 rounded-[26px] bg-white p-3.5">
           <label htmlFor="password" className="block text-sm font-medium">
             Password

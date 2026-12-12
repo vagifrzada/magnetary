@@ -1,6 +1,6 @@
-# Board
+# Magnetary
 
-A private board for money and days, made for a phone. It answers four questions: how much do I have,
+A private, desktop-first app for money, days and goals. It answers four questions: how much do I have,
 where does it go, how much can I still spend this month, and what am I doing today. It has five places in the
 bottom bar:
 
@@ -29,6 +29,16 @@ PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion). E
 checklist, expenses, crypto, goals, home) with its own folder in all three, and a new module is added to the registry in
 `server/src/modules/index.ts` and `web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
 
+## Run it in Docker
+
+The whole app (Postgres, the API and the web app) runs from one `docker-compose.yml`. Copy `.env.example` to `.env`,
+put a password hash in it (see below), then:
+
+```sh
+npm run up       # builds and starts everything; open http://localhost:8080
+npm run down     # stops it; the data stays in the pgdata volume
+```
+
 ## Run it locally
 
 You need Node.js 22 or newer and Docker.
@@ -41,7 +51,7 @@ npm run hash-password -w server -- 'your password'
 ```
 
 Put the printed hash into `.env` in single quotes, so its `$` signs stay as they are:
-`BOARD_PASSWORD_HASH='$2b$12$...'`. Then:
+`MAGNETARY_PASSWORD_HASH='$2b$12$...'`. Then:
 
 ```sh
 npm run db:migrate -w server
@@ -57,38 +67,34 @@ browser's device toolbar.
 All settings live in `.env` (see `.env.example`). Variables already set in the shell win over the
 file.
 
-| Variable | What it does |
-| --- | --- |
-| `DATABASE_URL` | The app's database. |
-| `TEST_DATABASE_URL` | The database the server tests use. |
-| `E2E_DATABASE_URL` | The database `npm run e2e` empties and fills. Default `board_test_e2e` on localhost. |
-| `BOARD_PASSWORD_HASH` | The bcrypt hash of your login password. |
-| `APP_TZ` | The time zone that decides what "today" is. Default `Asia/Baku`. |
-| `PORT` | The API port. Default `4000`. |
-| `COOKIE_SECURE` | `true` behind HTTPS, `false` on localhost. |
-| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15), the net worth snapshot (23:55), filling today's checklist from its templates (just after midnight) and the new month's bills list (the 1st), the wallet sync (every six hours) and the crypto price refresh (hourly). The end-to-end run uses it so it never calls out to the internet on its own. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
-| `HELIUS_API_KEY` | Syncs Solana wallets. Optional: without it Solana wallets show an error and nothing else is affected. |
-| `ALCHEMY_API_KEY` | Syncs Ethereum wallets. Optional, the same way. |
-| `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE`, `LLAMA_URL` | Base URLs of the three services, for tests only. The defaults are the real ones. |
+| Variable                            | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `DATABASE_URL`                      | The app's database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `TEST_DATABASE_URL`                 | The database the server tests use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `E2E_DATABASE_URL`                  | The database `npm run e2e` empties and fills. Default `magnetary_test_e2e` on localhost.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `MAGNETARY_PASSWORD_HASH`           | The bcrypt hash of your login password.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `APP_TZ`                            | The time zone that decides what "today" is. Default `Asia/Baku`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `PORT`                              | The API port. Default `4000`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `COOKIE_SECURE`                     | `true` behind HTTPS, `false` on localhost.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `MAGNETARY_JOBS`                    | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15), the net worth snapshot (23:55), filling today's checklist from its templates (just after midnight) and the new month's bills list (the 1st), the wallet sync (every six hours) and the crypto price refresh (hourly). The end-to-end run uses it so it never calls out to the internet on its own. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
+| `ALCHEMY_API_KEY`                   | Syncs Solana and Ethereum wallets. Optional: without it wallets show an error and nothing else is affected.                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ALCHEMY_URL_TEMPLATE`, `LLAMA_URL` | Base URLs of the two services, for tests only. The defaults are the real ones.                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ### Crypto wallets
 
 The Crypto section follows public addresses, read-only. The app never asks for, takes or stores a private key or a
 seed phrase, and it refuses text that looks like one.
 
-Two free keys are needed, one for each family of chains:
-
-1. Helius (Solana): sign up at helius.dev, create a project and copy its API key.
-2. Alchemy (Ethereum): sign up at alchemy.com, create an app on Ethereum Mainnet and copy its API key.
-
-Put them in `.env`; the lines are already in `.env.example`:
+One free key covers both chains: sign up at alchemy.com, create an app, turn on Ethereum Mainnet and Solana Mainnet
+under its networks, and copy its API key into `.env` (the line is already in `.env.example`):
 
 ```
-HELIUS_API_KEY=...
 ALCHEMY_API_KEY=...
 ```
 
-The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Adding another Ethereum-style chain
+The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Solana token names come from
+DefiLlama too, so a token it has no price for shows by its shortened address, and Solana tokens have no icons (SOL keeps
+its own). Alchemy's Solana DAS calls, which carry names and icons, answered 503 when this was built. Adding another Ethereum-style chain
 later means adding it to `EVM_CHAINS` in `shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
 `ALCHEMY_SLUG` in `server/src/modules/crypto/evm.ts` and to the price prefixes in `server/src/modules/crypto/prices.ts`;
 giving the add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
@@ -106,8 +112,8 @@ the USD value of the tokens that left, priced when they left. ROI in dollars is 
 ROI in percent is that divided by `in` (empty when `in` is 0). Gas is not counted as money out, because it already
 lowers the balance. A transfer between two wallets on the board counts as out of one and in to the other, so moving
 money between your own wallets leaves each ROI as it was. Tokens you hid and transfers with no price at the time are
-left out. Helius has no Solana token-owner data before about December 2022, so ROI for a wallet older than that can read
-high.
+left out. Solana token-owner history may not reach back before about December 2022 (Helius had that limit; Alchemy's
+reach is unchecked), so ROI for a wallet older than that can read high.
 
 #### The probe script
 
@@ -117,19 +123,18 @@ npm run crypto:probe -w server -- ethereum <address> --record /tmp/eth
 ```
 
 It uses the keys in `.env`, reads the holdings and up to three pages of history of that one address, and prints them
-with USD values. It never writes to the database. For Solana it also says whether Helius returned the native balance
-with the token list, whether `getTransactionsForAddress` answers on your plan, and whether it accepted
-`maxSupportedTransactionVersion: 0`. A refusal is printed as a message, not a stack trace.
+with USD values. It never writes to the database. For Solana it also says whether `getTransactionsForAddress` answers on
+your plan, and whether it accepted `maxSupportedTransactionVersion: 0`. A refusal is printed as a message, not a stack trace.
 
 With `--record <dir>` it writes every raw response to `<dir>/<n>-<method>.json`, with the keys removed. To turn a
 recording into a test fixture, copy the file into `server/test/fixtures/crypto/` under the name the test reads (for
-example `1-searchAssets.json` becomes `helius-search-assets.json`), and check that the address and amounts in it are
+example `2-getTokenAccountsByOwner.json` becomes `solana-token-accounts.json`), and check that the address and amounts in it are
 ones you are happy to commit.
 
 ### Passwords and sessions
 
 A login lasts 90 days. Changing the password ends every session: put the new hash in
-`BOARD_PASSWORD_HASH`, restart the server, and everybody (including you) logs in again with the new
+`MAGNETARY_PASSWORD_HASH`, restart the server, and everybody (including you) logs in again with the new
 password. Each session remembers a short fingerprint of the hash it was made under, and the server
 rejects a session whose fingerprint no longer matches. The next login deletes those old sessions, so
 putting an old hash back does not bring them to life.
@@ -158,20 +163,20 @@ npx playwright install chromium webkit   # once
 npm run e2e
 ```
 
-`npm run e2e` resets its own database (`board_test_e2e`, created if missing), stores fixed exchange
+`npm run e2e` resets its own database (`magnetary_test_e2e`, created if missing), stores fixed exchange
 rates for today, builds the web app and starts it on port 5273 with the API on port 4100 and
-`BOARD_JOBS=off`. It then runs the specs in `web/e2e/` on an iPhone 13 screen three times: Chromium,
+`MAGNETARY_JOBS=off`. It then runs the specs in `web/e2e/` on an iPhone 13 screen three times: Chromium,
 Chromium with reduced motion, and WebKit. The servers stop when the run ends.
 
 The crypto wallets sync against a third server on port 4200, `server/scripts/crypto-stub.ts`, which answers
-for Helius, Alchemy and DefiLlama from the recorded fixtures in `server/test/fixtures/crypto/`. The API
+for Alchemy (Solana and Ethereum) and DefiLlama from the recorded fixtures in `server/test/fixtures/crypto/`. The API
 runs with dummy keys and the stub's URLs, which win over anything in `.env`, so the run never calls a
 live provider or uses a real key. A request the stub has no fixture for is a 404 that names it.
 
 The reset script empties every table, so it refuses any database whose name does not start with
-`board_test` or whose host is not `localhost` or `127.0.0.1`. The run reads `E2E_DATABASE_URL` and never
+`magnetary_test` or whose host is not `localhost` or `127.0.0.1`. The run reads `E2E_DATABASE_URL` and never
 `TEST_DATABASE_URL`, so the server tests' database stays untouched. To use another database, set it, for
-example `E2E_DATABASE_URL=postgres://board:board@localhost:5433/board_test_mine npm run e2e`.
+example `E2E_DATABASE_URL=postgres://magnetary:magnetary@localhost:5433/magnetary_test_mine npm run e2e`.
 
 The run logs in with a test-only password. It saves a screenshot of every step to
 `web/e2e/screenshots/<project>/`, which git ignores. Every screen is also checked for what breaks on a phone: nothing

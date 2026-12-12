@@ -14,7 +14,7 @@ import {
   type SpentTile,
   type TileResult,
   type TodayTile,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';

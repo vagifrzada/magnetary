@@ -1,4 +1,4 @@
-import type { DayItemView } from '@board/shared';
+import type { DayItemView, SubItemView } from '@magnetary/shared';
 
 export type DayItem = {
   id: string;
@@ -8,6 +8,7 @@ export type DayItem = {
   position: number;
   /** The template item the row was copied from; null for a one-off to-do. */
   templateItemId: string | null;
+  subItems?: SubItemView[];
 };
 
 /**
@@ -40,5 +41,6 @@ export function dayView(items: DayItem[], date: string, today: string): DayItemV
     carriedFrom: item.createdFor === date ? null : item.createdFor,
     templateItemId: item.templateItemId,
     preview: false,
+    ...(item.subItems?.length ? { subItems: item.subItems } : {}),
   }));
 }

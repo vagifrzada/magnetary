@@ -1,4 +1,4 @@
-import { LoginBody } from '@board/shared';
+import { LoginBody } from '@magnetary/shared';
 import { type CookieOptions, Router } from 'express';
 import type { AppDeps } from '../app';
 import { HttpError } from '../errors';

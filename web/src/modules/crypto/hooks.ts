@@ -3,10 +3,11 @@ import type {
   TokenModePut,
   WalletCreate,
   WalletDetailView,
+  WalletInsightsView,
   WalletPatch,
   WalletsView,
   WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api } from '../../lib/api';
@@ -73,6 +74,31 @@ export function useWallet(id: string) {
     refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
   });
   useReloadHomeWhenSyncDone(query.data && isSyncing(query.data.wallet), client);
+  return query;
+}
+
+export type WalletInsights = WalletInsightsView & { currency: DisplayCurrency };
+
+/**
+ * One wallet's results by token, worth over time, money by month and latest transfers, in the selected currency. It is
+ * asked again once a sync of the wallet ends, since that brings new transfers.
+ */
+export function useWalletInsights(id: string, syncing: boolean) {
+  const { currency } = useCurrency();
+  const query = useQuery({
+    queryKey: [...queryKeys.wallet(id), 'insights', currency],
+    queryFn: async (): Promise<WalletInsights> => ({
+      currency,
+      ...(await api<WalletInsightsView>(`/api/crypto/wallets/${id}/insights?currency=${currency}`)),
+    }),
+    placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
+  });
+  const wasSyncing = useRef(syncing);
+  const { refetch } = query;
+  useEffect(() => {
+    if (wasSyncing.current && !syncing) void refetch();
+    wasSyncing.current = syncing;
+  }, [syncing, refetch]);
   return query;
 }
 

@@ -61,14 +61,14 @@ export function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
   );
 }
 
-/** A way back up one level: a link of 44 px height with a chevron, for the top of a page. */
+/** A way back up one level, at the top left of a page: a white pill of 44 px height with a chevron and where it goes. */
 export function BackLink({ to, children }: { to: string; children: string }) {
   return (
     <Link
       to={to}
-      className="-ml-1 inline-flex min-h-11 items-center gap-1 self-start rounded-full pr-3 pl-1 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+      className="inline-flex min-h-11 items-center gap-1.5 self-start rounded-full bg-white pr-4 pl-3 text-sm font-semibold text-ink ring-1 ring-ink/10 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track"
     >
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4 text-teal">
         <path
           d="m12 4-6 6 6 6"
           fill="none"
@@ -80,5 +80,27 @@ export function BackLink({ to, children }: { to: string; children: string }) {
       </svg>
       {children}
     </Link>
+  );
+}
+
+/** Cards three to a row on a desktop, two on a tablet, one on a phone. */
+export const CARD_GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
+
+/** The empty card at the end of a grid of cards that adds another: a dashed outline the shape of the cards beside it. */
+export function AddCard({ onClick, children }: { onClick: () => void; children: string }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex h-full min-h-[120px] w-full sm:min-h-[196px] flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-dashed border-ink/18 text-base font-semibold text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track"
+    >
+      <span
+        aria-hidden="true"
+        className="grid size-10 place-items-center rounded-full bg-white text-2xl leading-none text-teal"
+      >
+        +
+      </span>
+      {children}
+    </button>
   );
 }

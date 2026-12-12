@@ -1,5 +1,5 @@
-import type { Chain } from '@board/shared';
-import { NATIVE_TOKEN } from '@board/shared';
+import type { Chain } from '@magnetary/shared';
+import { NATIVE_TOKEN } from '@magnetary/shared';
 import { fetchJson, type Limiter } from './http';
 
 /** DefiLlama's name for each chain in a coin id. */
@@ -109,5 +109,34 @@ export function createPriceClient(fetchImpl: typeof fetch, baseUrl: string, limi
       }
       return prices;
     },
+  };
+}
+
+/**
+ * Looks up token symbols for Solana mints in DefiLlama's current prices (each quote carries the coin's symbol, in any case, so it is upper-cased), so a
+ * Solana wallet needs no second provider for names. A mint DefiLlama doesn't know is left out.
+ */
+export function createSolanaSymbols(fetchImpl: typeof fetch, baseUrl: string, limiter: Limiter) {
+  return async (mints: string[]): Promise<Map<string, string>> => {
+    const symbols = new Map<string, string>();
+    const unique = [...new Set(mints)];
+    for (let start = 0; start < unique.length; start += CURRENT_CHUNK) {
+      const chunk = unique.slice(start, start + CURRENT_CHUNK);
+      const ids = chunk.map((mint) => priceId('solana', mint));
+      const { coins = {} } = (await fetchJson(
+        fetchImpl,
+        `${baseUrl}/prices/current/${ids.join(',')}`,
+        {},
+        { limiter },
+      )) as {
+        coins?: Record<string, { symbol?: unknown } | undefined>;
+      };
+      chunk.forEach((mint, index) => {
+        const symbol = coins[ids[index]!]?.symbol;
+        if (typeof symbol === 'string' && symbol.length > 0 && symbol.length <= 32 && !symbol.includes('\u0000'))
+          symbols.set(mint, symbol.toUpperCase());
+      });
+    }
+    return symbols;
   };
 }

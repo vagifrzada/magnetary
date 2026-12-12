@@ -64,6 +64,34 @@
       "when": 1797024909001,
       "tag": "0008_expenses_month_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797099300341,
+      "tag": "0009_crypto_token_logos",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797101455034,
+      "tag": "0010_checklist_no_repeat",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797101971643,
+      "tag": "0011_checklist_sub_items",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797106112958,
+      "tag": "0012_crypto_day_prices",
+      "breakpoints": true
     }
   ]
 }

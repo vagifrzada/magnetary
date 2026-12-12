@@ -1,4 +1,4 @@
-import type { Currency } from '@board/shared';
+import type { Currency } from '@magnetary/shared';
 
 /** AZN per 1 unit of `code`, as CBAR published it on `date` or the closest earlier bulletin. */
 export async function fetchValyutaRate(

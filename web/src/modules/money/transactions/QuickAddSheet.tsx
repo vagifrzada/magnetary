@@ -4,7 +4,7 @@ import {
   type Currency,
   type TransactionCreate,
   type WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '../../../components/BottomSheet';

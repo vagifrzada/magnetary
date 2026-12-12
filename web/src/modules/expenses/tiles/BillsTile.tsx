@@ -1,4 +1,4 @@
-import { EXPENSES_TILES, formatMoney, type BillsTile } from '@board/shared';
+import { EXPENSES_TILES, formatMoney, type BillsTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay, formatMonthName, formatWeekday } from '../../../lib/format';
 import { defineTile, type TileProps } from '../../types';

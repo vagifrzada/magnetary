@@ -1,4 +1,4 @@
-import { EXPENSES_TILES, formatMoney, lastDayOfMonth, sameDayLastMonth, type PaceTile } from '@board/shared';
+import { EXPENSES_TILES, formatMoney, lastDayOfMonth, sameDayLastMonth, type PaceTile } from '@magnetary/shared';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay } from '../../../lib/format';

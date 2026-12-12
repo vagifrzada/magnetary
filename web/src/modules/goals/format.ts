@@ -6,7 +6,7 @@ import {
   previousPeriod,
   type GoalKind,
   type GoalView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { formatDay, formatMonthYear } from '../../lib/format';
 
 /** '2500.00' → '2,500', '1240.50' → '1,240.50': a whole number shows no decimals, any other shows two. */

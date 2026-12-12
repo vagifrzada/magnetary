@@ -2,17 +2,20 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createLimiter, type Limiter } from '../src/modules/crypto/http';
-import { createSolanaProvider, heliusParse, solanaLedger } from '../src/modules/crypto/solana';
+import { createSolanaProvider, solanaLedger, solanaParse } from '../src/modules/crypto/solana';
 import { MissingKeyError, ProviderError } from '../src/modules/crypto/types';
 
 const WALLET = '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM';
 const USDC = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
 const JITOSOL = 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn';
-const KEY = 'SECRET-helius-key';
-const RPC_URL = 'https://helius.test';
+const BONK = 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263';
+const KEY = 'SECRET-alchemy-key';
+const RPC_URL = 'https://solana-mainnet.alchemy.test/v2';
+const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const TOKEN_2022_PROGRAM = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 
 const recorded = (name: string) => readFileSync(join(__dirname, 'fixtures/crypto', name), 'utf8');
-const fixture = (name: string) => heliusParse(recorded(name)) as any;
+const fixture = (name: string) => solanaParse(recorded(name)) as any;
 const txOf = (page: string, signature: string) =>
   fixture(page).result.data.find((tx: any) => tx.transaction.signatures[0] === signature);
 
@@ -40,13 +43,16 @@ const countingLimiter = () => {
 
 const providerFor = (
   fetchImpl: typeof fetch,
-  extra: Partial<{ apiKey: string | null; dasLimiter: Limiter; rpcLimiter: Limiter }> = {},
+  extra: Partial<{
+    apiKey: string | null;
+    rpcLimiter: Limiter;
+    symbols: (mints: string[]) => Promise<Map<string, string>>;
+  }> = {},
 ) =>
   createSolanaProvider({
     fetchImpl,
     rpcUrl: RPC_URL,
     apiKey: KEY,
-    dasLimiter: createLimiter(0),
     rpcLimiter: createLimiter(0),
     ...extra,
   });
@@ -58,19 +64,33 @@ const failure = (call: Promise<unknown>) =>
     (e: unknown) => e as Error,
   );
 
-const assetsReply = (items: unknown[], nativeBalance?: unknown) => ({
-  jsonrpc: '2.0',
-  id: 1,
-  result: { total: items.length, limit: 1000, page: 1, items, ...(nativeBalance ? { nativeBalance } : {}) },
-});
+const balanceReply = (lamports: number | string) =>
+  `{"jsonrpc":"2.0","id":1,"result":{"context":{"slot":1},"value":${lamports}}}`;
 
-describe('heliusParse', () => {
+/** A token account as `getTokenAccountsByOwner` returns it in `jsonParsed`. */
+const tokenAccount = (mint: string, amount: string, decimals: number) => ({
+  pubkey: `account-${mint}-${amount}`,
+  account: { data: { parsed: { info: { mint, tokenAmount: { amount, decimals } }, type: 'account' } } },
+});
+const accountsReply = (value: unknown) => ({ jsonrpc: '2.0', id: 1, result: { context: { slot: 1 }, value } });
+
+/** Answers getBalance with `lamports`, the SPL Token program with `tokens` and Token-2022 with `tokens2022`. */
+const walletServer = (lamports: number | string, tokens: unknown, tokens2022: unknown = accountsReply([])) =>
+  serverFor(({ body }) =>
+    body.method === 'getBalance'
+      ? balanceReply(lamports)
+      : body.params[1].programId === TOKEN_PROGRAM
+        ? tokens
+        : tokens2022,
+  );
+
+describe('solanaParse', () => {
   it('keeps every digit of balance, lamports, value and the balance arrays', () => {
     const text =
       '{"balance":9007199254740993,"nested":{"lamports":18014398509481985},"value":9007199254740995,' +
       '"preBalances":[9007199254740993,5],"postBalances":[7]}';
     expect(JSON.parse(text).balance).toBe(9007199254740992);
-    expect(heliusParse(text)).toEqual({
+    expect(solanaParse(text)).toEqual({
       balance: '9007199254740993',
       nested: { lamports: '18014398509481985' },
       value: '9007199254740995',
@@ -79,121 +99,116 @@ describe('heliusParse', () => {
     });
   });
 
-  it('leaves decimals, other numbers and strings alone', () => {
-    const text = '{"price_per_token":56.47943,"fee":5000,"note":"balance: 12","decimals":9}';
-    expect(heliusParse(text)).toEqual({ price_per_token: 56.47943, fee: 5000, note: 'balance: 12', decimals: 9 });
+  it('leaves decimals, other numbers, strings and a value that is a list alone', () => {
+    const text = '{"price_per_token":56.47943,"fee":5000,"note":"balance: 12","decimals":9,"value":[1]}';
+    expect(solanaParse(text)).toEqual({
+      price_per_token: 56.47943,
+      fee: 5000,
+      note: 'balance: 12',
+      decimals: 9,
+      value: [1],
+    });
   });
 });
 
 describe('holdings', () => {
-  it('lists SOL and the SPL tokens with every digit of a balance above 2^53', async () => {
-    const { fetchImpl, calls } = serverFor(() => recorded('helius-search-assets.json'));
-    const holdings = await providerFor(fetchImpl).holdings(WALLET, 'solana');
+  it('lists SOL and the tokens of both token programs with every digit of a balance above 2^53', async () => {
+    const { fetchImpl, calls } = serverFor(({ body }) =>
+      body.method === 'getBalance'
+        ? recorded('solana-balance.json')
+        : body.params[1].programId === TOKEN_PROGRAM
+          ? recorded('solana-token-accounts.json')
+          : accountsReply([tokenAccount('mint2022', '42', 2)]),
+    );
+    const symbols = vi.fn(async () => new Map([[USDC, 'USDC']]));
+    const holdings = await providerFor(fetchImpl, { symbols }).holdings(WALLET, 'solana');
     expect(holdings).toEqual([
       { token: 'native', symbol: 'SOL', name: 'Solana', decimals: 9, amountRaw: '1500000000' },
-      { token: JITOSOL, symbol: 'JitoSOL', name: 'Jito Staked SOL', decimals: 9, amountRaw: '9007199254740993' },
-      { token: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, amountRaw: '1234567' },
+      { token: JITOSOL, symbol: '', name: '', decimals: 9, amountRaw: '9007199254740993' },
+      { token: USDC, symbol: 'USDC', name: '', decimals: 6, amountRaw: '1234567' },
+      { token: 'mint2022', symbol: '', name: '', decimals: 2, amountRaw: '42' },
     ]);
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.url).toBe(`${RPC_URL}/?api-key=${KEY}`);
+    // The empty BONK account is left out, so its name is never looked up.
+    expect(symbols).toHaveBeenCalledWith([JITOSOL, USDC, 'mint2022']);
+    expect(calls.map((call) => call.url)).toEqual(Array(3).fill(`${RPC_URL}/${KEY}`));
     expect(calls[0]!.init.method).toBe('POST');
-    expect(calls[0]!.body).toEqual({
-      jsonrpc: '2.0',
-      id: 1,
-      method: 'searchAssets',
-      params: {
-        ownerAddress: WALLET,
-        tokenType: 'fungible',
-        page: 1,
-        limit: 1000,
-        options: { showNativeBalance: true },
+    expect(calls.map((call) => call.body)).toEqual([
+      { jsonrpc: '2.0', id: 1, method: 'getBalance', params: [WALLET] },
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'getTokenAccountsByOwner',
+        params: [WALLET, { programId: TOKEN_PROGRAM }, { encoding: 'jsonParsed' }],
       },
-    });
-  });
-
-  it('asks for the next page while a page comes back full', async () => {
-    const item = (n: number) => ({
-      id: `mint${n}`,
-      content: { metadata: { name: `Token ${n}`, symbol: `T${n}` } },
-      token_info: { balance: 1, decimals: 0 },
-    });
-    const { fetchImpl, calls } = serverFor(({ body }) =>
-      body.params.page === 1
-        ? assetsReply(
-            Array.from({ length: 1000 }, (_, n) => item(n)),
-            { lamports: 0 },
-          )
-        : assetsReply([item(1000)]),
-    );
-    const holdings = await providerFor(fetchImpl).holdings(WALLET, 'solana');
-    expect(calls.map((call) => call.body.params.page)).toEqual([1, 2]);
-    expect(holdings).toHaveLength(1001);
-    expect(holdings.at(-1)).toMatchObject({ token: 'mint1000', symbol: 'T1000', name: 'Token 1000' });
-  });
-
-  it('leaves SOL out when the native balance is zero', async () => {
-    const { fetchImpl } = serverFor(() => assetsReply([], { lamports: 0 }));
-    expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([]);
-  });
-
-  it('skips an asset it cannot read and keeps the rest', async () => {
-    const good = {
-      id: 'good',
-      content: { metadata: { symbol: 'GOOD', name: 'Good' } },
-      token_info: { balance: 5, decimals: 2 },
-    };
-    const items = [
-      { id: 'noInfo', content: { metadata: { symbol: 'NOINFO' } } },
-      { id: 'nullInfo', token_info: null },
-      { id: 'noBalance', token_info: { decimals: 6 } },
-      { id: 'fractionBalance', token_info: { balance: 1.5, decimals: 6 } },
-      { id: 'textBalance', token_info: { balance: 'lots', decimals: 6 } },
-      { id: 'noDecimals', token_info: { balance: 10 } },
-      { id: 'negativeDecimals', token_info: { balance: 10, decimals: -1 } },
-      { id: 'hugeDecimals', token_info: { balance: 10, decimals: 4000 } },
-      { token_info: { balance: 10, decimals: 6 } },
-      null,
-      good,
-    ];
-    const { fetchImpl } = serverFor(() => assetsReply(items, { lamports: 0 }));
-    expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([
-      { token: 'good', symbol: 'GOOD', name: 'Good', decimals: 2, amountRaw: '5' },
+      {
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'getTokenAccountsByOwner',
+        params: [WALLET, { programId: TOKEN_2022_PROGRAM }, { encoding: 'jsonParsed' }],
+      },
     ]);
   });
 
-  it('turns a reply with no items into a ProviderError', async () => {
-    const { fetchImpl } = serverFor(() => ({
-      jsonrpc: '2.0',
-      id: 1,
-      result: { total: 0, nativeBalance: { lamports: 1 } },
-    }));
+  it('adds up one mint held in several token accounts', async () => {
+    const { fetchImpl } = walletServer(
+      0,
+      accountsReply([tokenAccount(USDC, '9007199254740993', 6), tokenAccount(USDC, '7', 6)]),
+    );
+    expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([
+      { token: USDC, symbol: '', name: '', decimals: 6, amountRaw: '9007199254741000' },
+    ]);
+  });
+
+  it('leaves SOL out when the balance is zero, and asks for no names when there are no tokens', async () => {
+    const { fetchImpl } = walletServer(0, accountsReply([tokenAccount(BONK, '0', 5)]));
+    const symbols = vi.fn(async () => new Map<string, string>());
+    expect(await providerFor(fetchImpl, { symbols }).holdings(WALLET, 'solana')).toEqual([]);
+    expect(symbols).not.toHaveBeenCalled();
+  });
+
+  it('skips a token account it cannot read and keeps the rest', async () => {
+    const info = (tokenAmount: unknown, mint: unknown = 'bad') => ({
+      account: { data: { parsed: { info: { mint, tokenAmount } } } },
+    });
+    const value = [
+      null,
+      {},
+      { account: { data: 'base64stuff' } },
+      info({ amount: '10', decimals: 6 }, 7),
+      info({ decimals: 6 }),
+      info({ amount: 10, decimals: 6 }),
+      info({ amount: '1.5', decimals: 6 }),
+      info({ amount: 'lots', decimals: 6 }),
+      info({ amount: '10' }),
+      info({ amount: '10', decimals: -1 }),
+      info({ amount: '10', decimals: 4000 }),
+      tokenAccount('good', '5', 2),
+    ];
+    const { fetchImpl } = walletServer(0, accountsReply(value));
+    expect(await providerFor(fetchImpl).holdings(WALLET, 'solana')).toEqual([
+      { token: 'good', symbol: '', name: '', decimals: 2, amountRaw: '5' },
+    ]);
+  });
+
+  it('turns a token reply with no list of accounts into a ProviderError', async () => {
+    const { fetchImpl } = walletServer(1, { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 } } });
     const error = await failure(providerFor(fetchImpl).holdings(WALLET, 'solana'));
     expect(error).toBeInstanceOf(ProviderError);
     expect(error.message).not.toContain(KEY);
   });
 
   it('turns a getBalance reply with no usable value into a ProviderError', async () => {
-    const { fetchImpl } = serverFor(({ body }) =>
-      body.method === 'searchAssets' ? assetsReply([]) : { jsonrpc: '2.0', id: 1, result: { context: { slot: 1 } } },
-    );
+    const { fetchImpl } = serverFor(() => ({ jsonrpc: '2.0', id: 1, result: { context: { slot: 1 } } }));
     expect(await failure(providerFor(fetchImpl).holdings(WALLET, 'solana'))).toBeInstanceOf(ProviderError);
   });
 
-  it('asks getBalance for SOL when the reply carries no native balance, keeping every digit', async () => {
-    const { fetchImpl, calls } = serverFor(({ body }) =>
-      body.method === 'searchAssets'
-        ? assetsReply([])
-        : '{"jsonrpc":"2.0","id":1,"result":{"context":{"slot":1},"value":9007199254740993}}',
-    );
-    const dasLimiter = countingLimiter();
+  it('keeps every digit of a SOL balance above 2^53 and sends every call through the RPC limiter', async () => {
+    const { fetchImpl } = walletServer('9007199254740993', accountsReply([]));
     const rpcLimiter = countingLimiter();
-    const holdings = await providerFor(fetchImpl, { dasLimiter, rpcLimiter }).holdings(WALLET, 'solana');
-    expect(holdings).toEqual([
+    expect(await providerFor(fetchImpl, { rpcLimiter }).holdings(WALLET, 'solana')).toEqual([
       { token: 'native', symbol: 'SOL', name: 'Solana', decimals: 9, amountRaw: '9007199254740993' },
     ]);
-    expect(calls[1]!.body).toMatchObject({ method: 'getBalance', params: [WALLET] });
-    expect(dasLimiter.count).toBe(1);
-    expect(rpcLimiter.count).toBe(1);
+    expect(rpcLimiter.count).toBe(3);
   });
 });
 
@@ -201,7 +216,7 @@ describe('solanaLedger', () => {
   const NATIVE = { token: 'native', symbol: 'SOL', decimals: 9 };
 
   it('records an SPL transfer received into the token account as one in', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigReceivedUsdc');
+    const tx = txOf('solana-txs-page1.json', 'sigReceivedUsdc');
     expect(solanaLedger(tx, WALLET)).toEqual([
       {
         txId: 'sigReceivedUsdc',
@@ -217,7 +232,7 @@ describe('solanaLedger', () => {
   });
 
   it('records a SOL transfer the wallet paid for as exactly the amount sent, without the fee', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    const tx = txOf('solana-txs-page1.json', 'sigSentSol');
     expect(solanaLedger(tx, WALLET)).toEqual([
       {
         txId: 'sigSentSol',
@@ -231,7 +246,7 @@ describe('solanaLedger', () => {
   });
 
   it('records a USDC to SOL swap as one out and one in', () => {
-    const tx = txOf('helius-txs-page2.json', 'sigSwapUsdcToSol');
+    const tx = txOf('solana-txs-page2.json', 'sigSwapUsdcToSol');
     expect(solanaLedger(tx, WALLET)).toEqual([
       {
         txId: 'sigSwapUsdcToSol',
@@ -255,11 +270,11 @@ describe('solanaLedger', () => {
   });
 
   it('records nothing for a failed transaction', () => {
-    expect(solanaLedger(txOf('helius-txs-page1.json', 'sigFailed'), WALLET)).toEqual([]);
+    expect(solanaLedger(txOf('solana-txs-page1.json', 'sigFailed'), WALLET)).toEqual([]);
   });
 
   it('records the full amount received when someone else paid the fee', () => {
-    const tx = txOf('helius-txs-page2.json', 'sigReceivedSol');
+    const tx = txOf('solana-txs-page2.json', 'sigReceivedSol');
     expect(solanaLedger(tx, WALLET)).toEqual([
       {
         txId: 'sigReceivedSol',
@@ -273,12 +288,12 @@ describe('solanaLedger', () => {
   });
 
   it('skips a transaction without a block time', () => {
-    const tx = { ...txOf('helius-txs-page1.json', 'sigSentSol'), blockTime: null };
+    const tx = { ...txOf('solana-txs-page1.json', 'sigSentSol'), blockTime: null };
     expect(solanaLedger(tx, WALLET)).toEqual([]);
   });
 
   it('skips a token balance entry it cannot read and still records the rest', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigReceivedUsdc');
+    const tx = txOf('solana-txs-page1.json', 'sigReceivedUsdc');
     const broken = [
       { mint: JITOSOL, owner: WALLET },
       { mint: JITOSOL, owner: WALLET, uiTokenAmount: null },
@@ -295,7 +310,7 @@ describe('solanaLedger', () => {
   });
 
   it('records no SOL movement when the balances or fee are not integers, and never throws', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    const tx = txOf('solana-txs-page1.json', 'sigSentSol');
     for (const meta of [
       { ...tx.meta, postBalances: undefined },
       { ...tx.meta, preBalances: [null] },
@@ -307,14 +322,14 @@ describe('solanaLedger', () => {
   });
 
   it('skips a transaction with no signature or no account keys', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    const tx = txOf('solana-txs-page1.json', 'sigSentSol');
     expect(solanaLedger({ ...tx, transaction: { ...tx.transaction, signatures: [] } }, WALLET)).toEqual([]);
     expect(solanaLedger({ ...tx, transaction: { signatures: ['sig'] } }, WALLET)).toEqual([]);
     expect(solanaLedger({ ...tx, transaction: undefined }, WALLET)).toEqual([]);
   });
 
   it('does the fee add-back in exact integers above 2^53', () => {
-    const tx = txOf('helius-txs-page1.json', 'sigSentSol');
+    const tx = txOf('solana-txs-page1.json', 'sigSentSol');
     const sent = 2n ** 53n + 1n;
     const pre = 2n ** 54n;
     const post = pre - sent - 5000n;
@@ -325,8 +340,8 @@ describe('solanaLedger', () => {
 
 describe('historyPage', () => {
   const pages: Record<string, string> = {
-    first: recorded('helius-txs-page1.json'),
-    second: recorded('helius-txs-page2.json'),
+    first: recorded('solana-txs-page1.json'),
+    second: recorded('solana-txs-page2.json'),
   };
   const server = () =>
     serverFor(({ body }) => {
@@ -361,7 +376,7 @@ describe('historyPage', () => {
 
     const filters = { status: 'any', tokenAccounts: 'balanceChanged' };
     const config = { transactionDetails: 'full', encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 };
-    expect(calls.map((call) => call.url)).toEqual(Array(3).fill(`${RPC_URL}/?api-key=${KEY}`));
+    expect(calls.map((call) => call.url)).toEqual(Array(3).fill(`${RPC_URL}/${KEY}`));
     expect(calls.map((call) => call.body)).toEqual([
       {
         jsonrpc: '2.0',
@@ -420,12 +435,10 @@ describe('historyPage', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('sends history calls through the RPC limiter, not the DAS one', async () => {
+  it('sends history calls through the RPC limiter', async () => {
     const { fetchImpl } = server();
-    const dasLimiter = countingLimiter();
     const rpcLimiter = countingLimiter();
-    await providerFor(fetchImpl, { dasLimiter, rpcLimiter }).historyPage(WALLET, 'solana', null);
-    expect(dasLimiter.count).toBe(0);
+    await providerFor(fetchImpl, { rpcLimiter }).historyPage(WALLET, 'solana', null);
     expect(rpcLimiter.count).toBe(1);
   });
 });
@@ -434,7 +447,7 @@ describe('errors', () => {
   it('throws MissingKeyError from both methods when there is no key, without calling out', async () => {
     const { fetchImpl, calls } = serverFor(() => ({}));
     const provider = providerFor(fetchImpl, { apiKey: null });
-    const message = 'Add HELIUS_API_KEY to .env to sync Solana wallets.';
+    const message = 'Add ALCHEMY_API_KEY to .env to sync Solana wallets.';
     const holdings = await failure(provider.holdings(WALLET, 'solana'));
     const history = await failure(provider.historyPage(WALLET, 'solana', null));
     expect(holdings).toBeInstanceOf(MissingKeyError);
@@ -452,7 +465,7 @@ describe('errors', () => {
     }));
     const error = await failure(providerFor(fetchImpl).holdings(WALLET, 'solana'));
     expect(error).toBeInstanceOf(ProviderError);
-    expect(error.message).toBe('Helius refused the request: Invalid params for …');
+    expect(error.message).toBe('Alchemy refused the Solana request: Invalid params for …');
     expect(error.message).not.toContain(KEY);
   });
 

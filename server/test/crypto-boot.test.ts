@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Chain } from '@board/shared';
+import type { Chain } from '@magnetary/shared';
 import { walletChains } from '../src/db/schema';
 import { INTERRUPTED_ERROR, settleChainsAtBoot } from '../src/modules/crypto/boot';
 import { resetDb, testDeps } from './helpers';

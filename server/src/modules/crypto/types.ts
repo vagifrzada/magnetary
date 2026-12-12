@@ -1,6 +1,24 @@
-import type { Chain } from '@board/shared';
+import type { Chain } from '@magnetary/shared';
 
-export type Holding = { token: string; symbol: string; name: string; decimals: number; amountRaw: string };
+export type Holding = {
+  token: string;
+  symbol: string;
+  name: string;
+  decimals: number;
+  amountRaw: string;
+  /** The token's icon, an https address from the provider; left out when it has none. */
+  logo?: string;
+};
+
+/** A provider's icon address if it is a plain https URL of a sane length, else null: provider replies are untrusted. */
+export function logoUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 1000 || !/^https:\/\/[^\s"'<>]+$/.test(value)) return null;
+  try {
+    return new URL(value).protocol === 'https:' ? value : null;
+  } catch {
+    return null;
+  }
+}
 
 export type ChainTransfer = {
   txId: string;

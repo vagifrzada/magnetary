@@ -62,7 +62,7 @@ function Templates({ date, onClose }: { date: string; onClose: () => void }) {
               <span className="truncate text-base font-medium text-ink">{template.name}</span>
               <span className="text-sm text-ink/72">
                 {templateSummary(template)}
-                {template.on ? '' : ' · Off'}
+                {template.on || template.schedule.kind === 'none' ? '' : ' · Off'}
               </span>
             </button>
           </li>

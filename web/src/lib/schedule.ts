@@ -1,4 +1,4 @@
-import { addDays, type ListSchedule } from '@board/shared';
+import { addDays, type ListSchedule } from '@magnetary/shared';
 import { formatDay } from './format';
 
 /** Monday first, so a weekday number (1 to 7) minus one is its index. */
@@ -12,9 +12,11 @@ export function ordinal(n: number): string {
   return `${n}${suffix}`;
 }
 
-/** 'Every day', 'Weekdays', 'Weekends', 'Mon, Wed, Fri', 'Monthly on the 31st' or 'Yearly on Mar 15'. */
+/** 'No repeat', 'Every day', 'Weekdays', 'Weekends', 'Mon, Wed, Fri', 'Monthly on the 31st' or 'Yearly on Mar 15'. */
 export function scheduleLabel(schedule: ListSchedule): string {
   switch (schedule.kind) {
+    case 'none':
+      return 'No repeat';
     case 'daily':
       return 'Every day';
     case 'weekdays':

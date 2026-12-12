@@ -5,7 +5,7 @@ import {
   type TokenView,
   type WalletChainView,
   type WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 
 /** A wallet where an account is named, so it is never mistaken for a bank or cash account: 'Main Solana · wallet'. */
 export function walletLabel(wallet: Pick<WalletView, 'label'>): string {
@@ -13,16 +13,21 @@ export function walletLabel(wallet: Pick<WalletView, 'label'>): string {
 }
 
 const DUST = '<0.000001';
-const MAX_DECIMALS = 6;
+
+/** How many decimals an amount of this size shows: 2 from 1,000 up, 4 from 1, and 6 below 1. */
+function decimalsFor(whole: string): number {
+  const digits = whole.replace(/^0+/, '').length;
+  return digits >= 4 ? 2 : digits >= 1 ? 4 : 6;
+}
 
 /**
- * A token amount for a list: thousands separators and at most 6 decimals, cut off rather than rounded so
- * the figure never shows more than the wallet holds. The amount is a plain decimal string and is never
- * turned into a number, so the digits of a very large balance stay exact.
+ * A token amount for a list: thousands separators and fewer decimals the larger it is (1,167.16, 21.0449,
+ * 0.000123), cut off rather than rounded so the figure never shows more than the wallet holds. The amount is
+ * a plain decimal string and is never turned into a number, so the digits of a very large balance stay exact.
  */
 export function formatTokenAmount(amount: string): string {
   const [whole = '0', fraction = ''] = amount.split('.');
-  const kept = fraction.slice(0, MAX_DECIMALS).replace(/0+$/, '');
+  const kept = fraction.slice(0, decimalsFor(whole)).replace(/0+$/, '');
   const hasWhole = /[1-9]/.test(whole);
   if (!hasWhole && kept === '') return /[1-9]/.test(fraction) ? DUST : '0';
   const grouped = whole.replace(/^0+(?=\d)/, '').replace(/\B(?=(\d{3})+(?!\d))/g, ',');

@@ -1,4 +1,4 @@
-import { type Currency, occurrenceIn } from '@board/shared';
+import { type Currency, occurrenceIn } from '@magnetary/shared';
 import { asc, isNull } from 'drizzle-orm';
 import {
   type EnsureMode,

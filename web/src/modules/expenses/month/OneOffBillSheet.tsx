@@ -1,4 +1,4 @@
-import { monthOf, periodEnd, periodStart, type CategoryView } from '@board/shared';
+import { monthOf, periodEnd, periodStart, type CategoryView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';

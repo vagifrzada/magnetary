@@ -1,4 +1,4 @@
-import type { Currency } from '@board/shared';
+import type { Currency } from '@magnetary/shared';
 import { and, eq, gte, lte } from 'drizzle-orm';
 import type { DbExecutor } from '../accounts/service';
 import { accounts, transactions } from '../schema';

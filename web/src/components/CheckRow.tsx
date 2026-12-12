@@ -11,10 +11,12 @@ type CheckRowProps = {
   tag?: string;
   /** Keeps a long label on one line, cut with an ellipsis; the full text is still its accessible name. */
   truncate?: boolean;
+  /** A smaller row with a smaller box, for a sub-item under its to-do. */
+  compact?: boolean;
 };
 
 /** A to-do or bill row: ticking it draws the check, strikes the label through and lets the row settle. */
-export function CheckRow({ checked, onToggle, label, meta, tag, truncate = false }: CheckRowProps) {
+export function CheckRow({ checked, onToggle, label, meta, tag, truncate = false, compact = false }: CheckRowProps) {
   const reduceMotion = useReducedMotion();
   const labelId = useId();
   const tagId = useId();
@@ -31,13 +33,15 @@ export function CheckRow({ checked, onToggle, label, meta, tag, truncate = false
       aria-labelledby={labelId}
       aria-describedby={describedBy || undefined}
       onClick={onToggle}
-      className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2.5 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
+      className={`flex w-full items-center gap-3 rounded-xl px-2 text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5 ${
+        compact ? 'min-h-10 py-1.5' : 'min-h-12 py-2.5'
+      }`}
     >
       <span
         aria-hidden="true"
-        className={`relative size-[22px] shrink-0 rounded-[7px] border-2 border-ink transition-colors duration-200 ${
-          checked ? 'bg-ink' : ''
-        }`}
+        className={`relative shrink-0 border-2 border-ink transition-colors duration-200 ${
+          compact ? 'size-[18px] rounded-[6px]' : 'size-[22px] rounded-[7px]'
+        } ${checked ? 'bg-ink' : ''}`}
       >
         <svg
           viewBox="0 0 20 20"
@@ -59,7 +63,7 @@ export function CheckRow({ checked, onToggle, label, meta, tag, truncate = false
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           id={labelId}
-          className={`text-base transition-colors duration-200 ${truncate ? 'truncate' : ''} ${
+          className={`${compact ? 'text-[15px]' : 'text-base'} transition-colors duration-200 ${truncate ? 'truncate' : ''} ${
             checked ? 'text-ink/72 line-through decoration-ink/72' : 'text-ink'
           }`}
         >

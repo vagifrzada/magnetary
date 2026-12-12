@@ -12,7 +12,7 @@ it('GET /api/health reports the database is reachable', async () => {
 });
 
 it('GET /api/health answers 503 when the database is unreachable', async () => {
-  const { db, pool } = createDb('postgres://board:board@127.0.0.1:1/nowhere');
+  const { db, pool } = createDb('postgres://magnetary:magnetary@127.0.0.1:1/nowhere');
   try {
     const res = await request(createApp(await testDeps({ db }), testModules())).get('/api/health');
     expect(res.status).toBe(503);
@@ -62,7 +62,7 @@ it('fixedClock starts on the given date in any time zone', () => {
 });
 
 it('createDb keeps the process alive when the pool emits an error', async () => {
-  const { pool } = createDb('postgres://board:board@127.0.0.1:1/nowhere');
+  const { pool } = createDb('postgres://magnetary:magnetary@127.0.0.1:1/nowhere');
   const log = vi.spyOn(console, 'error').mockImplementation(() => {});
   try {
     expect(pool.listenerCount('error')).toBeGreaterThanOrEqual(1);

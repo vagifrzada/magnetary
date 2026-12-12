@@ -1,5 +1,5 @@
 {
-  "name": "@board/server",
+  "name": "@magnetary/server",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,7 +16,7 @@
     "crypto:probe": "tsx scripts/crypto-probe.ts"
   },
   "dependencies": {
-    "@board/shared": "^0.0.0",
+    "@magnetary/shared": "^0.0.0",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "drizzle-orm": "^0.45.4",

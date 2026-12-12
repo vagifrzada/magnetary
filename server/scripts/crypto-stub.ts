@@ -3,8 +3,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 
 // `npx tsx scripts/crypto-stub.ts`: one local server that answers for the three crypto providers from the recorded
 // fixtures in server/test/fixtures/crypto/, so the end-to-end run never calls a live API and needs no key. Point the
-// API at it with HELIUS_RPC_URL=http://localhost:4200/helius, ALCHEMY_URL_TEMPLATE=http://localhost:4200/alchemy/{slug}
-// and LLAMA_URL=http://localhost:4200/llama. Every wallet gets the same answers whatever its address, and a key in the
+// API at it with ALCHEMY_URL_TEMPLATE=http://localhost:4200/alchemy/{slug} and LLAMA_URL=http://localhost:4200/llama. Every wallet gets the same answers whatever its address, and a key in the
 // URL is ignored. Anything it has no fixture for is a 404 that says what was asked, so a missing route fails loudly.
 
 const PORT = Number(process.env.CRYPTO_STUB_PORT || 4200);
@@ -20,31 +19,29 @@ type Reply = { status: number; body: string };
 const ok = (body: string): Reply => ({ status: 200, body });
 const rpcResult = (result: unknown) => ok(JSON.stringify({ jsonrpc: '2.0', id: 1, result }));
 
-/** Helius: JSON-RPC at `/helius/`, told apart by `method`. */
-function helius(method: string, params: any): Reply {
+/** Alchemy's Solana network: JSON-RPC at `/alchemy/solana-mainnet/{key}`, told apart by `method`. */
+function solana(method: string, params: any): Reply {
   switch (method) {
-    case 'searchAssets':
-      // One short page, so the provider stops after it.
-      return params.page > 1
-        ? rpcResult({ total: 0, limit: params.limit, page: params.page, items: [] })
-        : ok(text('helius-search-assets.json'));
     case 'getBalance':
-      return rpcResult({
-        context: { slot: 1 },
-        value: json('helius-search-assets.json').result.nativeBalance.lamports,
-      });
+      return ok(text('solana-balance.json'));
+    case 'getTokenAccountsByOwner':
+      // The fixture's accounts all belong to the SPL Token program; Token-2022 holds nothing.
+      return params[1]?.programId === 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
+        ? ok(text('solana-token-accounts.json'))
+        : rpcResult({ context: { slot: 1 }, value: [] });
     case 'getTransactionsForAddress': {
       const config = params[1] ?? {};
       // A run resuming after the last slot it saw finds nothing new.
       if (config.filters?.slot) return rpcResult({ data: [], paginationToken: null });
-      return ok(text(config.paginationToken ? 'helius-txs-page2.json' : 'helius-txs-page1.json'));
+      return ok(text(config.paginationToken ? 'solana-txs-page2.json' : 'solana-txs-page1.json'));
     }
   }
-  throw new NotFound(`Helius method ${method}`);
+  throw new NotFound(`Solana method ${method}`);
 }
 
 /** Alchemy: JSON-RPC at `/alchemy/{slug}/{key}`, told apart by `method`. */
 function alchemy(slug: string, method: string, params: any): Reply {
+  if (slug === 'solana-mainnet') return solana(method, params);
   if (slug !== 'eth-mainnet') throw new NotFound(`Alchemy network ${slug}`);
   switch (method) {
     case 'eth_blockNumber':
@@ -114,9 +111,9 @@ async function answer(request: IncomingMessage): Promise<Reply> {
   const [, provider = '', ...rest] = url.pathname.split('/');
   if (request.method === 'GET' && provider === 'health') return ok('ok');
   if (request.method === 'GET' && provider === 'llama') return llama(rest.join('/'), url.searchParams);
-  if (request.method === 'POST' && (provider === 'helius' || provider === 'alchemy')) {
+  if (request.method === 'POST' && provider === 'alchemy') {
     const { method, params } = await bodyOf(request);
-    return provider === 'helius' ? helius(method, params) : alchemy(rest[0] ?? '', method, params);
+    return alchemy(rest[0] ?? '', method, params);
   }
   throw new NotFound(`${request.method} ${url.pathname}`);
 }

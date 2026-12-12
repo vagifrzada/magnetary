@@ -10,7 +10,7 @@ import {
   type MonthBillView,
   type PaceTile,
   type SpentTile,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { isNull } from 'drizzle-orm';
 import {
   expensesBetween,

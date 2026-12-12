@@ -1,4 +1,4 @@
-import { NOTE_MAX_LENGTH } from '@board/shared';
+import { NOTE_MAX_LENGTH } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
 
@@ -14,6 +14,8 @@ export type NoteEditorProps = {
   /** The textarea's accessible name. */
   label?: string;
   placeholder?: string;
+  /** Shown on the left of the Write and Preview tabs, such as the note's heading. */
+  heading?: ReactNode;
 };
 
 export type NoteSaveOptions = { keepalive: boolean };
@@ -28,6 +30,7 @@ export function NoteEditor({
   onSave,
   label = 'Note',
   placeholder = 'Anything to remember',
+  heading,
 }: NoteEditorProps): ReactNode {
   const [body, setBody] = useState(saved);
   const [tab, setTab] = useState<Tab>(saved === '' ? 'Write' : 'Preview');
@@ -106,37 +109,40 @@ export function NoteEditor({
 
   return (
     <div>
-      <div
-        role="tablist"
-        aria-label="Write or preview"
-        onKeyDown={onKeyDown}
-        className="mt-2 flex gap-1 rounded-full bg-white p-1"
-      >
-        {TABS.map((name, index) => {
-          const active = name === tab;
-          return (
-            <button
-              key={name}
-              ref={(element) => {
-                tabRefs.current[index] = element;
-              }}
-              type="button"
-              role="tab"
-              id={`${baseId}-${name}`}
-              aria-selected={active}
-              aria-controls={active ? `${baseId}-panel` : undefined}
-              tabIndex={active ? 0 : -1}
-              onClick={() => select(index, true)}
-              className={`min-h-11 flex-1 rounded-full px-4 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-                active ? 'bg-ink text-white' : 'text-ink'
-              }`}
-            >
-              {name}
-            </button>
-          );
-        })}
+      <div className="flex items-center justify-between gap-3">
+        {heading ?? <span />}
+        <div
+          role="tablist"
+          aria-label="Write or preview"
+          onKeyDown={onKeyDown}
+          className="inline-flex gap-1 rounded-full bg-mist p-1"
+        >
+          {TABS.map((name, index) => {
+            const active = name === tab;
+            return (
+              <button
+                key={name}
+                ref={(element) => {
+                  tabRefs.current[index] = element;
+                }}
+                type="button"
+                role="tab"
+                id={`${baseId}-${name}`}
+                aria-selected={active}
+                aria-controls={active ? `${baseId}-panel` : undefined}
+                tabIndex={active ? 0 : -1}
+                onClick={() => select(index, true)}
+                className={`min-h-9 rounded-full px-4 text-sm font-semibold outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal ${
+                  active ? 'bg-ink text-white' : 'text-ink/72 hover:text-ink'
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${tab}`} className="mt-2">
+      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${tab}`} className="mt-3">
         {tab === 'Write' ? (
           <textarea
             ref={(element) => {
@@ -150,11 +156,11 @@ export function NoteEditor({
             onChange={(event) => change(event.target.value)}
             placeholder={placeholder}
             maxLength={NOTE_MAX_LENGTH}
-            rows={2}
-            className="block min-h-[4.5rem] w-full resize-none rounded-[14px] border border-teal/55 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
+            rows={6}
+            className="block min-h-40 w-full resize-none rounded-2xl border border-ink/15 bg-white px-4 py-3 text-base leading-relaxed text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
           />
         ) : (
-          <div className="min-h-[4.5rem] px-3.5 py-3">
+          <div className="min-h-40 px-4 py-3">
             {body === '' ? (
               <p className="text-base text-ink/72">Nothing to preview yet.</p>
             ) : (

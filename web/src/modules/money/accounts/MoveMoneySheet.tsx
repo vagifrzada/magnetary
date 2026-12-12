@@ -1,4 +1,4 @@
-import type { AccountView, CryptoMoveCreate } from '@board/shared';
+import type { AccountView, CryptoMoveCreate } from '@magnetary/shared';
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { SaveAlert, SelectField, SubmitButton, TextField } from '../../../components/formControls';

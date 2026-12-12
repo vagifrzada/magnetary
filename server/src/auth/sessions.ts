@@ -6,7 +6,7 @@ import type { Db } from '../db/client';
 import { sessions } from '../db/schema';
 import { HttpError } from '../errors';
 
-export const SESSION_COOKIE = 'board_session';
+export const SESSION_COOKIE = 'magnetary_session';
 export const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** The database keeps only the sha256 hex of a session token. */
@@ -16,7 +16,7 @@ export function hashToken(token: string): string {
 
 /**
  * A short sha256 of the password hash. Each session stores the one it was made under, so changing the password
- * (a new BOARD_PASSWORD_HASH) ends every older session without storing anything secret.
+ * (a new MAGNETARY_PASSWORD_HASH) ends every older session without storing anything secret.
  */
 export function passwordFingerprint(passwordHash: string): string {
   return createHash('sha256').update(passwordHash).digest('hex').slice(0, 16);

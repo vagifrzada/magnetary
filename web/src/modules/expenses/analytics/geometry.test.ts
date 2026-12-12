@@ -1,4 +1,4 @@
-import type { AnalyticsCategory } from '@board/shared';
+import type { AnalyticsCategory } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { barHeights, calendarCells, compactAmount, donutSlices, foldCategories, paceGeometry } from './geometry';
 

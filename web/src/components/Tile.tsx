@@ -74,7 +74,7 @@ export function TileFrame({
         )}
       </h2>
       {aside !== undefined && (
-        <p className={`num absolute top-3.5 right-3.5 text-xs font-semibold ${label}`}>{aside}</p>
+        <p className={`num num-public absolute top-3.5 right-3.5 text-xs font-semibold ${label}`}>{aside}</p>
       )}
       {children}
     </section>

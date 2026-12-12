@@ -25,8 +25,8 @@ async function setup(overrides: Parameters<typeof testDeps>[0] = {}) {
 
 function sessionCookie(res: request.Response): string {
   const cookies = ([] as string[]).concat(res.headers['set-cookie'] ?? []);
-  const cookie = cookies.find((c) => c.startsWith('board_session='));
-  if (!cookie) throw new Error('no board_session cookie');
+  const cookie = cookies.find((c) => c.startsWith('magnetary_session='));
+  if (!cookie) throw new Error('no magnetary_session cookie');
   return cookie;
 }
 
@@ -48,7 +48,7 @@ describe('POST /api/auth/login', () => {
     const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
     expect(res.status).toBe(204);
     const cookie = sessionCookie(res);
-    expect(cookie).toContain('board_session=');
+    expect(cookie).toContain('magnetary_session=');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Lax');
     expect(cookie).toContain(`Max-Age=${90 * 24 * 60 * 60}`);
@@ -64,7 +64,7 @@ describe('POST /api/auth/login', () => {
   it('stores only the sha256 hex of the session token', async () => {
     const { app, deps } = await setup();
     const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
-    const token = decodeURIComponent(sessionCookie(res).split(';')[0].slice('board_session='.length));
+    const token = decodeURIComponent(sessionCookie(res).split(';')[0].slice('magnetary_session='.length));
     const rows = await deps.db.select().from(sessions);
     expect(rows).toHaveLength(1);
     expect(rows[0].tokenHash).toBe(createHash('sha256').update(token).digest('hex'));
@@ -126,7 +126,7 @@ describe('GET /api/auth/me', () => {
 
   it('answers 401 for an unknown session token', async () => {
     const { app } = await setup();
-    const res = await request(app).get('/api/auth/me').set('cookie', 'board_session=forged');
+    const res = await request(app).get('/api/auth/me').set('cookie', 'magnetary_session=forged');
     expect(res.status).toBe(401);
   });
 
@@ -154,7 +154,7 @@ describe('POST /api/auth/logout', () => {
     const agent = await loggedInAgent(app);
     const res = await agent.post('/api/auth/logout');
     expect(res.status).toBe(204);
-    expect(sessionCookie(res)).toMatch(/board_session=;/);
+    expect(sessionCookie(res)).toMatch(/magnetary_session=;/);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
     expect(await deps.db.select().from(sessions)).toEqual([]);
   });

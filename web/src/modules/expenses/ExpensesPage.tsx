@@ -1,6 +1,7 @@
-import { monthOf, nextPeriod, previousPeriod } from '@board/shared';
+import { monthOf, nextPeriod, previousPeriod } from '@magnetary/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
+import { PAGE_TITLE_CLASS, SEGMENTED_CLASS, segmentClass } from '../../components/formControls';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { formatMonthYear } from '../../lib/format';
 import { AnalyticsTab } from './analytics/AnalyticsTab';
@@ -73,35 +74,34 @@ export function ExpensesPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Expenses</h1>
-      <div role="tablist" aria-label="Expenses" onKeyDown={onKeyDown} className="flex gap-1 rounded-full bg-white p-1">
-        {TABS.map((tab, index) => {
-          const active = tab.id === selected;
-          return (
-            <button
-              key={tab.id}
-              ref={(element) => {
-                tabRefs.current[index] = element;
-              }}
-              type="button"
-              role="tab"
-              id={`${baseId}-${tab.id}`}
-              aria-selected={active}
-              aria-controls={active ? `${baseId}-panel` : undefined}
-              tabIndex={active ? 0 : -1}
-              onClick={() => select(index)}
-              className={`min-h-11 flex-1 rounded-full px-4 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-                active ? 'bg-ink text-white' : 'text-ink'
-              }`}
-            >
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
-        <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-5">
+      <h1 className={PAGE_TITLE_CLASS}>Expenses</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div role="tablist" aria-label="Expenses" onKeyDown={onKeyDown} className={`${SEGMENTED_CLASS} lg:hidden`}>
+          {TABS.map((tab, index) => {
+            const active = tab.id === selected;
+            return (
+              <button
+                key={tab.id}
+                ref={(element) => {
+                  tabRefs.current[index] = element;
+                }}
+                type="button"
+                role="tab"
+                id={`${baseId}-${tab.id}`}
+                aria-selected={active}
+                aria-controls={active ? `${baseId}-panel` : undefined}
+                tabIndex={active ? 0 : -1}
+                onClick={() => select(index)}
+                className={segmentClass(active)}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+        {/* On the right, also on a desktop where the tabs give way to the sidebar. */}
+        <div className="ml-auto">
           <PeriodSwitcher
             label={<MonthLabel month={month} today={today} />}
             previousLabel="Previous month"
@@ -109,6 +109,10 @@ export function ExpensesPage() {
             onPrevious={() => setMonth(previousPeriod('month', month))}
             onNext={() => setMonth(nextPeriod('month', month))}
           />
+        </div>
+      </div>
+      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
+        <div className="flex flex-col gap-2.5">
           {selected === 'bills' ? (
             <MonthBillsTab month={month} state={state} today={today} />
           ) : (

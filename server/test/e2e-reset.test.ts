@@ -26,30 +26,30 @@ beforeEach(async () => {
 });
 
 describe('e2e-reset script', () => {
-  it('refuses a database whose name does not start with board_test, before connecting to it', async () => {
+  it('refuses a database whose name does not start with magnetary_test, before connecting to it', async () => {
     // Port 1 has nothing listening, so any connection attempt would fail with ECONNREFUSED instead.
-    const failure = await reset('postgres://board:board@localhost:1/board').then(
+    const failure = await reset('postgres://magnetary:magnetary@localhost:1/magnetary').then(
       () => null,
       (error: { code: number; stderr: string }) => error,
     );
     expect(failure?.code).toBe(1);
-    expect(failure?.stderr).toContain('Refusing to reset "board"');
+    expect(failure?.stderr).toContain('Refusing to reset "magnetary"');
     expect(failure?.stderr).not.toContain('ECONNREFUSED');
   }, 30_000);
 
-  it('refuses a board_test database on another host, before connecting to it', async () => {
-    const failure = await reset('postgres://board:board@db.example.com:5432/board_test_x').then(
+  it('refuses a magnetary_test database on another host, before connecting to it', async () => {
+    const failure = await reset('postgres://magnetary:magnetary@db.example.com:5432/magnetary_test_x').then(
       () => null,
       (error: { code: number; stderr: string }) => error,
     );
     expect(failure?.code).toBe(1);
-    expect(failure?.stderr).toContain('Refusing to reset "board_test_x"');
+    expect(failure?.stderr).toContain('Refusing to reset "magnetary_test_x"');
     expect(failure?.stderr).toContain('db.example.com');
     expect(failure?.stderr).toContain('localhost or 127.0.0.1');
     expect(failure?.stderr).not.toContain('ENOTFOUND');
   }, 30_000);
 
-  it('empties a board_test database, seeds the defaults and stores the fixture rates under today in Baku', async () => {
+  it('empties a magnetary_test database, seeds the defaults and stores the fixture rates under today in Baku', async () => {
     const { db } = await testDeps();
     await db.insert(accounts).values({
       name: 'Old',

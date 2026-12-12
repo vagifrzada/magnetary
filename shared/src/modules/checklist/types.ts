@@ -2,6 +2,9 @@ import type { DaySchedule } from '../../schedules';
 
 // Response views.
 
+/** One sub-item of a to-do: ticked on its own, and all of them ticked tick the to-do. */
+export type SubItemView = { text: string; done: boolean };
+
 export type DayItemView = {
   id: string;
   text: string;
@@ -12,6 +15,8 @@ export type DayItemView = {
   templateItemId: string | null;
   /** Not stored yet: a future day's item computed from the templates. Its id is `preview:<templateItemId>`. */
   preview: boolean;
+  /** Left out when the to-do has none. */
+  subItems?: SubItemView[];
 };
 
 export type DayView = {
@@ -36,7 +41,14 @@ export type TemplateView = {
   itemCount: number;
 };
 
-export type TemplateItemView = { id: string; text: string; activeFrom: string; archived: boolean };
+export type TemplateItemView = {
+  id: string;
+  text: string;
+  activeFrom: string;
+  archived: boolean;
+  /** Left out when the item has none. */
+  subItems?: string[];
+};
 
 /** Items: the active ones by position, then the archived ones by position. */
 export type TemplateDetailView = TemplateView & { items: TemplateItemView[] };

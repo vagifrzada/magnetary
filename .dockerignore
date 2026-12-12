@@ -1,0 +1,13 @@
+**/node_modules
+**/dist
+**/coverage
+.env
+.env.*
+.git
+.superpowers
+.claude
+docs
+web/e2e/screenshots
+web/playwright-report
+web/test-results
+**/.DS_Store

@@ -1,4 +1,4 @@
-import { GoalCreate, GoalPatch, GoalReorder, GoalsQuery } from '@board/shared';
+import { GoalCreate, GoalPatch, GoalReorder, GoalsQuery } from '@magnetary/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../errors';

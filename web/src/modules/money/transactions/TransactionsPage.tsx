@@ -5,7 +5,7 @@ import {
   type DisplayCurrency,
   type TransactionView,
   type TxKind,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Select, TILE_PILL_CLASS } from '../../../components/formControls';

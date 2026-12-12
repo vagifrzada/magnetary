@@ -6,7 +6,7 @@ import {
   type Currency,
   type TransactionPatch,
   type TransactionView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { AmountInput, Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';

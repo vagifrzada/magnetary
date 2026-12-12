@@ -1,4 +1,4 @@
-import { CHAINS, type Chain } from '@board/shared';
+import { CHAINS, type Chain } from '@magnetary/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import type { Clock } from '../../clock';
 import type { Db } from '../../db/client';

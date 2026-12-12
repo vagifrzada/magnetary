@@ -1,4 +1,4 @@
-import { limitState, type LimitState } from '@board/shared';
+import { limitState, type LimitState } from '@magnetary/shared';
 
 type LimitBarProps = {
   spentMinor: number;

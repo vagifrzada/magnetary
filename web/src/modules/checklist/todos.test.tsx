@@ -1,4 +1,4 @@
-import type { DayItemView, DayView } from '@board/shared';
+import type { DayItemView, DayView } from '@magnetary/shared';
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -91,7 +91,139 @@ async function findToday() {
   return screen.findByRole('region', { name: 'To-dos' });
 }
 
+describe('a to-do with sub-items', () => {
+  const NEWS = dayItem('item-news', 'Stay up to date', {
+    templateItemId: 'tpl-news',
+    subItems: [
+      { text: 'Emails', done: false },
+      { text: 'Slack', done: true },
+    ],
+  });
+  const WITH_SUBS: DayView = { date: TODAY, items: [NEWS], note: '' };
+
+  it('lists its sub-items under it, each one a checkbox, with how many are done', async () => {
+    mockApi(todayRoutes({ [URLS.day]: jsonResponse(200, WITH_SUBS) }));
+    renderToday();
+
+    const parent = await screen.findByRole('checkbox', { name: 'Stay up to date' });
+    expect(parent).toHaveAttribute('aria-checked', 'false');
+    expect(parent).toHaveAccessibleDescription('1/2');
+    const subs = screen.getByRole('list', { name: 'Stay up to date: sub-items' });
+    expect(within(subs).getByRole('checkbox', { name: 'Emails' })).toHaveAttribute('aria-checked', 'false');
+    expect(within(subs).getByRole('checkbox', { name: 'Slack' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('ticks one sub-item, and ticks the to-do at once when it was the last one open', async () => {
+    const user = userEvent.setup();
+    const patched = deferred();
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: jsonResponse(200, WITH_SUBS),
+        'PATCH /api/checklist/day-items/item-news': () => patched.promise,
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Emails' }));
+
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-news')).toEqual([
+      { done: true, on: TODAY, sub: 0 },
+    ]);
+    expect(screen.getByRole('checkbox', { name: 'Emails' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('checkbox', { name: 'Stay up to date' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => patched.resolve(jsonResponse(200, { ...NEWS, done: true })));
+  });
+
+  it('ticks the to-do and every sub-item with one click on the to-do', async () => {
+    const user = userEvent.setup();
+    const patched = deferred();
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: jsonResponse(200, WITH_SUBS),
+        'PATCH /api/checklist/day-items/item-news': () => patched.promise,
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Stay up to date' }));
+
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-news')).toEqual([{ done: true, on: TODAY }]);
+    for (const name of ['Stay up to date', 'Emails', 'Slack']) {
+      expect(screen.getByRole('checkbox', { name })).toHaveAttribute('aria-checked', 'true');
+    }
+    await act(async () => patched.resolve(jsonResponse(200, { ...NEWS, done: true })));
+  });
+});
+
+describe('editing a to-do of the day', () => {
+  it('changes this day’s copy, its text and sub-items, from the pencil', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      todayRoutes({
+        'PATCH /api/checklist/day-items/item-gym': jsonResponse(200, dayItem('item-gym', 'Gym: legs')),
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Gym' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Edit to-do' });
+    const field = within(sheet).getByRole('textbox', { name: 'To-do' });
+    await user.clear(field);
+    await user.type(field, 'Gym: legs');
+    await user.type(within(sheet).getByRole('textbox', { name: 'New sub-item' }), 'Squats{Enter}Lunges');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('To-do saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
+      { text: 'Gym: legs', subItems: ['Squats', 'Lunges'], on: TODAY },
+    ]);
+  });
+});
+
 describe('the to-dos of the day', () => {
+  it('keeps the checklist when the confirmation box is cancelled', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(todayRoutes());
+    renderToday();
+
+    const open = await screen.findByRole('button', { name: 'Delete this day’s checklist' });
+    await user.click(open);
+    await user.keyboard('{Escape}');
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(open).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
+  });
+
+  it('deletes the day’s checklist from the top of the list, once the confirmation box says so', async () => {
+    const user = userEvent.setup();
+    const CLEAR = `DELETE /api/checklist/days/${TODAY}/items`;
+    let cleared = false;
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: () => jsonResponse(200, cleared ? { ...DAY, items: [] } : DAY),
+        [CLEAR]: () => {
+          cleared = true;
+          return jsonResponse(204);
+        },
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('button', { name: 'Delete this day’s checklist' }));
+    const box = screen.getByRole('alertdialog', { name: 'Delete this checklist?' });
+    expect(box).toHaveAccessibleDescription(/All 3 to-dos on Tue, Dec 8 will be deleted/);
+    expect(within(box).getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    expect(requestsTo(fetchMock, CLEAR)).toHaveLength(0);
+    await user.click(within(box).getByRole('button', { name: 'Delete checklist' }));
+
+    expect(await screen.findByText('Checklist deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, CLEAR)).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument());
+    expect(screen.queryByRole('button', { name: 'Delete this day’s checklist' })).not.toBeInTheDocument();
+  });
+
   it('lists today’s to-dos and tags a carried one with the day it came from', async () => {
     mockApi(todayRoutes());
     renderToday();
@@ -253,17 +385,11 @@ describe('the to-dos of the day', () => {
       return fetchMock;
     }
 
-    it('needs a second tap: the first only asks, the second deletes the to-do and says so', async () => {
+    it('deletes the to-do on one tap and says so', async () => {
       const user = userEvent.setup();
       const fetchMock = deletingServer();
       renderToday();
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-
-      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(0);
-      const confirm = screen.getByRole('button', { name: 'Tap again to delete Gym' });
-      expect(confirm).toHaveTextContent('Tap again to delete');
-
-      await user.click(confirm);
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
       expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(1);
@@ -277,29 +403,10 @@ describe('the to-dos of the day', () => {
       renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
-      await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
       expect(requestsTo(fetchMock, 'DELETE /api/checklist/day-items/item-domain')).toHaveLength(1);
       await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument());
-    });
-
-    it('goes back to Delete when the second tap does not come within 3 seconds', async () => {
-      const fetchMock = deletingServer();
-      renderToday();
-      const remove = await screen.findByRole('button', { name: 'Delete Gym' });
-      vi.useRealTimers();
-      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
-
-      fireEvent.click(remove);
-      expect(screen.getByRole('button', { name: 'Tap again to delete Gym' })).toBeInTheDocument();
-
-      await act(() => vi.advanceTimersByTimeAsync(2999));
-      expect(screen.getByRole('button', { name: 'Tap again to delete Gym' })).toBeInTheDocument();
-      await act(() => vi.advanceTimersByTimeAsync(1));
-
-      expect(screen.getByRole('button', { name: 'Delete Gym' })).toBeInTheDocument();
-      expect(requestsTo(fetchMock, DELETE_GYM)).toHaveLength(0);
     });
 
     it('can be done from the keyboard', async () => {
@@ -308,9 +415,10 @@ describe('the to-dos of the day', () => {
       renderToday();
       await user.click(await screen.findByRole('checkbox', { name: 'Gym' }));
       await user.tab();
+      expect(screen.getByRole('button', { name: 'Edit Gym' })).toHaveFocus();
+      await user.tab();
       expect(screen.getByRole('button', { name: 'Delete Gym' })).toHaveFocus();
 
-      await user.keyboard('{Enter}');
       await user.keyboard('{Enter}');
 
       expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
@@ -323,7 +431,6 @@ describe('the to-dos of the day', () => {
       renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
       expect(await screen.findByText('Couldn’t delete the to-do. Try again.')).toBeInTheDocument();
       expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
@@ -345,7 +452,6 @@ describe('the to-dos of the day', () => {
       renderToday();
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
       await screen.findByText('No to-dos yet. Add the first one for today.');
       expect(screen.getByRole('textbox', { name: 'Add a to-do' })).toHaveFocus();
@@ -356,7 +462,6 @@ describe('the to-dos of the day', () => {
       deletingServer();
       renderToday();
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
       await user.click(screen.getByRole('tab', { name: 'Write' }));
       const note = screen.getByRole('textbox', { name: 'Note' });
 
@@ -372,7 +477,6 @@ describe('the to-dos of the day', () => {
       const invalidate = vi.spyOn(client, 'invalidateQueries');
 
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-      await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
       await screen.findByText('To-do deleted');
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toContainEqual(['day']);

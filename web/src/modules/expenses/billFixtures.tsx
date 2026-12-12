@@ -1,4 +1,4 @@
-import type { BillDetailView, BillView } from '@board/shared';
+import type { BillDetailView, BillView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';

@@ -400,13 +400,13 @@ describe('PeriodSwitcher', () => {
     expect(onPrevious).toHaveBeenCalledTimes(1);
   });
 
-  it('gives each step button a 44 px box with the 40 px circle inside it', () => {
+  it('draws each step button as a round 40 px button inside the white pill', () => {
     renderSwitcher();
 
     for (const name of ['Previous day', 'Next day']) {
       const button = screen.getByRole('button', { name });
-      expect(button).toHaveClass('size-11');
-      expect(button.firstElementChild).toHaveClass('size-10', 'rounded-full', 'bg-white');
+      expect(button).toHaveClass('size-10', 'rounded-full');
+      expect(button.parentElement).toHaveClass('rounded-full', 'bg-white');
     }
   });
 

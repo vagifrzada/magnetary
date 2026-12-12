@@ -1,4 +1,4 @@
-import type { CategoryView } from '@board/shared';
+import type { CategoryView } from '@magnetary/shared';
 import type { categories } from '../schema';
 
 export function toCategoryView(row: typeof categories.$inferSelect): CategoryView {

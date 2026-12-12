@@ -1,4 +1,4 @@
-import { GOALS_TILES, type GoalsWeekTile } from '@board/shared';
+import { GOALS_TILES, type GoalsWeekTile } from '@magnetary/shared';
 import type { ReactNode } from 'react';
 import { TileFrame } from '../../../components/Tile';
 import { defineTile, type TileProps } from '../../types';
@@ -10,7 +10,7 @@ function Block({ label, figure, children }: { label: ReactNode; figure: ReactNod
   return (
     <div className="min-w-0">
       <div className="truncate text-xs font-semibold">{label}</div>
-      <div className="num mt-1 text-[26px] leading-none font-extrabold tracking-[-0.02em]">{figure}</div>
+      <div className="num num-public mt-1 text-[26px] leading-none font-extrabold tracking-[-0.02em]">{figure}</div>
       {children && <div className="mt-2.5">{children}</div>}
     </div>
   );

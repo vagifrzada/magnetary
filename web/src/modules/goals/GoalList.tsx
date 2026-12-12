@@ -1,4 +1,4 @@
-import type { GoalKind, GoalView } from '@board/shared';
+import type { GoalKind, GoalView } from '@magnetary/shared';
 import { useRef, useState, type RefObject } from 'react';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../components/formControls';
@@ -36,7 +36,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
   }
 
   return (
-    <TileFrame title="Goals" tone="lilac" busy={query.isPending}>
+    <TileFrame title="Goals" titleStyle="heading" tone="lilac" busy={query.isPending} className="!p-5">
       {goals === undefined ? (
         query.isError ? (
           <LoadError
@@ -53,7 +53,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
         <p className="mt-2 text-base">{emptyGoalsLine(kind, period, today)}</p>
       ) : (
         <>
-          <p className="num mt-1 text-[26px] leading-tight font-extrabold">
+          <p className="num num-public mt-1 text-[26px] leading-tight font-extrabold">
             {goals.filter((goal) => goal.done).length} of {goals.length}
             <span className="sr-only"> done</span>
           </p>

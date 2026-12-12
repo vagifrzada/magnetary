@@ -35,7 +35,7 @@ describe('CurrencySwitch', () => {
 
     expect(screen.getByRole('button', { name: 'AZN' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'USD' })).toHaveAttribute('aria-pressed', 'false');
-    expect(window.localStorage.getItem('board.currency')).toBe('AZN');
+    expect(window.localStorage.getItem('magnetary.currency')).toBe('AZN');
   });
 
   it('can be driven from the keyboard', async () => {
@@ -55,7 +55,7 @@ describe('CurrencySwitch', () => {
   });
 
   it('shows the stored currency as pressed', () => {
-    window.localStorage.setItem('board.currency', 'AZN');
+    window.localStorage.setItem('magnetary.currency', 'AZN');
 
     renderSwitch();
 

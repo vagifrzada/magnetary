@@ -1,4 +1,4 @@
-import type { CategoryCreate, CategoryPatch, CategoryView } from '@board/shared';
+import type { CategoryCreate, CategoryPatch, CategoryView } from '@magnetary/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../lib/api';
 import { queryKeys } from '../../../lib/queries';

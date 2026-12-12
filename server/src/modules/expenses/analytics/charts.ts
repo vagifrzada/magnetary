@@ -14,7 +14,7 @@ import {
   type AnalyticsPace,
   type CategoryView,
   type Weekday,
-} from '@board/shared';
+} from '@magnetary/shared';
 import type { RateBook } from '../../money/public';
 import { computeLimits } from '../limits';
 import { spendingPace } from '../pace';

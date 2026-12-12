@@ -1,10 +1,10 @@
-import type { HomeView } from '@board/shared';
+import type { HomeView } from '@magnetary/shared';
 import { useModules, tileSpecs } from '../context';
 import type { TileSize } from '../types';
 import { TileBoundary } from './TileBoundary';
 import { TileError } from './TileError';
 
-/** What a tile's size means in the two-column grid. */
+/** What a tile's size means in the grid (two columns on a phone, four on a desktop). */
 const CELL: Record<TileSize, string> = {
   wide: 'col-span-2',
   half: '',
@@ -29,7 +29,10 @@ export function TileGrid({ view, onRetry, retrying }: TileGridProps) {
   const specs = tileSpecs(useModules());
 
   return (
-    <div aria-busy={view === undefined || undefined} className="grid grid-cols-2 gap-2.5">
+    <div
+      aria-busy={view === undefined || undefined}
+      className="grid grid-cols-2 gap-2.5 lg:grid-flow-dense lg:grid-cols-4 lg:gap-4"
+    >
       {view === undefined
         ? specs.map(({ id, size }) => (
             <div

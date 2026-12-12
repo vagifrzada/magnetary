@@ -291,7 +291,7 @@ describe('QuickAddSheet', () => {
 
     it('lists the last used categories first (most recent first, ignoring deleted ones), then the rest by position', async () => {
       window.localStorage.setItem(
-        'board.recentCategories',
+        'magnetary.recentCategories',
         JSON.stringify([TRANSPORT.id, 'a-category-that-was-deleted', GROCERIES.id, SALARY.id]),
       );
       mockApi(quickAddRoutes());
@@ -303,7 +303,7 @@ describe('QuickAddSheet', () => {
     });
 
     it('does not put an income category among the expense ones just because it was used lately', async () => {
-      window.localStorage.setItem('board.recentCategories', JSON.stringify([SALARY.id, EATING_OUT.id]));
+      window.localStorage.setItem('magnetary.recentCategories', JSON.stringify([SALARY.id, EATING_OUT.id]));
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
       renderQuickAdd();
@@ -318,7 +318,7 @@ describe('QuickAddSheet', () => {
 
     it('remembers the category as the most recent one and keeps only the last five', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('board.recentCategories', JSON.stringify(['c1', 'c2', 'c3', 'c4', TRANSPORT.id]));
+      window.localStorage.setItem('magnetary.recentCategories', JSON.stringify(['c1', 'c2', 'c3', 'c4', TRANSPORT.id]));
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '5', 'Eating out');
@@ -326,7 +326,7 @@ describe('QuickAddSheet', () => {
       await user.click(save());
 
       await screen.findByText('Expense added');
-      expect(JSON.parse(window.localStorage.getItem('board.recentCategories')!)).toEqual([
+      expect(JSON.parse(window.localStorage.getItem('magnetary.recentCategories')!)).toEqual([
         EATING_OUT.id,
         'c1',
         'c2',
@@ -337,7 +337,7 @@ describe('QuickAddSheet', () => {
 
     it('moves a category that is already remembered to the front instead of listing it twice', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('board.recentCategories', JSON.stringify([TRANSPORT.id, GROCERIES.id]));
+      window.localStorage.setItem('magnetary.recentCategories', JSON.stringify([TRANSPORT.id, GROCERIES.id]));
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '5', 'Groceries');
@@ -345,7 +345,7 @@ describe('QuickAddSheet', () => {
       await user.click(save());
 
       await screen.findByText('Expense added');
-      expect(JSON.parse(window.localStorage.getItem('board.recentCategories')!)).toEqual([GROCERIES.id, TRANSPORT.id]);
+      expect(JSON.parse(window.localStorage.getItem('magnetary.recentCategories')!)).toEqual([GROCERIES.id, TRANSPORT.id]);
     });
 
     it.each([
@@ -353,7 +353,7 @@ describe('QuickAddSheet', () => {
       ['JSON that is not a list', '{"a":1}'],
       ['a list with things that are not ids', '[1,null,{"x":2}]'],
     ])('falls back to the position order when the saved list is %s', async (_name, stored) => {
-      window.localStorage.setItem('board.recentCategories', stored);
+      window.localStorage.setItem('magnetary.recentCategories', stored);
       mockApi(quickAddRoutes());
       renderQuickAdd();
 
@@ -394,7 +394,7 @@ describe('QuickAddSheet', () => {
         name: `Category ${n + 1}`,
         position: n,
       }));
-      window.localStorage.setItem('board.recentCategories', JSON.stringify([many[9]!.id]));
+      window.localStorage.setItem('magnetary.recentCategories', JSON.stringify([many[9]!.id]));
       mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, many) }));
       renderQuickAdd();
       await findAmount();
@@ -434,7 +434,7 @@ describe('QuickAddSheet', () => {
 
     it('starts on the account used last time and remembers the one used now', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('board.lastAccount', CASH.id);
+      window.localStorage.setItem('magnetary.lastAccount', CASH.id);
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       const select = await screen.findByLabelText('Paid from');
@@ -446,11 +446,11 @@ describe('QuickAddSheet', () => {
       await user.click(save());
 
       await screen.findByText('Expense added');
-      expect(window.localStorage.getItem('board.lastAccount')).toBe(KAPITAL_AZN.id);
+      expect(window.localStorage.getItem('magnetary.lastAccount')).toBe(KAPITAL_AZN.id);
     });
 
     it('starts on the first account when the remembered one no longer exists', async () => {
-      window.localStorage.setItem('board.lastAccount', 'an-account-that-was-archived');
+      window.localStorage.setItem('magnetary.lastAccount', 'an-account-that-was-archived');
       mockApi(quickAddRoutes());
       renderQuickAdd();
 

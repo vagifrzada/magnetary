@@ -1,8 +1,8 @@
-import { DISPLAY_CURRENCIES, type DisplayCurrency } from '@board/shared';
+import { DISPLAY_CURRENCIES, type DisplayCurrency } from '@magnetary/shared';
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { readStorage, writeStorage } from './storage';
 
-export const CURRENCY_STORAGE_KEY = 'board.currency';
+export const CURRENCY_STORAGE_KEY = 'magnetary.currency';
 
 type CurrencyContextValue = {
   currency: DisplayCurrency;

@@ -1,4 +1,4 @@
-import type { TemplateDetailView, TemplateItemView } from '@board/shared';
+import type { TemplateDetailView, TemplateItemView } from '@magnetary/shared';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';
@@ -13,7 +13,7 @@ import { newId } from '../../../lib/newId';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useAddTemplateItem, usePatchTemplate, usePatchTemplateItem, useReorderTemplate, useTemplate } from './hooks';
-import { RenameItemSheet } from './RenameItemSheet';
+import { EditItemSheet } from './EditItemSheet';
 import { TEMPLATE_ARCHIVED, TemplateSheet } from './TemplateSheet';
 
 /** The server's own reason when the template was archived meanwhile (on another device), else the usual advice. */
@@ -114,6 +114,8 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
             Restore template
           </button>
         </>
+      ) : template.schedule.kind === 'none' ? (
+        <p className="text-base text-ink/72">Doesn’t fill days on its own. Use Fill from template on a day.</p>
       ) : (
         <div className="rounded-[26px] bg-white p-3.5">
           <Switch
@@ -163,7 +165,7 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
   }
 
   return (
-    <TileFrame title="Items" tone="butter">
+    <TileFrame title="Items" tone="white">
       {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
       <div className="-mx-2 mt-1">
         {template.archived ? (
@@ -229,7 +231,7 @@ type ItemRowProps = {
   onArchive: () => void;
 };
 
-/** An active item: its text, which opens Rename item, and its Archive button. */
+/** An active item: its text and sub-items, which open Edit item, and its Archive button. */
 function ItemRow({ item, templateId, today, archiving, onArchive }: ItemRowProps) {
   const [renaming, setRenaming] = useState(false);
   const startsId = useId();
@@ -237,7 +239,7 @@ function ItemRow({ item, templateId, today, archiving, onArchive }: ItemRowProps
     <div className="flex items-center">
       <button
         type="button"
-        aria-label={`Rename ${item.text}`}
+        aria-label={`Edit ${item.text}`}
         aria-describedby={startsLabel(item.activeFrom, today) === null ? undefined : startsId}
         onClick={() => setRenaming(true)}
         className="min-w-0 flex-1 rounded-xl text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/5"
@@ -262,7 +264,7 @@ function ItemRow({ item, templateId, today, archiving, onArchive }: ItemRowProps
           />
         </svg>
       </button>
-      <RenameItemSheet open={renaming} templateId={templateId} item={item} onClose={() => setRenaming(false)} />
+      <EditItemSheet open={renaming} templateId={templateId} item={item} onClose={() => setRenaming(false)} />
     </div>
   );
 }
@@ -273,6 +275,15 @@ function ItemText({ item, today, startsId }: { item: TemplateItemView; today: st
   return (
     <span className="block min-h-12 px-2 py-2.5">
       <span className="block text-base text-ink">{item.text}</span>
+      {item.subItems && item.subItems.length > 0 && (
+        <span className="mt-1 flex flex-col gap-0.5 border-l-2 border-ink/15 pl-3">
+          {item.subItems.map((sub, i) => (
+            <span key={i} className="block text-sm text-ink/80">
+              {sub}
+            </span>
+          ))}
+        </span>
+      )}
       {starts && (
         <span id={startsId} className="block text-sm text-ink/72">
           {starts}

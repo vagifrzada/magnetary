@@ -1,4 +1,4 @@
-import { EXPENSES_TILES, type SpentTile } from '@board/shared';
+import { EXPENSES_TILES, type SpentTile } from '@magnetary/shared';
 import { Link } from 'react-router';
 import { LimitBar } from '../../../components/LimitBar';
 import { RollingNumber } from '../../../components/RollingNumber';

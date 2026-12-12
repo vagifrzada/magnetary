@@ -1,6 +1,6 @@
-import { CHAIN_NAMES, FAMILY_NAMES, formatMoney, type WalletChainView, type WalletView } from '@board/shared';
+import { CHAIN_NAMES, FAMILY_NAMES, formatMoney, type WalletChainView, type WalletView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SubmitButton, TextField, TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
@@ -9,14 +9,12 @@ import { ApiError } from '../../lib/api';
 import { describeSaveError, RATES_MISSING_ERROR, type KnownErrors } from '../../lib/sheetErrors';
 import { useAsked } from '../../lib/useAsked';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { LoadError, SkeletonRows } from '../../components/parts';
+import { BackLink, LoadError, SkeletonRows } from '../../components/parts';
 import { chainStatusLine, formatGain, formatPercent, shortAddress } from './format';
 import { usePatchWallet, useRefreshWallet, useWallet, type WalletDetail } from './hooks';
 import { SECRET_ERROR, useWalletLabel } from './labelGuard';
+import { WalletInsights } from './insights/WalletInsights';
 import { TokenList } from './TokenList';
-
-const LINK_CLASS =
-  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track disabled:opacity-60';
 
 /** A pill on the ink hero tile: white text on a lighter ink. */
 const HERO_PILL =
@@ -33,9 +31,7 @@ export function WalletPage() {
 
   return (
     <div aria-busy={query.isPending || undefined} className="flex flex-col gap-3">
-      <Link to="/accounts" className={`-ml-3 self-start ${LINK_CLASS}`}>
-        Accounts
-      </Link>
+      <BackLink to="/accounts">Accounts</BackLink>
       {detail === undefined ? (
         query.isError ? (
           <LoadFailure error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
@@ -51,7 +47,7 @@ export function WalletPage() {
 
 function LoadFailure({ error, onRetry, retrying }: { error: unknown; onRetry: () => void; retrying: boolean }) {
   if (error instanceof ApiError && error.status === 404) {
-    return <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">That wallet isn’t on the board.</p>;
+    return <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">There’s no such wallet.</p>;
   }
   const message =
     error instanceof ApiError && error.code === 'rates_missing' ? RATES_MISSING_ERROR : 'Couldn’t load this wallet.';
@@ -120,6 +116,8 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
           ))}
         </dl>
       </header>
+
+      <WalletInsights wallet={wallet} tokens={detail.tokens} />
 
       <section aria-labelledby="wallet-networks" className="rounded-[26px] bg-white p-3.5">
         <h2 id="wallet-networks" className="text-xs font-semibold text-ink/72">

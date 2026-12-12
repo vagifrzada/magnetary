@@ -9,7 +9,7 @@ import {
   type Chain,
   type DisplayCurrency,
   type WalletsView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -17,6 +17,8 @@ import { HttpError, isUniqueViolation } from '../../errors';
 import { loadRateBook } from '../money/public';
 import { accounts } from '../money/schema';
 import type { ModuleDeps } from '../types';
+import { walletInsights } from './insights';
+import type { PriceClient } from './prices';
 import type { SyncQueueLike } from './runtime';
 import { tokenModes, walletChains, wallets } from './schema';
 import { cryptoTotalMinor, walletDetail, walletViews } from './service';
@@ -34,8 +36,11 @@ function refuseSecrets(body: unknown) {
     if (typeof text === 'string' && containsSecret(text)) throw new HttpError(400, 'looks_like_secret', SECRET_MESSAGE);
 }
 
-/** Mounted at /api/crypto; owns /wallets and /token-modes. A new or refreshed wallet is handed to `queue`. */
-export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enqueue'>): Router {
+/**
+ * Mounted at /api/crypto; owns /wallets and /token-modes. A new or refreshed wallet is handed to `queue`; `prices`
+ * looks up the daily prices a wallet's worth over time needs.
+ */
+export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enqueue'>, prices: PriceClient): Router {
   const { db, clock } = deps;
   const router = Router();
 
@@ -88,7 +93,7 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
         return account!.id;
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new HttpError(409, 'wallet_exists', 'That wallet is already on the board.');
+      if (isUniqueViolation(error)) throw new HttpError(409, 'wallet_exists', 'That wallet is already added.');
       throw error;
     }
     queue.enqueue(id);
@@ -98,6 +103,12 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
   router.get('/wallets/:id', async (req, res) => {
     const { currency } = CurrencyQuery.parse(req.query);
     res.json(await walletDetail(db, IdParam.parse(req.params.id), await loadRateBook(db), currency, clock.today()));
+  });
+
+  router.get('/wallets/:id/insights', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    const { currency } = CurrencyQuery.parse(req.query);
+    res.json(await walletInsights(db, prices, id, await loadRateBook(db), currency, clock));
   });
 
   // A wallet is renamed and archived here, never through /api/money/accounts, so the account name and the label stay equal.

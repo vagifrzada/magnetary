@@ -1,4 +1,4 @@
-import { SECRET_MESSAGE } from '@board/shared';
+import { SECRET_MESSAGE } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -9,7 +9,7 @@ import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './hel
 import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
-const EXISTS_MESSAGE = 'That wallet is already on the board.';
+const EXISTS_MESSAGE = 'That wallet is already added.';
 
 async function setup() {
   const enqueueSync = vi.fn<(walletId: string) => void>();

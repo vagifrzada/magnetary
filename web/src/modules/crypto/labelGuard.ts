@@ -1,4 +1,4 @@
-import { containsSecret } from '@board/shared';
+import { containsSecret } from '@magnetary/shared';
 import { useState } from 'react';
 
 /** What a field shows when a private key or seed phrase was typed or pasted into it. */

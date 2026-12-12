@@ -7,7 +7,7 @@ import {
   type GoalPatch,
   type GoalReorder,
   type GoalView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { alias, type PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client';

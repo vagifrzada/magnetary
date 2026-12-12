@@ -1,4 +1,4 @@
-import type { ListSchedule, PeriodKind } from '@board/shared';
+import type { ListSchedule, PeriodKind } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { dueCandidates, ensurePeriod, type ListCandidate, type PeriodListStore } from '../src/lists/ensure';
 

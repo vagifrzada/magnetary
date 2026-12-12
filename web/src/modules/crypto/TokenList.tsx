@@ -1,9 +1,10 @@
-import { CHAIN_NAMES, type Currency, type TokenView } from '@board/shared';
+import { CHAIN_NAMES, type Currency, type TokenView } from '@magnetary/shared';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
 import { describeSaveError } from '../../lib/sheetErrors';
 import { formatTokenAmount, tokenTitle } from './format';
+import { TokenIcon } from './TokenIcon';
 import { useTokenMode } from './hooks';
 
 type TokenListProps = {
@@ -62,6 +63,7 @@ function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
   return (
     <li aria-label={title} className="py-2">
       <div className="flex items-center justify-between gap-3">
+        <TokenIcon token={token} />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold text-ink">{title}</p>
           <p className="truncate text-xs font-semibold text-ink/72">{CHAIN_NAMES[token.chain]}</p>

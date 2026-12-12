@@ -6,7 +6,7 @@ import type {
   TemplateItemView,
   TemplatePatch,
   TemplateView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../../components/Toast';

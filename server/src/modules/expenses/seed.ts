@@ -1,4 +1,4 @@
-import { activeFromOnCreate } from '@board/shared';
+import { activeFromOnCreate } from '@magnetary/shared';
 import { categoryIdByName } from '../money/public';
 import type { ModuleDeps } from '../types';
 import { scheduleColumns } from './bills/service';

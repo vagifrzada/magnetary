@@ -1,4 +1,4 @@
-import { formatMoney, type AnalyticsView } from '@board/shared';
+import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { donutSlices, foldCategories } from './geometry';
 import { nothingSpent } from './text';

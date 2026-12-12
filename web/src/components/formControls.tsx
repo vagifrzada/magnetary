@@ -1,4 +1,4 @@
-import type { Currency } from '@board/shared';
+import type { Currency } from '@magnetary/shared';
 import { useId, type ComponentProps, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 
 // The fields and buttons the sheets share. Every field has a visible label, an optional hint on the
@@ -244,7 +244,7 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
+            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-[:not(:checked)]:hover:bg-ink/7 peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
               {option.label}
             </span>
           </label>
@@ -293,3 +293,20 @@ export function SaveAlert({ message }: { message: string | null }) {
     </p>
   );
 }
+
+/** A row of tabs as one white pill (Monthly bills | Analytics, Week | Month | Year). Sized to its labels. */
+export const SEGMENTED_CLASS = 'inline-flex max-w-full gap-1 rounded-full bg-white p-1';
+
+/** One tab of a `SEGMENTED_CLASS` row: ink when chosen, quiet otherwise. */
+export function segmentClass(active: boolean): string {
+  return `min-h-10 rounded-full px-4 text-sm font-semibold whitespace-nowrap outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal ${
+    active ? 'bg-ink text-white' : 'text-ink/72 hover:bg-mist hover:text-ink'
+  }`;
+}
+
+/** A link or button beside a page's title (Templates, All bills). */
+export const PAGE_ACTION_CLASS =
+  'inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-ink outline-offset-2 transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-teal';
+
+/** A page's title. */
+export const PAGE_TITLE_CLASS = 'text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink';

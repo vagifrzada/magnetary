@@ -1,4 +1,4 @@
-import type { TemplateDetailView, TemplateItemView, TemplateView } from '@board/shared';
+import type { TemplateDetailView, TemplateItemView, TemplateView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';

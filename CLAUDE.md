@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"Board": a private, single-user, phone-first web app for money (manual bank/cash accounts, expenses, transfers,
+"Magnetary" (called Board before 2026-12-12): a private, single-user, desktop-first web app (it still works on a phone) for money (manual bank/cash accounts, expenses, transfers,
 monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (a to-do list filled from templates and a
 markdown note per day) and goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
@@ -14,20 +14,27 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `web/src/modules/<id>/`.
 
-The app has five places in the bottom nav: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings).
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`, with Add expense) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centred dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
 (stored month lists of bills, one-off bills, month notes, the bills pages and Analytics) and phase 4 (goals). The first
-spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving the built web app,
-Docker, the owner's VPS) is not started.
+spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. The whole app runs in Docker through one `docker-compose.yml`
+(see Commands); deploying it to the owner's VPS is not started. **Where the work stands** (what is uncommitted, the
+data that has no backup, how the owner likes to work): `docs/status.md`. Keep it current when the state changes.
 
 ## Commands
 
 Node 22+ and Docker. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
+`docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: the
+bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on nginx,
+`docker/nginx.conf`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_PASSWORD_HASH` is
+required, `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change.
 
 ```sh
-npm run db:up                      # Postgres 17 on 127.0.0.1:5433 (creates board and board_test)
+npm run up                         # the whole app in Docker: Postgres, the API, nginx with the web app on :8080
+npm run down                       # stops it (the database volume stays)
+npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test)
 npm run dev                        # API on :4000 (tsx watch) + Vite on :5173, which proxies /api
 npm test                           # Vitest: shared, then server, then web
 npm run typecheck                  # tsc --noEmit for all three packages
@@ -40,7 +47,7 @@ npm run e2e -w web -- e2e/checklist-date.spec.ts --project=webkit
 npm run db:generate -w server      # after editing a module's schema.ts: writes SQL to server/drizzle/
 npm run db:migrate -w server
 npm run seed -w server             # every module's seed: default categories, bills
-npm run hash-password -w server -- 'password'   # for BOARD_PASSWORD_HASH; single-quote it in .env (it has $ signs)
+npm run hash-password -w server -- 'password'   # for MAGNETARY_PASSWORD_HASH; single-quote it in .env (it has $ signs)
 npm run revoke-sessions -w server
 npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
@@ -52,13 +59,13 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 - **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `server/test/global-setup.ts` creates and
   migrates. Test files run one at a time because they share one database.
-- **e2e** uses its own database (`E2E_DATABASE_URL`, default `board_test_e2e`), which every spec resets. It runs the API
-  on :4100 with `BOARD_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The specs
+- **e2e** uses its own database (`E2E_DATABASE_URL`, default `magnetary_test_e2e`), which every spec resets. It runs the API
+  on :4100 with `MAGNETARY_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The specs
   start on Home and walk every page; `web/e2e/home-long.spec.ts` stresses Home with a 1,234,567.89 ₼ balance and
   60-character wallet and bill names. Each step ends with `expectPhoneLayout` (nothing wider than the screen, every
   tap target 44 px) and saves a screenshot to `web/e2e/screenshots/<project>/`, which git ignores. The crypto
   providers are a fixture server on :4200 (`server/scripts/crypto-stub.ts`): the API gets dummy keys and
-  `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
+  `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
   shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
 - **Migrations**: a module's tables live in `server/src/modules/<id>/schema.ts`, re-exported from
   `server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
@@ -67,7 +74,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `freshTestDatabase` makes a scratch database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts
   old-shape rows with raw SQL, and `runMigrations` applies the rest (see `server/test/checklist-migration.test.ts`).
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
-  starts with `board_test` on localhost.
+  starts with `magnetary_test` on localhost.
 
 ## Architecture
 
@@ -77,14 +84,14 @@ Every feature is a module: money, checklist, expenses, crypto, goals and home. T
 `auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `shared/` and on the
 web. Each module has a server half and a web half, and neither registry changes when a module is added beyond one line.
 
-| Module | API | What it owns |
-| --- | --- | --- |
-| `money` | `/api/money` | accounts, categories and limits, transactions, transfers, crypto moves, exchange rates, net worth |
-| `checklist` | `/api/checklist` | the to-dos and the note of each day, and checklist templates (`/templates`) |
-| `expenses` | `/api/expenses` | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
-| `crypto` | `/api/crypto` | wallets, their sync and token prices |
-| `goals` | `/api/goals` | goals for a week, a month or a year, with their progress, and their Home tile |
-| `home` | `/api/home` | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer |
+| Module      | API              | What it owns                                                                                               |
+| ----------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| `money`     | `/api/money`     | accounts, categories and limits, transactions, transfers, crypto moves, exchange rates, net worth          |
+| `checklist` | `/api/checklist` | the to-dos and the note of each day, and checklist templates (`/templates`)                                |
+| `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
+| `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
+| `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
+| `home`      | `/api/home`      | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer                                       |
 
 Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accounts`, `/api/wallets`, …) answers 404
 `not_found`.
@@ -92,7 +99,7 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 ### Server
 
 - **The server contract** is `server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, onBoot?, jobs?,
-  tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and job
+tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and job
   order (the web lays out Home's tiles by each tile's `order`): money before expenses (the bill seed needs its
   categories), `home` last (it reads every other module's tiles).
   `server/src/modules/runtime.ts` checks the registry (`assertModules`: a repeated, reserved or badly spelled id, or a
@@ -108,7 +115,7 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested
   against fixtures in `server/test/fixtures/`.
 - **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
-  and its `public.ts`. `server/src/modules/crypto` has the Helius, Alchemy and DefiLlama clients, the token math
+  and its `public.ts`. `server/src/modules/crypto` has the Alchemy clients (Solana and EVM, one key) and the DefiLlama client, the token math
   (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
   `modules/checklist/dayview.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
   `shared/src/schedules.ts`. `DbExecutor` (from `money/public`) is either the db or a transaction handle, so service
@@ -121,11 +128,11 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **Tables and migrations.** A module's tables are in `server/src/modules/<id>/schema.ts`, re-exported from
   `server/src/db/schema.ts`. Only the owning module touches its tables, except that bill payments are money's
   `transactions` rows (see below). `npm run db:generate -w server -- --name=<id>_<change>` writes the migration.
-- **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
+- **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@magnetary/shared`. Express 5 passes
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes 400
   `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
   are snake_case strings that the web app matches on (`id_conflict`, `account_archived`, `rates_missing`, …).
-- **Auth.** There is one password, its bcrypt hash in `BOARD_PASSWORD_HASH`. Sessions live in Postgres, keyed by the
+- **Auth.** There is one password, its bcrypt hash in `MAGNETARY_PASSWORD_HASH`. Sessions live in Postgres, keyed by the
   sha256 of the cookie token. Each stores a fingerprint of the password hash, so a new hash ends every older session.
   Everything under `/api` needs a session except `/api/health` and `/api/auth`.
 - **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `syncRates`
@@ -137,21 +144,21 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   repeat. Money adds the default categories only on a first install, so renames survive, and always makes sure the
   system category "Unrecorded" exists, found by kind. Set balance records the difference as a `correction` in that
   category. Expenses adds the default bills (Claude, Spotify) only while no bill exists.
-- **Boot hooks** (`onBoot`) run on every boot whatever `BOARD_JOBS` says. Crypto's settles the chains a restart left
+- **Boot hooks** (`onBoot`) run on every boot whatever `MAGNETARY_JOBS` says. Crypto's settles the chains a restart left
   `queued` or `syncing`: an archived wallet's rest as `ok`, and with jobs off an active wallet's become errors.
 - **Jobs** (each module's `jobs`, `{ name, cron, run, atStart? }`, started by `startModuleJobs`) run on node-cron inside
   the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync at
   10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the net
   worth snapshot at 23:55. Checklist: filling today from the templates at 00:05 (and at start). Expenses: filling the
   new month's bill list on the 1st at 00:05 (and at start). Crypto: the wallet sync every 6 hours (at start it queues
-  the wallets that did not finish before the last restart) and the token price refresh hourly. `BOARD_JOBS=off` turns
+  the wallets that did not finish before the last restart) and the token price refresh hourly. `MAGNETARY_JOBS=off` turns
   all of these off, but adding or refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
 - **Lists and templates.** A day's to-do list and a month's bill list are stored from templates by one toolkit:
   `shared/src/periods.ts`, `shared/src/schedules.ts` and `shared/src/notes.ts`, with `server/src/lists/ensure.ts` on
   the server. A module gives `ensurePeriod(store, key, today, mode)` a `PeriodListStore` (its candidates, and
   `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
   reads and stores nothing; the current one stores its missing rows on every read; a future one is only previewed on
-  `'read'` and stored on `'act'`. Reads ensure too, so `BOARD_JOBS=off` still works. Templates and bills follow
+  `'read'` and stored on `'act'`. Reads ensure too, so `MAGNETARY_JOBS=off` still works. Templates and bills follow
   `server/src/db/columns.ts`: `active_from` is null for off, else the first period it fills (creating joins the current
   period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
   `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
@@ -160,8 +167,11 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   template items as previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes
   through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
   to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
-  deleted. Templates live under `/api/checklist/templates` (their items under `/template-items`). Fill from template
-  (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
+  deleted. `DELETE /api/checklist/days/:date/items` (`clearDay`) clears the whole day the same way, item by item, so
+  templates and other days are untouched. A to-do and a template item carry up to 30 `subItems` (jsonb): ticking the
+  to-do ticks them all, a patch with `sub` ticks one, and replacing the list keeps the tick of a sub-item whose text
+  stays. Templates live under `/api/checklist/templates` (their items under `/template-items`); schedule kind `'none'`
+  never fills a day. Fill from template (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
 - **Bills** are templates (`/api/expenses/bills`), and each month's list is stored in `month_bills` by the toolkit
   above (`modules/expenses/months/lists.ts`): the job on the 1st fills the new month, and reading the current month
   fills it too. `GET /api/expenses/months/:month` gives the month's bills and its markdown note. A future month is only
@@ -191,6 +201,11 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   The tile ids and data types are in `shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`shared/src/modules/index.ts`)
   lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `expenses-bills`,
   `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`. Both registries are tested against it.
+- **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.ts`): per-token
+  results that sum to the wallet ROI (sold-out tokens included), worth over time (holdings walked back from today's,
+  priced per day from DefiLlama and cached in `crypto_day_prices`, nulls too; the nearest transfer's price when none,
+  which sets `worthEstimated`; at most 90 points on an epoch-fixed grid), 12 months of money in and out, and up to 100
+  activity rows. Money is converted at today's rate, like the wallet header. `Clock.dayOf` gives a moment's app-zone date.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
@@ -277,13 +292,15 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   has `Write` and `Preview` tabs, opens on Preview when a note exists, and saves 600 ms after typing pauses, when the
   page is hidden or left (with `keepalive`), and on unmount; key it by the day or month. `ReorderList` (a drag handle
   plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
-  template's items and goals. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
+  template's items and goals; a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
   (`scheduleLabel`, `startsLabel`) are shared between the pages too.
 - **Checklist** (`web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview
   is), Fill from template (`FillSheet`, from today on; its toast comes from `useFillDay`, so it survives the sheet
   closing) and the day's note. `/checklist/templates` and `/checklist/templates/:id` add, edit, switch, reorder,
-  archive and restore templates and their items; an item is renamed by tapping its text (`RenameItemSheet`).
+  archive and restore templates and their items; an item's text and sub-items are edited by tapping it
+  (`EditItemSheet`). On a day, a row's pencil opens `EditTodoSheet` (that day's text and sub-items), its trash deletes
+  it at once with no confirmation, and Delete checklist at the top of the card asks in `ConfirmDialog` first.
 - **Expenses** (`web/src/modules/expenses/`): `/expenses` has a Monthly bills tab and an Analytics tab
   (`?tab=analytics`) under one month switcher (`?month=`). Monthly bills is the month's stored list (a future month's
   rows are previews that can be paid early): Mark paid opens `PayBillSheet`, a bill can be removed from the month, Add a
@@ -300,6 +317,10 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
+- **Crypto** (`web/src/modules/crypto/`): the Accounts page shows wallets as cards (`WalletCard`, with bank accounts in
+  the same `CARD_GRID` and an `AddCard`), and a wallet's page (`WalletPage`, `BackLink` to Accounts) shows its header,
+  then the insights in `insights/` (worth line, allocation donut, monthly in and out, result by token, activity),
+  hand-drawn SVG with a hidden `ChartTable` each, sharing `web/src/lib/chart.ts`.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
   fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
@@ -318,10 +339,13 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   tabular figures.
 - **Shapes.** Tiles are `rounded-[26px] p-3.5` on a two-column grid with `gap-2.5`, the net worth tile
   `rounded-[30px]`. Buttons and pills are `rounded-full`; a segmented control is a pill with the chosen segment `bg-ink
-  text-white`. Sheets slide up from the bottom. No grey drop shadows. Every tap target is at least 44 px.
+text-white`. Sheets slide up from the bottom. No grey drop shadows. Every tap target is at least 44 px.
 - **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out
   and sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has
   its own switch; the CSS sets durations to nothing).
+- **Hover.** Anything clickable gets a light tint on hover (`theme.css`, under `@media (hover: hover)`: ink at 7 % on
+  light surfaces, white at 14 % on teal or ink). A delete that can't be undone asks in `ConfirmDialog` (Cancel has
+  focus); smaller ones use the two-tap `useAsked` or none.
 - Copy is sentence case, with no all-caps labels and the typographic apostrophe (’). An action keeps one name through
   its flow: "Add expense" → "Expense added", "Set balance", "Mark paid". An empty state says what to do next.
 

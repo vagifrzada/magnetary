@@ -1,4 +1,4 @@
-import { limitState, type CategoryView, type Currency, type LimitView } from '@board/shared';
+import { limitState, type CategoryView, type Currency, type LimitView } from '@magnetary/shared';
 import type { RateBook } from '../money/public';
 
 export type LimitExpense = { categoryId: string; amountMinor: number; currency: Currency; date: string };

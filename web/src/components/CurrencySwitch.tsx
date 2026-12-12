@@ -1,4 +1,4 @@
-import { DISPLAY_CURRENCIES } from '@board/shared';
+import { DISPLAY_CURRENCIES } from '@magnetary/shared';
 import { motion } from 'motion/react';
 import { useCurrency } from '../lib/currency';
 

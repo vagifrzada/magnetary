@@ -1,4 +1,4 @@
-import type { RoiView, WalletChainView } from '@board/shared';
+import type { RoiView, WalletChainView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { chainStatusLine, formatRoi, formatTokenAmount, shortAddress, tokenTitle, walletStatusLine } from './format';
 
@@ -7,9 +7,12 @@ describe('formatTokenAmount', () => {
     ['0', '0'],
     ['1', '1'],
     ['12.5', '12.5'],
+    ['21.044949', '21.0449'],
+    ['134.928614', '134.9286'],
+    ['1167.1645', '1,167.16'],
     ['1234.5', '1,234.5'],
     ['1234567', '1,234,567'],
-    ['1234567.123456789', '1,234,567.123456'],
+    ['1234567.123456789', '1,234,567.12'],
     ['0.123456789', '0.123456'],
     ['2.100000', '2.1'],
     ['2.0000001', '2'],
@@ -18,6 +21,8 @@ describe('formatTokenAmount', () => {
     ['0.0000009', '<0.000001'],
     ['0.000000000000000001', '<0.000001'],
     ['123456789012345678901234567890.5', '123,456,789,012,345,678,901,234,567,890.5'],
+    ['999.99999', '999.9999'],
+    ['1000.999', '1,000.99'],
   ])('writes %s as %s', (amount, shown) => {
     expect(formatTokenAmount(amount)).toBe(shown);
   });

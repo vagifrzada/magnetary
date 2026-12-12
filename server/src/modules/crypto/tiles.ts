@@ -1,4 +1,4 @@
-import { CRYPTO_TILES, type CryptoTile } from '@board/shared';
+import { CRYPTO_TILES, type CryptoTile } from '@magnetary/shared';
 import { loadRateBook } from '../money/public';
 import type { TileProvider } from '../types';
 import { cryptoTotalMinor, walletViews } from './service';

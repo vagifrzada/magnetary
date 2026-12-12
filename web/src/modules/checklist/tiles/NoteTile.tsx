@@ -1,4 +1,4 @@
-import { CHECKLIST_TILES, type NoteTile } from '@board/shared';
+import { CHECKLIST_TILES, type NoteTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { defineTile, type TileProps } from '../../types';
 

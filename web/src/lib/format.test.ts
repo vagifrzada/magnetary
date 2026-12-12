@@ -1,4 +1,4 @@
-import type { AccountView } from '@board/shared';
+import type { AccountView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import {
   accountLabel,

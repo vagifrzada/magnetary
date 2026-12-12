@@ -1,4 +1,4 @@
-import { addDays, type DisplayCurrency, type NetworthPoint } from '@board/shared';
+import { addDays, type DisplayCurrency, type NetworthPoint } from '@magnetary/shared';
 import { and, asc, gte, lte } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { loadRateBook } from '../fx/store';

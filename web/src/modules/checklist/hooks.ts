@@ -6,7 +6,7 @@ import {
   type GreetingTile,
   type HomeView,
   type TodayTile,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
@@ -43,9 +43,20 @@ function itemUrl(item: DayItemView, date: string): string {
     : `/api/checklist/day-items/${item.id}`;
 }
 
-/** The day with one item's tick set to `done`. */
-function withDayTick(day: DayView, id: string, done: boolean): DayView {
-  return { ...day, items: day.items.map((item) => (item.id === id ? { ...item, done } : item)) };
+/**
+ * The day with one item's tick set to `done`: the item and all its sub-items, or with `sub` that one sub-item, the item
+ * then ticked only while every sub-item is.
+ */
+function withDayTick(day: DayView, id: string, done: boolean, sub?: number): DayView {
+  return { ...day, items: day.items.map((item) => (item.id === id ? tickItem(item, done, sub) : item)) };
+}
+
+function tickItem(item: DayItemView, done: boolean, sub?: number): DayItemView {
+  if (sub === undefined) {
+    return item.subItems ? { ...item, done, subItems: item.subItems.map((s) => ({ ...s, done })) } : { ...item, done };
+  }
+  const subItems = (item.subItems ?? []).map((s, i) => (i === sub ? { ...s, done } : s));
+  return { ...item, subItems, done: subItems.every((s) => s.done) };
 }
 
 /**
@@ -61,11 +72,14 @@ export function useToggleDayItem(date: string) {
   const mutationKey = ['day', 'toggle', date];
   return useMutation({
     mutationKey,
-    mutationFn: ({ item, done }: { item: DayItemView; done: boolean }) =>
-      api<DayItemView>(itemUrl(item, date), { method: 'PATCH', body: item.preview ? { done } : { done, on: date } }),
-    onMutate: ({ item, done }) => changeCache<DayView>(client, key, (day) => withDayTick(day, item.id, done)),
-    onError: (_error, { item, done }) => {
-      client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done));
+    mutationFn: ({ item, done, sub }: { item: DayItemView; done: boolean; sub?: number }) =>
+      api<DayItemView>(itemUrl(item, date), {
+        method: 'PATCH',
+        body: { done, ...(item.preview ? {} : { on: date }), ...(sub === undefined ? {} : { sub }) },
+      }),
+    onMutate: ({ item, done, sub }) => changeCache<DayView>(client, key, (day) => withDayTick(day, item.id, done, sub)),
+    onError: (_error, { item, done, sub }) => {
+      client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done, sub));
       toast('Couldn’t update the to-do. Try again.');
     },
     onSettled: () => afterLastMutation(client, mutationKey, () => refresh(client, key)),
@@ -125,6 +139,25 @@ export function useToggleTileItem() {
 }
 
 /**
+ * Edits one to-do of the day, its text and sub-items, whether it came from a template or not; the template is not
+ * touched. A preview is stored by the edit. The day, and Home, reload once it is saved.
+ */
+export function useEditDayItem(date: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ item, patch }: { item: DayItemView; patch: { text?: string; subItems?: string[] } }) =>
+      api<DayItemView>(itemUrl(item, date), {
+        method: 'PATCH',
+        body: item.preview ? patch : { ...patch, on: date },
+      }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['day'] });
+      void client.invalidateQueries({ queryKey: ['home'] });
+    },
+  });
+}
+
+/**
  * Deletes a to-do from the day it was made for; a preview is removed through its template item and the day. A carried
  * to-do shows on later days too, so it leaves every loaded day at once and all of them reload. A stored to-do that is
  * already gone counts as deleted. After a preview is acted on, success or failure, its day reloads.
@@ -149,6 +182,18 @@ export function useDeleteDayItem(date: string) {
     },
     onError: (_error, item) => {
       if (item.preview) refresh(client, queryKeys.day(date));
+    },
+  });
+}
+
+/** Deletes every to-do of the day from it at once; the day shows empty straight away, and Home reloads. */
+export function useClearDay(date: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>(`/api/checklist/days/${date}/items`, { method: 'DELETE' }),
+    onSuccess: () => {
+      client.setQueriesData<DayView>({ queryKey: queryKeys.day(date) }, (day) => day && { ...day, items: [] });
+      for (const queryKey of [['day'], ['home']]) void client.invalidateQueries({ queryKey });
     },
   });
 }

@@ -30,11 +30,11 @@ describe('currency', () => {
     await userEvent.click(screen.getByRole('button', { name: 'USD' }));
 
     expect(screen.getByRole('button', { name: 'AZN' })).toBeInTheDocument();
-    expect(window.localStorage.getItem('board.currency')).toBe('AZN');
+    expect(window.localStorage.getItem('magnetary.currency')).toBe('AZN');
   });
 
   it('reads the stored currency back after a remount', () => {
-    window.localStorage.setItem('board.currency', 'AZN');
+    window.localStorage.setItem('magnetary.currency', 'AZN');
 
     const { result } = renderHook(() => useCurrency(), { wrapper });
 
@@ -42,7 +42,7 @@ describe('currency', () => {
   });
 
   it('falls back to USD when the stored value is not a display currency', () => {
-    window.localStorage.setItem('board.currency', 'EUR');
+    window.localStorage.setItem('magnetary.currency', 'EUR');
 
     const { result } = renderHook(() => useCurrency(), { wrapper });
 

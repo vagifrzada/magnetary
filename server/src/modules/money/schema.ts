@@ -1,4 +1,4 @@
-import { ACCOUNT_TYPES, CATEGORY_KINDS, TX_KINDS, type Currency, type DisplayCurrency } from '@board/shared';
+import { ACCOUNT_TYPES, CATEGORY_KINDS, TX_KINDS, type Currency, type DisplayCurrency } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,

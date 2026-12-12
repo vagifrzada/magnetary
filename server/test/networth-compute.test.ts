@@ -1,4 +1,4 @@
-import type { AccountView } from '@board/shared';
+import type { AccountView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { createRateBook, RatesMissingError } from '../src/modules/money/fx/ratebook';
 import { netWorth } from '../src/modules/money/networth/compute';

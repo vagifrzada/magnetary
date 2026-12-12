@@ -1,4 +1,4 @@
-import { GOALS_TILES, type GoalsWeekTile } from '@board/shared';
+import { GOALS_TILES, type GoalsWeekTile } from '@magnetary/shared';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';

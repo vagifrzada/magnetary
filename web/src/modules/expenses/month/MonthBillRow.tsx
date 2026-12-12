@@ -1,4 +1,4 @@
-import { formatMoney, type MonthBillView } from '@board/shared';
+import { formatMoney, type MonthBillView } from '@magnetary/shared';
 import { useRef, type RefObject } from 'react';
 import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';

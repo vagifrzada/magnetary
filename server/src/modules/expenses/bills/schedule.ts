@@ -1,4 +1,4 @@
-import type { MonthSchedule } from '@board/shared';
+import type { MonthSchedule } from '@magnetary/shared';
 import type { bills } from '../schema';
 
 /** The schedule a bill's three columns stand for. */

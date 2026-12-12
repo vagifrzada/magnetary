@@ -1,4 +1,4 @@
-import type { RoiView } from '@board/shared';
+import type { RoiView } from '@magnetary/shared';
 
 /** One transfer of a wallet. `usdMinor` is its value in USD cents at the time, or null when no price was found. */
 export type RoiEntry = { direction: 'in' | 'out'; usdMinor: number | null; hidden: boolean };

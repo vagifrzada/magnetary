@@ -1,9 +1,11 @@
-import type { DisplayCurrency } from '@board/shared';
+import type { DisplayCurrency } from '@magnetary/shared';
 import type { ComponentType, ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 
 export type NavIcon = (props: { className?: string }) => ReactNode;
-export type NavEntry = { label: string; to: string; order: number; icon: NavIcon };
+/** A page inside a nav entry, listed under it in the desktop sidebar. `to` may carry a query (`/expenses?tab=analytics`). */
+export type NavChild = { label: string; to: string };
+export type NavEntry = { label: string; to: string; order: number; icon: NavIcon; children?: NavChild[] };
 export type MoreEntry = { label: string; to: string; order: number };
 export type TileSize = 'wide' | 'half' | 'tall';
 export type TileProps<T> = { data: T; currency: DisplayCurrency; today: string };

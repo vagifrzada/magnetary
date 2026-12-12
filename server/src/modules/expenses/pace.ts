@@ -1,4 +1,4 @@
-import { lastDayOfMonth, monthsBack, monthOf, roundHalfAwayFromZero, type PaceTile } from '@board/shared';
+import { lastDayOfMonth, monthsBack, monthOf, roundHalfAwayFromZero, type PaceTile } from '@magnetary/shared';
 
 /** Running totals per day of `month`: entry i is what was spent through day i + 1. Days after `lastDay` are left out. */
 function runningTotals(

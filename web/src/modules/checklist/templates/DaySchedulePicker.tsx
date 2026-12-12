@@ -1,10 +1,11 @@
-import { isoWeekday, WEEKDAYS, type DaySchedule, type Weekday } from '@board/shared';
+import { isoWeekday, WEEKDAYS, type DaySchedule, type Weekday } from '@magnetary/shared';
 import { useId } from 'react';
 import { SelectField } from '../../../components/formControls';
 import { WEEKDAY_SHORT } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 
 const KINDS = [
+  { value: 'none', label: 'No repeat' },
   { value: 'daily', label: 'Every day' },
   { value: 'weekdays', label: 'Weekdays' },
   { value: 'weekends', label: 'Weekends' },
@@ -18,7 +19,7 @@ type DaySchedulePickerProps = {
   error?: string;
 };
 
-/** Which days a template fills: every day, weekdays, weekends or the days picked one by one. */
+/** Which days a template fills: none (filled by hand only), every day, weekdays, weekends or the days picked one by one. */
 export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerProps) {
   const today = useToday().date;
   const groupId = useId();

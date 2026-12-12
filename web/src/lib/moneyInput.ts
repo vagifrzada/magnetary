@@ -1,4 +1,4 @@
-import { parseMoneyInput } from '@board/shared';
+import { parseMoneyInput } from '@magnetary/shared';
 
 /** What an amount field says when its text is no amount. */
 export const AMOUNT_MESSAGE = 'Enter an amount like 12.50.';

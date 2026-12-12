@@ -1,4 +1,4 @@
-import { formatMoney, type BillView } from '@board/shared';
+import { formatMoney, type BillView } from '@magnetary/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';

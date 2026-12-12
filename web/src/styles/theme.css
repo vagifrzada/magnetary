@@ -37,6 +37,59 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* Tailwind leaves buttons with the arrow; everything that can be clicked shows the hand. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='tab'],
+  [role='switch'],
+  summary,
+  select:not(:disabled),
+  label:has(input:not(:disabled)),
+  input[type='checkbox']:not(:disabled),
+  input[type='radio']:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled {
+    cursor: not-allowed;
+  }
+
+  /*
+   * Anything clickable tints a little under the pointer so it reads as a control: darker on a light surface, lighter on
+   * a dark one. A tint is a background image, so it keeps each control's own colour, shape and ring. Underlined text
+   * links thicken their underline instead. Touch screens have no hover, so nothing sticks after a tap.
+   */
+  @media (hover: hover) {
+    :where(
+        button:not(:disabled),
+        a[href]:not(.underline),
+        [role='button'],
+        [role='tab'],
+        summary
+      ):not([aria-disabled='true']):hover {
+      background-image: linear-gradient(rgb(24 32 43 / 0.07), rgb(24 32 43 / 0.07));
+    }
+
+    /* On a dark tile or header, and on a dark control itself, the tint lightens. */
+    :where(.bg-teal, .bg-ink) :is(button:not(:disabled), a[href]:not(.underline), [role='button']):hover,
+    :is(.bg-teal, .bg-ink, .bg-pomegranate):is(button:not(:disabled), a[href], [role='button']):hover {
+      background-image: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.14));
+    }
+
+    /* A light control on a dark tile still darkens. */
+    :is(.bg-white, .bg-mist):is(button:not(:disabled), a[href], [role='button']):hover {
+      background-image: linear-gradient(rgb(24 32 43 / 0.07), rgb(24 32 43 / 0.07));
+    }
+  }
+
+  /* On a desktop nothing is fixed at the bottom of the screen. */
+  @media (min-width: 1024px) {
+    html {
+      scroll-padding-bottom: 2rem;
+    }
+  }
+
   /* Every animation is off for people who ask for reduced motion (Motion has its own switch). */
   @media (prefers-reduced-motion: reduce) {
     *,
@@ -48,6 +101,15 @@
       scroll-behavior: auto !important;
     }
   }
+}
+
+/*
+ * Privacy mode (the eye in the top bar) blurs every amount: everything drawn with `num`, except form fields and the
+ * figures marked `num-public`, which are not money (dates, counts, goal progress).
+ */
+html[data-privacy] .num:not(input, select, textarea, .num-public) {
+  filter: blur(0.4em);
+  user-select: none;
 }
 
 /* Put on every amount so the digits line up in columns and don't jitter while they roll. */

@@ -6,7 +6,7 @@ import {
   periodKey,
   type GoalKind,
   type GoalsWeekTile,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, eq, isNull, or } from 'drizzle-orm';
 import type { TileProvider } from '../types';
 import { goals } from './schema';

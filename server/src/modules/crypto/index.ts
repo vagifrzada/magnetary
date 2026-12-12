@@ -20,7 +20,10 @@ export function createCryptoModule(options: { queue?: SyncQueueLike; prices?: Pr
   };
   return {
     id: 'crypto',
-    router: (deps) => cryptoRouter(deps, runtimeOf(deps).queue),
+    router: (deps) => {
+      const runtime = runtimeOf(deps);
+      return cryptoRouter(deps, runtime.queue, runtime.prices);
+    },
     // A restart can leave chains in `queued` or `syncing`, and nothing else would settle them.
     onBoot: async ({ db }, ctx) => settleChainsAtBoot(db, ctx),
     jobs: cryptoJobs(runtimeOf),

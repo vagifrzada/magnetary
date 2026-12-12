@@ -1,4 +1,4 @@
-import { formatMoney, type AnalyticsExpense, type AnalyticsView } from '@board/shared';
+import { formatMoney, type AnalyticsExpense, type AnalyticsView } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay, formatMonthName } from '../../../lib/format';
 import { nothingSpent } from './text';

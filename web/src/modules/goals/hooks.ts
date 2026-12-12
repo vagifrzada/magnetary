@@ -1,4 +1,4 @@
-import { nextPeriod, type GoalCreate, type GoalKind, type GoalPatch, type GoalView } from '@board/shared';
+import { nextPeriod, type GoalCreate, type GoalKind, type GoalPatch, type GoalView } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';

@@ -1,4 +1,4 @@
-import { MONEY_TILES, type NetWorthTile } from '@board/shared';
+import { MONEY_TILES, type NetWorthTile } from '@magnetary/shared';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';

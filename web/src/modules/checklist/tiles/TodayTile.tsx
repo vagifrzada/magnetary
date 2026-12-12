@@ -1,4 +1,4 @@
-import { CHECKLIST_TILES, type TodayTile } from '@board/shared';
+import { CHECKLIST_TILES, type TodayTile } from '@magnetary/shared';
 import { Link } from 'react-router';
 import { CheckRow } from '../../../components/CheckRow';
 import { TileFrame } from '../../../components/Tile';
@@ -32,6 +32,11 @@ function TodayTileView({ data }: TileProps<TodayTile>) {
                   checked={item.done}
                   label={item.text}
                   tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
+                  meta={
+                    item.subItems?.length
+                      ? `${item.subItems.filter((sub) => sub.done).length}/${item.subItems.length}`
+                      : undefined
+                  }
                   onToggle={() => toggle.mutate({ id: item.id, done: !item.done, date: data.date })}
                 />
               </li>

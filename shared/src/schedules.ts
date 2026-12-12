@@ -6,7 +6,8 @@ import { isPeriodKey, nextPeriod, type PeriodKind, periodKey, periodStart } from
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const; // ISO: 1 Monday … 7 Sunday
 export type Weekday = (typeof WEEKDAYS)[number];
-export const DAY_SCHEDULE_KINDS = ['daily', 'weekdays', 'weekends', 'days'] as const;
+/** `none` never fills a day on its own: such a template is only poured onto a day by hand. */
+export const DAY_SCHEDULE_KINDS = ['none', 'daily', 'weekdays', 'weekends', 'days'] as const;
 export const MONTH_SCHEDULE_KINDS = ['monthly', 'yearly'] as const;
 
 const DayOfMonth = z.number().int().min(1).max(31);
@@ -18,6 +19,7 @@ const ChosenDays = z
   .refine((days) => days.every((day, i) => i === 0 || day > days[i - 1]), 'List each day once, Monday first.');
 
 export const DaySchedule = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('none') }),
   z.strictObject({ kind: z.literal('daily') }),
   z.strictObject({ kind: z.literal('weekdays') }),
   z.strictObject({ kind: z.literal('weekends') }),
@@ -57,6 +59,8 @@ export function occurrenceIn(schedule: ListSchedule, key: string): string | null
   const kind = scheduleKind(schedule);
   if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
   switch (schedule.kind) {
+    case 'none':
+      return null;
     case 'daily':
       return key;
     case 'weekdays':

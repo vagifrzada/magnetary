@@ -1,4 +1,4 @@
-import { formatMoney, type BillDetailView, type BillView } from '@board/shared';
+import { formatMoney, type BillDetailView, type BillView } from '@magnetary/shared';
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../components/formControls';

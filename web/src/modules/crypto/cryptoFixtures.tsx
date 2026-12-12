@@ -5,7 +5,7 @@ import type {
   WalletChainView,
   WalletDetailView,
   WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';

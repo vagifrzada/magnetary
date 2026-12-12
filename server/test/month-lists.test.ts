@@ -1,4 +1,4 @@
-import type { BillView, MonthBillView } from '@board/shared';
+import type { BillView, MonthBillView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';

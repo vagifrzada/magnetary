@@ -1,15 +1,14 @@
-import { addDays, type DayItemView } from '@board/shared';
+import { addDays, type DayItemView } from '@magnetary/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { SECONDARY_BUTTON_CLASS } from '../../components/formControls';
+import { PAGE_ACTION_CLASS, PAGE_TITLE_CLASS } from '../../components/formControls';
 import { ReorderList } from '../../components/ReorderList';
-import { formatDayHeading } from '../../lib/format';
+import { formatDayHeading, formatMonthYear } from '../../lib/format';
 import { FillSheet } from './FillSheet';
 import { useDay, useReorderDay, useSaveNote } from './hooks';
 import { useToday } from '../../lib/useToday';
-import { AddTodo, TodoRow } from './todos';
+import { AddTodo, ClearDay, TodoRow } from './todos';
 import { NoteEditor } from '../../components/NoteEditor';
-import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
 
@@ -51,59 +50,110 @@ export function ChecklistPage() {
           : null;
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Checklist</h1>
-        <Link
-          to="/checklist/templates"
-          className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-ink/20 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
-        >
+        <h1 className={PAGE_TITLE_CLASS}>Checklist</h1>
+        <Link to="/checklist/templates" className={`${PAGE_ACTION_CLASS} lg:hidden`}>
           Templates
         </Link>
       </div>
-      <div>
-        <PeriodSwitcher
-          previousLabel="Previous day"
-          nextLabel="Next day"
-          onPrevious={() => go(addDays(date, -1))}
-          onNext={() => go(addDays(date, 1))}
-          label={
-            <h2>
-              {formatDayHeading(date)}
-              {relative && <span className="block text-sm font-medium text-ink/72">{relative}</span>}
-            </h2>
-          }
-        />
-        <label className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/72">
-          Go to date
-          {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
-          <input
-            type="date"
-            value={typed}
-            onChange={(event) => {
-              setTyped(event.target.value);
-              const picked = validDate(event.target.value);
-              // Only a day from the year 2000 on is one to show.
-              if (picked && picked >= FIRST_DAY) go(picked);
-            }}
-            className="num min-h-11 rounded-[14px] border border-teal/55 bg-white px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
-          />
-        </label>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-base font-bold text-ink">{formatMonthYear(date.slice(0, 7))}</p>
+          {/* The shown day, for a screen reader: the week strip shows it in ink. */}
+          <h2 className="sr-only">
+            {formatDayHeading(date)}
+            {relative && <span> {relative}</span>}
+          </h2>
+          <div className="flex items-center gap-2">
+            {date !== today && (
+              <button type="button" onClick={() => go(today)} className={PAGE_ACTION_CLASS}>
+                Back to today
+              </button>
+            )}
+            {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
+            <input
+              type="date"
+              aria-label="Go to date"
+              value={typed}
+              onChange={(event) => {
+                setTyped(event.target.value);
+                const picked = validDate(event.target.value);
+                // Only a day from the year 2000 on is one to show.
+                if (picked && picked >= FIRST_DAY) go(picked);
+              }}
+              className="num min-h-10 cursor-pointer rounded-full bg-white px-4 text-sm font-semibold text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
+            />
+          </div>
+        </div>
+        <WeekStrip date={date} today={today} onPick={go} />
       </div>
       <DayList key={date} date={date} today={today} />
     </div>
   );
 }
 
+const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
+
+/** The seven days, Monday to Sunday, of the week the shown day is in: the shown one in ink, today marked with a dot. */
+function WeekStrip({ date, today, onPick }: { date: string; today: string; onPick: (day: string) => void }) {
+  const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+  const monday = addDays(date, -weekday);
+  const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
+
+  return (
+    <ol aria-label="Days of the week" className="grid grid-cols-7 gap-1.5">
+      {days.map((day) => {
+        const shown = day === date;
+        const isToday = day === today;
+        return (
+          <li key={day}>
+            <button
+              type="button"
+              aria-label={isToday ? `${formatDayHeading(day)}, today` : formatDayHeading(day)}
+              aria-current={shown ? 'date' : undefined}
+              onClick={() => onPick(day)}
+              className={`flex w-full flex-col items-center gap-0.5 rounded-2xl py-2 outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal ${
+                shown ? 'bg-ink text-white' : 'bg-white text-ink hover:bg-white/60'
+              }`}
+            >
+              <span className={`text-xs font-semibold ${shown ? 'text-white/75' : 'text-ink/72'}`}>
+                {weekdayFormatter.format(new Date(`${day}T00:00:00Z`))}
+              </span>
+              <span className="num num-public text-lg leading-tight font-bold">{Number(day.slice(8))}</span>
+              <span
+                aria-hidden="true"
+                className={`size-1.5 rounded-full ${isToday ? (shown ? 'bg-butter' : 'bg-teal') : 'bg-transparent'}`}
+              />
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
 function DayList({ date, today }: { date: string; today: string }) {
   const day = useDay(date);
   const saveNote = useSaveNote(date);
+  const items = day.data?.items.filter((item) => !item.preview);
+  const done = items?.filter((item) => item.done).length ?? 0;
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <TileFrame title="To-dos" tone="butter" busy={day.isPending}>
+    <div className="flex flex-col gap-4">
+      <TileFrame title="To-dos" titleStyle="heading" tone="white" busy={day.isPending} className="!p-5">
+        {day.data && day.data.items.length > 0 && (
+          <div className="absolute top-3.5 right-3.5 flex items-center gap-2">
+            {items && items.length > 0 && (
+              <p className="num num-public text-xs font-semibold text-ink/72">
+                {done} of {items.length} done
+              </p>
+            )}
+            <ClearDay date={date} count={day.data.items.length} />
+          </div>
+        )}
         {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
-        <div className="-mx-2 mt-1">
+        <div className="-mx-2 mt-2">
           {day.data ? (
             <DayContent date={date} today={today} items={day.data.items} />
           ) : day.isError ? (
@@ -114,13 +164,14 @@ function DayList({ date, today }: { date: string; today: string }) {
         </div>
       </TileFrame>
       {day.data && (
-        <TileFrame title="Note" tone="white">
+        <section aria-label="Note" className="rounded-[26px] bg-white p-5">
           <NoteEditor
             key={date}
             saved={day.data.note}
+            heading={<h2 className="text-base font-extrabold text-ink">Note</h2>}
             onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
           />
-        </TileFrame>
+        </section>
       )}
     </div>
   );
@@ -165,20 +216,24 @@ function DayContent({ date, today, items }: { date: string; today: string; items
           </ul>
         </>
       )}
-      <AddTodo date={date} />
-      {date >= today && (
-        <>
-          <button type="button" onClick={() => setFilling(true)} className={`mx-2 mt-3 ${SECONDARY_BUTTON_CLASS}`}>
-            Fill from template
-          </button>
-          <FillSheet date={date} open={filling} onClose={() => setFilling(false)} />
-        </>
-      )}
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1">
+          <AddTodo date={date} />
+        </div>
+        {date >= today && (
+          <>
+            <button type="button" onClick={() => setFilling(true)} className={`mr-2 ${PAGE_ACTION_CLASS}`}>
+              Fill from template
+            </button>
+            <FillSheet date={date} open={filling} onClose={() => setFilling(false)} />
+          </>
+        )}
+      </div>
     </>
   );
 }
 
-/** The day's own items, which can be dragged by their handle or moved with the Move up and Move down buttons. */
+/** The day's own items, dragged after a press held on the row, or moved with the Move up and Move down buttons. */
 function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
   const reorder = useReorderDay(date);
 
@@ -189,6 +244,7 @@ function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
       labelOf={(item) => item.text}
       onReorder={(ids) => reorder.mutateAsync(ids)}
       renderRow={(item) => <TodoRow item={item} date={date} />}
+      trailingButtons={2}
     />
   );
 }

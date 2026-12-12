@@ -1,4 +1,4 @@
-import type { CategoryKind, CategoryView } from '@board/shared';
+import type { CategoryKind, CategoryView } from '@magnetary/shared';
 import { and, asc, eq } from 'drizzle-orm';
 import type { DbExecutor } from '../accounts/service';
 import { categories } from '../schema';

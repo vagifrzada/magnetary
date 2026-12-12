@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { TemplateDetailView, TemplateItemView, TemplateView } from '@board/shared';
+import type { TemplateDetailView, TemplateItemView, TemplateView } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock, type FixedClock } from '../src/clock';
-import { addTemplate, MORNING, WEEKEND } from './checklist-helpers';
+import { addTemplate, itemsOn, MORNING, WEEKEND } from './checklist-helpers';
 import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
@@ -430,5 +430,24 @@ describe('unknown and malformed ids', () => {
       const res = await agent[method](path.replace(MISSING_ID, 'nope')).send(body ?? {});
       expect([method, path, res.status, res.body.error]).toEqual([method, path, 400, 'validation']);
     }
+  });
+});
+
+describe('a template that does not repeat', () => {
+  it('never fills a day on its own, but fills one by hand', async () => {
+    const created = await addTemplate(agent, { name: 'Trip packing', schedule: { kind: 'none' }, items: ['Passport'] });
+    expect(created.schedule).toEqual({ kind: 'none' });
+    expect(await itemsOn(agent, '2026-12-08')).toEqual([]);
+    expect(await itemsOn(agent, '2026-12-09')).toEqual([]);
+
+    const filled = await agent.post('/api/checklist/days/2026-12-09/fill').send({ templateId: created.id });
+    expect(filled.status).toBe(200);
+    expect((await itemsOn(agent, '2026-12-09')).map((item) => item.text)).toEqual(['Passport']);
+  });
+
+  it('can be switched to repeat and back', async () => {
+    const { id } = await addTemplate(agent);
+    expect((await patch(id, { schedule: { kind: 'none' } })).body.schedule).toEqual({ kind: 'none' });
+    expect((await patch(id, { schedule: { kind: 'daily' } })).body.schedule).toEqual({ kind: 'daily' });
   });
 });

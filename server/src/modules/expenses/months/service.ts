@@ -7,7 +7,7 @@ import {
   type MonthBillView,
   type MonthView,
   type OneOffBillCreate,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError, isUniqueViolation } from '../../../errors';

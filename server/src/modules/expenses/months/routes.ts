@@ -1,4 +1,4 @@
-import { BillPay, Month, NoteBody, OneOffBillCreate } from '@board/shared';
+import { BillPay, Month, NoteBody, OneOffBillCreate } from '@magnetary/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';

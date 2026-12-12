@@ -135,7 +135,7 @@ describe('AddWalletSheet', () => {
   it('says a wallet already on the board is already there', async () => {
     const user = userEvent.setup();
     setup({
-      [URLS.create]: jsonResponse(409, { error: 'wallet_exists', details: 'That wallet is already on the board.' }),
+      [URLS.create]: jsonResponse(409, { error: 'wallet_exists', details: 'That wallet is already added.' }),
     });
     const dialog = await openSheet(user);
     await user.type(within(dialog).getByLabelText('Label'), 'Again');
@@ -143,11 +143,11 @@ describe('AddWalletSheet', () => {
 
     await user.click(save(dialog));
 
-    expect(await within(dialog).findByText('That wallet is already on the board.')).toBeInTheDocument();
+    expect(await within(dialog).findByText('That wallet is already added.')).toBeInTheDocument();
     expect(screen.queryByText('Wallet added')).not.toBeInTheDocument();
     // Editing the address clears the old answer.
     await user.type(within(dialog).getByLabelText('Address'), 'x');
-    expect(within(dialog).queryByText('That wallet is already on the board.')).not.toBeInTheDocument();
+    expect(within(dialog).queryByText('That wallet is already added.')).not.toBeInTheDocument();
   });
 
   it('shows the server’s refusal of a secret in the same words, empties the field and stops Save', async () => {

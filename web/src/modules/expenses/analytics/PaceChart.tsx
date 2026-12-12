@@ -1,4 +1,4 @@
-import { formatMoney, lastDayOfMonth, monthsBack, type AnalyticsView } from '@board/shared';
+import { formatMoney, lastDayOfMonth, monthsBack, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';

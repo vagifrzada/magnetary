@@ -1,4 +1,4 @@
-import { fromMinor, toMinor } from '@board/shared';
+import { fromMinor, toMinor } from '@magnetary/shared';
 
 export const GOAL_NUMBER_ERRORS = {
   negative: 'Use a number of 0 or more.',

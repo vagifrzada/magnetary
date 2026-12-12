@@ -76,7 +76,7 @@ const tableNames = Object.values<unknown>(schema)
   .filter((value): value is PgTable => is(value, PgTable))
   .map((table) => `"${getTableName(table)}"`);
 
-/** Empties every table, but only in a local board_test database (see db-guard.ts). */
+/** Empties every table, but only in a local magnetary_test database (see db-guard.ts). */
 export async function resetDb(db: Db): Promise<void> {
   assertTestDatabase(String((db as Db & { $client: Pool }).$client.options.connectionString));
   await db.execute(sql.raw(`truncate table ${tableNames.join(', ')} restart identity cascade`));

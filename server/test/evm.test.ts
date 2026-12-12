@@ -83,7 +83,14 @@ const ETH_HOLDING = {
   decimals: 18,
   amountRaw: '100000000000000000',
 };
-const USDC_HOLDING = { token: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, amountRaw: '1000000' };
+const USDC_HOLDING = {
+  token: USDC,
+  symbol: 'USDC',
+  name: 'USD Coin',
+  decimals: 6,
+  amountRaw: '1000000',
+  logo: 'https://static.alchemyapi.io/images/assets/3408.png',
+};
 
 /** What Alchemy answers for the holdings calls, from the recorded shapes. */
 const holdingsServer = (overrides: Partial<Record<string, (call: Call) => unknown>> = {}) =>
@@ -138,14 +145,21 @@ describe('holdings', () => {
     expect(again).toEqual([ETH_HOLDING, USDC_HOLDING]);
     expect(calls.filter((call) => call.body.method === 'alchemy_getTokenMetadata')).toHaveLength(1);
     expect(await db.select().from(tokenMeta)).toEqual([
-      { chain: 'ethereum', token: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6 },
+      { chain: 'ethereum', token: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6, logo: USDC_HOLDING.logo },
     ]);
   });
 
   it('uses a stored token_meta row without asking Alchemy', async () => {
     await db
       .insert(tokenMeta)
-      .values({ chain: 'ethereum', token: USDC, symbol: 'USDC', name: 'USD Coin', decimals: 6 });
+      .values({
+        chain: 'ethereum',
+        token: USDC,
+        symbol: 'USDC',
+        name: 'USD Coin',
+        decimals: 6,
+        logo: USDC_HOLDING.logo,
+      });
     const { fetchImpl, calls } = holdingsServer();
     expect(await providerFor(fetchImpl).holdings(WALLET, 'ethereum')).toEqual([ETH_HOLDING, USDC_HOLDING]);
     expect(calls.map((call) => call.body.method)).toEqual(['eth_getBalance', 'alchemy_getTokenBalances']);
@@ -214,10 +228,10 @@ describe('holdings', () => {
     });
     expect(await providerFor(fetchImpl).holdings(WALLET, 'ethereum')).toEqual([
       ETH_HOLDING,
-      { ...USDC_HOLDING, symbol: 'SPAM', name: 'USD Coin' },
+      { ...USDC_HOLDING, symbol: 'SPAM', name: 'USD Coin', logo: undefined },
     ]);
     expect(await db.select().from(tokenMeta).where(eq(tokenMeta.token, USDC))).toEqual([
-      { chain: 'ethereum', token: USDC, symbol: 'SPAM', name: 'USD Coin', decimals: 6 },
+      { chain: 'ethereum', token: USDC, symbol: 'SPAM', name: 'USD Coin', decimals: 6, logo: null },
     ]);
   });
 

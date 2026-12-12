@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { createLimiter } from '../src/modules/crypto/http';
-import { createPriceClient, priceId } from '../src/modules/crypto/prices';
+import { createPriceClient, createSolanaSymbols, priceId } from '../src/modules/crypto/prices';
 import { ProviderError } from '../src/modules/crypto/types';
 
 const fixture = (name: string) => JSON.parse(readFileSync(join(__dirname, 'fixtures/crypto', name), 'utf8'));
@@ -182,5 +182,40 @@ describe('historical prices', () => {
     const { client, urls } = clientFor(() => ({ coins: {} }));
     expect((await client.historical([])).size).toBe(0);
     expect(urls).toEqual([]);
+  });
+});
+
+describe('Solana token symbols', () => {
+  const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+
+  it('upper-cases the symbol of each known mint and leaves an unknown one out', async () => {
+    const urls: string[] = [];
+    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
+      urls.push(String(input));
+      return json(fixture('llama-current.json'));
+    }) as unknown as typeof fetch;
+    const symbols = await createSolanaSymbols(
+      fetchImpl,
+      'https://llama.test',
+      createLimiter(0),
+    )([USDC_MINT, 'unknownMint']);
+    expect(symbols).toEqual(new Map([[USDC_MINT, 'USDC']]));
+    expect(urls).toHaveLength(1);
+    expect(idsOf(urls[0]!)).toEqual([SOLANA_USDC, 'solana:unknownMint']);
+  });
+
+  it('skips a symbol that is empty, too long or not text', async () => {
+    const fetchImpl = vi.fn(async () =>
+      json({
+        coins: {
+          'solana:a': { symbol: '' },
+          'solana:b': { symbol: 'X'.repeat(33) },
+          'solana:c': { symbol: 7 },
+          'solana:d': { symbol: 'ok' },
+        },
+      }),
+    ) as unknown as typeof fetch;
+    const symbols = await createSolanaSymbols(fetchImpl, 'https://llama.test', createLimiter(0))(['a', 'b', 'c', 'd']);
+    expect(symbols).toEqual(new Map([['d', 'OK']]));
   });
 });

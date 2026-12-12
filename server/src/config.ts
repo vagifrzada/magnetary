@@ -14,7 +14,7 @@ export type Config = {
   appTz: string;
   port: number;
   secureCookies: boolean;
-  /** False only for BOARD_JOBS=off. */
+  /** False only for MAGNETARY_JOBS=off. */
   jobsEnabled: boolean;
 };
 
@@ -34,10 +34,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   assertTimeZone(appTz);
   return {
     databaseUrl: env.DATABASE_URL,
-    passwordHash: env.BOARD_PASSWORD_HASH ?? '',
+    passwordHash: env.MAGNETARY_PASSWORD_HASH ?? '',
     appTz,
     port: Number(env.PORT || 4000),
     secureCookies: env.COOKIE_SECURE === 'true',
-    jobsEnabled: env.BOARD_JOBS !== 'off',
+    jobsEnabled: env.MAGNETARY_JOBS !== 'off',
   };
 }

@@ -1,4 +1,5 @@
-import type { DayItemView, DayView } from '@board/shared';
+import type { DayItemView, DayView } from '@magnetary/shared';
+import { addDays } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,6 +13,12 @@ import { deferred, jsonResponse, mockApi, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
 import { dayItem } from './checklistFixtures';
 import { MORNING } from './templates/templateFixtures';
+
+/** Moves the page a day back or on by picking that day in the date field. */
+function stepDay(offset: number) {
+  const field = screen.getByLabelText('Go to date') as HTMLInputElement;
+  fireEvent.change(field, { target: { value: addDays(field.value, offset) } });
+}
 
 // "Now" is Tuesday 2026-12-08, 13:00 in Baku.
 const NOW = new Date('2026-12-08T09:00:00Z');
@@ -143,16 +150,16 @@ describe('ChecklistPage: which day', () => {
     renderChecklist();
     await screen.findByRole('heading', { name: /Tue, Dec 8/ });
 
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
     expect(await screen.findByRole('heading', { name: /Mon, Dec 7/ })).toBeInTheDocument();
     expect(location()).toBe('/checklist?date=2026-12-07');
 
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
     expect(await screen.findByRole('heading', { name: /Sun, Dec 6/ })).toBeInTheDocument();
     expect(location()).toBe('/checklist?date=2026-12-06');
 
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    stepDay(1);
+    stepDay(1);
     expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
     expect(location()).toBe('/checklist');
   });
@@ -166,7 +173,7 @@ describe('ChecklistPage: which day', () => {
     renderChecklist('/checklist?date=2027-01-01');
     await screen.findByRole('heading', { name: /Fri, Jan 1/ });
 
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
 
     expect(await screen.findByRole('heading', { name: /Thu, Dec 31/ })).toBeInTheDocument();
   });
@@ -241,7 +248,7 @@ describe('ChecklistPage: states', () => {
     renderChecklist();
     await screen.findByRole('checkbox', { name: 'Call supplier' });
 
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
 
     expect(await screen.findByRole('heading', { name: /Mon, Dec 7/ })).toBeInTheDocument();
     expect(screen.queryByRole('checkbox', { name: 'Call supplier' })).not.toBeInTheDocument();
@@ -305,7 +312,7 @@ describe('ChecklistPage: states', () => {
     expect(await screen.findByText(/No to-dos yet/)).toBeInTheDocument();
     expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
 
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
 
     expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
     expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
@@ -401,8 +408,6 @@ describe('ChecklistPage: deleting', () => {
     renderChecklist('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
-    expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
 
     expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
     expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-gym')).toHaveLength(1);
@@ -428,10 +433,8 @@ describe('ChecklistPage: deleting', () => {
     renderChecklist('/checklist?date=2026-12-07');
 
     await user.click(await screen.findByRole('button', { name: 'Delete Renew domain' }));
-    await user.click(screen.getByRole('button', { name: 'Tap again to delete Renew domain' }));
     await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Renew domain' })).not.toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Delete Call supplier' }));
-    await user.click(screen.getByRole('button', { name: 'Tap again to delete Call supplier' }));
 
     expect(await screen.findByText('Nothing was planned for this day.')).toBeInTheDocument();
     expect(calls(fetchMock, 'DELETE /api/checklist/day-items/i-carried')).toHaveLength(1);
@@ -459,7 +462,6 @@ describe('ChecklistPage: focus after deleting', () => {
 
   async function remove(user: ReturnType<typeof userEvent.setup>, name: string) {
     await user.click(await screen.findByRole('button', { name: `Delete ${name}` }));
-    await user.click(screen.getByRole('button', { name: `Tap again to delete ${name}` }));
     await screen.findByText('To-do deleted');
     await waitFor(() => expect(screen.queryByRole('checkbox', { name })).not.toBeInTheDocument());
   }
@@ -545,7 +547,7 @@ describe('ChecklistPage: the note', () => {
       target: { value: 'Call back' },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    stepDay(1);
 
     await waitFor(() =>
       expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([{ body: 'Call back' }]),
@@ -564,7 +566,7 @@ describe('ChecklistPage: the note', () => {
     renderChecklist('/checklist?date=2026-12-07');
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), { target: { value: 'Call back' } });
 
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    stepDay(1);
     await screen.findByRole('heading', { name: /Tue, Dec 8/ });
     saving.resolve(jsonResponse(500, { error: 'internal' }));
 
@@ -585,9 +587,9 @@ describe('ChecklistPage: the note', () => {
     await user.click(screen.getByRole('tab', { name: 'Write' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Parcel came late' } });
 
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    stepDay(1);
     await screen.findByRole('heading', { name: /Tue, Dec 8/ });
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
 
     expect(await screen.findByText('Parcel came late')).toBeInTheDocument();
     saving.resolve(jsonResponse(204));
@@ -605,12 +607,12 @@ describe('ChecklistPage: the note', () => {
     await screen.findByText('Parcel came');
     await user.click(screen.getByRole('tab', { name: 'Write' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Parcel came late' } });
-    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    stepDay(1);
     await screen.findByRole('heading', { name: /Tue, Dec 8/ });
     saving.resolve(jsonResponse(500, { error: 'internal' }));
     await screen.findByText('Couldn’t save the note. Try again.');
 
-    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    stepDay(-1);
 
     expect(await screen.findByText('Parcel came')).toBeInTheDocument();
     expect(screen.queryByText('Parcel came late')).not.toBeInTheDocument();
@@ -705,8 +707,10 @@ describe('ChecklistPage: order', () => {
     const group = await screen.findByRole('group', { name: 'Call supplier' });
     const down = within(group).getByRole('button', { name: 'Move down' });
 
-    // From the checkbox, Tab passes Delete, skips the disabled Move up and lands on Move down.
+    // From the checkbox, Tab passes Edit and Delete, skips the disabled Move up and lands on Move down.
     screen.getByRole('checkbox', { name: 'Call supplier' }).focus();
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Edit Call supplier' })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole('button', { name: 'Delete Call supplier' })).toHaveFocus();
     await user.tab();
@@ -969,7 +973,7 @@ describe('ChecklistPage: previews', () => {
     expect(screen.getByRole('checkbox', { name: 'Stretch' })).toBeChecked();
   });
 
-  it('removes a preview to-do with two taps through its template item', async () => {
+  it('removes a preview to-do with one tap through its template item', async () => {
     const user = userEvent.setup();
     const server = dayServer(day(FUTURE, [STRETCH]));
     const fetchMock = mockApi({
@@ -982,8 +986,6 @@ describe('ChecklistPage: previews', () => {
     renderChecklist(`/checklist?date=${FUTURE}`);
 
     await user.click(await screen.findByRole('button', { name: 'Delete Stretch' }));
-    expect(calls(fetchMock, deleteUrl)).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Tap again to delete Stretch' }));
 
     expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
     expect(calls(fetchMock, deleteUrl)).toHaveLength(1);

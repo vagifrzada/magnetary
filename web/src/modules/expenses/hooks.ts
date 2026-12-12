@@ -10,7 +10,7 @@ import {
   type MonthBillView,
   type MonthView,
   type OneOffBillCreate,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useToast } from '../../components/Toast';

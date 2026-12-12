@@ -1,5 +1,5 @@
 /** The account an expense or bill was last paid from, offered first next time. */
-export const LAST_ACCOUNT_KEY = 'board.lastAccount';
+export const LAST_ACCOUNT_KEY = 'magnetary.lastAccount';
 
 /** localStorage can throw (private mode, disabled storage, full quota), so reads and writes never do. */
 export function readStorage(key: string): string | null {

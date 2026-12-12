@@ -1,1 +1,1 @@
-CREATE DATABASE board_test;
+CREATE DATABASE magnetary_test;

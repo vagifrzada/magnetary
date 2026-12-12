@@ -1,4 +1,4 @@
-import type { AccountView, CategoryView, TransactionView, TxKind, WalletView } from '@board/shared';
+import type { AccountView, CategoryView, TransactionView, TxKind, WalletView } from '@magnetary/shared';
 import { walletLabel } from '../../crypto/public';
 
 /** What a kind is called in a button or a toast: "Delete expense", "Crypto move deleted". */

@@ -1,4 +1,4 @@
-import { FAMILY_NAMES, WALLET_FAMILIES, containsSecret, normalizeAddress, type WalletFamily } from '@board/shared';
+import { FAMILY_NAMES, WALLET_FAMILIES, containsSecret, normalizeAddress, type WalletFamily } from '@magnetary/shared';
 import { useId, useRef, useState, type ClipboardEvent, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Field, SaveAlert, Segmented, SubmitButton, TextField, TextInput } from '../../components/formControls';
@@ -25,7 +25,7 @@ const ADDRESS_HELP = 'Public address only. The app never asks for a private key 
 const FAMILY_OPTIONS = WALLET_FAMILIES.map((family) => ({ value: family, label: FAMILY_NAMES[family] }));
 const FIELDS = ['label', 'address'];
 const KNOWN_ERRORS: KnownErrors = {
-  wallet_exists: { message: 'That wallet is already on the board.', field: 'address' },
+  wallet_exists: { message: 'That wallet is already added.', field: 'address' },
   looks_like_secret: { message: SECRET_ERROR, field: 'address' },
 };
 

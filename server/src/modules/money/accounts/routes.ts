@@ -1,4 +1,4 @@
-import { AccountCreate, AccountPatch, DISPLAY_CURRENCIES, MANUAL_ACCOUNT_TYPES, SetBalance } from '@board/shared';
+import { AccountCreate, AccountPatch, DISPLAY_CURRENCIES, MANUAL_ACCOUNT_TYPES, SetBalance } from '@magnetary/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';

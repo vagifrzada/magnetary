@@ -1,4 +1,4 @@
-import { HomeQuery, type HomeView, type TileResult } from '@board/shared';
+import { HomeQuery, type HomeView, type TileResult } from '@magnetary/shared';
 import { Router } from 'express';
 import { HttpError } from '../../errors';
 import type { ModuleDeps, TileContext } from '../types';

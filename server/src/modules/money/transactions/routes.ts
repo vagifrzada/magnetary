@@ -4,7 +4,7 @@ import {
   TransactionPatch,
   TransactionsQuery,
   TransferCreate,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';

@@ -1,4 +1,4 @@
-import { roundHalfAwayFromZero, type CategoryView } from '@board/shared';
+import { roundHalfAwayFromZero, type CategoryView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import {
   billsSplit,

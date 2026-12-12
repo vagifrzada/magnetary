@@ -1,4 +1,4 @@
-import { formatMoney, type Currency } from '@board/shared';
+import { formatMoney, type Currency } from '@magnetary/shared';
 import { motion, useReducedMotion, useSpring, useTransform } from 'motion/react';
 import { useEffect } from 'react';
 

@@ -1,4 +1,4 @@
-import { formatMoney, type AnalyticsView } from '@board/shared';
+import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthYear } from '../../../lib/format';
@@ -38,7 +38,7 @@ export function DayByDay({ data }: { data: AnalyticsView }) {
           <span
             key={cell.day}
             data-level={cell.level}
-            className={`num grid aspect-square place-items-center rounded-lg font-semibold ${LEVEL[cell.level]} ${
+            className={`num num-public grid aspect-square place-items-center rounded-lg font-semibold ${LEVEL[cell.level]} ${
               cell.day === today ? 'outline-2 outline-offset-1 outline-ink' : ''
             }`}
           >

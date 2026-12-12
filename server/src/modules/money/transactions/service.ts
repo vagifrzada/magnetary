@@ -7,7 +7,7 @@ import {
   type TransactionsQuery,
   type TransactionView,
   type TransferCreate,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../../../db/client';

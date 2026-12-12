@@ -1,4 +1,4 @@
-import type { GoalKind, GoalPatch, GoalView } from '@board/shared';
+import type { GoalKind, GoalPatch, GoalView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import {

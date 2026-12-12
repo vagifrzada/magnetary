@@ -1,4 +1,4 @@
-import type { AnalyticsView, DisplayCurrency } from '@board/shared';
+import type { AnalyticsView, DisplayCurrency } from '@magnetary/shared';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';

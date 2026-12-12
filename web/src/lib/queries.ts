@@ -1,4 +1,4 @@
-import type { DisplayCurrency } from '@board/shared';
+import type { DisplayCurrency } from '@magnetary/shared';
 import { hashKey, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
 export const queryKeys = {

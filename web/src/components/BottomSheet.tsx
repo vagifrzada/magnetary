@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'motion/react';
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useDesktop } from '../lib/useMediaQuery';
 
 type BottomSheetProps = {
   open: boolean;
@@ -67,6 +68,8 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
   const titleId = useId();
   const dragControls = useDragControls();
   const reduceMotion = useReducedMotion();
+  // On a desktop the sheet is a dialog in the middle of the screen, with no pull to close.
+  const desktop = useDesktop();
 
   useEffect(() => {
     const sheet = panel.current;
@@ -103,7 +106,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
   }
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div className={`fixed inset-0 z-50 ${desktop ? 'flex items-center justify-center p-8' : ''}`}>
       <motion.div
         data-testid="sheet-backdrop"
         aria-hidden="true"
@@ -121,15 +124,22 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
         aria-labelledby={titleId}
         tabIndex={-1}
         onKeyDown={keepTabInside}
-        className="absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[26px] bg-white text-ink focus:outline-none"
-        initial={{ y: '100%' }}
-        animate={{ y: 0 }}
-        exit={{
-          y: '100%',
-          transition: reduceMotion ? INSTANT : { duration: 0.22, ease: [0.4, 0, 1, 1] },
-        }}
-        transition={reduceMotion ? INSTANT : { type: 'spring', stiffness: 420, damping: 38 }}
-        drag="y"
+        className={
+          desktop
+            ? 'relative flex max-h-[85dvh] w-full max-w-lg flex-col rounded-[26px] bg-white text-ink focus:outline-none'
+            : 'absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[26px] bg-white text-ink focus:outline-none'
+        }
+        initial={desktop ? { opacity: 0, scale: 0.97 } : { y: '100%' }}
+        animate={desktop ? { opacity: 1, scale: 1 } : { y: 0 }}
+        exit={
+          desktop
+            ? { opacity: 0, scale: 0.97, transition: reduceMotion ? INSTANT : { duration: 0.15 } }
+            : { y: '100%', transition: reduceMotion ? INSTANT : { duration: 0.22, ease: [0.4, 0, 1, 1] } }
+        }
+        transition={
+          reduceMotion ? INSTANT : desktop ? { duration: 0.18 } : { type: 'spring', stiffness: 420, damping: 38 }
+        }
+        drag={desktop ? false : 'y'}
         dragControls={dragControls}
         dragListener={false}
         dragConstraints={{ top: 0, bottom: 0 }}
@@ -137,13 +147,15 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
         onDragEnd={closeOnPull}
       >
         <div
-          className="relative flex shrink-0 cursor-grab touch-none items-center gap-3 px-5 pt-6 pb-2"
-          onPointerDown={(event) => dragControls.start(event)}
+          className={`relative flex shrink-0 items-center gap-3 px-5 pt-6 pb-2 ${desktop ? '' : 'cursor-grab touch-none'}`}
+          onPointerDown={desktop ? undefined : (event) => dragControls.start(event)}
         >
-          <span
-            aria-hidden="true"
-            className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-ink/20"
-          />
+          {!desktop && (
+            <span
+              aria-hidden="true"
+              className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-ink/20"
+            />
+          )}
           <h2 id={titleId} className="flex-1 text-lg font-semibold">
             {title}
           </h2>
@@ -151,14 +163,16 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
             type="button"
             aria-label="Close"
             onClick={onClose}
-            className="-mr-2 grid size-11 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
+            className="-mr-2 grid size-11 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal hover:bg-mist active:bg-teal/10"
           >
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-5">
               <path d="M5 5l10 10M15 5 5 15" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
             </svg>
           </button>
         </div>
-        <div className="overflow-y-auto overscroll-contain px-5 pt-2 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+        <div
+          className={`overflow-y-auto overscroll-contain px-5 pt-2 ${desktop ? 'pb-6' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'}`}
+        >
           {children}
         </div>
       </motion.div>

@@ -1,0 +1,2 @@
+ALTER TABLE "checklist_templates" DROP CONSTRAINT "checklist_templates_schedule_kind";--> statement-breakpoint
+ALTER TABLE "checklist_templates" ADD CONSTRAINT "checklist_templates_schedule_kind" CHECK ("checklist_templates"."schedule"->>'kind' in ('none', 'daily', 'weekdays', 'weekends', 'days'));

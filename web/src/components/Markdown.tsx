@@ -3,7 +3,7 @@ import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
 
-const LINK = 'text-teal underline underline-offset-2';
+const LINK = 'text-teal underline underline-offset-2 hover:decoration-2';
 
 type HeadingLevel = 'h3' | 'h4' | 'h5' | 'h6';
 

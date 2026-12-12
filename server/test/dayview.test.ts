@@ -1,4 +1,4 @@
-import type { DayItemView } from '@board/shared';
+import type { DayItemView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { dayView, type DayItem } from '../src/modules/checklist/dayview';
 

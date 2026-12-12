@@ -27,6 +27,7 @@ describe('ordinal', () => {
 
 describe('scheduleLabel', () => {
   it('names the day schedules', () => {
+    expect(scheduleLabel({ kind: 'none' })).toBe('No repeat');
     expect(scheduleLabel({ kind: 'daily' })).toBe('Every day');
     expect(scheduleLabel({ kind: 'weekdays' })).toBe('Weekdays');
     expect(scheduleLabel({ kind: 'weekends' })).toBe('Weekends');

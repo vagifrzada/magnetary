@@ -1,4 +1,4 @@
-import type { TemplateView } from '@board/shared';
+import type { TemplateView } from '@magnetary/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';
@@ -50,7 +50,12 @@ export function TemplatesPage() {
           ) : (
             <ul>
               {active.map((template) => {
-                const tag = template.on ? startsLabel(template.activeFrom, today) : 'Off';
+                const tag =
+                  template.schedule.kind === 'none'
+                    ? null
+                    : template.on
+                      ? startsLabel(template.activeFrom, today)
+                      : 'Off';
                 return (
                   <li key={template.id} aria-label={template.name} className="border-b border-ink/10 last:border-b-0">
                     <Link

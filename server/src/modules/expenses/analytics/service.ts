@@ -1,4 +1,4 @@
-import { lastDayOfMonth, monthOf, monthsBack, type AnalyticsView, type DisplayCurrency } from '@board/shared';
+import { lastDayOfMonth, monthOf, monthsBack, type AnalyticsView, type DisplayCurrency } from '@magnetary/shared';
 import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
 import { accountNames, expensesBetween, incomeBetween, listCategoryViews, loadRateBook } from '../../money/public';

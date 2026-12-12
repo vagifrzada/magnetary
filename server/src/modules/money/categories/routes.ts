@@ -1,4 +1,4 @@
-import { CategoryCreate, CategoryPatch } from '@board/shared';
+import { CategoryCreate, CategoryPatch } from '@magnetary/shared';
 import { asc, eq, max } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';

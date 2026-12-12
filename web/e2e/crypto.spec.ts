@@ -20,12 +20,12 @@ import {
  * SOL 217.75 (Solana), USDC 1, ETH 3717.31.
  */
 
-// Solana wallet. Holds 1.5 SOL (helius-search-assets.json), 1.234567 USDC and 9,007,199.254740993 JitoSOL, which has no
+// Solana wallet. Holds 1.5 SOL (solana-balance.json), 1.234567 USDC and 9,007,199.254740993 JitoSOL, which has no
 // price, so it starts hidden.
 //   SOL  1.5      x 58.7802975181469 = $88.1704  -> 8817
 //   USDC 1.234567 x 0.9998796672     = $1.2344   -> 123
 const SOLANA_VALUE = 8817 + 123; // 8940
-// Transfers (helius-txs-page1/2.json; the failed one is skipped):
+// Transfers (solana-txs-page1/2.json; the failed one is skipped):
 //   in  2 USDC   x 1       = 200
 //   out 0.001 SOL x 217.75 = 21.775  -> 22
 //   in  0.002 SOL x 217.75 = 43.55   -> 44
@@ -188,11 +188,12 @@ test('two wallets sync from the providers and move the net worth', async ({ page
     await expect(stats).toContainText(`Return${percent(SOLANA_GAIN / SOLANA_IN)}`);
 
     await expect(page.getByRole('listitem', { name: 'SOL', exact: true })).toContainText('1.5');
-    await expect(page.getByRole('listitem', { name: 'USDC' })).toContainText('1.234567');
-    await expect(page.getByRole('listitem', { name: 'JitoSOL' })).toHaveCount(0);
+    await expect(page.getByRole('listitem', { name: 'USDC' })).toContainText('1.2345');
+    // JitoSOL has no price, so DefiLlama gives it no name either and it shows by its shortened mint.
+    await expect(page.getByRole('listitem', { name: 'J1to…GCPn' })).toHaveCount(0);
     await page.getByRole('button', { name: 'Hidden tokens (1)' }).click();
-    // Cut off at six decimals (the zero left at the end goes), never rounded up.
-    await expect(page.getByRole('listitem', { name: 'JitoSOL' })).toContainText('9,007,199.25474');
+    // Cut off at two decimals for a number this big, never rounded up.
+    await expect(page.getByRole('listitem', { name: 'J1to…GCPn' })).toContainText('9,007,199.25');
     await page.evaluate(() => window.scrollTo(0, 0));
     await shot('crypto-06-wallet-page');
     await expectPhoneLayout(page);

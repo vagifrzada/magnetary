@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Chain } from '@board/shared';
+import type { Chain } from '@magnetary/shared';
 import { fixedClock } from '../src/clock';
 import type { PriceClient } from '../src/modules/crypto/prices';
 import { priceId } from '../src/modules/crypto/prices';
@@ -578,7 +578,7 @@ describe('failures', () => {
 
   it('marks a missing key as an error on that family only', async () => {
     const solana = fakeProvider();
-    solana.holdings.mockRejectedValue(new MissingKeyError('Add HELIUS_API_KEY to .env to sync Solana wallets.'));
+    solana.holdings.mockRejectedValue(new MissingKeyError('Add ALCHEMY_API_KEY to .env to sync Solana wallets.'));
     const evm = fakeProvider({ holdings: [eth('1000000000000000000')] });
     const { db, queue, log } = await setup({ solana, evm, prices: fakePrices({ [ETH]: 3000 }) });
     const solWallet = await newWallet(db, 'solana');
@@ -589,7 +589,7 @@ describe('failures', () => {
 
     expect(await chainRow(db, solWallet, 'solana')).toMatchObject({
       status: 'error',
-      error: 'Add HELIUS_API_KEY to .env to sync Solana wallets.',
+      error: 'Add ALCHEMY_API_KEY to .env to sync Solana wallets.',
     });
     expect(await chainRow(db, ethWallet, 'ethereum')).toMatchObject({ status: 'ok', error: null });
     expect(log).not.toHaveBeenCalled();

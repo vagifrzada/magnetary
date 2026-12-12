@@ -1,4 +1,4 @@
-import type { DisplayCurrency } from '@board/shared';
+import type { DisplayCurrency } from '@magnetary/shared';
 import type { Router } from 'express';
 import type { Clock } from '../clock';
 import type { Db } from '../db/client';
@@ -38,7 +38,7 @@ export type ServerModule = {
   router?(deps: ModuleDeps): Router;
   /** Idempotent defaults. Runs on every boot before onBoot, and from `npm run seed`. */
   seed?(deps: ModuleDeps): Promise<void>;
-  /** Crash recovery and other start-up work. Runs on every boot, whatever BOARD_JOBS says. */
+  /** Crash recovery and other start-up work. Runs on every boot, whatever MAGNETARY_JOBS says. */
   onBoot?(deps: ModuleDeps, ctx: BootContext): Promise<void>;
   jobs?: readonly JobSpec[];
   tiles?: readonly TileProvider[];

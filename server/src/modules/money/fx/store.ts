@@ -1,4 +1,4 @@
-import { CURRENCIES, type Currency } from '@board/shared';
+import { CURRENCIES, type Currency } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { fxRates } from '../schema';

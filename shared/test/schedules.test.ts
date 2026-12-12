@@ -17,6 +17,7 @@ const week = Array.from({ length: 7 }, (_, i) => addDays('2026-12-07', i));
 describe('occurrenceIn', () => {
   it('matches day schedules over the week of Dec 7, 2026', () => {
     const matches = (schedule: DaySchedule) => week.filter((day) => occurrenceIn(schedule, day) === day);
+    expect(matches({ kind: 'none' })).toEqual([]);
     expect(matches({ kind: 'daily' })).toEqual(week);
     expect(matches({ kind: 'weekdays' })).toEqual(week.slice(0, 5));
     expect(matches({ kind: 'weekends' })).toEqual(['2026-12-12', '2026-12-13']);

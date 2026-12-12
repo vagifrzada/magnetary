@@ -1,4 +1,4 @@
-import { formatMoney, fromMinor, type AccountView, type MonthBillView } from '@board/shared';
+import { formatMoney, fromMinor, type AccountView, type MonthBillView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SelectField, SubmitButton, TextField } from '../../components/formControls';

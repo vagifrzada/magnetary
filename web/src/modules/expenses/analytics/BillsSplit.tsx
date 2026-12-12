@@ -1,4 +1,4 @@
-import { formatMoney, roundHalfAwayFromZero, type AnalyticsView } from '@board/shared';
+import { formatMoney, roundHalfAwayFromZero, type AnalyticsView } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { nothingSpent } from './text';
 

@@ -1,9 +1,9 @@
-import { CHAIN_NAMES, NATIVE_SYMBOL, NATIVE_TOKEN, type Chain, type EvmChain } from '@board/shared';
+import { CHAIN_NAMES, NATIVE_SYMBOL, NATIVE_TOKEN, type Chain, type EvmChain } from '@magnetary/shared';
 import { and, eq, inArray } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { fetchJson, type Limiter } from './http';
 import { tokenMeta } from './schema';
-import { MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer, type Holding } from './types';
+import { logoUrl, MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer, type Holding } from './types';
 
 const MISSING_KEY = 'Add ALCHEMY_API_KEY to .env to sync Ethereum wallets.';
 const NATIVE_DECIMALS = 18;
@@ -91,7 +91,7 @@ export function evmLedger(
   });
 }
 
-type TokenInfo = { symbol: string; name: string; decimals: number };
+type TokenInfo = { symbol: string; name: string; decimals: number; logo?: string };
 type TokenBalancesResult = {
   pageKey?: string | null;
   tokenBalances: { contractAddress: string; tokenBalance?: string | null; error?: string | null }[];
@@ -200,10 +200,11 @@ export function createEvmProvider({
       .select()
       .from(tokenMeta)
       .where(and(eq(tokenMeta.chain, chain), inArray(tokenMeta.token, wanted)));
-    for (const { token, symbol, name, decimals } of rows) known.set(token, { symbol, name, decimals });
+    for (const { token, symbol, name, decimals, logo } of rows)
+      known.set(token, { symbol, name, decimals, ...(logo ? { logo } : {}) });
     for (const contract of wanted) {
       if (known.has(contract)) continue;
-      let meta: { name?: unknown; symbol?: unknown; decimals?: unknown };
+      let meta: { name?: unknown; symbol?: unknown; decimals?: unknown; logo?: unknown };
       try {
         meta = await call(chain, 'alchemy_getTokenMetadata', [contract], rpcLimiter);
       } catch (error) {
@@ -213,10 +214,12 @@ export function createEvmProvider({
       const { decimals } = meta;
       if (typeof decimals !== 'number' || !Number.isInteger(decimals) || decimals < 0 || decimals > MAX_DECIMALS)
         continue;
-      const info = {
+      const logo = logoUrl(meta.logo);
+      const info: TokenInfo = {
         symbol: typeof meta.symbol === 'string' ? withoutNul(meta.symbol) : '',
         name: typeof meta.name === 'string' ? withoutNul(meta.name) : '',
         decimals,
+        ...(logo ? { logo } : {}),
       };
       await db
         .insert(tokenMeta)

@@ -1,4 +1,4 @@
-import { CURRENCIES, type Currency } from '@board/shared';
+import { CURRENCIES, type Currency } from '@magnetary/shared';
 
 export function cbarUrl(date: string): string {
   const [year, month, day] = date.split('-');

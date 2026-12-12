@@ -1,4 +1,4 @@
-import type { AccountView, CategoryView, DisplayCurrency, TransactionView, WalletView } from '@board/shared';
+import type { AccountView, CategoryView, DisplayCurrency, TransactionView, WalletView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';

@@ -1,4 +1,4 @@
-import { addDays, lastDayOfMonth, monthOf, MONEY_TILES, type NetWorthTile } from '@board/shared';
+import { addDays, lastDayOfMonth, monthOf, MONEY_TILES, type NetWorthTile } from '@magnetary/shared';
 import { and, desc, gte, lte } from 'drizzle-orm';
 import { cryptoUsdMinor } from '../crypto/public';
 import type { TileProvider } from '../types';

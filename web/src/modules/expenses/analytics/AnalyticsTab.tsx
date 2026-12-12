@@ -1,4 +1,4 @@
-import type { PeriodState } from '@board/shared';
+import type { PeriodState } from '@magnetary/shared';
 import { LoadError } from '../../../components/parts';
 import { TileFrame, type TileTone } from '../../../components/Tile';
 import { ApiError } from '../../../lib/api';
@@ -34,7 +34,7 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
 
   if (analytics.data) {
     return (
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
         <PaceChart data={analytics.data} />
         <CategoryDonut data={analytics.data} />
         <SixMonths data={analytics.data} />
@@ -62,7 +62,7 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
   // Plain tiles at the charts' heights, so the page doesn't jump when they arrive.
   const paceTitle = state === 'current' ? 'Spent so far' : `Spent in ${formatMonthName(month)}`;
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
       <LoadingTile title={paceTitle} tone="teal" height="h-72" />
       <LoadingTile title="Where it went" tone="white" height="h-44" heading />
       <LoadingTile title="Last six months" tone="mint" height="h-48" heading />

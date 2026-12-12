@@ -1,4 +1,4 @@
-import type { GoalKind, GoalView } from '@board/shared';
+import type { GoalKind, GoalView } from '@magnetary/shared';
 import { jsonResponse, type Route } from '../../test-utils';
 import { goalsUrl } from './hooks';
 

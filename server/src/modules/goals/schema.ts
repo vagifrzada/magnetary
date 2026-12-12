@@ -1,4 +1,4 @@
-import { GOAL_KINDS } from '@board/shared';
+import { GOAL_KINDS } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import {
   type AnyPgColumn,

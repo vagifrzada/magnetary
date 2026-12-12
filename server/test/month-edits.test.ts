@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { MonthBillView } from '@board/shared';
+import type { MonthBillView } from '@magnetary/shared';
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';

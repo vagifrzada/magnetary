@@ -8,9 +8,10 @@ import {
   type TemplateItemCreate,
   type TemplateItemPatch,
   type TemplateItemView,
+  templateItemParts,
   type TemplatePatch,
   type TemplateView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../db/client';
@@ -28,7 +29,11 @@ const toItemView = (row: ItemRow): TemplateItemView => ({
   text: row.text,
   activeFrom: row.activeFrom,
   archived: row.archivedAt !== null,
+  ...(row.subItems.length > 0 ? { subItems: row.subItems } : {}),
 });
+
+const sameTexts = (a: readonly string[], b: readonly string[]): boolean =>
+  a.length === b.length && a.every((text, i) => text === b[i]);
 
 const toTemplateView = (row: TemplateRow, itemCount: number): TemplateView => ({
   id: row.id,
@@ -117,7 +122,11 @@ async function replayTemplate(db: Db, body: TemplateCreate): Promise<TemplateDet
   if (!row) return null;
   const view = await detailOf(db, row);
   const sameItems =
-    view.items.length === body.items.length && view.items.every((item, i) => item.text === body.items[i]);
+    view.items.length === body.items.length &&
+    view.items.every((item, i) => {
+      const sent = templateItemParts(body.items[i]!);
+      return item.text === sent.text && sameTexts(item.subItems ?? [], sent.subItems);
+    });
   if (row.name !== body.name || !sameSchedule(row.schedule, body.schedule) || !sameItems) {
     throw new HttpError(409, 'id_conflict');
   }
@@ -146,9 +155,14 @@ export async function createTemplate(
         .returning();
       if (!row) throw new HttpError(409, 'id_conflict');
       if (body.items.length > 0) {
-        await tx
-          .insert(checklistTemplateItems)
-          .values(body.items.map((text, position) => ({ templateId: row.id, text, position, activeFrom })));
+        await tx.insert(checklistTemplateItems).values(
+          body.items.map((item, position) => ({
+            templateId: row.id,
+            ...templateItemParts(item),
+            position,
+            activeFrom,
+          })),
+        );
       }
       return detailOf(tx, row);
     });
@@ -209,7 +223,9 @@ async function replayItem(db: Db, templateId: string, body: TemplateItemCreate):
   if (!body.id) return null;
   const [row] = await db.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, body.id));
   if (!row) return null;
-  if (row.templateId !== templateId || row.text !== body.text) throw new HttpError(409, 'id_conflict');
+  if (row.templateId !== templateId || row.text !== body.text || !sameTexts(row.subItems, body.subItems ?? [])) {
+    throw new HttpError(409, 'id_conflict');
+  }
   return toItemView(row);
 }
 
@@ -233,6 +249,7 @@ export async function addTemplateItem(
           id: body.id,
           templateId,
           text: body.text,
+          subItems: body.subItems ?? [],
           position: (await lastPosition(tx, templateId)) + 1,
           activeFrom: addDays(today, 1),
         })
@@ -252,7 +269,10 @@ export async function addTemplateItem(
   }
 }
 
-/** Restoring an archived item moves it last and starts it tomorrow at the earliest; a text change moves nothing. */
+/**
+ * Restoring an archived item moves it last and starts it tomorrow at the earliest; a text or sub-item change moves
+ * nothing, and like a new item it only reaches days that are not stored yet.
+ */
 export async function patchTemplateItem(
   db: Db,
   today: string,
@@ -273,6 +293,7 @@ export async function patchTemplateItem(
 
     const set: PgUpdateSetSource<typeof checklistTemplateItems> = {};
     if (patch.text !== undefined) set.text = patch.text;
+    if (patch.subItems !== undefined && !sameTexts(patch.subItems, item.subItems)) set.subItems = patch.subItems;
     if (patch.archived === true && item.archivedAt === null) set.archivedAt = sql`now()`;
     if (patch.archived === false && item.archivedAt !== null) {
       set.archivedAt = null;

@@ -1,4 +1,4 @@
-import { goalPercent, type GoalView } from '@board/shared';
+import { goalPercent, type GoalView } from '@magnetary/shared';
 import { useRef, useState, type RefObject } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useFocusNeighbourOnRemoval } from './focusNeighbour';
@@ -86,7 +86,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
       {percent !== null && (
         <div className={`w-full pr-2 pb-2.5 ${UNDER_LABEL}`}>
           {goal.moved ? (
-            <p className="num mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 text-sm text-ink">
+            <p className="num num-public mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 text-sm text-ink">
               <span>{formatGoalProgress(goal)}</span>
               <span className="shrink-0 font-semibold">{percent}%</span>
             </p>
@@ -94,7 +94,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
             <button
               type="button"
               onClick={() => setSheet('progress')}
-              className="num mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left text-sm text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+              className="num num-public mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left text-sm text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
             >
               <span className="sr-only">Update progress for {goal.title}: </span>
               <span>{formatGoalProgress(goal)}</span>

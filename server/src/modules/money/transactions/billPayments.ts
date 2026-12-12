@@ -1,4 +1,4 @@
-import type { BillPaymentView } from '@board/shared';
+import type { BillPaymentView } from '@magnetary/shared';
 import { desc, eq, inArray } from 'drizzle-orm';
 import type { DbExecutor } from '../accounts/service';
 import { accounts, transactions } from '../schema';

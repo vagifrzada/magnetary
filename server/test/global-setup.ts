@@ -3,7 +3,7 @@ import { loadEnv } from '../src/config';
 import { createDb, runMigrations } from '../src/db/client';
 import { assertTestDatabase } from './db-guard';
 
-const DEFAULT_TEST_DATABASE_URL = 'postgres://board:board@localhost:5433/board_test';
+const DEFAULT_TEST_DATABASE_URL = 'postgres://magnetary:magnetary@localhost:5433/magnetary_test';
 
 export function testDatabaseUrl(): string {
   loadEnv();

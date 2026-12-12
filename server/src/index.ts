@@ -10,7 +10,7 @@ import { bootModules, moduleDepsOf, seedModules } from './modules/runtime';
 const config = loadConfig();
 if (!config.passwordHash) {
   throw new Error(
-    "BOARD_PASSWORD_HASH is not set. Run npm run hash-password -w server -- '<password>' and put the hash in .env.",
+    "MAGNETARY_PASSWORD_HASH is not set. Run npm run hash-password -w server -- '<password>' and put the hash in .env.",
   );
 }
 
@@ -32,10 +32,10 @@ const moduleDeps = moduleDepsOf(deps, serverModules);
 await seedModules(moduleDeps);
 await bootModules(moduleDeps, { jobsEnabled: config.jobsEnabled });
 
-// BOARD_JOBS=off skips every module's scheduled jobs, so the end-to-end run never calls out to the internet on its own.
+// MAGNETARY_JOBS=off skips every module's scheduled jobs, so the end-to-end run never calls out to the internet on its own.
 // A wallet added or refreshed by hand is still synced.
 if (!config.jobsEnabled) {
-  console.log('Jobs are off (BOARD_JOBS=off): no scheduled jobs run.');
+  console.log('Jobs are off (MAGNETARY_JOBS=off): no scheduled jobs run.');
 } else {
   // Not awaited: the first rates fetch may take a while and must not delay listening. Job failures are logged inside;
   // a rejection means the schedules could not be registered, and a server that never runs its jobs should not stay up.
@@ -47,5 +47,5 @@ if (!config.jobsEnabled) {
 
 app.listen(config.port, (error) => {
   if (error) throw error;
-  console.log(`Board API listening on http://localhost:${config.port}`);
+  console.log(`Magnetary API listening on http://localhost:${config.port}`);
 });

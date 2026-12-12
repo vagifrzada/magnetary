@@ -1,4 +1,4 @@
-import type { TemplateView } from '@board/shared';
+import type { TemplateView } from '@magnetary/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -88,7 +88,11 @@ describe('TemplatesPage', () => {
     await user.click(within(days).getByRole('button', { name: 'Monday' }));
     await user.click(within(days).getByRole('button', { name: 'Tuesday' }));
 
-    await user.type(within(sheet).getByRole('textbox', { name: 'Items' }), 'Stretch{Enter}{Enter}  Water the plants  ');
+    // Enter moves to the next row and does nothing in an empty one; spaces around an item go.
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'New item' }),
+      'Stretch{Enter}{Enter}  Water the plants  ',
+    );
     await user.click(within(sheet).getByRole('button', { name: 'Add template' }));
 
     expect(await screen.findByText('Template added')).toBeInTheDocument();
@@ -102,6 +106,69 @@ describe('TemplatesPage', () => {
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await screen.findByRole('listitem', { name: 'Morning routine' })).toBeInTheDocument();
+  });
+
+  it('edits the items as rows: Backspace in an empty row removes it, a pasted list adds one row per line', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [URLS.all]: jsonResponse(200, []),
+      [URLS.create]: () => jsonResponse(201, { ...MORNING, items: [] }),
+    });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Add template' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add template' });
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Packing');
+    await user.click(within(sheet).getByRole('textbox', { name: 'New item' }));
+    await user.paste('Passport\n\nCharger\nSocks');
+    expect(within(sheet).getByRole('textbox', { name: 'Item 1' })).toHaveValue('Passport');
+    expect(within(sheet).getByRole('textbox', { name: 'Item 3' })).toHaveValue('Socks');
+
+    // Enter in a middle row opens an empty row after it; Backspace there removes it again.
+    await user.click(within(sheet).getByRole('textbox', { name: 'Item 1' }));
+    await user.keyboard('{End}{Enter}');
+    expect(within(sheet).getByRole('textbox', { name: 'Item 2' })).toHaveValue('');
+    await user.keyboard('{Backspace}');
+    expect(within(sheet).getByRole('textbox', { name: 'Item 2' })).toHaveValue('Charger');
+    expect(within(sheet).getByRole('textbox', { name: 'Item 1' })).toHaveFocus();
+
+    await user.click(within(sheet).getByRole('button', { name: 'Remove Charger' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Add template' }));
+
+    expect(await screen.findByText('Template added')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.create)).toEqual([
+      { id: expect.any(String), name: 'Packing', schedule: { kind: 'daily' }, items: ['Passport', 'Socks'] },
+    ]);
+  });
+
+  it('makes a row a sub-item of the item above it with Tab, and a pasted dash line a sub-item', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [URLS.all]: jsonResponse(200, []),
+      [URLS.create]: () => jsonResponse(201, { ...MORNING, items: [] }),
+    });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Add template' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add template' });
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Morning');
+    // Enter keeps the level: after a sub-item comes another sub-item, and Enter in an empty one steps back out.
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'New item' }),
+      'Stay up to date{Enter}{Tab}Emails{Enter}Slack{Enter}{Enter}Stretch{Enter}',
+    );
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 2 of item 1' })).toHaveValue('Slack');
+    await user.paste('Tidy up\n- Desk\n- Kitchen');
+    await user.click(within(sheet).getByRole('button', { name: 'Add template' }));
+
+    expect(await screen.findByText('Template added')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
+      items: [
+        { text: 'Stay up to date', subItems: ['Emails', 'Slack'] },
+        'Stretch',
+        { text: 'Tidy up', subItems: ['Desk', 'Kitchen'] },
+      ],
+    });
   });
 
   it('asks for a name before sending anything', async () => {
@@ -171,7 +238,7 @@ describe('TemplatesPage', () => {
     await user.click(await screen.findByRole('button', { name: 'Add template' }));
     const sheet = await screen.findByRole('dialog', { name: 'Add template' });
     await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Reading');
-    await user.type(within(sheet).getByRole('textbox', { name: 'Items' }), 'Short{Enter}Long');
+    await user.type(within(sheet).getByRole('textbox', { name: 'New item' }), 'Short{Enter}Long');
     await user.click(within(sheet).getByRole('button', { name: 'Add template' }));
 
     expect(await within(sheet).findByText('Keep each item to 200 characters.')).toBeInTheDocument();

@@ -1,4 +1,4 @@
-import type { GoalView } from '@board/shared';
+import type { GoalView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

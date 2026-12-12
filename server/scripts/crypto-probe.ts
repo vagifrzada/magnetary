@@ -1,12 +1,12 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { CHAINS, looksLikeSecret, normalizeAddress, type Chain, type WalletFamily } from '@board/shared';
+import { CHAINS, looksLikeSecret, normalizeAddress, type Chain, type WalletFamily } from '@magnetary/shared';
 import { loadEnv } from '../src/config';
 import type { Db } from '../src/db/client';
 import { cryptoConfig } from '../src/modules/crypto/config';
 import { createEvmProvider } from '../src/modules/crypto/evm';
 import { createLimiter } from '../src/modules/crypto/http';
-import { createPriceClient, priceId } from '../src/modules/crypto/prices';
+import { createPriceClient, createSolanaSymbols, priceId } from '../src/modules/crypto/prices';
 import { createSolanaProvider } from '../src/modules/crypto/solana';
 import { MissingKeyError, ProviderError, type ChainTransfer } from '../src/modules/crypto/types';
 import { rawToDecimal, usdMinorOf } from '../src/modules/crypto/units';
@@ -42,7 +42,7 @@ const address = normalizeAddress(family, rawAddress) ?? fail(`That isn’t a val
 
 loadEnv();
 const config = cryptoConfig(process.env);
-const keys = [config.heliusApiKey, config.alchemyApiKey].filter((key): key is string => key !== null);
+const keys = [config.alchemyApiKey].filter((key): key is string => key !== null);
 const redact = (text: string): string => keys.reduce((safe, key) => safe.split(key).join('<key>'), text);
 
 /** What the traced calls did, for the checks printed at the end. */
@@ -83,10 +83,10 @@ const provider =
   chain === 'solana'
     ? createSolanaProvider({
         fetchImpl: tracingFetch,
-        rpcUrl: config.heliusRpcUrl,
-        apiKey: config.heliusApiKey,
-        dasLimiter: createLimiter(600),
+        rpcUrl: config.alchemyUrlTemplate.replace('{slug}', 'solana-mainnet'),
+        apiKey: config.alchemyApiKey,
         rpcLimiter: createLimiter(150),
+        symbols: createSolanaSymbols(tracingFetch, config.llamaUrl, createLimiter(300)),
       })
     : createEvmProvider({
         fetchImpl: tracingFetch,
@@ -148,16 +148,13 @@ async function printHistory(chain: Chain) {
 /** What the history call did: not tried (the holdings failed first), answered, or failed with an error. */
 type HistoryOutcome = { tried: false } | { tried: true; error: unknown };
 
-/** Facts the research could not confirm, so the owner sees whether they hold for this key and plan. */
+/** Whether Alchemy's Solana history call works for this key and plan, which the docs alone don't settle. */
 function printSolanaChecks(holdingsOk: boolean, history: HistoryOutcome) {
-  console.log('\nChecks for Helius');
-  if (!holdingsOk) console.log('  searchAssets nativeBalance: not checked, the holdings call failed.');
-  else if (trace.methods.includes('getBalance'))
-    console.log('  searchAssets nativeBalance: NOT returned, so the getBalance fallback was needed.');
-  else console.log('  searchAssets nativeBalance: returned, no fallback needed.');
-
+  console.log('\nChecks for Alchemy Solana');
   if (!history.tried) {
-    console.log('  getTransactionsForAddress: not checked, the holdings call failed first.');
+    console.log(
+      `  getTransactionsForAddress: not checked, the holdings call ${holdingsOk ? 'was skipped' : 'failed first'}.`,
+    );
     console.log('  maxSupportedTransactionVersion 0: not checked.');
   } else if (history.error === null) {
     console.log('  getTransactionsForAddress: answered on this plan.');

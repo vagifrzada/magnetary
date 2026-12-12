@@ -5,7 +5,7 @@ import {
   type LimitView,
   type PaceTile,
   type SpentTile,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';

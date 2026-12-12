@@ -1,8 +1,8 @@
-import type { MonthBillView, PeriodState } from '@board/shared';
+import type { MonthBillView, PeriodState } from '@magnetary/shared';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { NoteEditor } from '../../../components/NoteEditor';
-import { SECONDARY_BUTTON_CLASS } from '../../../components/formControls';
+import { PAGE_ACTION_CLASS } from '../../../components/formControls';
 import { LoadError, SkeletonRows } from '../../../components/parts';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthName } from '../../../lib/format';
@@ -31,10 +31,12 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
   const paidCount = bills?.filter((bill) => bill.paid !== null).length ?? 0;
 
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-4">
       <TileFrame
         title={`${monthName} bills`}
+        titleStyle="heading"
         tone="blush"
+        className="!p-5"
         aside={bills && bills.length > 0 ? `${paidCount} of ${bills.length} paid` : undefined}
         busy={view.isPending}
       >
@@ -77,19 +79,22 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
             <SkeletonRows count={4} />
           )}
         </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <button ref={addButton} type="button" onClick={() => setAdding(true)} className={PAGE_ACTION_CLASS}>
+            <span aria-hidden="true" className="text-lg leading-none">
+              +
+            </span>
+            Add a bill for {monthName}
+          </button>
+          <Link to="/expenses/bills" className={PAGE_ACTION_CLASS}>
+            All bills
+          </Link>
+        </div>
       </TileFrame>
-      <div className="flex flex-wrap gap-2.5">
-        <button ref={addButton} type="button" onClick={() => setAdding(true)} className={SECONDARY_BUTTON_CLASS}>
-          Add a bill for {monthName}
-        </button>
-        <Link to="/expenses/bills" className={`inline-flex items-center ${SECONDARY_BUTTON_CLASS}`}>
-          All bills
-        </Link>
-      </div>
       {view.data && (
-        <TileFrame title="Note" tone="white">
+        <section aria-label="Note" className="rounded-[26px] bg-white p-5">
           <MonthNote key={month} month={month} saved={view.data.note} />
-        </TileFrame>
+        </section>
       )}
       <PayBillSheet bill={paying} month={month} onClose={() => setPaying(null)} />
       <OneOffBillSheet month={month} open={adding} onClose={() => setAdding(false)} />
@@ -104,6 +109,7 @@ function MonthNote({ month, saved }: { month: string; saved: string }) {
     <NoteEditor
       saved={saved}
       placeholder="Anything to remember this month"
+      heading={<h2 className="text-base font-extrabold text-ink">Note</h2>}
       onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
     />
   );

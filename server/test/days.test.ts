@@ -1,4 +1,4 @@
-import type { DayItemView } from '@board/shared';
+import type { DayItemView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import type { Express } from 'express';
 import request from 'supertest';

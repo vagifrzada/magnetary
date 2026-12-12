@@ -1,4 +1,4 @@
-import { BILL_CADENCES, type Currency } from '@board/shared';
+import { BILL_CADENCES, type Currency } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,

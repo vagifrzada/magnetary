@@ -1,4 +1,4 @@
-import { formatMoney, type AccountView, type DisplayCurrency } from '@board/shared';
+import { formatMoney, type AccountView, type DisplayCurrency } from '@magnetary/shared';
 
 // Calendar dates are 'YYYY-MM-DD' strings and months 'YYYY-MM', so they are read and written in UTC to
 // keep the day as stored.

@@ -1,4 +1,4 @@
-import type { HomeView, TileResult } from '@board/shared';
+import type { HomeView, TileResult } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';

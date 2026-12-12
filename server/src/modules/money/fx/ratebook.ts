@@ -1,4 +1,4 @@
-import { roundHalfAwayFromZero, type Currency } from '@board/shared';
+import { roundHalfAwayFromZero, type Currency } from '@magnetary/shared';
 import { HttpError } from '../../../errors';
 
 export type RateRow = { date: string; code: string; aznPerUnit: number };

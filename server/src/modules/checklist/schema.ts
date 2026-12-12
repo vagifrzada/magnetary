@@ -1,4 +1,4 @@
-import { DAY_SCHEDULE_KINDS, type DaySchedule } from '@board/shared';
+import { DAY_SCHEDULE_KINDS, type DaySchedule, type SubItemView } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import { check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 import { activeFrom, archivedAt, createdAt, droppedAt, inList } from '../../db/columns';
@@ -24,6 +24,7 @@ export const checklistTemplateItems = pgTable(
       .notNull()
       .references(() => checklistTemplates.id),
     text: text('text').notNull(),
+    subItems: jsonb('sub_items').$type<string[]>().notNull().default([]),
     position: integer('position').notNull(),
     activeFrom: activeFrom().notNull(),
     archivedAt: archivedAt(),
@@ -38,6 +39,8 @@ export const dayItems = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     createdFor: date('created_for', { mode: 'string' }).notNull(),
     text: text('text').notNull(),
+    /** Copied from the template item when the row is stored, so a later template change never rewrites a day. */
+    subItems: jsonb('sub_items').$type<SubItemView[]>().notNull().default([]),
     completedOn: date('completed_on', { mode: 'string' }),
     position: integer('position').notNull().default(0),
     templateItemId: uuid('template_item_id').references(() => checklistTemplateItems.id),

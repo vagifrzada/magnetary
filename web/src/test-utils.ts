@@ -13,7 +13,7 @@ import {
   type TileId,
   type WalletsView,
   type WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { vi } from 'vitest';
 import { bakuDate } from './lib/today';
 

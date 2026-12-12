@@ -98,7 +98,7 @@ describe('AppShell', () => {
       [`GET /api/crypto/wallets/${id}?currency=USD`]: jsonResponse(404, { error: 'not_found' }),
     });
 
-    expect(await screen.findByText('That wallet isn’t on the board.')).toBeInTheDocument();
+    expect(await screen.findByText('There’s no such wallet.')).toBeInTheDocument();
     const nav = screen.getByRole('navigation', { name: 'Main' });
     expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-current', 'true');
     expect(within(nav).getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current');

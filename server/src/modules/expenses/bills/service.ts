@@ -8,7 +8,7 @@ import {
   type BillPatch,
   type BillView,
   type MonthSchedule,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../../db/client';

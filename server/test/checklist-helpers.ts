@@ -1,4 +1,4 @@
-import type { DayItemView, DayView, TemplateCreate, TemplateDetailView } from '@board/shared';
+import type { DayItemView, DayView, TemplateCreate, TemplateDetailView } from '@magnetary/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import type { Db } from '../src/db/client';

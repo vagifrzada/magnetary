@@ -1,4 +1,4 @@
-import { CURRENCIES, type AccountCreate, type Currency } from '@board/shared';
+import { CURRENCIES, type AccountCreate, type Currency } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { SaveAlert, SelectField, Segmented, SubmitButton, TextField } from '../../../components/formControls';

@@ -1,21 +1,20 @@
-import type { Chain } from '@board/shared';
-import { NATIVE_SYMBOL, NATIVE_TOKEN } from '@board/shared';
+import type { Chain } from '@magnetary/shared';
+import { NATIVE_SYMBOL, NATIVE_TOKEN } from '@magnetary/shared';
 import { fetchJson, type Limiter } from './http';
 import { MissingKeyError, ProviderError, type ChainProvider, type ChainTransfer, type Holding } from './types';
 
-const MISSING_KEY = 'Add HELIUS_API_KEY to .env to sync Solana wallets.';
+const MISSING_KEY = 'Add ALCHEMY_API_KEY to .env to sync Solana wallets.';
 const SOL_DECIMALS = 9;
-const ASSETS_PAGE_SIZE = 1000;
 const HISTORY_PAGE_SIZE = 100;
 
 const INTEGER_FIELDS = /("(?:balance|lamports|value)"\s*:\s*)(-?\d+)(?![\d.eE])/g;
 const BALANCE_ARRAYS = /("(?:preBalances|postBalances)"\s*:\s*)\[([^\]]*)\]/g;
 
 /**
- * `JSON.parse` for a Helius reply, with the integers that can pass 2^53 (token `balance`, `lamports`, `getBalance`'s
+ * `JSON.parse` for a Solana RPC reply, with the integers that can pass 2^53 (token `balance`, `lamports`, `getBalance`'s
  * `value`, and the lamport balance arrays of a transaction) quoted first so they keep every digit.
  */
-export function heliusParse(text: string): unknown {
+export function solanaParse(text: string): unknown {
   return JSON.parse(
     text
       .replace(INTEGER_FIELDS, '$1"$2"')
@@ -26,7 +25,7 @@ export function heliusParse(text: string): unknown {
   );
 }
 
-const UNREADABLE = 'Helius sent a reply this app can’t read.';
+const UNREADABLE = 'Alchemy sent a Solana reply this app can’t read.';
 const MAX_DECIMALS = 255;
 
 /** A provider integer as a bigint: a digit string, or a safe integer. Anything else is not usable. */
@@ -115,44 +114,43 @@ export function solanaLedger(tx: SolanaTx | null, address: string): ChainTransfe
   ];
 }
 
-type Asset = {
-  id: string;
-  content?: { metadata?: { name?: string; symbol?: string } };
-  token_info?: { symbol?: string; balance?: unknown; decimals?: unknown } | null;
-};
-type AssetsResult = { items?: (Asset | null)[]; nativeBalance?: { lamports?: unknown } };
+/** The two programs that own token accounts: SPL Token and Token-2022. */
+const TOKEN_PROGRAMS = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+
+type TokenAccount = {
+  account?: {
+    data?: { parsed?: { info?: { mint?: unknown; tokenAmount?: { amount?: unknown; decimals?: unknown } } } };
+  };
+} | null;
+type TokenAccountsResult = { value?: TokenAccount[] };
 type HistoryResult = { data?: (SolanaTx | null)[]; paginationToken?: string | null };
 
-/** A fungible asset as a holding, or null when it has no token info, no whole-number balance or no usable decimals. */
-function holdingOf(asset: Asset | null): Holding | null {
-  const info = asset?.token_info;
-  const balance = integerOf(info?.balance);
-  if (!asset || typeof asset.id !== 'string' || !info || balance === null || !isDecimals(info.decimals)) return null;
-  return {
-    token: asset.id,
-    symbol: info.symbol ?? asset.content?.metadata?.symbol ?? '',
-    name: asset.content?.metadata?.name ?? '',
-    decimals: info.decimals,
-    amountRaw: balance.toString(),
-  };
+/** A token account's mint, raw amount and decimals, or null when it can't be read. */
+function tokenAccountOf(entry: TokenAccount): { mint: string; amount: bigint; decimals: number } | null {
+  const info = entry?.account?.data?.parsed?.info;
+  const amount = typeof info?.tokenAmount?.amount === 'string' ? integerOf(info.tokenAmount.amount) : null;
+  const decimals = info?.tokenAmount?.decimals;
+  if (typeof info?.mint !== 'string' || amount === null || !isDecimals(decimals)) return null;
+  return { mint: info.mint, amount, decimals };
 }
 
 export type SolanaProviderDeps = {
   fetchImpl: typeof fetch;
+  /** Alchemy's Solana endpoint without the key: `https://solana-mainnet.g.alchemy.com/v2`. */
   rpcUrl: string;
   apiKey: string | null;
-  /** Spaces the DAS calls (`searchAssets`). */
-  dasLimiter: Limiter;
-  /** Spaces the standard RPC calls. */
+  /** Spaces the RPC calls. */
   rpcLimiter: Limiter;
+  /** Symbols for token mints (from the price service); a mint it doesn't know is left out and shows by its address. */
+  symbols?: (mints: string[]) => Promise<Map<string, string>>;
 };
 
 export function createSolanaProvider({
   fetchImpl,
   rpcUrl,
   apiKey,
-  dasLimiter,
   rpcLimiter,
+  symbols,
 }: SolanaProviderDeps): ChainProvider {
   const requireKey = (): string => {
     if (apiKey === null) throw new MissingKeyError(MISSING_KEY);
@@ -163,50 +161,45 @@ export function createSolanaProvider({
     const key = requireKey();
     const body = (await fetchJson(
       fetchImpl,
-      `${rpcUrl}/?api-key=${encodeURIComponent(key)}`,
+      `${rpcUrl}/${encodeURIComponent(key)}`,
       {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
       },
-      { limiter, parse: heliusParse },
+      { limiter, parse: solanaParse },
     )) as { result?: T; error?: { message?: string } };
     if (body.error) {
       const reason = String(body.error.message ?? 'no reason given')
         .split(key)
         .join('…');
-      throw new ProviderError(`Helius refused the request: ${reason}`);
+      throw new ProviderError(`Alchemy refused the Solana request: ${reason}`);
     }
-    if (body.result == null) throw new ProviderError('Helius sent a reply without a result.');
+    if (body.result == null) throw new ProviderError('Alchemy sent a Solana reply without a result.');
     return body.result;
   }
 
   async function holdings(address: string, _chain: Chain): Promise<Holding[]> {
-    const assets: Holding[] = [];
-    let lamports: bigint | null = null;
-    for (let page = 1; ; page++) {
-      const result = await call<AssetsResult>(
-        'searchAssets',
-        {
-          ownerAddress: address,
-          tokenType: 'fungible',
-          page,
-          limit: ASSETS_PAGE_SIZE,
-          options: { showNativeBalance: true },
-        },
-        dasLimiter,
-      );
-      if (!Array.isArray(result.items)) throw new ProviderError(UNREADABLE);
-      if (page === 1) lamports = integerOf(result.nativeBalance?.lamports);
-      for (const asset of result.items) {
-        const holding = holdingOf(asset);
-        if (holding) assets.push(holding);
-      }
-      if (result.items.length < ASSETS_PAGE_SIZE) break;
-    }
-    // Whether the server honours `showNativeBalance` is unverified, so ask for the balance directly when it is missing.
-    lamports ??= integerOf((await call<{ value?: unknown }>('getBalance', [address], rpcLimiter)).value);
+    const lamports = integerOf((await call<{ value?: unknown }>('getBalance', [address], rpcLimiter)).value);
     if (lamports === null) throw new ProviderError(UNREADABLE);
+
+    // A wallet can hold one mint in several accounts, so amounts add up by mint.
+    const byMint = new Map<string, { amount: bigint; decimals: number }>();
+    for (const programId of TOKEN_PROGRAMS) {
+      const result = await call<TokenAccountsResult>(
+        'getTokenAccountsByOwner',
+        [address, { programId }, { encoding: 'jsonParsed' }],
+        rpcLimiter,
+      );
+      if (!Array.isArray(result.value)) throw new ProviderError(UNREADABLE);
+      for (const entry of result.value) {
+        const account = tokenAccountOf(entry);
+        if (!account || account.amount === 0n) continue;
+        const known = byMint.get(account.mint);
+        byMint.set(account.mint, { amount: (known?.amount ?? 0n) + account.amount, decimals: account.decimals });
+      }
+    }
+    const names = byMint.size > 0 && symbols ? await symbols([...byMint.keys()]) : new Map<string, string>();
 
     const sol: Holding[] =
       lamports === 0n
@@ -220,7 +213,14 @@ export function createSolanaProvider({
               amountRaw: lamports.toString(),
             },
           ];
-    return [...sol, ...assets];
+    const tokens: Holding[] = [...byMint].map(([mint, { amount, decimals }]) => ({
+      token: mint,
+      symbol: names.get(mint) ?? '',
+      name: '',
+      decimals,
+      amountRaw: amount.toString(),
+    }));
+    return [...sol, ...tokens];
   }
 
   async function historyPage(address: string, _chain: Chain, cursor: string | null) {

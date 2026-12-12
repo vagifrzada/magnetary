@@ -1,4 +1,4 @@
-import { CHECKLIST_TILES, type GreetingTile } from '@board/shared';
+import { CHECKLIST_TILES, type GreetingTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { bakuHour } from '../../../lib/today';
 import { defineTile, type TileProps } from '../../types';

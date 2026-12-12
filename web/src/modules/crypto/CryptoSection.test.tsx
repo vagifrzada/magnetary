@@ -1,4 +1,4 @@
-import type { WalletView } from '@board/shared';
+import type { WalletView } from '@magnetary/shared';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -102,7 +102,7 @@ describe('CryptoSection', () => {
     expect(requestsTo(fetchMock, URLS.list('AZN'))).toHaveLength(1);
   });
 
-  it('writes a loss in pomegranate and a dash where nothing came in', async () => {
+  it('writes a loss in the loss colour of the dark card and a dash where nothing came in', async () => {
     const empty: WalletView = {
       ...SOL_WALLET,
       id: 'empty',
@@ -113,9 +113,9 @@ describe('CryptoSection', () => {
     renderCrypto();
 
     const loss = within(await findRow('Cold storage')).getByText('-$100.00 · -20%');
-    expect(loss).toHaveClass('text-pomegranate');
+    expect(loss).toHaveClass('text-loss');
     const fresh = within(await findRow('Fresh')).getByText('—');
-    expect(fresh).not.toHaveClass('text-pomegranate');
+    expect(fresh).not.toHaveClass('text-loss');
   });
 
   it('shows what each wallet is doing', async () => {

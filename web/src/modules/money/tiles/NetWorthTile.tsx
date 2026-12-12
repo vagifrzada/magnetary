@@ -1,4 +1,4 @@
-import { formatMoney, MONEY_TILES, type NetWorthTile } from '@board/shared';
+import { formatMoney, MONEY_TILES, type NetWorthTile } from '@magnetary/shared';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatSignedMoney, formatSignedPercent } from '../../../lib/format';

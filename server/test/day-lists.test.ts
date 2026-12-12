@@ -1,4 +1,4 @@
-import type { DayItemView, TemplateDetailView } from '@board/shared';
+import type { DayItemView, TemplateDetailView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app';

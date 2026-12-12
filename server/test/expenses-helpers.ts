@@ -1,4 +1,4 @@
-import type { AccountView, BillCreate, BillView, Currency, MonthBillView, MonthView } from '@board/shared';
+import type { AccountView, BillCreate, BillView, Currency, MonthBillView, MonthView } from '@magnetary/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../src/db/client';
 import { monthBills } from '../src/modules/expenses/schema';

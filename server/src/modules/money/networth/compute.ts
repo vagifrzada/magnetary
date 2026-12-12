@@ -1,4 +1,4 @@
-import type { AccountView, DisplayCurrency } from '@board/shared';
+import type { AccountView, DisplayCurrency } from '@magnetary/shared';
 import type { RateBook } from '../fx/ratebook';
 
 /** Non-archived bank and cash accounts plus the crypto value (USD cents), in the display currency at today's rate. */

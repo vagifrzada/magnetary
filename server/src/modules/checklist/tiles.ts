@@ -1,4 +1,4 @@
-import { CHECKLIST_TILES, type GreetingTile, noteExcerpt, type NoteTile, type TodayTile } from '@board/shared';
+import { CHECKLIST_TILES, type GreetingTile, noteExcerpt, type NoteTile, type TodayTile } from '@magnetary/shared';
 import type { TileProvider } from '../types';
 import { dayFor } from './service';
 

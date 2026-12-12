@@ -1,4 +1,4 @@
-import { NetworthQuery } from '@board/shared';
+import { NetworthQuery } from '@magnetary/shared';
 import { Router } from 'express';
 import type { ModuleDeps } from '../types';
 import { accountsRouter } from './accounts/routes';

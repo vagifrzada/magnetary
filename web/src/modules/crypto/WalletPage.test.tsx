@@ -1,4 +1,4 @@
-import type { TokenView, WalletView } from '@board/shared';
+import type { TokenView, WalletView } from '@magnetary/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -159,7 +159,7 @@ describe('WalletPage', () => {
 
     const sol = await findToken('SOL');
     expect(within(sol).getByText('Solana')).toBeInTheDocument();
-    expect(within(sol).getByText('12.345678')).toBeInTheDocument();
+    expect(within(sol).getByText('12.3456')).toBeInTheDocument();
     expect(within(sol).getAllByText('$1,234.56').length).toBeGreaterThan(0);
     expect(within(sol).getByRole('button', { name: 'Hide SOL' })).toHaveTextContent('Hide');
     const usdc = await findToken('USDC');
@@ -458,7 +458,7 @@ describe('WalletPage load failures', () => {
     });
     renderCrypto(`/accounts/wallets/${GONE}`);
 
-    expect(await screen.findByText('That wallet isn’t on the board.')).toBeInTheDocument();
+    expect(await screen.findByText('There’s no such wallet.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 

@@ -4,7 +4,7 @@ import type { ModuleDeps } from '../types';
 import { cryptoConfig } from './config';
 import { createEvmProvider } from './evm';
 import { createLimiter } from './http';
-import { createPriceClient, type PriceClient } from './prices';
+import { createPriceClient, createSolanaSymbols, type PriceClient } from './prices';
 import { createSolanaProvider } from './solana';
 import { createSyncQueue, type SyncQueue } from './sync';
 
@@ -28,7 +28,8 @@ export function cryptoRuntime(deps: ModuleDeps): CryptoRuntime {
   const { db, clock } = deps;
   const config = cryptoConfig(deps.env);
   const fetchImpl = withTimeout(deps.fetchImpl, PROVIDER_FETCH_TIMEOUT_MS);
-  const prices = createPriceClient(fetchImpl, config.llamaUrl, createLimiter(300));
+  const llamaLimiter = createLimiter(300);
+  const prices = createPriceClient(fetchImpl, config.llamaUrl, llamaLimiter);
   const queue = createSyncQueue({
     db,
     clock,
@@ -36,10 +37,10 @@ export function cryptoRuntime(deps: ModuleDeps): CryptoRuntime {
     providers: {
       solana: createSolanaProvider({
         fetchImpl,
-        rpcUrl: config.heliusRpcUrl,
-        apiKey: config.heliusApiKey,
-        dasLimiter: createLimiter(600),
+        rpcUrl: config.alchemyUrlTemplate.replace('{slug}', 'solana-mainnet'),
+        apiKey: config.alchemyApiKey,
         rpcLimiter: createLimiter(150),
+        symbols: createSolanaSymbols(fetchImpl, config.llamaUrl, llamaLimiter),
       }),
       evm: createEvmProvider({
         fetchImpl,

@@ -1,4 +1,12 @@
-import { DayItemCreate, DayItemPatch, FillBody, type FillResult, IsoDate, NoteBody, ReorderBody } from '@board/shared';
+import {
+  DayItemCreate,
+  DayItemPatch,
+  FillBody,
+  type FillResult,
+  IsoDate,
+  NoteBody,
+  ReorderBody,
+} from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
@@ -6,7 +14,7 @@ import { HttpError } from '../../errors';
 import type { ModuleDeps } from '../types';
 import { fillFromTemplate } from './fill';
 import { dayItems, dayNotes } from './schema';
-import { addOneOff, dayFor, patchDayItem, removeDayItem, storedTemplateRow } from './service';
+import { addOneOff, clearDay, dayFor, patchDayItem, removeDayItem, storedTemplateRow } from './service';
 import { templateRoutes } from './templateRoutes';
 
 const Uuid = z.uuid();
@@ -97,6 +105,12 @@ export function checklistRouter(deps: ModuleDeps): Router {
     const date = IsoDate.parse(req.params.date);
     const templateItemId = Uuid.parse(req.params.templateItemId);
     await removeDayItem(db, await storedTemplateRow(db, date, clock.today(), templateItemId));
+    res.status(204).end();
+  });
+
+  /** Deletes every to-do of the day from that day: as the trash on each row does, all at once. */
+  router.delete('/days/:date/items', async (req, res) => {
+    await clearDay(db, IsoDate.parse(req.params.date), clock.today());
     res.status(204).end();
   });
 

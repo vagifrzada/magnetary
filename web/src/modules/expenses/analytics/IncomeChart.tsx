@@ -1,4 +1,4 @@
-import { formatMoney, type AnalyticsView } from '@board/shared';
+import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthYear, formatShortMonth } from '../../../lib/format';

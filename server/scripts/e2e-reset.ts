@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { CURRENCIES } from '@board/shared';
+import { CURRENCIES } from '@magnetary/shared';
 import { systemClock } from '../src/clock';
 import { createDb, runMigrations } from '../src/db/client';
 import { fxRates } from '../src/db/schema';
@@ -11,7 +11,7 @@ import { ensureDatabase, testDatabaseUrl } from '../test/global-setup';
 import { resetDb } from '../test/helpers';
 
 // `npm run e2e:reset -w server`: empties the database named by TEST_DATABASE_URL (a database whose name
-// starts with board_test, on localhost), creating and migrating it first if needed, seeds the defaults and
+// starts with magnetary_test, on localhost), creating and migrating it first if needed, seeds the defaults and
 // stores the CBAR fixture rates under today's date, so the end-to-end run starts from the same state every
 // time and needs no internet.
 

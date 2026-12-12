@@ -1,4 +1,4 @@
-import type { DisplayCurrency, HomeView } from '@board/shared';
+import type { DisplayCurrency, HomeView } from '@magnetary/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { queryKeys } from '../../lib/queries';

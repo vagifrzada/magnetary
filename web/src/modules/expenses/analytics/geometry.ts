@@ -1,4 +1,6 @@
-import { isoWeekday, lastDayOfMonth, type AnalyticsCategory } from '@board/shared';
+import { isoWeekday, lastDayOfMonth, type AnalyticsCategory } from '@magnetary/shared';
+
+export { compactAmount, donutSlices } from '../../../lib/chart';
 
 type PaceSeries = { thisMonth: number[]; lastMonth: number[]; daysInMonth: number; projectedMinor: number | null };
 
@@ -23,19 +25,6 @@ export function paceGeometry(
   const projection =
     last !== null && projectedMinor !== null ? text([last, { x: x(daysInMonth), y: y(projectedMinor) }]) : null;
   return { thisMonth: text(current), lastMonth: text(points(lastMonth)), projection, last };
-}
-
-/** One stroke-dasharray slice per value: dash = value / total × circumference, offset = −(the dashes before it). */
-export function donutSlices(values: readonly number[], circumference: number): { dash: number; offset: number }[] {
-  const total = values.reduce((sum, value) => sum + value, 0);
-  if (total === 0) return [];
-  let before = 0;
-  return values.map((value) => {
-    const dash = (value / total) * circumference;
-    const slice = { dash, offset: 0 - before };
-    before += dash;
-    return slice;
-  });
 }
 
 /**
@@ -64,23 +53,6 @@ export function foldCategories(categories: readonly AnalyticsCategory[], slots =
 export function barHeights(values: readonly number[], height: number): number[] {
   const high = Math.max(0, ...values);
   return values.map((value) => (high === 0 ? 0 : (value / high) * height));
-}
-
-/** `tenths` of a unit as text: '3', '2.9'. */
-function fromTenths(tenths: number): string {
-  return tenths % 10 === 0 ? String(tenths / 10) : (tenths / 10).toFixed(1);
-}
-
-/**
- * The major amount, no currency: whole under 1,000 ('840'); '2.9k', '3k' under a million; '1.2M' above. Rounded half
- * away from zero, '.0' dropped.
- */
-export function compactAmount(minor: number): string {
-  const whole = Math.round(minor / 100);
-  if (whole < 1000) return String(whole);
-  const thousands = Math.round(minor / 10_000);
-  if (thousands < 10_000) return `${fromTenths(thousands)}k`;
-  return `${fromTenths(Math.round(minor / 10_000_000))}M`;
 }
 
 export type CalendarLevel = 0 | 1 | 2 | 3 | 4 | 'future';

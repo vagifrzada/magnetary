@@ -10,7 +10,7 @@ function renderLogin() {
   const router = createMemoryRouter(
     [
       { path: '/login', element: <LoginPage /> },
-      { path: '/', element: <p>Board home</p> },
+      { path: '/', element: <p>Magnetary home</p> },
     ],
     { initialEntries: ['/login'] },
   );
@@ -46,7 +46,7 @@ describe('LoginPage', () => {
 
     await logIn('test-pass');
 
-    expect(await screen.findByText('Board home')).toBeInTheDocument();
+    expect(await screen.findByText('Magnetary home')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const init = fetchMock.mock.calls[0]![1]!;
@@ -65,7 +65,7 @@ describe('LoginPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password. Try again.');
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled();
-    expect(screen.queryByText('Board home')).not.toBeInTheDocument();
+    expect(screen.queryByText('Magnetary home')).not.toBeInTheDocument();
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -126,6 +126,6 @@ describe('LoginPage', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
-    expect(await screen.findByText('Board home')).toBeInTheDocument();
+    expect(await screen.findByText('Magnetary home')).toBeInTheDocument();
   });
 });

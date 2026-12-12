@@ -1,4 +1,4 @@
-import { MANUAL_ACCOUNT_TYPES, type AccountView, type TransactionView } from '@board/shared';
+import { MANUAL_ACCOUNT_TYPES, type AccountView, type TransactionView } from '@magnetary/shared';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';

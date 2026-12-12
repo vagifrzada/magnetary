@@ -9,7 +9,16 @@ import { TemplatesPage } from './templates/TemplatesPage';
 
 export const checklistModule: WebModule = {
   id: 'checklist',
-  nav: { label: 'Checklist', to: '/checklist', order: 30, icon: TickedBoxIcon },
+  nav: {
+    label: 'Checklist',
+    to: '/checklist',
+    order: 30,
+    icon: TickedBoxIcon,
+    children: [
+      { label: 'To-dos', to: '/checklist' },
+      { label: 'Templates', to: '/checklist/templates' },
+    ],
+  },
   tiles: [greetingTile, todayTile, noteTile],
   routes: [
     { path: '/checklist', element: <ChecklistPage /> },

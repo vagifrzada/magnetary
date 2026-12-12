@@ -1,0 +1,2 @@
+ALTER TABLE "checklist_template_items" ADD COLUMN "sub_items" jsonb DEFAULT '[]'::jsonb NOT NULL;--> statement-breakpoint
+ALTER TABLE "day_items" ADD COLUMN "sub_items" jsonb DEFAULT '[]'::jsonb NOT NULL;

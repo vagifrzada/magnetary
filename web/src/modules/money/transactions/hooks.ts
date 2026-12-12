@@ -1,4 +1,4 @@
-import type { DisplayCurrency, TransactionCreate, TransactionPatch, TransactionView, TxKind } from '@board/shared';
+import type { DisplayCurrency, TransactionCreate, TransactionPatch, TransactionView, TxKind } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';

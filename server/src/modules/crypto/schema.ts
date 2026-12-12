@@ -1,9 +1,17 @@
-import { CHAINS, SYNC_STATUSES, WALLET_FAMILIES, type Chain, type SyncStatus, type WalletFamily } from '@board/shared';
+import {
+  CHAINS,
+  SYNC_STATUSES,
+  WALLET_FAMILIES,
+  type Chain,
+  type SyncStatus,
+  type WalletFamily,
+} from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
   check,
+  date,
   doublePrecision,
   index,
   integer,
@@ -69,6 +77,7 @@ export const walletTokens = pgTable(
     symbol: text('symbol').notNull(),
     name: text('name').notNull(),
     decimals: integer('decimals').notNull(),
+    logo: text('logo'),
     amountRaw: rawAmount('amount_raw').notNull(),
     priceUsd: doublePrecision('price_usd'),
     valueUsdMinor: bigint('value_usd_minor', { mode: 'number' }),
@@ -115,6 +124,7 @@ export const tokenMeta = pgTable(
     symbol: text('symbol').notNull(),
     name: text('name').notNull(),
     decimals: integer('decimals').notNull(),
+    logo: text('logo'),
   },
   (t) => [primaryKey({ columns: [t.chain, t.token] })],
 );
@@ -131,4 +141,15 @@ export const tokenModes = pgTable(
     primaryKey({ columns: [t.chain, t.token] }),
     check('token_modes_mode', sql`${t.mode} in ('hidden', 'shown')`),
   ],
+);
+
+// A token's USD price on a day, looked up once for the wallet's worth over time. A null price was asked for and not found.
+export const cryptoDayPrices = pgTable(
+  'crypto_day_prices',
+  {
+    priceId: text('price_id').notNull(),
+    day: date('day', { mode: 'string' }).notNull(),
+    priceUsd: doublePrecision('price_usd'),
+  },
+  (t) => [primaryKey({ columns: [t.priceId, t.day] })],
 );

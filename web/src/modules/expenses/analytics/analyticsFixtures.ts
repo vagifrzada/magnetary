@@ -1,4 +1,4 @@
-import { lastDayOfMonth, monthsBack, type AnalyticsView, type DisplayCurrency } from '@board/shared';
+import { lastDayOfMonth, monthsBack, type AnalyticsView, type DisplayCurrency } from '@magnetary/shared';
 
 // Shared fixtures for the Analytics tab. "Now" is Tuesday 2026-12-08, 13:00 in Baku (see `monthFixtures`).
 

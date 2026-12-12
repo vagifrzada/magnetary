@@ -5,7 +5,7 @@ import {
   type AnalyticsIncomeMonth,
   type AnalyticsMonth,
   type DisplayCurrency,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { formatDay, formatMonthName } from '../../../lib/format';
 
 /** How this month compares with last month by the same day: a rounded percent, or the same when it rounds to none. */

@@ -1,4 +1,4 @@
-import type { CategoryView } from '@board/shared';
+import type { CategoryView } from '@magnetary/shared';
 import { describe, expect, it } from 'vitest';
 import { computeLimits } from '../src/modules/expenses/limits';
 import { createRateBook } from '../src/modules/money/fx/ratebook';

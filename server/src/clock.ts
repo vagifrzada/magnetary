@@ -1,4 +1,9 @@
-export type Clock = { today(): string; now(): Date };
+export type Clock = {
+  today(): string;
+  now(): Date;
+  /** The calendar date of `moment` in the app's time zone (YYYY-MM-DD). */
+  dayOf(moment: Date): string;
+};
 export type FixedClock = Clock & { advance(ms: number): void };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -6,13 +11,11 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** today() is the calendar date in `tz` (YYYY-MM-DD), not the UTC date. */
 export function systemClock(tz: string, nowFn: () => Date = () => new Date()): Clock {
   const format = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' });
-  return {
-    today() {
-      const parts = Object.fromEntries(format.formatToParts(nowFn()).map((p) => [p.type, p.value]));
-      return `${parts.year}-${parts.month}-${parts.day}`;
-    },
-    now: () => nowFn(),
+  const dayOf = (moment: Date) => {
+    const parts = Object.fromEntries(format.formatToParts(moment).map((p) => [p.type, p.value]));
+    return `${parts.year}-${parts.month}-${parts.day}`;
   };
+  return { today: () => dayOf(nowFn()), now: () => nowFn(), dayOf };
 }
 
 /** A test clock that starts at a moment where today() is `date` in `tz` and only moves when advanced. */

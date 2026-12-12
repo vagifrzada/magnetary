@@ -1,4 +1,4 @@
-import type { TemplateItemView } from '@board/shared';
+import type { TemplateItemView } from '@magnetary/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -56,7 +56,7 @@ describe('TemplatePage', () => {
     const read = row('Read');
     expect(within(read).getByText('Starts tomorrow')).toBeInTheDocument();
     expect(within(row('Stretch')).queryByText(/Starts/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Rename Read' })).toHaveAccessibleDescription('Starts tomorrow');
+    expect(screen.getByRole('button', { name: 'Edit Read' })).toHaveAccessibleDescription('Starts tomorrow');
   });
 
   it('says when a switched-on template has not started yet', async () => {
@@ -168,7 +168,7 @@ describe('TemplatePage', () => {
   });
 
   describe('renaming an item', () => {
-    it('renames an item from its text, sending only the new text, and says Item renamed', async () => {
+    it('renames an item from its text, sending only the new text, and says Item saved', async () => {
       const user = userEvent.setup();
       const server = detailServer(detailOf(MORNING, [STRETCH, WATER]));
       const renamed = { ...WATER, text: 'Water the ferns' };
@@ -181,8 +181,8 @@ describe('TemplatePage', () => {
       });
       open();
 
-      await user.click(await screen.findByRole('button', { name: 'Rename Water the plants' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.click(await screen.findByRole('button', { name: 'Edit Water the plants' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
       const field = within(dialog).getByLabelText('Item');
       expect(field).toHaveValue('Water the plants');
       expect(field).toHaveAttribute('maxLength', '200');
@@ -190,10 +190,34 @@ describe('TemplatePage', () => {
       await user.type(field, '  Water the ferns ');
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-      expect(await screen.findByText('Item renamed')).toBeInTheDocument();
+      expect(await screen.findByText('Item saved')).toBeInTheDocument();
       expect(requestsTo(fetchMock, URLS.patchItem(WATER.id))).toEqual([{ text: 'Water the ferns' }]);
       await waitFor(() => expect(itemTexts()).toEqual(['Stretch', 'Water the ferns']));
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('edits the sub-items of an item and shows them under it', async () => {
+      const user = userEvent.setup();
+      const server = detailServer(detailOf(MORNING, [STRETCH, WATER]));
+      const edited = { ...STRETCH, subItems: ['Neck', 'Back'] };
+      const fetchMock = mockApi({
+        [URLS.one(ID)]: server.route,
+        [URLS.patchItem(STRETCH.id)]: () => {
+          server.set({ items: [edited, WATER] });
+          return jsonResponse(200, edited);
+        },
+      });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Edit Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
+      await user.type(within(dialog).getByRole('textbox', { name: 'New sub-item' }), 'Neck{Enter}Back');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Item saved')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.patchItem(STRETCH.id))).toEqual([{ subItems: ['Neck', 'Back'] }]);
+      expect(await screen.findByText('Neck')).toBeInTheDocument();
+      expect(screen.getByText('Back')).toBeInTheDocument();
     });
 
     it('asks for some text instead of saving an empty item', async () => {
@@ -201,8 +225,8 @@ describe('TemplatePage', () => {
       const fetchMock = mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])) });
       open();
 
-      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.click(await screen.findByRole('button', { name: 'Edit Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
       await user.clear(within(dialog).getByLabelText('Item'));
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -217,8 +241,8 @@ describe('TemplatePage', () => {
       const fetchMock = mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])) });
       open();
 
-      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.click(await screen.findByRole('button', { name: 'Edit Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -233,8 +257,8 @@ describe('TemplatePage', () => {
       });
       open();
 
-      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
-      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.click(await screen.findByRole('button', { name: 'Edit Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit item' });
       await user.type(within(dialog).getByLabelText('Item'), ' well');
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
@@ -248,9 +272,9 @@ describe('TemplatePage', () => {
       mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, { ...WATER, archived: true }])) });
       open();
 
-      await screen.findByRole('button', { name: 'Rename Stretch' });
+      await screen.findByRole('button', { name: 'Edit Stretch' });
       await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
-      expect(screen.queryByRole('button', { name: 'Rename Water the plants' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Edit Water the plants' })).not.toBeInTheDocument();
     });
   });
 
@@ -544,7 +568,7 @@ describe('TemplatePage', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Add an item' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive Stretch' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Rename Stretch' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit Stretch' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive template' })).not.toBeInTheDocument();
 

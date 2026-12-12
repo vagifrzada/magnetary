@@ -1,4 +1,4 @@
-import { BillCreate, BillPatch, BillsQuery } from '@board/shared';
+import { BillCreate, BillPatch, BillsQuery } from '@magnetary/shared';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { ModuleDeps } from '../../types';

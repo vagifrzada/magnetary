@@ -1,4 +1,4 @@
-import type { DayItemView, DayView, TemplateDetailView } from '@board/shared';
+import type { DayItemView, DayView, TemplateDetailView } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp, type AppDeps } from '../src/app';
 import { fixedClock, type FixedClock } from '../src/clock';

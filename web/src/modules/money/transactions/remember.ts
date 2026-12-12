@@ -1,6 +1,6 @@
 import { readStorage, writeStorage } from '../../../lib/storage';
 
-export const RECENT_CATEGORIES_KEY = 'board.recentCategories';
+export const RECENT_CATEGORIES_KEY = 'magnetary.recentCategories';
 const MAX_RECENT = 5;
 
 /** The category ids used last, most recent first. Anything unreadable counts as nothing remembered. */

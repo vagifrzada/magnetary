@@ -7,7 +7,7 @@ import {
   type TokenView,
   type WalletDetailView,
   type WalletView,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
@@ -140,6 +140,7 @@ function toViews(
     valueMinor: token.valueUsdMinor === null ? null : money(token.valueUsdMinor),
     mode: token.mode,
     visible: token.visible,
+    ...(token.logo ? { logo: token.logo } : {}),
   }));
   return { wallet: view, tokens: tokenViews };
 }

@@ -17,15 +17,15 @@ export async function fillFromTemplate(db: Db, date: string, today: string, temp
 
   await ensureDay(db, date, today, 'act');
   const rows = await db
-    .select({ templateItemId: items.id, text: items.text })
+    .select({ templateItemId: items.id, text: items.text, subItems: items.subItems })
     .from(items)
     .where(and(eq(items.templateId, templateId), isNull(items.archivedAt)))
     .orderBy(asc(items.position), asc(items.id));
   const added = await insertMissingDayRows(db, date, rows);
   if (rows.length === 0) return added;
-  const restored = await db
-    .update(dayItems)
-    .set({ droppedAt: null, completedOn: null })
+  const dropped = await db
+    .select({ id: dayItems.id, templateItemId: dayItems.templateItemId })
+    .from(dayItems)
     .where(
       and(
         eq(dayItems.createdFor, date),
@@ -35,7 +35,18 @@ export async function fillFromTemplate(db: Db, date: string, today: string, temp
           rows.map((row) => row.templateItemId),
         ),
       ),
-    )
-    .returning({ id: dayItems.id });
-  return added + restored.length;
+    );
+  // A to-do that comes back comes back as the template has it now, with nothing ticked.
+  const subsOf = new Map(rows.map((row) => [row.templateItemId, row.subItems]));
+  let restored = 0;
+  for (const row of dropped) {
+    const subItems = (subsOf.get(row.templateItemId!) ?? []).map((text) => ({ text, done: false }));
+    const back = await db
+      .update(dayItems)
+      .set({ droppedAt: null, completedOn: null, subItems })
+      .where(and(eq(dayItems.id, row.id), isNotNull(dayItems.droppedAt)))
+      .returning({ id: dayItems.id });
+    restored += back.length;
+  }
+  return added + restored;
 }

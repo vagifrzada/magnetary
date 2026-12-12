@@ -1,4 +1,4 @@
-import { monthOf } from '@board/shared';
+import { monthOf } from '@magnetary/shared';
 import type { JobSpec, ModuleDeps } from '../types';
 import { ensureMonth } from './months/lists';
 

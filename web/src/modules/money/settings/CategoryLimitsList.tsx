@@ -6,7 +6,7 @@ import {
   type CategoryPatch,
   type CategoryView,
   type DisplayCurrency,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';
 import { BottomSheet } from '../../../components/BottomSheet';

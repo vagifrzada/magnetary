@@ -1,4 +1,4 @@
-import { CURRENCIES, type CategoryView, type Currency, type TransactionView } from '@board/shared';
+import { CURRENCIES, type CategoryView, type Currency, type TransactionView } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AmountInput, Field, Select } from '../../../components/formControls';
 

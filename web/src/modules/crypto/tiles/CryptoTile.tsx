@@ -1,4 +1,4 @@
-import { CRYPTO_TILES, formatMoney, type CryptoTile } from '@board/shared';
+import { CRYPTO_TILES, formatMoney, type CryptoTile } from '@magnetary/shared';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { halfTileFigureSize } from '../../../lib/figureSize';

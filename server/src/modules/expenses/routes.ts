@@ -1,4 +1,4 @@
-import { AnalyticsQuery } from '@board/shared';
+import { AnalyticsQuery } from '@magnetary/shared';
 import { Router } from 'express';
 import type { ModuleDeps } from '../types';
 import { analyticsFor } from './analytics/service';

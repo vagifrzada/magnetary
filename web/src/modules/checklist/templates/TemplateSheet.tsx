@@ -1,13 +1,14 @@
-import type { DaySchedule, TemplatePatch, TemplateView } from '@board/shared';
+import type { DaySchedule, TemplateItemInput, TemplatePatch, TemplateView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
-import { Field, SaveAlert, SubmitButton, TextArea, TextField } from '../../../components/formControls';
+import { SaveAlert, SubmitButton, TextField } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { newId } from '../../../lib/newId';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { DaySchedulePicker } from './DaySchedulePicker';
 import { useCreateTemplate, usePatchTemplate } from './hooks';
+import { ItemsEditor } from './ItemsEditor';
 
 type TemplateSheetProps = {
   open: boolean;
@@ -33,7 +34,7 @@ const KNOWN = {
 };
 const ITEM_TOO_LONG = 'Keep each item to 200 characters.';
 
-/** The server names the item by its line (`items.2`); the one Items field says what is wrong with any of them. */
+/** The server names the item by its place (`items.2`); the one Items list says what is wrong with any of them. */
 function describeItemIssues(error: unknown): unknown {
   if (!(error instanceof ApiError) || error.code !== 'validation' || !Array.isArray(error.issues)) return error;
   const issues = (error.issues as { path?: unknown }[]).map((issue) =>
@@ -41,13 +42,6 @@ function describeItemIssues(error: unknown): unknown {
   );
   return new ApiError(error.status, error.code, issues);
 }
-
-/** Each line is an item: spaces around it go, and blank lines are no item. */
-const itemsOf = (text: string): string[] =>
-  text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '');
 
 function nameProblem(name: string): string | null {
   if (name === '') return 'Enter a name.';
@@ -92,7 +86,7 @@ function BasicFields({ name, onName, schedule, onSchedule, errors }: BasicFields
 function AddForm({ onDone }: { onDone: () => void }) {
   const [name, setName] = useState('');
   const [schedule, setSchedule] = useState<DaySchedule>({ kind: 'daily' });
-  const [itemsText, setItemsText] = useState('');
+  const [items, setItems] = useState<TemplateItemInput[]>([]);
   // The id belongs to this template, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
   const create = useCreateTemplate();
@@ -114,7 +108,7 @@ function AddForm({ onDone }: { onDone: () => void }) {
 
     sending.current = true;
     create.mutate(
-      { id, name: trimmed, schedule, items: itemsOf(itemsText) },
+      { id, name: trimmed, schedule, items },
       {
         onSettled: () => {
           sending.current = false;
@@ -134,18 +128,13 @@ function AddForm({ onDone }: { onDone: () => void }) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <BasicFields name={name} onName={setName} schedule={schedule} onSchedule={setSchedule} errors={errors} />
-      <Field label="Items" hint="One per line." error={errors.fieldError('items')}>
-        {(control) => (
-          <TextArea
-            {...control}
-            value={itemsText}
-            onChange={(event) => {
-              setItemsText(event.target.value);
-              errors.changed('items');
-            }}
-          />
-        )}
-      </Field>
+      <ItemsEditor
+        onChange={(next) => {
+          setItems(next);
+          errors.changed('items');
+        }}
+        error={errors.fieldError('items')}
+      />
       <SubmitButton pending={create.isPending} label="Add template" pendingLabel="Adding template…" />
       <SaveAlert message={errors.general} />
     </form>

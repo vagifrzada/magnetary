@@ -1,36 +1,41 @@
-import type { TemplateItemView } from '@board/shared';
+import type { TemplateItemPatch, TemplateItemView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { useFormErrors } from '../../../lib/useFormErrors';
+import { SubItemsField } from '../SubItemsField';
 import { usePatchTemplateItem } from './hooks';
 import { TEMPLATE_ARCHIVED } from './TemplateSheet';
 
-type RenameItemSheetProps = {
+type EditItemSheetProps = {
   open: boolean;
   templateId: string;
   item: TemplateItemView;
   onClose: () => void;
 };
 
-/** Renames one item of a template. Like a new item, the new text only reaches days that are not stored yet. */
-export function RenameItemSheet({ open, templateId, item, onClose }: RenameItemSheetProps) {
+/** Edits one item of a template and its sub-items. Like a new item, the change only reaches days not stored yet. */
+export function EditItemSheet({ open, templateId, item, onClose }: EditItemSheetProps) {
   return (
-    <BottomSheet open={open} onClose={onClose} title="Rename item">
-      <RenameForm templateId={templateId} item={item} onDone={onClose} />
+    <BottomSheet open={open} onClose={onClose} title="Edit item">
+      <EditForm templateId={templateId} item={item} onDone={onClose} />
     </BottomSheet>
   );
 }
 
-const FIELDS = ['text'];
+const FIELDS = ['text', 'subItems'];
 const KNOWN = {
   template_archived: { message: TEMPLATE_ARCHIVED },
   not_found: { message: 'That item no longer exists.' },
 };
 
-function RenameForm({ templateId, item, onDone }: { templateId: string; item: TemplateItemView; onDone: () => void }) {
+const sameTexts = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((text, i) => text === b[i]);
+
+function EditForm({ templateId, item, onDone }: { templateId: string; item: TemplateItemView; onDone: () => void }) {
   const [text, setText] = useState(item.text);
+  const [subItems, setSubItems] = useState<string[]>(item.subItems ?? []);
   const patch = usePatchTemplateItem(templateId);
   const errors = useFormErrors(patch, FIELDS, KNOWN);
   const toast = useToast();
@@ -42,20 +47,23 @@ function RenameForm({ templateId, item, onDone }: { templateId: string; item: Te
     if (sending.current) return;
     const trimmed = text.trim();
     if (!errors.check(trimmed === '' ? { text: 'Write what the item is.' } : {})) return;
-    if (trimmed === item.text) {
+    const change: TemplateItemPatch = {};
+    if (trimmed !== item.text) change.text = trimmed;
+    if (!sameTexts(subItems, item.subItems ?? [])) change.subItems = subItems;
+    if (Object.keys(change).length === 0) {
       onDone();
       return;
     }
 
     sending.current = true;
     patch.mutate(
-      { id: item.id, patch: { text: trimmed } },
+      { id: item.id, patch: change },
       {
         onSettled: () => {
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Item renamed');
+          toast('Item saved');
           onDone();
         },
       },
@@ -80,6 +88,15 @@ function RenameForm({ templateId, item, onDone }: { templateId: string; item: Te
           />
         )}
       </Field>
+      <SubItemsField
+        initial={item.subItems ?? []}
+        hint="Ticked one by one on the day."
+        onChange={(next) => {
+          setSubItems(next);
+          errors.changed('subItems');
+        }}
+        error={errors.fieldError('subItems')}
+      />
       <SubmitButton pending={patch.isPending} label="Save" pendingLabel="Saving…" />
       <SaveAlert message={errors.general} />
     </form>

@@ -5,7 +5,7 @@ import type {
   DisplayCurrency,
   SetBalance,
   TransferCreate,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';

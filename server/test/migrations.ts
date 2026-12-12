@@ -8,8 +8,8 @@ import { assertTestDatabase } from './db-guard';
 import { ensureDatabase, testDatabaseUrl } from './global-setup';
 
 /**
- * Drops and recreates the local database named after the test database with `_migration` added (board_test_migration,
- * or board_test_p2_migration under another lane's TEST_DATABASE_URL), so two lanes never drop each other's database.
+ * Drops and recreates the local database named after the test database with `_migration` added (magnetary_test_migration,
+ * or magnetary_test_p2_migration under another lane's TEST_DATABASE_URL), so two lanes never drop each other's database.
  * db-guard checks it first. The caller closes the pool.
  */
 export async function freshTestDatabase(): Promise<{ db: Db; pool: Pool }> {
@@ -33,7 +33,7 @@ export async function freshTestDatabase(): Promise<{ db: Db; pool: Pool }> {
 
 /** Applies the migrations up to and including `tag` from a temporary copy of server/drizzle whose journal ends there. */
 export async function migrateThrough(db: Db, tag: string): Promise<void> {
-  const folder = mkdtempSync(join(tmpdir(), 'board-migrations-'));
+  const folder = mkdtempSync(join(tmpdir(), 'magnetary-migrations-'));
   try {
     cpSync(migrationsFolder, folder, { recursive: true });
     const journalPath = join(folder, 'meta', '_journal.json');

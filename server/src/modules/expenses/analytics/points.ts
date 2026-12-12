@@ -1,4 +1,4 @@
-import type { DisplayCurrency } from '@board/shared';
+import type { DisplayCurrency } from '@magnetary/shared';
 import type { ExpenseRow, RateBook } from '../../money/public';
 
 /** An expense row with its amount in the display currency, converted at the row's own date. */

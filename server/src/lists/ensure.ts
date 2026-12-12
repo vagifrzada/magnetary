@@ -7,7 +7,7 @@ import {
   type PeriodKind,
   type PeriodState,
   periodState,
-} from '@board/shared';
+} from '@magnetary/shared';
 
 export type ListCandidate = {
   /** The template item a stored row copies; a row is unique per (template item, period). */

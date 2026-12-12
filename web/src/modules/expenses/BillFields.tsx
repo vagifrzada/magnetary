@@ -1,4 +1,4 @@
-import { CURRENCIES, type AccountView, type BillView, type CategoryView, type Currency } from '@board/shared';
+import { CURRENCIES, type AccountView, type BillView, type CategoryView, type Currency } from '@magnetary/shared';
 import type { ReactNode } from 'react';
 import { SelectField, TextField, type Option } from '../../components/formControls';
 import { LoadError } from '../../components/parts';

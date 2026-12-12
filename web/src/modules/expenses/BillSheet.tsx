@@ -5,7 +5,7 @@ import {
   type BillView,
   type CategoryView,
   type MonthSchedule,
-} from '@board/shared';
+} from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, Segmented, SelectField, SubmitButton, TextField, type Option } from '../../components/formControls';
