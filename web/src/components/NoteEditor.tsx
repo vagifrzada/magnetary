@@ -1,0 +1,168 @@
+import { NOTE_MAX_LENGTH } from '@board/shared';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Markdown } from './Markdown';
+
+export const NOTE_SAVE_DELAY_MS = 600;
+
+export type NoteEditorProps = {
+  /** The stored note. The editor starts from it and ignores later changes: key it by the day or month. */
+  saved: string;
+  /** Called with the body once typing has paused for NOTE_SAVE_DELAY_MS, and on unmount while a save waits. When the
+   * page is hidden or left it also gets `{ keepalive: true }`: the request has to outlive the page. The latest
+   * callback is used, so an inline function is fine. */
+  onSave(body: string, options?: NoteSaveOptions): void;
+  /** The textarea's accessible name. */
+  label?: string;
+  placeholder?: string;
+};
+
+export type NoteSaveOptions = { keepalive: boolean };
+
+const TABS = ['Write', 'Preview'] as const;
+
+type Tab = (typeof TABS)[number];
+
+/** A note as markdown: Write is a textarea that saves once typing pauses, Preview shows the note rendered. */
+export function NoteEditor({
+  saved,
+  onSave,
+  label = 'Note',
+  placeholder = 'Anything to remember',
+}: NoteEditorProps): ReactNode {
+  const [body, setBody] = useState(saved);
+  const [tab, setTab] = useState<Tab>(saved === '' ? 'Write' : 'Preview');
+  const baseId = useId();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const unsaved = useRef<string | null>(null);
+  const latestOnSave = useRef(onSave);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  // Set when the owner clicks Write while Preview is showing, so the field takes focus once it is on the page.
+  const focusField = useRef(false);
+
+  useEffect(() => {
+    latestOnSave.current = onSave;
+  });
+
+  // Leaving with a save waiting sends it.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      if (unsaved.current !== null) latestOnSave.current(unsaved.current);
+    },
+    [],
+  );
+
+  function save(options?: NoteSaveOptions) {
+    clearTimeout(timer.current);
+    if (unsaved.current === null) return;
+    if (options === undefined) latestOnSave.current(unsaved.current);
+    else latestOnSave.current(unsaved.current, options);
+    unsaved.current = null;
+  }
+
+  // A phone may drop the page to the background or close it without running the cleanup above, so a waiting save is
+  // sent as soon as the page is hidden or left, with keepalive so the browser doesn't cancel it with the page.
+  useEffect(() => {
+    const flush = () => save({ keepalive: true });
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+      window.removeEventListener('pagehide', flush);
+    };
+  }, []);
+
+  function change(value: string) {
+    setBody(value);
+    unsaved.current = value;
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => save(), NOTE_SAVE_DELAY_MS);
+  }
+
+  function select(index: number, byClick = false) {
+    const next = TABS[index]!;
+    tabRefs.current[index]?.focus();
+    focusField.current = byClick && next === 'Write' && tab !== 'Write';
+    setTab(next);
+  }
+
+  // Arrow keys, Home and End move between the tabs; only the selected one is in the tab order.
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    const current = TABS.indexOf(tab);
+    const last = TABS.length - 1;
+    const target = {
+      ArrowRight: current === last ? 0 : current + 1,
+      ArrowLeft: current === 0 ? last : current - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    select(target);
+  }
+
+  return (
+    <div>
+      <div
+        role="tablist"
+        aria-label="Write or preview"
+        onKeyDown={onKeyDown}
+        className="mt-2 flex gap-1 rounded-full bg-white p-1"
+      >
+        {TABS.map((name, index) => {
+          const active = name === tab;
+          return (
+            <button
+              key={name}
+              ref={(element) => {
+                tabRefs.current[index] = element;
+              }}
+              type="button"
+              role="tab"
+              id={`${baseId}-${name}`}
+              aria-selected={active}
+              aria-controls={active ? `${baseId}-panel` : undefined}
+              tabIndex={active ? 0 : -1}
+              onClick={() => select(index, true)}
+              className={`min-h-11 flex-1 rounded-full px-4 text-base font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
+                active ? 'bg-ink text-white' : 'text-ink'
+              }`}
+            >
+              {name}
+            </button>
+          );
+        })}
+      </div>
+      <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${tab}`} className="mt-2">
+        {tab === 'Write' ? (
+          <textarea
+            ref={(element) => {
+              if (element !== null && focusField.current) {
+                focusField.current = false;
+                element.focus();
+              }
+            }}
+            aria-label={label}
+            value={body}
+            onChange={(event) => change(event.target.value)}
+            placeholder={placeholder}
+            maxLength={NOTE_MAX_LENGTH}
+            rows={2}
+            className="block min-h-[4.5rem] w-full resize-none rounded-[14px] border border-teal/55 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
+          />
+        ) : (
+          <div className="min-h-[4.5rem] px-3.5 py-3">
+            {body === '' ? (
+              <p className="text-base text-ink/72">Nothing to preview yet.</p>
+            ) : (
+              <Markdown source={body} />
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

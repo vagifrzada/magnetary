@@ -1,17 +1,15 @@
 import type { DayItemView } from '@board/shared';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
-import { useAddDayItem, useDeleteDayItem, useSaveNote, useToggleDayItem } from './hooks';
+import { useAddDayItem, useDeleteDayItem, useToggleDayItem } from './hooks';
 
-const NOTE_SAVE_DELAY_MS = 600;
 /** How long the second tap on Delete has to come after the first. */
 const CONFIRM_MS = 3000;
 
 export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toggle = useToggleDayItem(date);
-  const toast = useToast();
 
   return (
     <div className="flex items-center">
@@ -19,16 +17,11 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
         <CheckRow
           checked={item.done}
           label={item.text}
-          tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
-          onToggle={() =>
-            toggle.mutate(
-              { id: item.id, done: !item.done },
-              { onError: () => toast('Couldn’t update the to-do. Try again.') },
-            )
-          }
+          tag={item.preview ? 'Preview' : item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
+          onToggle={() => toggle.mutate({ item, done: !item.done })}
         />
       </div>
-      <DeleteTodo item={item} />
+      <DeleteTodo item={item} date={date} />
     </div>
   );
 }
@@ -46,15 +39,13 @@ function focusNeighbour(deleteButton: HTMLElement | null) {
   const boxes = [...section.querySelectorAll<HTMLElement>('[role="checkbox"]')];
   const here = boxes.findIndex((box) => row.contains(box));
   const target =
-    boxes[here + 1] ??
-    boxes[here - 1] ??
-    section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
+    boxes[here + 1] ?? boxes[here - 1] ?? section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
   target?.focus();
 }
 
 /** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the question lapses after 3 seconds. */
-function DeleteTodo({ item }: { item: DayItemView }) {
-  const remove = useDeleteDayItem();
+function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
+  const remove = useDeleteDayItem(date);
   const toast = useToast();
   const [asked, setAsked] = useState(false);
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -75,7 +66,7 @@ function DeleteTodo({ item }: { item: DayItemView }) {
     }
     sending.current = true;
     setAsked(false);
-    remove.mutate(item.id, {
+    remove.mutate(item, {
       onSuccess: () => {
         focusNeighbour(button.current);
         toast('To-do deleted');
@@ -149,12 +140,7 @@ export function AddTodo({ date }: { date: string }) {
         className="grid size-6 shrink-0 place-items-center rounded-md border-2 border-dashed border-teal/60 text-teal"
       >
         <svg viewBox="0 0 20 20" className="size-3.5">
-          <path
-            d="M10 4v12M4 10h12"
-            stroke="currentColor"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
+          <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />
         </svg>
       </span>
       <input
@@ -168,56 +154,5 @@ export function AddTodo({ date }: { date: string }) {
         className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink placeholder:text-ink/72 focus:outline-none"
       />
     </form>
-  );
-}
-
-/** Saves the note once typing has paused, and on leaving the page if a save is still waiting. */
-export function NoteField({
-  date,
-  saved,
-  placeholder = 'Anything to remember today',
-}: {
-  date: string;
-  saved: string;
-  placeholder?: string;
-}) {
-  const [body, setBody] = useState(saved);
-  const { mutate } = useSaveNote(date);
-  const toast = useToast();
-  const fieldId = useId();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const unsaved = useRef<string | null>(null);
-
-  const save = useCallback(() => {
-    clearTimeout(timer.current);
-    if (unsaved.current === null) return;
-    mutate(unsaved.current, { onError: () => toast('Couldn’t save the note. Try again.') });
-    unsaved.current = null;
-  }, [mutate, toast]);
-
-  useEffect(() => save, [save]);
-
-  function change(value: string) {
-    setBody(value);
-    unsaved.current = value;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(save, NOTE_SAVE_DELAY_MS);
-  }
-
-  return (
-    <div className="rounded-[26px] bg-white p-3.5">
-      <label htmlFor={fieldId} className="text-xs font-semibold text-ink/72">
-        Note
-      </label>
-      <textarea
-        id={fieldId}
-        value={body}
-        onChange={(event) => change(event.target.value)}
-        placeholder={placeholder}
-        maxLength={5000}
-        rows={2}
-        className="mt-2 block min-h-[4.5rem] w-full resize-none rounded-[14px] border border-teal/55 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
-      />
-    </div>
   );
 }

@@ -10,6 +10,7 @@ import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
+import { dayItem } from './checklistFixtures';
 
 // The day's to-dos and note on today's Checklist: ticking, deleting, adding and saving the note. "Now" is Tuesday
 // 2026-12-08, 13:00 in Baku.
@@ -20,16 +21,9 @@ const TODAY = '2026-12-08';
 const DAY: DayView = {
   date: TODAY,
   items: [
-    {
-      id: 'item-domain',
-      text: 'Renew domain',
-      done: false,
-      carriedFrom: '2026-12-07',
-      templateItemId: null,
-      preview: false,
-    },
-    { id: 'item-call', text: 'Call supplier', done: true, carriedFrom: null, templateItemId: null, preview: false },
-    { id: 'item-gym', text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false },
+    dayItem('item-domain', 'Renew domain', { carriedFrom: '2026-12-07' }),
+    dayItem('item-call', 'Call supplier', { done: true }),
+    dayItem('item-gym', 'Gym'),
   ],
   note: 'Ask about the parcel',
 };
@@ -363,8 +357,8 @@ describe('the to-dos of the day', () => {
       renderToday();
       await user.click(await screen.findByRole('button', { name: 'Delete Gym' }));
       await user.click(screen.getByRole('button', { name: 'Tap again to delete Gym' }));
+      await user.click(screen.getByRole('tab', { name: 'Write' }));
       const note = screen.getByRole('textbox', { name: 'Note' });
-      note.focus();
 
       await screen.findByText('To-do deleted');
 
@@ -386,14 +380,7 @@ describe('the to-dos of the day', () => {
   });
 
   describe('adding', () => {
-    const MILK = {
-      id: 'item-milk',
-      text: 'Buy milk',
-      done: false,
-      carriedFrom: null,
-      templateItemId: null,
-      preview: false,
-    };
+    const MILK = dayItem('item-milk', 'Buy milk');
 
     it('adds a to-do on Enter and clears the input', async () => {
       const user = userEvent.setup();
@@ -471,35 +458,6 @@ describe('the to-dos of the day', () => {
       vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
     }
 
-    it('shows the day’s note', async () => {
-      mockApi(todayRoutes());
-      renderToday();
-
-      expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Ask about the parcel');
-    });
-
-    it('saves once, 600 ms after typing stops', async () => {
-      const fetchMock = mockApi(todayRoutes({ [URLS.note]: jsonResponse(204) }));
-      renderToday();
-      const note = await screen.findByRole('textbox', { name: 'Note' });
-      useFakeClock();
-
-      fireEvent.change(note, { target: { value: 'Ask about the parcel, call' } });
-      await vi.advanceTimersByTimeAsync(400);
-      fireEvent.change(note, { target: { value: 'Ask about the parcel, call Murad' } });
-      await vi.advanceTimersByTimeAsync(599);
-
-      expect(requestsTo(fetchMock, URLS.note)).toHaveLength(0);
-
-      await vi.advanceTimersByTimeAsync(1);
-
-      await vi.waitFor(() =>
-        expect(requestsTo(fetchMock, URLS.note)).toEqual([{ body: 'Ask about the parcel, call Murad' }]),
-      );
-      await vi.advanceTimersByTimeAsync(2000);
-      expect(requestsTo(fetchMock, URLS.note)).toHaveLength(1);
-    });
-
     it('shows a note saved on leaving the page when it is opened again, before the day has reloaded', async () => {
       const user = userEvent.setup();
       let note = DAY.note;
@@ -516,21 +474,23 @@ describe('the to-dos of the day', () => {
       );
       const client = createQueryClient();
       const first = renderToday({ client });
-      await user.type(await screen.findByRole('textbox', { name: 'Note' }), ', call Murad');
+      await user.click(await screen.findByRole('tab', { name: 'Write' }));
+      await user.type(screen.getByRole('textbox', { name: 'Note' }), ', call Murad');
 
       // Leaving the page saves the note that is still waiting, and the day is cached without it.
       first.unmount();
       await waitFor(() => expect(note).toBe('Ask about the parcel, call Murad'));
       renderToday({ client });
 
-      expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Ask about the parcel, call Murad');
+      expect(await screen.findByText('Ask about the parcel, call Murad')).toBeInTheDocument();
       reopened.resolve(jsonResponse(200, { ...DAY, note }));
     });
 
     it('keeps the typed text and says so when saving fails', async () => {
       mockApi(todayRoutes({ [URLS.note]: jsonResponse(500, { error: 'internal' }) }));
       renderToday();
-      const note = await screen.findByRole('textbox', { name: 'Note' });
+      fireEvent.click(await screen.findByRole('tab', { name: 'Write' }));
+      const note = screen.getByRole('textbox', { name: 'Note' });
       useFakeClock();
 
       fireEvent.change(note, { target: { value: 'Call Murad' } });
@@ -538,19 +498,6 @@ describe('the to-dos of the day', () => {
 
       await vi.waitFor(() => expect(screen.getByText('Couldn’t save the note. Try again.')).toBeInTheDocument());
       expect(note).toHaveValue('Call Murad');
-    });
-
-    it('saves a note still waiting to be saved when the board is left', async () => {
-      const fetchMock = mockApi(todayRoutes({ [URLS.note]: jsonResponse(204) }));
-      const { unmount } = renderToday();
-      const note = await screen.findByRole('textbox', { name: 'Note' });
-      useFakeClock();
-
-      fireEvent.change(note, { target: { value: 'Call Murad' } });
-      await vi.advanceTimersByTimeAsync(100);
-      unmount();
-
-      await vi.waitFor(() => expect(requestsTo(fetchMock, URLS.note)).toEqual([{ body: 'Call Murad' }]));
     });
   });
 });

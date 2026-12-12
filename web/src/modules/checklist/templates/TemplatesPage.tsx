@@ -6,14 +6,13 @@ import { PRIMARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formC
 import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { TileFrame } from '../../../components/Tile';
 import { useToast } from '../../../components/Toast';
-import { scheduleLabel, startsLabel } from '../../../lib/schedule';
+import { startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { usePatchTemplate, useTemplates } from './hooks';
+import { templateSummary } from './summary';
 import { TemplateSheet } from './TemplateSheet';
 
 const pathOf = (template: TemplateView) => `/checklist/templates/${template.id}`;
-const summaryOf = (template: TemplateView) =>
-  `${scheduleLabel(template.schedule)} · ${template.itemCount} ${template.itemCount === 1 ? 'item' : 'items'}`;
 
 /** The checklist templates: what each repeats on and whether it is on, with the archived ones folded away. */
 export function TemplatesPage() {
@@ -60,7 +59,7 @@ export function TemplatesPage() {
                     >
                       <span className="min-w-0">
                         <span className="block truncate text-base font-medium text-ink">{template.name}</span>
-                        <span className="block text-sm text-ink/72">{summaryOf(template)}</span>
+                        <span className="block text-sm text-ink/72">{templateSummary(template)}</span>
                       </span>
                       {tag && (
                         <span className="shrink-0 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-ink">
@@ -100,7 +99,7 @@ function ArchivedRow({ template }: { template: TemplateView }) {
         className="min-w-0 rounded-xl outline-offset-4 focus-visible:outline-2 focus-visible:outline-teal"
       >
         <span className="block truncate text-base font-medium text-ink">{template.name}</span>
-        <span className="block text-sm text-ink/72">{summaryOf(template)}</span>
+        <span className="block text-sm text-ink/72">{templateSummary(template)}</span>
       </Link>
       <button
         type="button"

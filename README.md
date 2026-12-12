@@ -7,7 +7,10 @@ where does it go, how much can I still spend this month, and what am I doing tod
 - Expenses and income, each paid from an account, and transfers between accounts.
 - Every amount in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 - Category limits in USD or AZN, the month's bills as a checklist, and what is left to spend.
-- A to-do list and a note for each day; unfinished to-dos carry over.
+- A to-do list for each day; unfinished to-dos carry over. Checklist templates add to-dos on a schedule (every day,
+  weekdays, weekends or chosen days), tomorrow's list is previewed ahead of time, and Fill from template adds a
+  template's to-dos to today by hand.
+- A note for each day, written in markdown: bold, lists, links and tables, with a Preview next to Write.
 - Spending by category, month by month, and net worth over time.
 
 It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/`

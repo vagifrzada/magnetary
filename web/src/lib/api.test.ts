@@ -53,6 +53,17 @@ describe('api', () => {
     });
   });
 
+  it('passes keepalive on only when asked, so a request can outlive the page', async () => {
+    const fetchMock = stubFetch(jsonResponse(204));
+
+    await api('/api/checklist/days/2026-12-07/note', { method: 'PUT', body: { body: 'Call' }, keepalive: true });
+    await api('/api/checklist/days/2026-12-07/note', { method: 'PUT', body: { body: 'Call' }, keepalive: false });
+
+    const sent = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(sent[0]![1]).toMatchObject({ keepalive: true });
+    expect(sent[1]![1]).not.toHaveProperty('keepalive');
+  });
+
   it('resolves to undefined on a 204 with no body', async () => {
     stubFetch(jsonResponse(204));
 
