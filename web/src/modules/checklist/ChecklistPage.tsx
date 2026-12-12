@@ -10,6 +10,7 @@ import { NoteEditor } from '../../components/NoteEditor';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
+import { useToast } from '../../components/Toast';
 
 /** The earliest day the date field goes to. */
 const FIRST_DAY = '2000-01-01';
