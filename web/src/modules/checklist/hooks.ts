@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
-import { changeCache, queryKeys, refresh } from '../../lib/queries';
+import { afterLastMutation, changeCache, queryKeys, refresh } from '../../lib/queries';
 
 /* Another day's list must never stand in for this one while it loads, so it opts out of keepPreviousData. */
 export function useDay(date: string) {
@@ -68,14 +68,7 @@ export function useToggleDayItem(date: string) {
       client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done));
       toast('Couldn’t update the to-do. Try again.');
     },
-    onSettled: () => {
-      // Not returned, so this tick can finish while the check waits a beat. Until then this tick still counts as
-      // pending, so 1 means no other tick is waiting for its answer.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) > 1) return;
-        refresh(client, key);
-      });
-    },
+    onSettled: () => afterLastMutation(client, mutationKey, () => refresh(client, key)),
   });
 }
 
@@ -126,11 +119,7 @@ export function useToggleTileItem() {
     },
     onSettled: (_item, _error, { date }) => {
       refresh(client, queryKeys.day(date));
-      // Not returned, so this tick can finish while the check waits a beat. Until then this tick still counts as
-      // pending, so 1 means no other tick is waiting for its answer.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey: TILE_TICK_KEY }) <= 1) refresh(client, ['home']);
-      });
+      afterLastMutation(client, TILE_TICK_KEY, () => refresh(client, ['home']));
     },
   });
 }
@@ -184,15 +173,34 @@ export function useFillDay(date: string) {
   });
 }
 
+/**
+ * Saves the day's note. A page that opens again shows the cached day first, so the cache holds the note from the
+ * moment it is sent: coming back to the day while the save is on its way shows what was typed. If the save fails the
+ * note from before comes back, unless a later save has replaced it, and the day reloads. The failure is reported
+ * here, not per call: a save sent as the owner leaves the day has no component left to report it.
+ */
 export function useSaveNote(date: string) {
   const client = useQueryClient();
+  const toast = useToast();
+  const key = queryKeys.day(date);
   return useMutation({
     mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
       api<void>(`/api/checklist/days/${date}/note`, { method: 'PUT', body: { body }, keepalive }),
+    onMutate: async ({ body }) => {
+      const { previous } = await changeCache<DayView>(client, key, (day) => ({ ...day, note: body }));
+      return { note: previous?.note };
+    },
     onSuccess: (_result, { body }) => {
-      // A page that opens again shows the cached day first, so the cache holds the note that was just saved.
-      client.setQueryData<DayView>(queryKeys.day(date), (day) => (day === undefined ? day : { ...day, note: body }));
-      refresh(client, queryKeys.day(date));
+      client.setQueryData<DayView>(key, (day) => (day === undefined ? day : { ...day, note: body }));
+      refresh(client, key);
+    },
+    onError: (_error, { body }, context) => {
+      const before = context?.note;
+      if (before !== undefined) {
+        client.setQueryData<DayView>(key, (day) => (day?.note === body ? { ...day, note: before } : day));
+      }
+      refresh(client, key);
+      toast('Couldn’t save the note. Try again.');
     },
   });
 }
@@ -230,13 +238,10 @@ export function useReorderDay(date: string) {
         client.setQueryData(key, before.current);
       }
     },
-    onSettled: () => {
-      // Not returned, so this save can finish while the check waits a beat.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) > 1) return;
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
         before.current = undefined;
         refresh(client, key);
-      });
-    },
+      }),
   });
 }

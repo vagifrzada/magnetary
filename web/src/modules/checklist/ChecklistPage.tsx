@@ -12,7 +12,6 @@ import { NoteEditor } from '../../components/NoteEditor';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
-import { useToast } from '../../components/Toast';
 
 /** The earliest day the date field goes to. */
 const FIRST_DAY = '2000-01-01';
@@ -99,7 +98,6 @@ export function ChecklistPage() {
 function DayList({ date, today }: { date: string; today: string }) {
   const day = useDay(date);
   const saveNote = useSaveNote(date);
-  const toast = useToast();
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -120,12 +118,7 @@ function DayList({ date, today }: { date: string; today: string }) {
           <NoteEditor
             key={date}
             saved={day.data.note}
-            onSave={(body, options) =>
-              saveNote.mutate(
-                { body, keepalive: options?.keepalive },
-                { onError: () => toast('Couldn’t save the note. Try again.') },
-              )
-            }
+            onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
           />
         </TileFrame>
       )}

@@ -1,16 +1,38 @@
 import type { DayItemView } from '@board/shared';
-import { useRef, useState, type FormEvent } from 'react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
 import { useAsked } from '../../lib/useAsked';
 import { useAddDayItem, useDeleteDayItem, useToggleDayItem } from './hooks';
 
+/**
+ * Acting on a preview stores the day, so once it reloads the preview comes back as a stored row with a new id. If
+ * focus was in the preview's row when it went, it moves to the stored row's box, found by its template item.
+ */
+function useKeepFocusWhenStored(row: RefObject<HTMLElement | null>, item: DayItemView) {
+  const { preview, templateItemId } = item;
+  useLayoutEffect(() => {
+    const element = row.current;
+    if (!preview || templateItemId === null) return;
+    return () => {
+      if (!element?.contains(document.activeElement)) return;
+      // After the commit, when the stored row is on the page. Focus is on the page then, unless the person moved it.
+      queueMicrotask(() => {
+        if (document.activeElement !== document.body && document.activeElement !== null) return;
+        document.querySelector<HTMLElement>(`[data-template-item="${templateItemId}"] [role="checkbox"]`)?.focus();
+      });
+    };
+  }, [row, preview, templateItemId]);
+}
+
 export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toggle = useToggleDayItem(date);
+  const row = useRef<HTMLDivElement>(null);
+  useKeepFocusWhenStored(row, item);
 
   return (
-    <div className="flex items-center">
+    <div ref={row} data-template-item={item.templateItemId ?? undefined} className="flex items-center">
       <div className="min-w-0 flex-1">
         <CheckRow
           checked={item.done}

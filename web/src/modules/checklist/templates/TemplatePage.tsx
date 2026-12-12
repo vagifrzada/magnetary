@@ -1,5 +1,5 @@
 import type { TemplateDetailView, TemplateItemView } from '@board/shared';
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';
 import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formControls';
@@ -13,6 +13,7 @@ import { newId } from '../../../lib/newId';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useAddTemplateItem, usePatchTemplate, usePatchTemplateItem, useReorderTemplate, useTemplate } from './hooks';
+import { RenameItemSheet } from './RenameItemSheet';
 import { TEMPLATE_ARCHIVED, TemplateSheet } from './TemplateSheet';
 
 /** The server's own reason when the template was archived meanwhile (on another device), else the usual advice. */
@@ -30,7 +31,8 @@ export function TemplatePage() {
       {template.data ? (
         <TemplateDetail template={template.data} />
       ) : template.isError ? (
-        template.error instanceof ApiError && template.error.status === 404 ? (
+        // An address that is no template id (400) is as missing as an id that is gone (404).
+        template.error instanceof ApiError && (template.error.status === 404 || template.error.status === 400) ? (
           <p className="text-base text-ink">Template not found.</p>
         ) : (
           <LoadError
@@ -64,7 +66,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
     patch.mutate(
       { on },
       {
-        onSuccess: () => toast(on ? 'Template switched on. Starts tomorrow.' : 'Template switched off.'),
+        onSuccess: () => toast(on ? 'Template switched on. Starts tomorrow.' : 'Template switched off'),
         onError: (error) => toast(failure(error, 'Couldn’t switch the template. Try again.')),
       },
     );
@@ -181,29 +183,13 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
               labelOf={(item) => item.text}
               onReorder={(ids) => reorder.mutateAsync(ids)}
               renderRow={(item) => (
-                <div className="flex items-center">
-                  <div className="min-w-0 flex-1">
-                    <ItemText item={item} today={today} />
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Archive ${item.text}`}
-                    disabled={patchItem.isPending}
-                    onClick={() => setArchived(item, true)}
-                    className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
-                      <path
-                        d="M3.5 5.5h13v3h-13zM4.5 8.5v7h11v-7M8 12h4"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth={1.75}
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </button>
-                </div>
+                <ItemRow
+                  item={item}
+                  templateId={template.id}
+                  today={today}
+                  archiving={patchItem.isPending}
+                  onArchive={() => setArchived(item, true)}
+                />
               )}
             />
             <AddItem templateId={template.id} />
@@ -235,14 +221,64 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
   );
 }
 
-/** An item's text, with when it starts if that is still ahead. */
-function ItemText({ item, today }: { item: TemplateItemView; today: string }) {
+type ItemRowProps = {
+  item: TemplateItemView;
+  templateId: string;
+  today: string;
+  archiving: boolean;
+  onArchive: () => void;
+};
+
+/** An active item: its text, which opens Rename item, and its Archive button. */
+function ItemRow({ item, templateId, today, archiving, onArchive }: ItemRowProps) {
+  const [renaming, setRenaming] = useState(false);
+  const startsId = useId();
+  return (
+    <div className="flex items-center">
+      <button
+        type="button"
+        aria-label={`Rename ${item.text}`}
+        aria-describedby={startsLabel(item.activeFrom, today) === null ? undefined : startsId}
+        onClick={() => setRenaming(true)}
+        className="min-w-0 flex-1 rounded-xl text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/5"
+      >
+        <ItemText item={item} today={today} startsId={startsId} />
+      </button>
+      <button
+        type="button"
+        aria-label={`Archive ${item.text}`}
+        disabled={archiving}
+        onClick={onArchive}
+        className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+          <path
+            d="M3.5 5.5h13v3h-13zM4.5 8.5v7h11v-7M8 12h4"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.75}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      <RenameItemSheet open={renaming} templateId={templateId} item={item} onClose={() => setRenaming(false)} />
+    </div>
+  );
+}
+
+/** An item's text, with when it starts if that is still ahead. Made of spans, so it can sit inside a button. */
+function ItemText({ item, today, startsId }: { item: TemplateItemView; today: string; startsId?: string }) {
   const starts = startsLabel(item.activeFrom, today);
   return (
-    <div className="min-h-12 px-2 py-2.5">
+    <span className="block min-h-12 px-2 py-2.5">
       <span className="block text-base text-ink">{item.text}</span>
-      {starts && <span className="block text-sm text-ink/72">{starts}</span>}
-    </div>
+      {starts && (
+        <span id={startsId} className="block text-sm text-ink/72">
+          {starts}
+        </span>
+      )}
+    </span>
   );
 }
 

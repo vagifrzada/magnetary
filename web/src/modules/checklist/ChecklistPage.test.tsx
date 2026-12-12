@@ -553,6 +553,69 @@ describe('ChecklistPage: the note', () => {
     expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
   });
 
+  it('says so when a note sent as the owner leaves the day fails to save', async () => {
+    const user = userEvent.setup();
+    const saving = deferred();
+    mockApi({
+      [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
+      [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
+      'PUT /api/checklist/days/2026-12-07/note': () => saving.promise,
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), { target: { value: 'Call back' } });
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await screen.findByRole('heading', { name: /Tue, Dec 8/ });
+    saving.resolve(jsonResponse(500, { error: 'internal' }));
+
+    expect(await screen.findByText('Couldn’t save the note. Try again.')).toBeInTheDocument();
+  });
+
+  it('shows the note being saved when the owner comes back to the day before the save is over', async () => {
+    const user = userEvent.setup();
+    const saving = deferred();
+    mockApi({
+      // The server still has the old note until the save lands.
+      [dayUrl('2026-12-07')]: () => jsonResponse(200, day('2026-12-07', [], 'Parcel came')),
+      [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
+      'PUT /api/checklist/days/2026-12-07/note': () => saving.promise,
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    await screen.findByText('Parcel came');
+    await user.click(screen.getByRole('tab', { name: 'Write' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Parcel came late' } });
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await screen.findByRole('heading', { name: /Tue, Dec 8/ });
+    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+
+    expect(await screen.findByText('Parcel came late')).toBeInTheDocument();
+    saving.resolve(jsonResponse(204));
+  });
+
+  it('puts the old note back when the save fails, so the day shows what is stored', async () => {
+    const user = userEvent.setup();
+    const saving = deferred();
+    mockApi({
+      [dayUrl('2026-12-07')]: () => jsonResponse(200, day('2026-12-07', [], 'Parcel came')),
+      [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
+      'PUT /api/checklist/days/2026-12-07/note': () => saving.promise,
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    await screen.findByText('Parcel came');
+    await user.click(screen.getByRole('tab', { name: 'Write' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Note' }), { target: { value: 'Parcel came late' } });
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    await screen.findByRole('heading', { name: /Tue, Dec 8/ });
+    saving.resolve(jsonResponse(500, { error: 'internal' }));
+    await screen.findByText('Couldn’t save the note. Try again.');
+
+    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+
+    expect(await screen.findByText('Parcel came')).toBeInTheDocument();
+    expect(screen.queryByText('Parcel came late')).not.toBeInTheDocument();
+  });
+
   it('sends a waiting note with keepalive when the page is left, and an ordinary save without it', async () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
@@ -882,6 +945,27 @@ describe('ChecklistPage: previews', () => {
     await waitFor(() => expect(calls(fetchMock, tickUrl)).toEqual([{ done: true }]));
     await waitFor(() => expect(calls(fetchMock, dayUrl(FUTURE))).toHaveLength(2));
     await waitFor(() => expect(screen.queryByText(PREVIEW_LINE)).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: 'Stretch' })).toBeChecked();
+  });
+
+  it('keeps focus on a ticked preview once it comes back stored, with its new id', async () => {
+    const user = userEvent.setup();
+    const WATER = dayItem('preview:ti-water', 'Water', { preview: true, templateItemId: 'ti-water' });
+    const STORED_WATER = dayItem('i-water', 'Water', { templateItemId: 'ti-water' });
+    const server = dayServer(day(FUTURE, [STRETCH, WATER]));
+    mockApi({
+      [dayUrl(FUTURE)]: server.route,
+      [tickUrl]: () => {
+        server.set([{ ...STORED_STRETCH, done: true }, STORED_WATER]);
+        return jsonResponse(200, { ...STORED_STRETCH, done: true });
+      },
+    });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Stretch' }));
+
+    await waitFor(() => expect(screen.queryByText(PREVIEW_LINE)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Stretch' })).toHaveFocus());
     expect(screen.getByRole('checkbox', { name: 'Stretch' })).toBeChecked();
   });
 

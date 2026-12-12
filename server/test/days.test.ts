@@ -142,6 +142,22 @@ describe('POST /api/checklist/days/:date/reorder', () => {
     expect((await agent.post('/api/checklist/days/2026-12-08/reorder').send({ ids: [own] })).status).toBe(204);
   });
 
+  it('saves reorders of the same day that overlap one after the other, ending in one of their orders', async () => {
+    const ids: string[] = [];
+    for (const text of ['One', 'Two', 'Three', 'Four', 'Five', 'Six']) ids.push(await addItem('2026-12-08', text));
+    const forward = [...ids];
+    const backward = [...ids].reverse();
+    const orders = Array.from({ length: 10 }, (_, n) => (n % 2 === 0 ? forward : backward));
+
+    const answers = await Promise.all(
+      orders.map((order) => agent.post('/api/checklist/days/2026-12-08/reorder').send({ ids: order })),
+    );
+
+    expect(answers.map((res) => res.status)).toEqual(orders.map(() => 204));
+    const final = (await view('2026-12-08')).items.map((item) => item.id);
+    expect([forward, backward]).toContainEqual(final);
+  });
+
   it('accepts an empty list for a date without items', async () => {
     expect((await agent.post('/api/checklist/days/2026-12-08/reorder').send({ ids: [] })).status).toBe(204);
   });

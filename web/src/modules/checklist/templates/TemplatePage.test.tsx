@@ -56,6 +56,7 @@ describe('TemplatePage', () => {
     const read = row('Read');
     expect(within(read).getByText('Starts tomorrow')).toBeInTheDocument();
     expect(within(row('Stretch')).queryByText(/Starts/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Rename Read' })).toHaveAccessibleDescription('Starts tomorrow');
   });
 
   it('says when a switched-on template has not started yet', async () => {
@@ -87,7 +88,7 @@ describe('TemplatePage', () => {
     open();
 
     await user.click(await screen.findByRole('switch', { name: 'Fills Checklist' }));
-    expect(await screen.findByText('Template switched off.')).toBeInTheDocument();
+    expect(await screen.findByText('Template switched off')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: 'Fills Checklist' })).toHaveAccessibleDescription(
         'Switch on to start from tomorrow.',
@@ -164,6 +165,93 @@ describe('TemplatePage', () => {
     expect(await screen.findByText('Item restored')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patchItem(WATER.id))).toEqual([{ archived: true }, { archived: false }]);
     await waitFor(() => expect(itemTexts()).toEqual(['Stretch', 'Water the plants']));
+  });
+
+  describe('renaming an item', () => {
+    it('renames an item from its text, sending only the new text, and says Item renamed', async () => {
+      const user = userEvent.setup();
+      const server = detailServer(detailOf(MORNING, [STRETCH, WATER]));
+      const renamed = { ...WATER, text: 'Water the ferns' };
+      const fetchMock = mockApi({
+        [URLS.one(ID)]: server.route,
+        [URLS.patchItem(WATER.id)]: () => {
+          server.set({ items: [STRETCH, renamed] });
+          return jsonResponse(200, renamed);
+        },
+      });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Rename Water the plants' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      const field = within(dialog).getByLabelText('Item');
+      expect(field).toHaveValue('Water the plants');
+      expect(field).toHaveAttribute('maxLength', '200');
+      await user.clear(field);
+      await user.type(field, '  Water the ferns ');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Item renamed')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.patchItem(WATER.id))).toEqual([{ text: 'Water the ferns' }]);
+      await waitFor(() => expect(itemTexts()).toEqual(['Stretch', 'Water the ferns']));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    it('asks for some text instead of saving an empty item', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])) });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.clear(within(dialog).getByLabelText('Item'));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(within(dialog).getByLabelText('Item')).toHaveAccessibleDescription(
+        expect.stringContaining('Write what the item is.'),
+      );
+      expect(requestsTo(fetchMock, URLS.patchItem(STRETCH.id))).toEqual([]);
+    });
+
+    it('closes without a request when the text is the same', async () => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])) });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(requestsTo(fetchMock, URLS.patchItem(STRETCH.id))).toEqual([]);
+    });
+
+    it('says the server’s reason on the form when the template was archived meanwhile', async () => {
+      const user = userEvent.setup();
+      mockApi({
+        [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])),
+        [URLS.patchItem(STRETCH.id)]: jsonResponse(409, { error: 'template_archived' }),
+      });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Rename Stretch' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Rename item' });
+      await user.type(within(dialog).getByLabelText('Item'), ' well');
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+        'This template is archived. Restore it to change it.',
+      );
+    });
+
+    it('offers no rename on an archived template or an archived item', async () => {
+      const user = userEvent.setup();
+      mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, { ...WATER, archived: true }])) });
+      open();
+
+      await screen.findByRole('button', { name: 'Rename Stretch' });
+      await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+      expect(screen.queryByRole('button', { name: 'Rename Water the plants' })).not.toBeInTheDocument();
+    });
   });
 
   it('moves an item down and saves the order', async () => {
@@ -456,6 +544,7 @@ describe('TemplatePage', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
     expect(screen.queryByRole('textbox', { name: 'Add an item' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive Stretch' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Rename Stretch' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Archive template' })).not.toBeInTheDocument();
 
@@ -473,6 +562,14 @@ describe('TemplatePage', () => {
 
     expect(await screen.findByText('Template not found.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '/checklist/templates');
+  });
+
+  it('says Template not found. for an address that is no template id', async () => {
+    mockApi({ [URLS.one('abc')]: jsonResponse(400, { error: 'validation' }) });
+    open('abc');
+
+    expect(await screen.findByText('Template not found.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Try again' })).not.toBeInTheDocument();
   });
 
   it('says it could not load the template for any other failure', async () => {

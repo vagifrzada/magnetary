@@ -118,7 +118,7 @@ test('checklist templates, previews, Fill from template and markdown notes on a 
 
     // The switch itself is visually hidden; its label is what a thumb hits.
     await page.getByText('Fills Checklist', { exact: true }).click();
-    await expect(toast('Template switched off.')).toBeVisible();
+    await expect(toast('Template switched off')).toBeVisible();
     await expect(page.getByRole('switch', { name: 'Fills Checklist' })).not.toBeChecked();
     await shot('template');
     await expectPhoneLayout(page);

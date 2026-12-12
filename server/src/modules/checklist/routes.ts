@@ -1,5 +1,5 @@
 import { DayItemCreate, DayItemPatch, FillBody, type FillResult, IsoDate, NoteBody, ReorderBody } from '@board/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../errors';
@@ -41,10 +41,14 @@ export function checklistRouter(deps: ModuleDeps): Router {
     const date = IsoDate.parse(req.params.date);
     const { ids } = ReorderBody.parse(req.body);
     await db.transaction(async (tx) => {
+      // The day's rows are locked first, in one order, so reorders that overlap wait for each other instead of
+      // deadlocking on rows they update in different orders.
       const own = await tx
         .select({ id: dayItems.id })
         .from(dayItems)
-        .where(and(eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)));
+        .where(and(eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)))
+        .orderBy(asc(dayItems.id))
+        .for('update');
       const ownIds = new Set(own.map((item) => item.id));
       if (ids.length !== ownIds.size || new Set(ids).size !== ids.length || ids.some((id) => !ownIds.has(id))) {
         throw new HttpError(400, 'invalid_reorder');
