@@ -1,15 +1,41 @@
 import { goalPercent, type GoalView } from '@board/shared';
+import { useState } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { formatGoalProgress } from './format';
+import { GoalSheet } from './GoalSheet';
 import { useTickGoal } from './hooks';
 import { ProgressBar } from './ProgressBar';
+import { ProgressSheet } from './ProgressSheet';
 
 /** The progress sits under the label: 8 px in, then the box (22 px) and its gap (12 px). */
 const UNDER_LABEL = 'pl-[42px]';
 
-/** One goal: its box to tick, a tag if it was copied or moved, and for a numeric goal its progress and bar. */
+function PencilIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12.5 4.5 15.5 7.5 7 16H4v-3z" />
+      <path d="m11 6 3 3" />
+    </svg>
+  );
+}
+
+/**
+ * One goal: its box to tick, a pencil to edit it, a tag if it was copied or moved, and for a numeric goal its progress
+ * (a button that updates it) and bar.
+ */
 export function GoalRow({ goal }: { goal: GoalView }) {
   const tick = useTickGoal(goal.kind, goal.period);
+  const [sheet, setSheet] = useState<'edit' | 'progress' | null>(null);
   const tag = [goal.carried && `From last ${goal.kind}`, goal.moved && `Moved to next ${goal.kind}`]
     .filter(Boolean)
     .join(' · ');
@@ -25,14 +51,43 @@ export function GoalRow({ goal }: { goal: GoalView }) {
           onToggle={() => tick.mutate({ id: goal.id, done: !goal.done })}
         />
       </div>
+      <button
+        type="button"
+        aria-label={`Edit ${goal.title}`}
+        onClick={() => setSheet('edit')}
+        className="grid size-11 shrink-0 place-items-center rounded-full text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/10"
+      >
+        <PencilIcon />
+      </button>
       {percent !== null && (
         <div className={`w-full pr-2 pb-2.5 ${UNDER_LABEL}`}>
-          <div className="num mb-1.5 flex items-baseline justify-between gap-3 text-sm text-ink">
+          <button
+            type="button"
+            onClick={() => setSheet('progress')}
+            className="num mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left text-sm text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+          >
+            <span className="sr-only">Update progress for {goal.title}: </span>
             <span>{formatGoalProgress(goal)}</span>
             <span className="shrink-0 font-semibold">{percent}%</span>
-          </div>
+          </button>
           <ProgressBar percent={percent} label={`${goal.title} progress`} />
         </div>
+      )}
+      <GoalSheet
+        open={sheet === 'edit'}
+        kind={goal.kind}
+        period={goal.period}
+        goal={goal}
+        onClose={() => setSheet(null)}
+      />
+      {goal.target !== null && (
+        <ProgressSheet
+          open={sheet === 'progress'}
+          kind={goal.kind}
+          period={goal.period}
+          goal={goal}
+          onClose={() => setSheet(null)}
+        />
       )}
     </li>
   );

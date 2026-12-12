@@ -1,4 +1,4 @@
-import type { GoalKind, GoalView } from '@board/shared';
+import type { GoalCreate, GoalKind, GoalPatch, GoalView } from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -53,5 +53,31 @@ export function useTickGoal(kind: GoalKind, period: string) {
         refresh(client, ['home']);
       });
     },
+  });
+}
+
+/** Adding or editing a goal reloads its period and Home, whether or not it worked, so both show what the server holds. */
+function useRefreshGoals(kind: GoalKind, period: string) {
+  const client = useQueryClient();
+  return () => {
+    refresh(client, goalKeys.period(kind, period));
+    refresh(client, ['home']);
+  };
+}
+
+export function useAddGoal(kind: GoalKind, period: string) {
+  const refreshGoals = useRefreshGoals(kind, period);
+  return useMutation({
+    mutationFn: (body: GoalCreate) => api<GoalView>('/api/goals', { method: 'POST', body }),
+    onSettled: refreshGoals,
+  });
+}
+
+export function useUpdateGoal(kind: GoalKind, period: string) {
+  const refreshGoals = useRefreshGoals(kind, period);
+  return useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: GoalPatch }) =>
+      api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: patch }),
+    onSettled: refreshGoals,
   });
 }

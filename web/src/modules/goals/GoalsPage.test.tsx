@@ -223,6 +223,58 @@ describe('GoalsPage', () => {
     expect(await screen.findByText('No goals for this year yet. Add the first one.')).toBeInTheDocument();
   });
 
+  describe('sheets', () => {
+    it('puts an Add goal pill under the rows, also when the period has none, and opens the add sheet', async () => {
+      const user = userEvent.setup();
+      renderGoals('/goals', goalsRoutes('week', '2026-W50', []));
+
+      const add = await screen.findByRole('button', { name: 'Add goal' });
+      expect(add).toHaveClass('rounded-full');
+      await user.click(add);
+
+      expect(await screen.findByRole('dialog', { name: 'Add goal' })).toBeInTheDocument();
+    });
+
+    it('gives each row a 44 px pencil named Edit and the title, which opens that goal’s sheet', async () => {
+      const user = userEvent.setup();
+      renderGoals(
+        '/goals',
+        goalsRoutes('week', '2026-W50', [
+          goal({ title: 'Read' }),
+          goal({ title: 'Save', target: '2500.00', current: '1240.50', unit: '$' }),
+        ]),
+      );
+
+      const pencil = await screen.findByRole('button', { name: 'Edit Save' });
+      expect(pencil).toHaveClass('size-11');
+      expect(screen.getByRole('button', { name: 'Edit Read' })).toBeInTheDocument();
+      await user.click(pencil);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+      expect(within(dialog).getByLabelText('Title')).toHaveValue('Save');
+      expect(within(dialog).getByLabelText('Target (optional)')).toHaveValue('2500');
+    });
+
+    it('makes a numeric goal’s progress line a button that names the goal and shows the progress', async () => {
+      const user = userEvent.setup();
+      renderGoals(
+        '/goals',
+        goalsRoutes('week', '2026-W50', [
+          goal({ title: 'Read' }),
+          goal({ title: 'Save', target: '2500.00', current: '1240.50', unit: '$' }),
+        ]),
+      );
+
+      const progress = await screen.findByRole('button', { name: /^Update progress for Save/ });
+      expect(progress).toHaveAccessibleName(expect.stringContaining('$1,240.50 of $2,500'));
+      expect(screen.getAllByRole('button', { name: /^Update progress for/ })).toHaveLength(1);
+      await user.click(progress);
+
+      const dialog = await screen.findByRole('dialog', { name: 'Update progress' });
+      expect(within(dialog).getByLabelText('So far')).toHaveValue('1240.50');
+    });
+  });
+
   describe('ticking', () => {
     function serve(initial: GoalView) {
       let current = initial;

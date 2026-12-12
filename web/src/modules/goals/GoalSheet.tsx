@@ -1,0 +1,163 @@
+import type { GoalKind, GoalView } from '@board/shared';
+import { useRef, useState, type FormEvent } from 'react';
+import { BottomSheet } from '../../components/BottomSheet';
+import { Field, SaveAlert, SubmitButton, TextField, TextInput } from '../../components/formControls';
+import { useToast } from '../../components/Toast';
+import { newId } from '../../lib/newId';
+import { useFormErrors } from '../../lib/useFormErrors';
+import { useAddGoal, useUpdateGoal } from './hooks';
+import { goalNumberError, goalNumberInput, readGoalNumber, TARGET_FIRST_ERROR, ZERO_TARGET_ERROR } from './numberInput';
+
+type GoalSheetProps = {
+  open: boolean;
+  kind: GoalKind;
+  period: string;
+  /** The goal to edit, or null to add one to the period on screen. */
+  goal: GoalView | null;
+  onClose: () => void;
+};
+
+/** Adds a goal to a period or edits one: a title, and optionally a number to reach with its unit and progress. */
+export function GoalSheet({ open, kind, period, goal, onClose }: GoalSheetProps) {
+  return (
+    <BottomSheet open={open} onClose={onClose} title={goal === null ? 'Add goal' : 'Edit goal'}>
+      <GoalForm kind={kind} period={period} goal={goal} onDone={onClose} />
+    </BottomSheet>
+  );
+}
+
+const FIELDS = ['title', 'target', 'unit', 'current'];
+const KNOWN = {
+  goal_has_no_target: { message: TARGET_FIRST_ERROR, field: 'current' },
+  goal_archived: { message: 'This goal is archived. Restore it first.' },
+};
+
+type GoalFormProps = { kind: GoalKind; period: string; goal: GoalView | null; onDone: () => void };
+
+function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
+  const [title, setTitle] = useState(goal?.title ?? '');
+  const [target, setTarget] = useState(goal?.target ? goalNumberInput(goal.target) : '');
+  const [unit, setUnit] = useState(goal?.target ? goal.unit : '');
+  const [current, setCurrent] = useState(goal?.target ? goalNumberInput(goal.current) : '');
+  // The id belongs to this opening of the sheet, not to one request, so a retry cannot add the goal twice.
+  const [id] = useState(newId);
+  const add = useAddGoal(kind, period);
+  const update = useUpdateGoal(kind, period);
+  const save = goal ? update : add;
+  const errors = useFormErrors(save, FIELDS, KNOWN);
+  const toast = useToast();
+  // A ref, not the mutation state: a second tap can land before React has re-rendered.
+  const sending = useRef(false);
+  const hasTarget = target.trim() !== '';
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (sending.current) return;
+    const trimmed = title.trim();
+    const found: Record<string, string> = {};
+    if (trimmed === '') found.title = 'Give the goal a title.';
+    let numbers: { target: string; unit: string; current: string } | null = null;
+    if (hasTarget) {
+      const targetRead = readGoalNumber(target);
+      if (!targetRead.ok) found.target = goalNumberError(targetRead.reason);
+      else if (!/[1-9]/.test(targetRead.value)) found.target = ZERO_TARGET_ERROR;
+      // An empty So far means 0.
+      const currentRead = current.trim() === '' ? ({ ok: true, value: '0.00' } as const) : readGoalNumber(current);
+      if (!currentRead.ok) found.current = goalNumberError(currentRead.reason);
+      if (targetRead.ok && currentRead.ok)
+        numbers = { target: targetRead.value, unit: unit.trim(), current: currentRead.value };
+    } else if (unit.trim() !== '') {
+      found.unit = TARGET_FIRST_ERROR;
+    }
+    if (!errors.check(found)) return;
+
+    sending.current = true;
+    const callbacks = {
+      onSettled: () => {
+        sending.current = false;
+      },
+      onSuccess: () => {
+        toast(goal ? 'Goal saved' : 'Goal added');
+        onDone();
+      },
+    };
+    if (goal === null) {
+      add.mutate({ id, kind, period, title: trimmed, ...numbers }, callbacks);
+    } else {
+      update.mutate({ id: goal.id, patch: { title: trimmed, ...(numbers ?? { target: null }) } }, callbacks);
+    }
+  }
+
+  /** Clears the field's message, and the old failure, when its value changes. */
+  function edit(field: string, set: (value: string) => void) {
+    return (value: string) => {
+      set(value);
+      errors.changed(field);
+    };
+  }
+
+  /** Emptying the target takes the unit and progress with it, as a goal without a target has neither. */
+  function editTarget(value: string) {
+    edit('target', setTarget)(value);
+    if (value.trim() === '') {
+      setUnit('');
+      setCurrent('');
+      errors.changed('unit');
+      errors.changed('current');
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
+      <Field label="Title" error={errors.fieldError('title')}>
+        {(control) => (
+          <TextInput
+            {...control}
+            type="text"
+            value={title}
+            onChange={(event) => edit('title', setTitle)(event.target.value)}
+            maxLength={120}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      <TextField
+        label="Target (optional)"
+        hint="A number to reach, like 2500 or 4."
+        value={target}
+        onChange={editTarget}
+        error={errors.fieldError('target')}
+        inputMode="decimal"
+        numeric
+      />
+      <Field label="Unit (optional)" hint="Like $ or books." error={errors.fieldError('unit')}>
+        {(control) => (
+          <TextInput
+            {...control}
+            type="text"
+            value={unit}
+            onChange={(event) => edit('unit', setUnit)(event.target.value)}
+            maxLength={12}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+      {hasTarget && (
+        <TextField
+          label="So far"
+          value={current}
+          onChange={edit('current', setCurrent)}
+          error={errors.fieldError('current')}
+          inputMode="decimal"
+          numeric
+        />
+      )}
+      <SubmitButton
+        pending={save.isPending}
+        label={goal === null ? 'Add goal' : 'Save goal'}
+        pendingLabel={goal === null ? 'Adding goal…' : 'Saving goal…'}
+      />
+      <SaveAlert message={errors.general} />
+    </form>
+  );
+}

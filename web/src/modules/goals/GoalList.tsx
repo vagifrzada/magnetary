@@ -1,13 +1,17 @@
 import { periodEnd, type GoalKind } from '@board/shared';
+import { useState } from 'react';
+import { PRIMARY_BUTTON_CLASS } from '../../components/formControls';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
 import { GoalRow } from './GoalRow';
+import { GoalSheet } from './GoalSheet';
 import { useGoals } from './hooks';
 
-/** One period's goals in a lilac tile: how many are done, then the rows. Archived goals are not listed here. */
+/** One period's goals in a lilac tile: how many are done, the rows, then Add goal. Archived goals are not listed here. */
 export function GoalList({ kind, period, today }: { kind: GoalKind; period: string; today: string }) {
   const query = useGoals(kind, period);
   const goals = query.data?.filter((goal) => !goal.archived);
+  const [adding, setAdding] = useState(false);
 
   return (
     <TileFrame title="Goals" tone="lilac" busy={query.isPending}>
@@ -41,6 +45,14 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
               <GoalRow key={goal.id} goal={goal} />
             ))}
           </ul>
+        </>
+      )}
+      {goals !== undefined && (
+        <>
+          <button type="button" onClick={() => setAdding(true)} className={`mt-3 ${PRIMARY_BUTTON_CLASS}`}>
+            Add goal
+          </button>
+          <GoalSheet open={adding} kind={kind} period={period} goal={null} onClose={() => setAdding(false)} />
         </>
       )}
     </TileFrame>
