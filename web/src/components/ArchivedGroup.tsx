@@ -4,12 +4,14 @@ type ArchivedGroupProps = {
   count: number;
   /** What the fold is called; "Archived" unless the rows are hidden for another reason. */
   label?: string;
+  /** Spaces the list items, for rows that are tiles of their own. */
+  listClassName?: string;
   /** The archived rows (list items); they are only rendered while the group is open. */
   children: ReactNode;
 };
 
 /** The "Archived (n)" fold under a list: closed until opened, and a real button for the keyboard. */
-export function ArchivedGroup({ count, label = 'Archived', children }: ArchivedGroupProps) {
+export function ArchivedGroup({ count, label = 'Archived', listClassName, children }: ArchivedGroupProps) {
   const [open, setOpen] = useState(false);
   const listId = useId();
 
@@ -20,7 +22,7 @@ export function ArchivedGroup({ count, label = 'Archived', children }: ArchivedG
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex min-h-12 w-full items-center gap-2 px-2 text-left text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+        className="flex min-h-12 w-full items-center gap-2 px-1 text-left text-base font-semibold text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
       >
         <svg
           aria-hidden="true"
@@ -38,7 +40,7 @@ export function ArchivedGroup({ count, label = 'Archived', children }: ArchivedG
         </svg>
         {`${label} (${count})`}
       </button>
-      <ul id={listId} hidden={!open}>
+      <ul id={listId} hidden={!open} className={listClassName}>
         {open && children}
       </ul>
     </div>

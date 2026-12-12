@@ -1,5 +1,6 @@
 import { CHAIN_NAMES, type Currency, type TokenView } from '@board/shared';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
+import { TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
 import { describeSaveError } from '../../lib/sheetErrors';
 import { formatTokenAmount, tokenTitle } from './format';
@@ -10,9 +11,6 @@ type TokenListProps = {
   /** The currency `valueMinor` is in. */
   currency: Currency;
 };
-
-const ROW_BUTTON =
-  'min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
 
 /** The tokens a wallet shows, then a closed fold with the ones it hides. */
 export function TokenList({ tokens, currency }: TokenListProps) {
@@ -36,14 +34,14 @@ export function TokenList({ tokens, currency }: TokenListProps) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col">
       {shown.length > 0 ? (
-        <ul>{shown.map(row)}</ul>
+        <ul className="divide-y divide-ink/10">{shown.map(row)}</ul>
       ) : (
-        <p className="px-2 text-base text-ink/72">No tokens to show yet.</p>
+        <p className="py-2 text-base text-ink/72">No tokens to show yet.</p>
       )}
       {hidden.length > 0 && (
-        <ArchivedGroup count={hidden.length} label="Hidden tokens">
+        <ArchivedGroup count={hidden.length} label="Hidden tokens" listClassName="divide-y divide-ink/10">
           {hidden.map(row)}
         </ArchivedGroup>
       )}
@@ -62,15 +60,15 @@ type TokenRowProps = {
 function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
   const title = tokenTitle(token);
   return (
-    <li aria-label={title} className="border-b border-ink/10 px-2 py-2 last:border-b-0">
+    <li aria-label={title} className="py-2">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-medium text-ink">{title}</p>
-          <p className="truncate text-sm text-ink/72">{CHAIN_NAMES[token.chain]}</p>
+          <p className="truncate text-base font-semibold text-ink">{title}</p>
+          <p className="truncate text-xs font-semibold text-ink/72">{CHAIN_NAMES[token.chain]}</p>
         </div>
         <div className="max-w-[45%] min-w-0 shrink-0 text-right">
-          <p className="num truncate text-base text-ink">{formatTokenAmount(token.amount)}</p>
-          <p className="num truncate text-sm text-ink/72">
+          <p className="num truncate text-base font-bold text-ink">{formatTokenAmount(token.amount)}</p>
+          <p className="num truncate text-xs font-semibold text-ink/72">
             {token.valueMinor === null ? '—' : <RollingNumber minor={token.valueMinor} currency={currency} />}
           </p>
         </div>
@@ -79,7 +77,7 @@ function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
           aria-label={`${token.visible ? 'Hide' : 'Show'} ${title}`}
           disabled={busy}
           onClick={() => onChange(token.visible ? 'hidden' : 'shown')}
-          className={ROW_BUTTON}
+          className={`shrink-0 ${TILE_PILL_CLASS}`}
         >
           {token.visible ? 'Hide' : 'Show'}
         </button>

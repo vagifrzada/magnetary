@@ -8,8 +8,8 @@ import { CategoryLimitsList } from './CategoryLimitsList';
 
 export function SettingsPage() {
   return (
-    <div className="flex flex-col gap-8">
-      <h1 className="px-2 text-2xl font-semibold text-ink">Settings</h1>
+    <div className="flex flex-col gap-5">
+      <h1 className="px-1 text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">Settings</h1>
       <CategoryLimitsList />
       <LogOut />
     </div>

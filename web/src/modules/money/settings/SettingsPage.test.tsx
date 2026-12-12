@@ -152,6 +152,16 @@ describe('Categories and limits list', () => {
     expect(within(await findRow('Salary')).queryByText(/limit/i)).not.toBeInTheDocument();
   });
 
+  it('puts the list in one white tile and draws a limit bar only under a category with a limit', async () => {
+    mockApi(server().routes);
+    renderSettings();
+
+    const tile = (await screen.findByRole('heading', { name: 'Categories & limits' })).closest('section')!;
+    expect(tile).toHaveClass('bg-white', 'rounded-[26px]');
+    expect(within(await findRow('Groceries')).getByRole('progressbar', { hidden: true })).toBeInTheDocument();
+    expect(within(await findRow('Eating out')).queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
+  });
+
   it('keeps archived categories in a collapsed group that opens with Unarchive', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
