@@ -207,6 +207,7 @@ test('shows this week on the Home tile', async ({ page }, testInfo) => {
   await expect(tile).toContainText('Save $10k');
   await expect(tile).toContainText('62%');
   await expectPhoneLayout(page);
+  await tile.scrollIntoViewIfNeeded();
   await shot('goals-home-tile');
 
   await tile.click();
