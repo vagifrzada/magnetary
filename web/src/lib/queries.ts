@@ -5,8 +5,9 @@ export const queryKeys = {
   /** Home's one call. Its date is part of the key, so a new day never shows the old day's tiles. */
   home: (currency: DisplayCurrency, today: string) => ['home', currency, today] as const,
   day: (date: string) => ['day', date] as const,
-  checklist: (month: string) => ['checklist', month] as const,
   accounts: ['accounts'] as const,
+  /** Every account, archived ones too: it continues the accounts key, so a money change reloads it as well. */
+  allAccounts: ['accounts', 'all'] as const,
   categories: ['categories'] as const,
   /** Every wallet list; its keys continue with the display currency. */
   wallets: ['wallets'] as const,
@@ -16,10 +17,10 @@ export const queryKeys = {
 
 /**
  * Money moved: everything that shows an amount reloads, wherever it is on screen (Home, the
- * account balances, the transaction lists, the spending report and the net worth history).
+ * account balances, the transaction lists, the analytics and the net worth history).
  */
 export function invalidateMoney(client: QueryClient): void {
-  const keys = [['home'], queryKeys.accounts, ['transactions'], ['spending'], ['networth']];
+  const keys = [['home'], queryKeys.accounts, ['transactions'], ['analytics'], ['networth']];
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 

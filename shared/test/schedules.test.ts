@@ -8,6 +8,7 @@ import {
   ListSchedule,
   occurrenceIn,
   periodState,
+  sameMonthSchedule,
   scheduleKind,
 } from '../src/schedules';
 
@@ -164,5 +165,16 @@ describe('ListSchedule', () => {
     expect(unknown.success ? [] : unknown.error.issues.map((issue) => issue.code)).toEqual(['invalid_union']);
     const unknownPath = unknown.success ? [] : unknown.error.issues.map((issue) => issue.path);
     expect(unknownPath).toEqual([['kind']]);
+  });
+});
+
+describe('sameMonthSchedule', () => {
+  it('compares kind, day and, for a yearly one, month', () => {
+    expect(sameMonthSchedule({ kind: 'monthly', day: 5 }, { kind: 'monthly', day: 5 })).toBe(true);
+    expect(sameMonthSchedule({ kind: 'monthly', day: 5 }, { kind: 'monthly', day: 6 })).toBe(false);
+    expect(sameMonthSchedule({ kind: 'yearly', month: 3, day: 5 }, { kind: 'yearly', month: 3, day: 5 })).toBe(true);
+    expect(sameMonthSchedule({ kind: 'yearly', month: 3, day: 5 }, { kind: 'yearly', month: 4, day: 5 })).toBe(false);
+    expect(sameMonthSchedule({ kind: 'monthly', day: 5 }, { kind: 'yearly', month: 3, day: 5 })).toBe(false);
+    expect(sameMonthSchedule({ kind: 'yearly', month: 3, day: 5 }, { kind: 'monthly', day: 5 })).toBe(false);
   });
 });

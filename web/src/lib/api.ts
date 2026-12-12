@@ -16,7 +16,12 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
-type ApiInit = { method?: string; body?: unknown };
+type ApiInit = {
+  method?: string;
+  body?: unknown;
+  /** Lets the request finish after the page is gone. Browsers cap a keepalive body at 64 KB. */
+  keepalive?: boolean;
+};
 
 async function errorFrom(response: Response): Promise<ApiError> {
   let code = 'unknown';
@@ -40,6 +45,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
       credentials: 'include',
       headers: hasBody ? { 'content-type': 'application/json' } : {},
       body: hasBody ? JSON.stringify(init.body) : undefined,
+      ...(init.keepalive ? { keepalive: true } : {}),
     });
   } catch {
     throw new ApiError(0, 'network');

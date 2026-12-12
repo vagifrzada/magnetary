@@ -1,8 +1,8 @@
 import {
+  byDueDateNameId,
   monthOf,
   occurrenceIn,
   type BillPay,
-  type ChecklistItem,
   type MonthBillView,
   type MonthView,
   type OneOffBillCreate,
@@ -41,9 +41,6 @@ function toMonthBillView(row: MonthBillRow, paid: BillPayment | null): MonthBill
     preview: false,
   };
 }
-
-const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
-  a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * The bills of one month, as `GET /months/:month` answers it. Reading the current month stores its list; a future
@@ -109,10 +106,12 @@ export async function payMonthBill(db: Db, id: string, body: BillPay, today: str
   const rates = await loadRateBook(db);
   try {
     return await db.transaction(async (tx) => {
+      // Locked, so a drop of the same row waits for this payment, or this one sees the drop and answers 404.
       const [row] = await tx
         .select()
         .from(monthBills)
-        .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
+        .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)))
+        .for('update');
       if (!row) throw new HttpError(404, 'not_found');
       const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
       const date = body.date ?? (row.dueDate < today ? row.dueDate : today);
@@ -224,18 +223,22 @@ export async function addOneOffBill(
  * month again. 404 `not_found` for a missing or dropped row, 409 `bill_paid` for a paid one.
  */
 export async function removeMonthBill(db: Db, id: string): Promise<void> {
-  const [row] = await db
-    .select()
-    .from(monthBills)
-    .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
-  if (!row) throw new HttpError(404, 'not_found');
-  if ((await monthBillPayments(db, [id])).has(id)) throw new HttpError(409, 'bill_paid');
-  if (row.billId === null) await db.delete(monthBills).where(eq(monthBills.id, id));
-  else
-    await db
-      .update(monthBills)
-      .set({ droppedAt: sql`now()` })
-      .where(eq(monthBills.id, id));
+  // The row is locked, so a payment of it either finished before the check below or waits and finds the drop.
+  await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(monthBills)
+      .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)))
+      .for('update');
+    if (!row) throw new HttpError(404, 'not_found');
+    if ((await monthBillPayments(tx, [id])).has(id)) throw new HttpError(409, 'bill_paid');
+    if (row.billId === null) await tx.delete(monthBills).where(eq(monthBills.id, id));
+    else
+      await tx
+        .update(monthBills)
+        .set({ droppedAt: sql`now()` })
+        .where(eq(monthBills.id, id));
+  });
 }
 
 /** An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. */
@@ -248,24 +251,4 @@ export async function saveMonthNote(db: Db, month: string, body: string): Promis
     .insert(monthNotes)
     .values({ month, body })
     .onConflictDoUpdate({ target: monthNotes.month, set: { body, updatedAt: sql`now()` } });
-}
-
-/** @deprecated The bills tile's old shape of a month; the legacy routes and the board read it until they use `monthFor`. */
-export function toChecklistItem(view: MonthBillView & { billId: string }): ChecklistItem {
-  return {
-    billId: view.billId,
-    name: view.name,
-    amountMinor: view.amountMinor,
-    currency: view.currency,
-    categoryId: view.categoryId,
-    accountId: view.accountId,
-    dueDate: view.dueDate,
-    paid: view.paid,
-  };
-}
-
-/** @deprecated The month's rows (a future month's previews too) as old checklist items, without one-offs. */
-export async function checklistFor(db: DbExecutor, month: string, today: string): Promise<ChecklistItem[]> {
-  const { bills } = await monthFor(db, month, today);
-  return bills.flatMap((bill) => (bill.billId === null ? [] : [toChecklistItem({ ...bill, billId: bill.billId })]));
 }

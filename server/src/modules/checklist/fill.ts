@@ -6,8 +6,8 @@ import { checklistTemplateItems as items, checklistTemplates as templates, dayIt
 
 /**
  * Pours a template's to-dos onto `date` by hand, whatever its schedule, switch or the items' starts: the items not
- * archived, in their order. Items already on the day are skipped; dropped ones come back where they were. Answers how
- * many to-dos were added or brought back. The day is stored first, so a future day is stored too.
+ * archived, in their order. Items already on the day are skipped; dropped ones come back where they were, unticked.
+ * Answers how many to-dos were added or brought back. The day is stored first, so a future day is stored too.
  */
 export async function fillFromTemplate(db: Db, date: string, today: string, templateId: string): Promise<number> {
   if (date < today) throw new HttpError(400, 'day_in_past');
@@ -25,7 +25,7 @@ export async function fillFromTemplate(db: Db, date: string, today: string, temp
   if (rows.length === 0) return added;
   const restored = await db
     .update(dayItems)
-    .set({ droppedAt: null })
+    .set({ droppedAt: null, completedOn: null })
     .where(
       and(
         eq(dayItems.createdFor, date),

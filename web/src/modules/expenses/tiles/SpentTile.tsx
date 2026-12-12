@@ -3,17 +3,9 @@ import { Link } from 'react-router';
 import { LimitBar } from '../../../components/LimitBar';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
-import { formatDay, formatMonthName, formatSpentOfLimit } from '../../../lib/format';
+import { formatMonthName, formatSpentOfLimit } from '../../../lib/format';
 import { defineTile, type TileProps } from '../../types';
-
-/** How this month compares with last month by the same day: a rounded percent, or the same when it rounds to none. */
-function comparison(data: SpentTile): string | null {
-  if (data.lastMonthToDateMinor === 0) return null;
-  const by = formatDay(data.comparedTo);
-  const percent = Math.round((Math.abs(data.totalMinor - data.lastMonthToDateMinor) * 100) / data.lastMonthToDateMinor);
-  if (percent === 0) return `The same as by ${by}`;
-  return `${percent}% ${data.totalMinor < data.lastMonthToDateMinor ? 'less' : 'more'} than by ${by}`;
-}
+import { comparisonLabel } from '../analytics/text';
 
 /*
  * The spent and limit amounts are written out beside each bar, so the state never rests on colour alone. The bar
@@ -41,7 +33,7 @@ function LimitRows({ limits }: { limits: SpentTile['limits'] }) {
 }
 
 function SpentTileView({ data, currency }: TileProps<SpentTile>) {
-  const compared = comparison(data);
+  const compared = comparisonLabel(data.totalMinor, data.lastMonthToDateMinor, data.comparedTo);
 
   return (
     <TileFrame title={`Spent in ${formatMonthName(data.month)}`} to="/expenses?tab=analytics" tone="mint">

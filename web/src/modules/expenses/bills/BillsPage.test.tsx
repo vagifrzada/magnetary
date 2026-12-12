@@ -1,7 +1,7 @@
 import type { BillView, CategoryView } from '@board/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   deferred,
   jsonResponse,
@@ -10,11 +10,28 @@ import {
   requestsTo,
   TOO_LARGE_AMOUNT,
   type Route,
-} from '../../test-utils';
-import { CATEGORIES, EATING_OUT, GIFTS, GROCERIES, SALARY, SUBSCRIPTIONS } from '../money/settings/settingsFixtures';
-import { BILLS, billsRoutes, CLAUDE_BILL, GYM_BILL, INSURANCE_BILL, renderBills, URLS } from './billFixtures';
+} from '../../../test-utils';
+import { CATEGORIES, SUBSCRIPTIONS } from '../../money/settings/settingsFixtures';
+import { NOW } from '../monthFixtures';
+import {
+  BILLS,
+  billsRoutes,
+  CLAUDE_BILL,
+  GYM_BILL,
+  INSURANCE_BILL,
+  location,
+  OLD_BILL,
+  renderBills,
+  URLS,
+} from '../billFixtures';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -48,7 +65,7 @@ async function openBillSheet(user: User, button: string, dialog: string) {
 /** The page's lists, answering as the server would after a change. */
 function server() {
   const categories = listServer<CategoryView>(CATEGORIES);
-  const bills = listServer<BillView>(BILLS);
+  const bills = listServer<BillView>([...BILLS, OLD_BILL]);
   return {
     categories,
     bills,
@@ -66,8 +83,69 @@ const FAILURES: [string, Route, string][] = [
   ],
 ];
 
-describe('Bills list states', () => {
-  it('shows a quiet skeleton with the section marked busy while the list loads', async () => {
+describe('BillsPage', () => {
+  it('lists bills with their schedule, amount and state', async () => {
+    const rent: BillView = {
+      ...INSURANCE_BILL,
+      id: 'bill-rent',
+      name: 'Rent',
+      amountMinor: 80000,
+      schedule: { kind: 'monthly', day: 1 },
+    };
+    const domain: BillView = { ...INSURANCE_BILL, id: 'bill-domain', name: 'Domain', on: false, activeFrom: null };
+    const gym: BillView = { ...GYM_BILL, on: true, activeFrom: '2027-01-01' };
+    mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [rent, domain, gym]) }));
+    renderBills();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Bills' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Expenses' })).toHaveAttribute('href', '/expenses');
+
+    const rentRow = await findRow('Rent');
+    expect(within(rentRow).getByText('Monthly on the 1st')).toBeInTheDocument();
+    expect(within(rentRow).getByText('800.00 ₼')).toHaveClass('num');
+    expect(within(rentRow).queryByText('Off')).not.toBeInTheDocument();
+    expect(within(rentRow).queryByText(/Starts/)).not.toBeInTheDocument();
+    expect(within(rentRow).getByRole('link')).toHaveAttribute('href', '/expenses/bills/bill-rent');
+
+    const domainRow = screen.getByRole('listitem', { name: 'Domain' });
+    expect(within(domainRow).getByText('Yearly on Mar 15')).toBeInTheDocument();
+    expect(within(domainRow).getByText('Off')).toBeInTheDocument();
+
+    const gymRow = screen.getByRole('listitem', { name: 'Gym' });
+    expect(within(gymRow).getByText('Starts Jan 1')).toBeInTheDocument();
+    expect(within(gymRow).queryByText('Off')).not.toBeInTheDocument();
+  });
+
+  it('lists the bills that are on first, then the off ones, each group in the server’s order', async () => {
+    const bill = (id: string, on: boolean): BillView => ({ ...INSURANCE_BILL, id, name: id, on });
+    mockApi(
+      billsRoutes({
+        [URLS.bills]: jsonResponse(200, [
+          bill('off-a', false),
+          bill('on-a', true),
+          bill('off-b', false),
+          bill('on-b', true),
+        ]),
+      }),
+    );
+    renderBills();
+
+    await findRow('on-a');
+    const names = within(screen.getByRole('region', { name: 'Your bills' }))
+      .getAllByRole('listitem')
+      .map((row) => row.getAttribute('aria-label'));
+    expect(names).toEqual(['on-a', 'on-b', 'off-a', 'off-b']);
+  });
+
+  it('says what to do when there are no bills', async () => {
+    mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, []) }));
+    renderBills();
+
+    expect(await screen.findByText('No bills yet. Add the ones you pay every month.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add bill' })).toBeInTheDocument();
+  });
+
+  it('shows a quiet skeleton with the tile marked busy while the list loads', async () => {
     const bills = deferred();
     mockApi(billsRoutes({ [URLS.bills]: () => bills.promise }));
     const { container } = renderBills();
@@ -106,75 +184,145 @@ describe('Bills list states', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('tells a new owner what to do when there are no bills', async () => {
-    mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, []) }));
+  it('truncates a 60-character name', async () => {
+    const long: BillView = { ...CLAUDE_BILL, name: 'x'.repeat(60) };
+    mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [long]) }));
     renderBills();
 
-    expect(await screen.findByText('No bills yet. Add the ones you pay every month.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'New bill' })).toBeInTheDocument();
+    const row = await findRow(long.name);
+    const name = within(row).getByText(long.name);
+    expect(name).toHaveClass('truncate');
+    expect(name.parentElement).toHaveClass('min-w-0');
   });
-});
 
-describe('Bills list', () => {
-  it('lists bills that are on first, then those that are off, each with its amount and schedule', async () => {
-    mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [GYM_BILL, CLAUDE_BILL, INSURANCE_BILL]) }));
+  it('opens a bill’s page from its row', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...server().routes, [URLS.bill('bill-claude')]: jsonResponse(200, { ...CLAUDE_BILL, payments: [] }) });
+    renderBills();
+
+    await user.click(within(await findRow('Claude')).getByRole('link'));
+
+    await waitFor(() => expect(location()).toBe('/expenses/bills/bill-claude'));
+  });
+
+  it('keeps archived bills under Archived and restores one', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    const fetchMock = mockApi({
+      ...state.routes,
+      [URLS.patchBill('bill-old')]: () => {
+        state.bills.update('bill-old', { archived: false });
+        return jsonResponse(200, { ...OLD_BILL, archived: false });
+      },
+    });
     renderBills();
 
     await findRow('Claude');
-    const rows = within(screen.getByRole('list', { name: 'Bills' })).getAllByRole('listitem');
-    expect(rows.map((row) => row.getAttribute('aria-label'))).toEqual(['Claude', 'Car insurance', 'Gym']);
+    expect(screen.queryByRole('listitem', { name: 'Old gym' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+    expect(screen.getByRole('listitem', { name: 'Old gym' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore Old gym' }));
 
-    const claude = await findRow('Claude');
-    expect(within(claude).getByText('$100.00')).toBeInTheDocument();
-    expect(within(claude).getByText('Monthly on the 1st')).toBeInTheDocument();
-    expect(within(claude).queryByText('Off')).not.toBeInTheDocument();
-    const insurance = await findRow('Car insurance');
-    expect(within(insurance).getByText('450.00 ₼')).toBeInTheDocument();
-    expect(within(insurance).getByText('Yearly on Mar 15')).toBeInTheDocument();
-    const gym = await findRow('Gym');
-    expect(within(gym).getByText('Monthly on the 31st')).toBeInTheDocument();
-    expect(within(gym).getByText('Off')).toBeInTheDocument();
+    expect(await screen.findByText('Bill restored')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.patchBill('bill-old'))).toEqual([{ archived: false }]);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
+    expect(await findRow('Old gym')).toBeInTheDocument();
   });
 
-  it('refreshes Home, the bills and the checklist after saving a bill', async () => {
+  it('says so when a bill cannot be restored', async () => {
     const user = userEvent.setup();
-    mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-claude')]: jsonResponse(200, CLAUDE_BILL),
-    });
+    mockApi({ ...server().routes, [URLS.patchBill('bill-old')]: jsonResponse(500, { error: 'internal' }) });
+    renderBills();
+
+    await findRow('Claude');
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Restore Old gym' }));
+
+    expect(await screen.findByText('Couldn’t restore the bill. Try again.')).toBeInTheDocument();
+  });
+
+  it('refreshes Home, the bills and the month lists after adding a bill', async () => {
+    const user = userEvent.setup();
+    mockApi({ ...server().routes, [URLS.createBill]: jsonResponse(201, { ...CLAUDE_BILL, id: 'bill-new' }) });
     const { client } = renderBills();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     await findRow('Claude');
-    const dialog = await openBillSheet(user, 'Edit Claude', 'Edit bill');
+    const dialog = await openBillSheet(user, 'Add bill', 'Add bill');
 
-    await user.type(within(dialog).getByLabelText('Name'), '2');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await fillClaude(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
-    await screen.findByText('Bill saved');
+    await screen.findByText('Bill added');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['bills']);
-    expect(keys).toContainEqual(['checklist']);
+    expect(keys).toContainEqual(['bills-month']);
+    expect(keys).not.toContainEqual(['checklist']);
+    expect(keys).not.toContainEqual(['bill', expect.any(String)]);
+  });
+
+  it('adds a bill with its schedule', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    const fetchMock = mockApi({
+      ...state.routes,
+      [URLS.createBill]: () => {
+        const created: BillView = {
+          ...CLAUDE_BILL,
+          id: 'bill-rent',
+          name: 'Rent',
+          amountMinor: 80000,
+          currency: 'AZN',
+        };
+        state.bills.add(created);
+        return jsonResponse(201, created);
+      },
+    });
+    renderBills();
+    await findRow('Claude');
+
+    const dialog = await openBillSheet(user, 'Add bill', 'Add bill');
+    await user.type(within(dialog).getByLabelText('Name'), 'Rent');
+    await user.type(within(dialog).getByLabelText('Amount'), '800');
+    await user.selectOptions(within(dialog).getByLabelText('Currency'), 'AZN');
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
+    await user.type(within(dialog).getByLabelText('Due day'), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+
+    expect(await screen.findByText('Bill added')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.createBill)).toEqual([
+      {
+        id: expect.any(String),
+        name: 'Rent',
+        amount: '800.00',
+        currency: 'AZN',
+        categoryId: 'cat-subscriptions',
+        accountId: null,
+        schedule: { kind: 'monthly', day: 1 },
+      },
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(await findRow('Rent')).toBeInTheDocument();
   });
 });
 
-describe('New bill', () => {
+async function fillClaude(user: User, dialog: HTMLElement) {
+  await user.type(within(dialog).getByLabelText('Name'), '  Claude ');
+  await user.type(within(dialog).getByLabelText('Amount'), '100');
+  await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
+  await user.type(within(dialog).getByLabelText('Due day'), '1');
+}
+
+describe('Add bill', () => {
   async function openNew(user: User) {
     await findRow('Claude');
-    return openBillSheet(user, 'New bill', 'New bill');
+    return openBillSheet(user, 'Add bill', 'Add bill');
   }
 
   function optionsOf(select: HTMLElement) {
     return within(select)
       .getAllByRole('option')
       .map((option) => option.textContent);
-  }
-
-  async function fillClaude(user: User, dialog: HTMLElement) {
-    await user.type(within(dialog).getByLabelText('Name'), '  Claude ');
-    await user.type(within(dialog).getByLabelText('Amount'), '100');
-    await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
-    await user.type(within(dialog).getByLabelText('Due day'), '1');
   }
 
   it('starts as a monthly bill in the selected currency, with no category and no due month', async () => {
@@ -214,39 +362,6 @@ describe('New bill', () => {
         'Pocket cash (AZN)',
       ]),
     );
-  });
-
-  it('creates a monthly bill, says so, closes and lists it', async () => {
-    const user = userEvent.setup();
-    const state = server();
-    const fetchMock = mockApi({
-      ...state.routes,
-      [URLS.createBill]: () => {
-        const created = { ...CLAUDE_BILL, id: 'bill-new', name: 'Netflix' };
-        state.bills.add(created);
-        return jsonResponse(201, created);
-      },
-    });
-    renderBills();
-    const dialog = await openNew(user);
-
-    await fillClaude(user, dialog);
-    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
-
-    expect(await screen.findByText('Bill added')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.createBill)).toEqual([
-      {
-        id: expect.any(String),
-        name: 'Claude',
-        amount: '100.00',
-        currency: 'USD',
-        categoryId: 'cat-subscriptions',
-        accountId: null,
-        schedule: { kind: 'monthly', day: 1 },
-      },
-    ]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await findRow('Netflix')).toBeInTheDocument();
   });
 
   it('sends the same id when a failed save is tried again, and a new one after id_conflict', async () => {
@@ -398,7 +513,7 @@ describe('New bill', () => {
     expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Use 60 characters or fewer.');
   });
 
-  it('shows server messages next to the fields they belong to (400 validation)', async () => {
+  it('shows the server’s message under Due day', async () => {
     const user = userEvent.setup();
     mockApi({
       ...server().routes,
@@ -449,7 +564,7 @@ describe('New bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
     await waitFor(() => expect(within(dialog).getByLabelText(field)).toHaveAccessibleDescription(message));
-    expect(screen.getByRole('dialog', { name: 'New bill' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'Add bill' })).toBeInTheDocument();
   });
 
   it.each([
@@ -524,7 +639,7 @@ describe('New bill', () => {
     });
     renderBills();
     await findRow('Claude');
-    const dialog = await openSheet(user, 'New bill', 'New bill');
+    const dialog = await openSheet(user, 'Add bill', 'Add bill');
 
     expect(await within(dialog).findByText('Couldn’t load your categories.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Add bill' })).not.toBeInTheDocument();
@@ -555,7 +670,7 @@ describe('New bill', () => {
     await waitFor(() => expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(1));
   });
 
-  it('closes on Escape without sending anything and returns focus to the New bill button', async () => {
+  it('closes on Escape without sending anything and returns focus to the Add bill button', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(server().routes);
     renderBills();
@@ -564,358 +679,56 @@ describe('New bill', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'New bill' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Add bill' })).toHaveFocus();
     expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
   });
 });
 
-describe('Edit bill', () => {
-  async function openEdit(user: User, name: string) {
-    await findRow(name);
-    return openBillSheet(user, `Edit ${name}`, 'Edit bill');
-  }
+describe('Typing while a save is in flight', () => {
+  const body = {
+    open: async (user: User) => {
+      await findRow('Claude');
+      return openBillSheet(user, 'Add bill', 'Add bill');
+    },
+  };
 
-  it('starts from the current values, with an Active switch', async () => {
-    const user = userEvent.setup();
-    mockApi(server().routes);
-    renderBills();
-    const dialog = await openEdit(user, 'Car insurance');
-
-    expect(within(dialog).getByLabelText('Name')).toHaveValue('Car insurance');
-    expect(within(dialog).getByLabelText('Amount')).toHaveValue('450.00');
-    expect(within(dialog).getByLabelText('Currency')).toHaveValue('AZN');
-    expect(within(dialog).getByLabelText('Category')).toHaveValue('cat-subscriptions');
-    await waitFor(() => expect(within(dialog).getByLabelText('Default account')).toHaveValue('acc-azn'));
-    expect(within(dialog).getByRole('radio', { name: 'Yearly' })).toBeChecked();
-    expect(within(dialog).getByLabelText('Due day')).toHaveValue('15');
-    expect(within(dialog).getByLabelText('Due month')).toHaveValue('3');
-    expect(within(dialog).getByRole('switch', { name: 'Active' })).toBeChecked();
-  });
-
-  it('sends only the fields that changed', async () => {
-    const user = userEvent.setup();
-    const state = server();
-    const fetchMock = mockApi({
-      ...state.routes,
-      [URLS.patchBill('bill-claude')]: () => {
-        state.bills.update('bill-claude', { amountMinor: 12000 });
-        return jsonResponse(200, { ...CLAUDE_BILL, amountMinor: 12000 });
-      },
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Claude');
-
-    await user.clear(within(dialog).getByLabelText('Amount'));
-    await user.type(within(dialog).getByLabelText('Amount'), '120');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    expect(await screen.findByText('Bill saved')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toEqual([{ amount: '120.00' }]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(await within(await findRow('Claude')).findByText('$120.00')).toBeInTheDocument();
-  });
-
-  it('switches a yearly bill to monthly and sends the schedule whole', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-insurance')]: jsonResponse(200, INSURANCE_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Car insurance');
-
-    await user.click(within(dialog).getByRole('radio', { name: 'Monthly' }));
-    expect(within(dialog).queryByLabelText('Due month')).not.toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({
-      schedule: { kind: 'monthly', day: 15 },
-    });
-  });
-
-  it('switches a monthly bill to yearly and needs the month', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-claude')]: jsonResponse(200, CLAUDE_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Claude');
-
-    await user.click(within(dialog).getByRole('radio', { name: 'Yearly' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByLabelText('Due month')).toHaveAccessibleDescription('Pick the month it’s due.');
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(0);
-
-    await user.selectOptions(within(dialog).getByLabelText('Due month'), 'June');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))[0]).toEqual({
-      schedule: { kind: 'yearly', month: 6, day: 1 },
-    });
-  });
-
-  it('changes the due month of a yearly bill', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-insurance')]: jsonResponse(200, INSURANCE_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Car insurance');
-
-    await user.selectOptions(within(dialog).getByLabelText('Due month'), 'April');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({
-      schedule: { kind: 'yearly', month: 4, day: 15 },
-    });
-  });
-
-  it('clears the default account with null', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-insurance')]: jsonResponse(200, INSURANCE_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Car insurance');
-    await waitFor(() => expect(within(dialog).getByLabelText('Default account')).toHaveValue('acc-azn'));
-
-    await user.selectOptions(within(dialog).getByLabelText('Default account'), 'No default account');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-insurance'))[0]).toEqual({ accountId: null });
-  });
-
-  it('switches a bill that is off back on with the Active switch', async () => {
-    const user = userEvent.setup();
-    const state = server();
-    const fetchMock = mockApi({
-      ...state.routes,
-      [URLS.patchBill('bill-gym')]: () => {
-        state.bills.update('bill-gym', { on: true, activeFrom: '2027-01-01' });
-        return jsonResponse(200, { ...GYM_BILL, on: true, activeFrom: '2027-01-01' });
-      },
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Gym');
-
-    expect(within(dialog).getByRole('switch', { name: 'Active' })).not.toBeChecked();
-    await user.click(within(dialog).getByRole('switch', { name: 'Active' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    expect(await screen.findByText('Bill saved')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-gym'))).toEqual([{ on: true }]);
-    await waitFor(() =>
-      expect(within(screen.getByRole('listitem', { name: 'Gym' })).queryByText('Off')).not.toBeInTheDocument(),
-    );
-  });
-
-  it('switches a bill off with the Active switch from the keyboard', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-claude')]: jsonResponse(200, CLAUDE_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Claude');
-
-    within(dialog).getByRole('switch', { name: 'Active' }).focus();
-    await user.keyboard(' ');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))[0]).toEqual({ on: false });
-  });
-
-  it('keeps a category that has been archived since, marked as archived, and does not resend it', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-gym')]: jsonResponse(200, GYM_BILL),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Gym');
-
-    expect(within(dialog).getByLabelText('Category')).toHaveValue('cat-gifts');
-    expect(within(dialog).getByRole('option', { name: 'Gifts (archived)' })).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Name'), '2');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchBill('bill-gym'))).toHaveLength(1));
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-gym'))[0]).toEqual({ name: 'Gym2' });
-  });
-
-  it('keeps a default account that is no longer offered, marked as archived', async () => {
-    const user = userEvent.setup();
-    mockApi({
-      ...server().routes,
-      [URLS.accounts]: jsonResponse(200, [
-        {
-          id: 'acc-usd',
-          name: 'Kapital USD',
-          type: 'bank',
-          currency: 'USD',
-          balanceMinor: 0,
-          archived: false,
-        },
-      ]),
-    });
-    renderBills();
-    const dialog = await openEdit(user, 'Car insurance');
-
-    await waitFor(() => expect(within(dialog).getByRole('option', { name: 'Archived account' })).toBeInTheDocument());
-    expect(within(dialog).getByLabelText('Default account')).toHaveValue('acc-azn');
-  });
-
-  it('closes without a request when nothing changed', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi(server().routes);
-    renderBills();
-    const dialog = await openEdit(user, 'Claude');
-
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
-  });
-
-  it.each([
-    ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
-    ...FAILURES,
-  ])('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
-    const user = userEvent.setup();
-    mockApi({ ...server().routes, [URLS.patchBill('bill-claude')]: failure });
-    renderBills();
-    const dialog = await openEdit(user, 'Claude');
-
-    await user.type(within(dialog).getByLabelText('Name'), '2');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-    expect(screen.getByRole('dialog', { name: 'Edit bill' })).toBeInTheDocument();
-  });
-
-  it('sends one request for a double tap and shows the saving state', async () => {
+  it('still finishes a new bill: the toast shows and the sheet closes', async () => {
     const user = userEvent.setup();
     const pending = deferred();
-    const fetchMock = mockApi({
-      ...server().routes,
-      [URLS.patchBill('bill-claude')]: () => pending.promise,
-    });
+    mockApi({ ...server().routes, [URLS.createBill]: () => pending.promise });
     renderBills();
-    const dialog = await openEdit(user, 'Claude');
-    await user.type(within(dialog).getByLabelText('Name'), '2');
+    const dialog = await body.open(user);
+    await fillClaude(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+    expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
 
-    submitTwice(within(dialog).getByRole('button', { name: 'Save' }).closest('form')!);
+    await user.type(within(dialog).getByLabelText('Name'), '5');
+    pending.resolve(jsonResponse(201, { ...CLAUDE_BILL, id: 'bill-new' }));
 
-    expect(await within(dialog).findByRole('button', { name: 'Saving…' })).toBeDisabled();
-    expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toHaveLength(1);
-    pending.resolve(jsonResponse(200, CLAUDE_BILL));
+    expect(await screen.findByText('Bill added')).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
-});
 
-describe('Typing while a save is in flight', () => {
-  type Case = {
-    name: string;
-    open: (user: User) => Promise<HTMLElement>;
-    /** Types what the form needs, then returns the field to keep typing in. */
-    fill: (user: User, dialog: HTMLElement) => Promise<HTMLElement>;
-    button: string;
-    route: string;
-    done: unknown;
-    toast: string;
-    dialogName: string;
-  };
+  it('shows the failure of a new bill inline and sends again on the next Add bill', async () => {
+    const user = userEvent.setup();
+    const pending = deferred();
+    let calls = 0;
+    const fetchMock = mockApi({
+      ...server().routes,
+      [URLS.createBill]: () => (++calls === 1 ? pending.promise : jsonResponse(500, { error: 'internal' })),
+    });
+    renderBills();
+    const dialog = await body.open(user);
+    await fillClaude(user, dialog);
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+    expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
 
-  const typeInName = async (user: User, dialog: HTMLElement) => {
-    await user.type(within(dialog).getByLabelText('Name'), '2');
-    return within(dialog).getByLabelText('Name');
-  };
+    await user.type(within(dialog).getByLabelText('Name'), '5');
+    pending.resolve(jsonResponse(500, { error: 'internal' }));
 
-  const cases: Case[] = [
-    {
-      name: 'a new bill',
-      open: async (user) => {
-        await findRow('Claude');
-        return openBillSheet(user, 'New bill', 'New bill');
-      },
-      fill: async (user, dialog) => {
-        await user.type(within(dialog).getByLabelText('Name'), 'Claude');
-        await user.type(within(dialog).getByLabelText('Amount'), '100');
-        await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
-        await user.type(within(dialog).getByLabelText('Due day'), '1');
-        return within(dialog).getByLabelText('Name');
-      },
-      button: 'Add bill',
-      route: URLS.createBill,
-      done: { ...CLAUDE_BILL, id: 'bill-new' },
-      toast: 'Bill added',
-      dialogName: 'New bill',
-    },
-    {
-      name: 'a bill edit',
-      open: async (user) => {
-        await findRow('Claude');
-        return openBillSheet(user, 'Edit Claude', 'Edit bill');
-      },
-      fill: typeInName,
-      button: 'Save',
-      route: URLS.patchBill('bill-claude'),
-      done: CLAUDE_BILL,
-      toast: 'Bill saved',
-      dialogName: 'Edit bill',
-    },
-  ];
-
-  it.each(cases)(
-    'still finishes $name: the toast shows and the sheet closes',
-    async ({ open, fill, button, route, done, toast }) => {
-      const user = userEvent.setup();
-      const pending = deferred();
-      mockApi({ ...server().routes, [route]: () => pending.promise });
-      renderBills();
-      const dialog = await open(user);
-      const field = await fill(user, dialog);
-      await user.click(within(dialog).getByRole('button', { name: button }));
-      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
-
-      await user.type(field, '5');
-      pending.resolve(jsonResponse(200, done));
-
-      expect(await screen.findByText(toast)).toBeInTheDocument();
-      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    },
-  );
-
-  it.each(cases)(
-    'shows the failure of $name inline and sends again on the next Save',
-    async ({ open, fill, button, route, dialogName }) => {
-      const user = userEvent.setup();
-      const pending = deferred();
-      let calls = 0;
-      const fetchMock = mockApi({
-        ...server().routes,
-        [route]: () => (++calls === 1 ? pending.promise : jsonResponse(500, { error: 'internal' })),
-      });
-      renderBills();
-      const dialog = await open(user);
-      const field = await fill(user, dialog);
-      await user.click(within(dialog).getByRole('button', { name: button }));
-      expect(await within(dialog).findByRole('button', { name: /…$/ })).toBeDisabled();
-
-      await user.type(field, '5');
-      pending.resolve(jsonResponse(500, { error: 'internal' }));
-
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
-      expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
-      await user.click(within(dialog).getByRole('button', { name: button }));
-      await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));
-    },
-  );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
+    expect(screen.getByRole('dialog', { name: 'Add bill' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(2));
+  });
 });

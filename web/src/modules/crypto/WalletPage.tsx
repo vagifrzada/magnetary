@@ -1,5 +1,5 @@
 import { CHAIN_NAMES, FAMILY_NAMES, formatMoney, type WalletChainView, type WalletView } from '@board/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SubmitButton, TextField, TILE_PILL_CLASS } from '../../components/formControls';
@@ -7,6 +7,7 @@ import { RollingNumber } from '../../components/RollingNumber';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { describeSaveError, RATES_MISSING_ERROR, type KnownErrors } from '../../lib/sheetErrors';
+import { useAsked } from '../../lib/useAsked';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { chainStatusLine, formatGain, formatPercent, shortAddress } from './format';
@@ -174,23 +175,14 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
   );
 }
 
-/** How long the second tap has to come after the first. */
-const CONFIRM_MS = 3000;
-
 /** Archiving takes two taps, as deleting does: the first asks, the second archives. Unarchiving takes one. */
 function ArchiveAction({ wallet }: { wallet: WalletView }) {
   const toast = useToast();
   const navigate = useNavigate();
   const patch = usePatchWallet();
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useAsked();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
-
-  useEffect(() => {
-    if (!asked) return;
-    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
 
   function press() {
     if (sending.current) return;

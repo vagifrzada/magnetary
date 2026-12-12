@@ -1,4 +1,6 @@
 import type { WebModule } from '../types';
+import { BillPage } from './bills/BillPage';
+import { BillsPage } from './bills/BillsPage';
 import { ExpensesPage } from './ExpensesPage';
 import { ReceiptIcon } from './icons';
 import { billsTile } from './tiles/BillsTile';
@@ -9,5 +11,9 @@ export const expensesModule: WebModule = {
   id: 'expenses',
   nav: { label: 'Expenses', to: '/expenses', order: 20, icon: ReceiptIcon },
   tiles: [billsTile, paceTile, spentTile],
-  routes: [{ path: '/expenses', element: <ExpensesPage /> }],
+  routes: [
+    { path: '/expenses', element: <ExpensesPage /> },
+    { path: '/expenses/bills', element: <BillsPage /> },
+    { path: '/expenses/bills/:id', element: <BillPage /> },
+  ],
 };

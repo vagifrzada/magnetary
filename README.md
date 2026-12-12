@@ -7,9 +7,15 @@ bottom bar:
 - **Home**: one screen of tiles. A greeting, today's to-dos (tick them right there) and note, net worth with its
   change this month, the crypto wallets, the monthly bills that are still due, how fast the month's spending is
   going, this week's goals, and what is spent against each category limit.
-- **Expenses**: the month's bills as a checklist (Mark paid records the expense), the bills themselves, and an
-  Analytics tab with spending by category and month by month.
-- **Checklist**: a to-do list and a note for each day; unfinished to-dos carry over.
+- **Expenses**: two tabs under one month switcher. Monthly bills is the month's list of bills to tick off (Mark paid
+  records the expense), with one-off bills for that month and a note; a future month's list can be seen, and paid early,
+  before it starts. The bills themselves have their own pages: add, edit, switch on and off, archive, and see every
+  month each was paid. Analytics shows the month in seven charts: the spending pace, where it went by category, the
+  last six months, day by day, bills against everyday spending, income against spending, and the biggest expenses.
+- **Checklist**: a to-do list for each day; unfinished to-dos carry over. Checklist templates add to-dos on a schedule
+  (every day, weekdays, weekends or chosen days), a future day's list is previewed ahead of time, and Fill from
+  template adds a template's to-dos to a day by hand. Each day also has a note, written in markdown: bold, lists,
+  links and tables, with a Preview next to Write.
 - **Goals**: goals for the week, the month and the year. Tick them off or give them a number to reach, reorder them,
   move an unfinished one to the next period, and archive them. This week's progress is on Home.
 - **More**: Accounts (bank and cash kept by hand, with Set balance when the real balance drifts, Move money between
@@ -18,10 +24,10 @@ bottom bar:
 
 Every amount is in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 
-It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/`
-(Express 5 API on PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion). Each feature is a module (money, checklist, expenses, crypto, goals,
-home) with its own folder in all three, and a new module is added to the registry in `server/src/modules/index.ts` and
-`web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
+It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/` (Express 5 API on
+PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion). Each feature is a module (money,
+checklist, expenses, crypto, goals, home) with its own folder in all three, and a new module is added to the registry in
+`server/src/modules/index.ts` and `web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
 
 ## Run it locally
 
@@ -82,25 +88,26 @@ HELIUS_API_KEY=...
 ALCHEMY_API_KEY=...
 ```
 
-The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Adding another Ethereum-style
-chain later means adding it to `EVM_CHAINS` in `shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
-`ALCHEMY_SLUG` in `server/src/modules/crypto/evm.ts` and to the price prefixes in `server/src/modules/crypto/prices.ts`; giving the
-add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
+The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Adding another Ethereum-style chain
+later means adding it to `EVM_CHAINS` in `shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
+`ALCHEMY_SLUG` in `server/src/modules/crypto/evm.ts` and to the price prefixes in `server/src/modules/crypto/prices.ts`;
+giving the add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
 `docs/superpowers/research/2026-12-10-crypto-data-sources.md` has the Alchemy names and the free-tier gaps of each chain
 (no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).
 
 Wallets sync one at a time, every six hours and whenever one is added or refreshed by hand. A new wallet loads its
 history page by page. A run reads at most 50 pages; a chain with history left goes back to "Waiting to sync" and the
-wallet joins the back of the queue, so other wallets take their turn and it shows "Loading history…" while it runs, until
-the history is done. After a restart the sync resumes from where it stopped. Token prices are refreshed every hour. A failed sync keeps the last values and shows its
-reason on the wallet.
+wallet joins the back of the queue, so other wallets take their turn and it shows "Loading history…" while it runs,
+until the history is done. After a restart the sync resumes from where it stopped. Token prices are refreshed every
+hour. A failed sync keeps the last values and shows its reason on the wallet.
 
 ROI per wallet: `in` is the USD value of the tokens that arrived, priced when they arrived, and `net in` is `in` minus
-the USD value of the tokens that left, priced when they left. ROI in dollars is the current value minus `net in`, and ROI
-in percent is that divided by `in` (empty when `in` is 0). Gas is not counted as money out, because it already lowers
-the balance. A transfer between two wallets on the board counts as out of one and in to the other, so moving money
-between your own wallets leaves each ROI as it was. Tokens you hid and transfers with no price at the time are left out.
-Helius has no Solana token-owner data before about December 2022, so ROI for a wallet older than that can read high.
+the USD value of the tokens that left, priced when they left. ROI in dollars is the current value minus `net in`, and
+ROI in percent is that divided by `in` (empty when `in` is 0). Gas is not counted as money out, because it already
+lowers the balance. A transfer between two wallets on the board counts as out of one and in to the other, so moving
+money between your own wallets leaves each ROI as it was. Tokens you hid and transfers with no price at the time are
+left out. Helius has no Solana token-owner data before about December 2022, so ROI for a wallet older than that can read
+high.
 
 #### The probe script
 

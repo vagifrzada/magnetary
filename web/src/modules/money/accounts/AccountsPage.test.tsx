@@ -1002,7 +1002,7 @@ describe('Move money', () => {
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['accounts']);
-    expect(keys).toContainEqual(['spending']);
+    expect(keys).toContainEqual(['analytics']);
     expect(keys).toContainEqual(['networth']);
   });
 

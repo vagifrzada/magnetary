@@ -2,6 +2,7 @@ import {
   activeFromOnCreate,
   activeFromOnSwitchOn,
   monthOf,
+  sameMonthSchedule,
   type BillCreate,
   type BillDetailView,
   type BillPatch,
@@ -22,15 +23,9 @@ import {
 } from '../../money/public';
 import { ensureMonth } from '../months/lists';
 import { bills } from '../schema';
+import { toMonthSchedule } from './schedule';
 
 type BillRow = typeof bills.$inferSelect;
-
-/** The schedule a row's three columns stand for. */
-export function toMonthSchedule(row: Pick<BillRow, 'cadence' | 'dueDay' | 'dueMonth'>): MonthSchedule {
-  if (row.cadence === 'yearly' && row.dueMonth !== null)
-    return { kind: 'yearly', month: row.dueMonth, day: row.dueDay };
-  return { kind: 'monthly', day: row.dueDay };
-}
 
 /** The columns that store a schedule; the table's checks keep them consistent. */
 export function scheduleColumns(
@@ -40,9 +35,6 @@ export function scheduleColumns(
     ? { cadence: 'yearly', dueDay: schedule.day, dueMonth: schedule.month }
     : { cadence: 'monthly', dueDay: schedule.day, dueMonth: null };
 }
-
-const sameSchedule = (a: MonthSchedule, b: MonthSchedule): boolean =>
-  a.kind === b.kind && a.day === b.day && (a.kind === 'monthly' || (b.kind === 'yearly' && a.month === b.month));
 
 const later = (a: string, b: string): string => (a > b ? a : b);
 
@@ -97,7 +89,7 @@ async function replayBill(db: Db, input: BillCreate): Promise<BillView | null> {
     row.currency === input.currency &&
     row.categoryId === input.categoryId &&
     row.accountId === (input.accountId ?? null) &&
-    sameSchedule(toMonthSchedule(row), input.schedule);
+    sameMonthSchedule(toMonthSchedule(row), input.schedule);
   if (!same) throw new HttpError(409, 'id_conflict');
   return toBillView(row);
 }
@@ -169,7 +161,7 @@ export async function patchBill(db: Db, today: string, id: string, patch: BillPa
     let activeFrom = row.activeFrom;
     if (patch.on === false) activeFrom = null;
     else if (patch.on === true && activeFrom === null) activeFrom = nextMonth;
-    const rescheduled = patch.schedule !== undefined && !sameSchedule(patch.schedule, toMonthSchedule(row));
+    const rescheduled = patch.schedule !== undefined && !sameMonthSchedule(patch.schedule, toMonthSchedule(row));
     if ((rescheduled || (archived && patch.archived === false)) && activeFrom !== null) {
       activeFrom = later(activeFrom, nextMonth);
     }

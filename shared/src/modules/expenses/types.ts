@@ -33,18 +33,6 @@ export type BillPaymentView = {
 /** The bill with every month it was paid, newest month first. */
 export type BillDetailView = BillView & { payments: (BillPaymentView & { month: string })[] };
 
-/** @deprecated A bill's month as the old checklist showed it; read `MonthView` instead. */
-export type ChecklistItem = {
-  billId: string;
-  name: string;
-  amountMinor: number;
-  currency: Currency;
-  categoryId: string;
-  accountId: string | null;
-  dueDate: string;
-  paid: BillPaymentView | null;
-};
-
 /** One bill of a month: a stored row, or the preview of a bill a future month will list. */
 export type MonthBillView = {
   /** The stored row's id, or `preview:<billId>`. */
@@ -81,12 +69,6 @@ export type LimitView = {
   /** spent / limit */
   ratio: number;
   state: LimitState;
-};
-
-export type SpendingView = {
-  months: string[];
-  categories: { categoryId: string; name: string; totals: number[] }[];
-  totals: number[];
 };
 
 export type AnalyticsPace = {

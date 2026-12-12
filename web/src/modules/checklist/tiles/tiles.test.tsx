@@ -20,6 +20,7 @@ import { createQueryClient } from '../../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
 import { ModulesProvider } from '../../context';
 import { HomePage } from '../../home/HomePage';
+import { dayItem } from '../checklistFixtures';
 import { greetingTile } from './GreetingTile';
 import { noteTile } from './NoteTile';
 import { todayTile } from './TodayTile';
@@ -40,14 +41,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-const item = (id: string, text: string, done = false, carriedFrom: string | null = null): DayItemView => ({
-  id,
-  text,
-  done,
-  carriedFrom,
-  templateItemId: null,
-  preview: false,
-});
+const item = (id: string, text: string, done = false, carriedFrom: string | null = null): DayItemView =>
+  dayItem(id, text, { done, carriedFrom });
 
 const ok = <T,>(data: T): TileResult => ({ ok: true, data });
 
@@ -334,6 +329,26 @@ describe('the checklist tiles', () => {
       server.tick('call', true);
       saves[1]!.resolve(jsonResponse(200, item('call', 'Call', true)));
       await waitFor(() => expect(requestsTo(fetchMock, HOME)).toHaveLength(2));
+    });
+
+    it('reloads Home once when two failing saves end together', async () => {
+      const user = userEvent.setup();
+      const saves = [deferred(), deferred()];
+      const fetchMock = mockApi({
+        [HOME]: () => jsonResponse(200, homeView(threeItems())),
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+      });
+      renderHome();
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Call' }));
+
+      saves[0]!.resolve(failed.clone());
+      saves[1]!.resolve(failed.clone());
+
+      await waitFor(() => expect(requestsTo(fetchMock, HOME)).toHaveLength(2));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(requestsTo(fetchMock, HOME)).toHaveLength(2);
     });
 
     it('says so while another tick is still saving', async () => {

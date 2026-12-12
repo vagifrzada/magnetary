@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 "Board": a private, single-user, phone-first web app for money (manual bank/cash accounts, expenses, transfers,
-monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (a to-do list and a note per day) and
-goals (for the week, the month and the year). It is an npm-workspaces monorepo:
+monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (a to-do list filled from templates and a
+markdown note per day) and goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
 - `shared/`: zod schemas, API types, money, date and period helpers, grouped per module in `shared/src/modules/<id>/`.
   It ships TypeScript source (no build step); the server bundle inlines it (`server/tsup.config.ts`).
@@ -16,10 +16,11 @@ goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
 The app has five places in the bottom nav: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings).
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
-a plan in `docs/superpowers/plans/`: phase 1 (the module contract, the look, the nav, Home and every page restyled) is
-built, and so is phase 4 (goals). Phases 2 and 3 (checklist templates, stored month lists and analytics) have their
-server side here; their web pages are not built yet. The first spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving
-the built web app, Docker, the owner's VPS) is not started.
+a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
+page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
+(stored month lists of bills, one-off bills, month notes, the bills pages and Analytics) and phase 4 (goals). The first
+spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving the built web app,
+Docker, the owner's VPS) is not started.
 
 ## Commands
 
@@ -60,8 +61,11 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
   shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
 - **Migrations**: a module's tables live in `server/src/modules/<id>/schema.ts`, re-exported from
-  `server/src/db/schema.ts`, which drizzle-kit reads. Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
-  `account_type`, so no migration that can run in the same batch as `0002` may use that value.
+  `server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
+  cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type`, so no migration
+  that can run in the same batch as `0002` may use that value. `server/test/migrations.ts` tests a data migration:
+  `freshTestDatabase` makes a scratch database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts
+  old-shape rows with raw SQL, and `runMigrations` applies the rest (see `server/test/checklist-migration.test.ts`).
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
   starts with `board_test` on localhost.
 
@@ -105,19 +109,20 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
   and its `public.ts`. `server/src/modules/crypto` has the Helius, Alchemy and DefiLlama clients, the token math
   (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
-  `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (from `money/public`) is either
-  the db or a transaction handle, so service functions compose inside `db.transaction`.
+  `modules/checklist/dayview.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
+  `shared/src/schedules.ts`. `DbExecutor` (from `money/public`) is either the db or a transaction handle, so service
+  functions compose inside `db.transaction`.
 - **A module reaches another only through its `public.ts`.** Money's exports are the account, rate, net worth,
-  transaction, bill payment and expense reads; expenses exports `checklistFor`, `monthFor`, `computeLimits` and
-  `spendingPace`; crypto exports `cryptoUsdMinor` and `walletViews`. A module's `schema.ts` may import another's
+  transaction, bill payment, expense and income reads; expenses exports `monthFor`, `computeLimits` and `spendingPace`;
+  crypto exports `cryptoUsdMinor` and `walletViews`. A module's `schema.ts` may import another's
   `schema.ts` to declare a foreign key. The one recorded exception is crypto importing money's `accounts` table, because
   a wallet is an `accounts` row of type `wallet`. `server/test/modules.test.ts` fails on any other import.
 - **Tables and migrations.** A module's tables are in `server/src/modules/<id>/schema.ts`, re-exported from
   `server/src/db/schema.ts`. Only the owning module touches its tables, except that bill payments are money's
   `transactions` rows (see below). `npm run db:generate -w server -- --name=<id>_<change>` writes the migration.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
-  errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes
-  400 `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
+  errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes 400
+  `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
   are snake_case strings that the web app matches on (`id_conflict`, `account_archived`, `rates_missing`, …).
 - **Auth.** There is one password, its bcrypt hash in `BOARD_PASSWORD_HASH`. Sessions live in Postgres, keyed by the
   sha256 of the cookie token. Each stores a fingerprint of the password hash, so a new hash ends every older session.
@@ -134,19 +139,38 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **Boot hooks** (`onBoot`) run on every boot whatever `BOARD_JOBS` says. Crypto's settles the chains a restart left
   `queued` or `syncing`: an archived wallet's rest as `ok`, and with jobs off an active wallet's become errors.
 - **Jobs** (each module's `jobs`, `{ name, cron, run, atStart? }`, started by `startModuleJobs`) run on node-cron inside
-  the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync
-  at 10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the
-  net worth snapshot at 23:55. Checklist: filling today from the templates at 00:05. Expenses: filling the new month's
-  list on the 1st at 00:05. Crypto: the wallet sync every 6 hours (at start it queues the wallets that did not finish
-  before the last restart) and the token price refresh hourly. `BOARD_JOBS=off` turns all of these off, but adding or
-  refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
-- **Stored period lists.** `server/src/lists/ensure.ts` is the toolkit that decides when a day's or a month's list is
-  stored: a past period reads and stores nothing, the current one stores its missing rows on every read, and a future
-  one is only previewed until something acts on it. Checklist (days, from its templates) and expenses (months, from
-  the bills) both use it.
-- **Bills** are templates. Each month's list is stored in `month_bills`, filled from the switched-on bills. Paying a
-  month's bill inserts an expense through money's `insertTransaction`, linked to that row and unique on it. Unpaying
-  deletes that expense (`deleteMonthBillPayment`).
+  the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync at
+  10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the net
+  worth snapshot at 23:55. Checklist: filling today from the templates at 00:05 (and at start). Expenses: filling the
+  new month's bill list on the 1st at 00:05 (and at start). Crypto: the wallet sync every 6 hours (at start it queues
+  the wallets that did not finish before the last restart) and the token price refresh hourly. `BOARD_JOBS=off` turns
+  all of these off, but adding or refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
+- **Lists and templates.** A day's to-do list and a month's bill list are stored from templates by one toolkit:
+  `shared/src/periods.ts`, `shared/src/schedules.ts` and `shared/src/notes.ts`, with `server/src/lists/ensure.ts` on
+  the server. A module gives `ensurePeriod(store, key, today, mode)` a `PeriodListStore` (its candidates, and
+  `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
+  reads and stores nothing; the current one stores its missing rows on every read; a future one is only previewed on
+  `'read'` and stored on `'act'`. Reads ensure too, so `BOARD_JOBS=off` still works. Templates and bills follow
+  `server/src/db/columns.ts`: `active_from` is null for off, else the first period it fills (creating joins the current
+  period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
+  `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
+  `<thing>_archived`.
+- **Checklist days** use `modules/checklist/lists.ts` (`checklistStore`, `ensureDay`). A future day shows its due
+  template items as previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes
+  through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
+  to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
+  deleted. Templates live under `/api/checklist/templates` (their items under `/template-items`). Fill from template
+  (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
+- **Bills** are templates (`/api/expenses/bills`), and each month's list is stored in `month_bills` by the toolkit
+  above (`modules/expenses/months/lists.ts`): the job on the 1st fills the new month, and reading the current month
+  fills it too. `GET /api/expenses/months/:month` gives the month's bills and its markdown note. A future month is only
+  previewed (`preview:<billId>`) until a bill in it is paid, removed or added to. Paying a row inserts an expense
+  through money's `insertTransaction`, linked to the row and unique on it; unpaying deletes that expense
+  (`deleteMonthBillPayment`). Removing a bill drops its row from one month (a one-off bill is deleted), and a paid row
+  cannot be removed.
+- **Analytics.** `GET /api/expenses/analytics?month=&currency=` answers all seven charts of one month in one call,
+  built by the pure functions in `modules/expenses/analytics/charts.ts`; Home's pace and spent tiles use the same ones,
+  so they always agree with Analytics.
 - **Goals** live in the `goals` module (`server/src/modules/goals`, `/api/goals`), one row per goal, keyed by its kind
   (`week`, `month` or `year`) and period key (`2026-W50`, `2026-12`, `2026`, from `shared/src/periods.ts`). Target and
   progress are decimals kept as integer hundredths, and go over the API as decimal strings. A progress update that
@@ -175,19 +199,25 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **The sign follows the account.** Expense, `to_crypto` and transfer-out are negative. Income, `from_crypto` and
   transfer-in are positive. A correction can be either. Balance = opening balance + Σ transactions.
 - **Token amounts are raw integer strings** (`numeric(78,0)`, Drizzle `mode: 'string'`) plus `decimals`, and all token
-  math is BigInt (`server/src/modules/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as unpriced.
+  math is BigInt (`server/src/modules/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as
+  unpriced.
 - **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
   `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`.
-- **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is checked in the
-  address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
+- **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is
+  checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
-- **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`; day, week, month and year periods are in `shared/src/periods.ts`). On the
-  server, "today" is the date in `APP_TZ` and comes from the injected `Clock`, never `new Date()`. The web app
-  hard-codes Asia/Baku (`web/src/lib/today.ts`).
-- **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a request
-  with the same id and body returns the stored row. The same id with a different body is 409 `id_conflict`.
+- **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`; day, week,
+  month and year periods are in `shared/src/periods.ts`). On the server, "today" is the date in `APP_TZ` and comes from
+  the injected `Clock`, never `new Date()`. The web app hard-codes Asia/Baku (`web/src/lib/today.ts`).
+- **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a
+  request with the same id and body returns the stored row. The same id with a different body is 409 `id_conflict`.
+- **A list is stored, never rebuilt.** Template changes (an edit, a switch, a new item, archiving) reach only periods
+  that are not stored yet, and a past period is never filled. Before any template write the current period is stored
+  from the template as it was. A stored row is a copy: later template edits never touch it.
+- **Notes are markdown stored as typed** (at most 5000 characters, `NOTE_MAX_LENGTH`); nothing is converted on save.
+  An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters).
 
 ### Web
 
@@ -197,41 +227,65 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   (`web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
   the More menu, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
   `HomePage`.
-- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at most four,
-  and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10, Transactions 20,
-  Settings 30); a page under a More entry's path marks More as current. Routes are children of the session gate, inside
-  `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any other path shows the
-  not-found page.
+- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at
+  most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10,
+  Transactions 20, Settings 30); a page under a More entry's path marks More as current. Routes are children of the
+  session gate, inside `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any
+  other path shows the not-found page.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
   `tiles/` and test fixtures. A module file imports another module only through that module's `public.ts`
-  (`money/public`: `QuickAddSheet`, `useAccounts`, `useCategories`, `useAllCategories`, `useNetworth`; `crypto/public`:
-  `CryptoSection`, `walletLabel`, `useWallets`). `AppShell` and the registry, which sit outside every module, may also
-  use a module's `index`. `modules/contract.test.tsx` enforces both. The display currency is a context
+  (`money/public`: `QuickAddSheet`, `useAccounts`, `useAllAccounts`, `useCategories`, `useAllCategories`, `useNetworth`;
+  `crypto/public`: `CryptoSection`, `walletLabel`, `useWallets`). `AppShell` and the registry, which sit outside every
+  module, may also use a module's `index`. `modules/contract.test.tsx` enforces both. The display currency is a context
   (`web/src/lib/currency.tsx`) saved in localStorage.
 - **Home** (`web/src/modules/home/`) asks `GET /api/home` once through `useHome(currency, today)` (key
   `['home', currency, today]`) and lays out every registered tile in a two-column grid, sorted by `order`. A tile is
   `defineTile<T>({ id, title, order, size, Component })` with `size` `wide` (two columns), `half` or `tall` (two rows),
-  and its component gets `TileProps<T> = { data, currency, today }` and draws itself inside `TileFrame({ title, to,
-  tone })` (`web/src/components/Tile.tsx`), whose title is the link that opens the tile's page and whose stretched
-  `::after` makes the whole tile tappable. `TILE_IDS` in `shared` lists every tile id and the contract test checks that
-  each has a spec. A tile whose server answer is an error shows `TileError` with Try again and the others carry on; one
-  that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10 (wide, no fill), net worth 20
-  (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60 (half, white), goals 65
-  (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half, white). A figure in a half-width tile steps its
-  text size down with its digits (`halfTileFigureSize`, `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
+  and its component gets `TileProps<T> = { data, currency, today }` and draws itself inside
+  `TileFrame({ title, to, tone })` (`web/src/components/Tile.tsx`), whose title is the link that opens the tile's page
+  and whose stretched `::after` makes the whole tile tappable. `TILE_IDS` in `shared` lists every tile id and the
+  contract test checks that each has a spec. A tile whose server answer is an error shows `TileError` with Try again and
+  the others carry on; one that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10
+  (wide, no fill), net worth 20 (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
+  (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
+  white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,
+  `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
   `invalid_password` sends the user to `/login`.
-- **Queries.** Query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks live in its own
-  `hooks.ts`. After any change that moves money, call `invalidateMoney(client)`, which reloads Home, accounts,
-  transactions, spending and net worth; a change that only alters a tile's data invalidates `['home']`. `useDay` and
-  `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
+- **Queries.** The shared query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks, and
+  the keys only it uses, live in its own `hooks.ts`. After any change that moves money, call `invalidateMoney(client)`,
+  which reloads Home, accounts, transactions, analytics and net worth; a change that only alters a tile's data
+  invalidates `['home']`. `useDay` and `useMonth` opt out of `keepPreviousData` on purpose: another day's or month's
+  data must never show in their place.
+- **Notes and lists.** `Markdown` (`web/src/components/Markdown.tsx`) renders a note with react-markdown, GFM and
+  `remark-breaks`: raw HTML is skipped, an address the URL transform clears becomes plain text, links open in a new tab
+  with `rel="noopener noreferrer"`, an image is never loaded (it is a link named by its alt text), headings are two
+  levels lower, task-list boxes are static glyphs, and wide tables and code scroll inside their own box. `NoteEditor`
+  has `Write` and `Preview` tabs, opens on Preview when a note exists, and saves 600 ms after typing pauses, when the
+  page is hidden or left (with `keepalive`), and on unmount; key it by the day or month. `ReorderList` (a drag handle
+  plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
+  template's items and goals. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
+  (`scheduleLabel`, `startsLabel`) are shared between the pages too.
+- **Checklist** (`web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
+  a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview
+  is), Fill from template (`FillSheet`, from today on; its toast comes from `useFillDay`, so it survives the sheet
+  closing) and the day's note. `/checklist/templates` and `/checklist/templates/:id` add, edit, switch, reorder,
+  archive and restore templates and their items.
+- **Expenses** (`web/src/modules/expenses/`): `/expenses` has a Monthly bills tab and an Analytics tab
+  (`?tab=analytics`) under one month switcher (`?month=`). Monthly bills is the month's stored list (a future month's
+  rows are previews that can be paid early): Mark paid opens `PayBillSheet`, a bill can be removed from the month, Add a
+  bill for <month> adds a one-off, and the month has a note. Analytics draws seven tiles: the spending pace (teal),
+  where it went (a category donut on white), the last six months (mint), day by day (butter), bills against everyday
+  spending (blush), income against spending (lilac) and the biggest expenses (white), each with a hidden table
+  (`ChartTable`). `/expenses/bills` and `/expenses/bills/:id` add, edit, switch on and off, archive and restore bills
+  and list each bill's payments.
 - **Goals** (`web/src/modules/goals/`) are the fourth place in the bottom nav (Home, Expenses, Checklist, Goals, then
   More). The page has a tab for the week, the month and the year (`?tab=`, `?period=`), each period's goals in a lilac
   tile that can be reordered, and a sheet to add, edit, move to the next period or archive a goal. Its Home tile
   (`tiles/GoalsTile.tsx`, wide, lilac, order 65, between the spending pace and spent this month tiles) shows this week's
-  ticked count and the furthest goal with its percent and a bar, and opens the page. A tick follows `useToggleTileItem`'s
-  rules: only the failed goal flips back, the toast comes from the hook, and the list and Home reload once no tick of that
-  period is waiting.
+  ticked count and the furthest goal with its percent and a bar, and opens the page. A tick follows
+  `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
+  reload once no tick of that period is waiting.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
   fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
@@ -246,14 +300,14 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   of it.
 - **Type** is Onest (`@fontsource-variable/onest`, checked by `check-font.ts` for every Azerbaijani letter and tabular
   figures). Page title 32 px / 800; greeting 30 px; net worth 44 px / 800 (34 px when the amount is long); tile figure
-  26 px / 800; tile label 12 px / 600 at 72 % (75 % white on dark tiles). Every amount gets the `num` utility for tabular
-  figures.
+  26 px / 800; tile label 12 px / 600 at 72 % (75 % white on dark tiles). Every amount gets the `num` utility for
+  tabular figures.
 - **Shapes.** Tiles are `rounded-[26px] p-3.5` on a two-column grid with `gap-2.5`, the net worth tile
   `rounded-[30px]`. Buttons and pills are `rounded-full`; a segmented control is a pill with the chosen segment `bg-ink
   text-white`. Sheets slide up from the bottom. No grey drop shadows. Every tap target is at least 44 px.
-- **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out and
-  sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has its
-  own switch; the CSS sets durations to nothing).
+- **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out
+  and sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has
+  its own switch; the CSS sets durations to nothing).
 - Copy is sentence case, with no all-caps labels and the typographic apostrophe (’). An action keeps one name through
   its flow: "Add expense" → "Expense added", "Set balance", "Mark paid". An empty state says what to do next.
 

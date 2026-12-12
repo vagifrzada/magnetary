@@ -7,13 +7,14 @@ import {
   type TransactionPatch,
   type TransactionView,
 } from '@board/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { AmountInput, Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
 import { AMOUNT_MESSAGE, parseAmountInput } from '../../../lib/moneyInput';
 import { describeDeleteError } from '../../../lib/sheetErrors';
+import { useAsked } from '../../../lib/useAsked';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { capitalize, isEditable, KIND_NOUN } from './describe';
 import { EDIT_ERRORS } from './errors';
@@ -256,23 +257,14 @@ function EditFields({
   );
 }
 
-/** How long the second tap has to come after the first. */
-const CONFIRM_MS = 3000;
-
 /** Deleting takes two taps: the first asks, the second deletes, and the question lapses after 3 seconds. */
 function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView; onDeleted: () => void }) {
   const toast = useToast();
   const remove = useDeleteTransaction();
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useAsked();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
   const noun = KIND_NOUN[transaction.kind];
-
-  useEffect(() => {
-    if (!asked) return;
-    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
 
   function press() {
     if (sending.current) return;

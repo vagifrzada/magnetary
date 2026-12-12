@@ -1,5 +1,4 @@
 import type {
-  AccountView,
   DisplayCurrency,
   TransactionCreate,
   TransactionPatch,
@@ -8,7 +7,7 @@ import type {
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
-import { invalidateMoney, queryKeys } from '../../../lib/queries';
+import { invalidateMoney } from '../../../lib/queries';
 
 export type TransactionFilters = {
   month: string;
@@ -53,20 +52,12 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
   });
 }
 
-/** Every account, archived ones too: old transactions still belong to them. */
-export function useAllAccounts() {
-  return useQuery({
-    queryKey: [...queryKeys.accounts, 'all'],
-    queryFn: () => api<AccountView[]>('/api/money/accounts?all=1'),
-  });
-}
-
 // Mutations. Money moved, so the board, the accounts and the lists are reloaded once they succeed.
 
-/** A bill's payment is a transaction too, so changing or deleting one changes the bills checklist. */
+/** A bill's payment is a transaction too, so changing or deleting one changes the month's bills. */
 function invalidateMoneyAndBills(client: QueryClient): void {
   invalidateMoney(client);
-  void client.invalidateQueries({ queryKey: ['checklist'] });
+  void client.invalidateQueries({ queryKey: ['bills-month'] });
 }
 
 export function useCreateTransaction() {

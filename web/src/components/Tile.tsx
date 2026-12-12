@@ -22,6 +22,8 @@ type TileFrameProps = {
   tone?: TileTone;
   /** Names the tile for a screen reader only, for a tile whose content speaks for itself. */
   hideTitle?: boolean;
+  /** `label` is a small caption (the default); `heading` is the 16 px / 800 title of a chart tile. */
+  titleStyle?: 'label' | 'heading';
   /** A short note on the right of the title, such as "2 of 5 paid". */
   aside?: string;
   /** Marks the tile as loading for a screen reader. */
@@ -32,9 +34,20 @@ type TileFrameProps = {
 };
 
 /** One tile of Home: a coloured, rounded section named by its title, which is a link when the tile opens a page. */
-export function TileFrame({ title, to, tone = 'white', hideTitle, aside, busy, className, children }: TileFrameProps) {
+export function TileFrame({
+  title,
+  to,
+  tone = 'white',
+  hideTitle,
+  titleStyle = 'label',
+  aside,
+  busy,
+  className,
+  children,
+}: TileFrameProps) {
   const titleId = useId();
   const { surface, label } = TONE[tone];
+  const titleClass = titleStyle === 'heading' ? 'text-base font-extrabold' : `text-xs font-semibold ${label}`;
 
   return (
     <section
@@ -42,7 +55,7 @@ export function TileFrame({ title, to, tone = 'white', hideTitle, aside, busy, c
       aria-busy={busy || undefined}
       className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${className ?? ''}`}
     >
-      <h2 id={titleId} className={hideTitle ? 'sr-only' : `text-xs font-semibold ${label}`}>
+      <h2 id={titleId} className={hideTitle ? 'sr-only' : titleClass}>
         {to === undefined ? (
           title
         ) : (

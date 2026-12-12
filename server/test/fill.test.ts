@@ -70,6 +70,36 @@ describe('POST /api/checklist/days/:date/fill', () => {
     ]);
   });
 
+  it('brings a dropped to-do back unticked', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    const [stretch] = await itemsOn(agent, TEST_TODAY);
+    expect((await agent.patch(`/api/checklist/day-items/${stretch!.id}`).send({ done: true })).status).toBe(200);
+    expect((await agent.delete(`/api/checklist/day-items/${stretch!.id}`)).status).toBe(204);
+    const dropped = (await storedRows(deps.db, TEST_TODAY)).find((row) => row.id === stretch!.id);
+    expect([dropped!.droppedAt === null, dropped!.completedOn]).toEqual([false, TEST_TODAY]);
+
+    const res = await fill(TEST_TODAY, morning.id);
+    expect(res.body.added).toBe(1);
+    expect((res.body.day as DayView).items.map((item) => [item.text, item.done])).toEqual([
+      ['Stretch', false],
+      ['Water the plants', false],
+    ]);
+    const back = (await storedRows(deps.db, TEST_TODAY)).find((row) => row.id === stretch!.id);
+    expect([back!.droppedAt, back!.completedOn]).toEqual([null, null]);
+  });
+
+  it('counts a dropped to-do once when two fills run together', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    const [stretch] = await itemsOn(agent, TEST_TODAY);
+    for (let round = 0; round < 5; round++) {
+      expect((await agent.delete(`/api/checklist/day-items/${stretch!.id}`)).status).toBe(204);
+      const answers = await Promise.all([fill(TEST_TODAY, morning.id), fill(TEST_TODAY, morning.id)]);
+      expect(answers.map((res) => res.status)).toEqual([200, 200]);
+      expect(answers.reduce((sum, res) => sum + (res.body.added as number), 0)).toBe(1);
+      expect(texts(await itemsOn(agent, TEST_TODAY))).toEqual(['Stretch', 'Water the plants']);
+    }
+  });
+
   it('adds nothing when filled again', async () => {
     const weekend = await addTemplate(agent, WEEKEND);
     expect((await fill(TEST_TODAY, weekend.id)).body.added).toBe(1);

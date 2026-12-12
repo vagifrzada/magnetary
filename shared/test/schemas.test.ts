@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
-import { DayItemCreate, DayItemPatch, NoteBody, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
+import { DayItemCreate, DayItemPatch, ReorderBody } from '../src/modules/checklist';
+import { BillCreate, BillPatch, BillPay, BillsQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -212,7 +212,7 @@ describe('CryptoMoveCreate', () => {
 });
 
 describe('day items and notes', () => {
-  it('validates to-do text, patches, reorders and notes', () => {
+  it('validates to-do text, patches and reorders', () => {
     expect(ok(DayItemCreate, { text: 'Gym' })).toBe(true);
     expect(ok(DayItemCreate, { text: '' })).toBe(false);
     expect(ok(DayItemCreate, { text: 'x'.repeat(201) })).toBe(false);
@@ -220,8 +220,6 @@ describe('day items and notes', () => {
     expect(ok(DayItemPatch, { on: '2026-12-32' })).toBe(false);
     expect(ok(ReorderBody, { ids: [uuidA, uuidB] })).toBe(true);
     expect(ok(ReorderBody, { ids: ['a'] })).toBe(false);
-    expect(ok(NoteBody, { body: '' })).toBe(true);
-    expect(ok(NoteBody, { body: 'x'.repeat(5001) })).toBe(false);
   });
 });
 
@@ -298,15 +296,6 @@ describe('BillPay', () => {
   });
 });
 
-describe('BillMonthPay', () => {
-  it('also needs the month', () => {
-    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA })).toBe(true);
-    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA, amount: '170.00', date: '2026-12-01' })).toBe(true);
-    expect(ok(BillMonthPay, { month: '2026-13', accountId: uuidA })).toBe(false);
-    expect(ok(BillMonthPay, { accountId: uuidA })).toBe(false);
-  });
-});
-
 describe('query schemas', () => {
   it('filters transactions by optional month, account, category, kind and currency', () => {
     expect(TransactionsQuery.parse({})).toEqual({});
@@ -322,20 +311,9 @@ describe('query schemas', () => {
     expect(ok(HomeQuery, { currency: 'EUR' })).toBe(false);
   });
 
-  it('defaults spending to 6 months and allows 1 to 24', () => {
-    expect(SpendingQuery.parse({ currency: 'AZN' })).toEqual({ currency: 'AZN', months: 6 });
-    expect(SpendingQuery.parse({ currency: 'AZN', months: '12' })).toEqual({ currency: 'AZN', months: 12 });
-    for (const months of ['0', '25', '1.5', 'abc', '']) expect(ok(SpendingQuery, { currency: 'AZN', months }), months).toBe(false);
-  });
-
   it('defaults net worth to 365 days and allows 1 to 730', () => {
     expect(NetworthQuery.parse({ currency: 'USD' })).toEqual({ currency: 'USD', days: 365 });
     expect(NetworthQuery.parse({ currency: 'USD', days: '730' })).toEqual({ currency: 'USD', days: 730 });
     expect(ok(NetworthQuery, { currency: 'USD', days: '731' })).toBe(false);
-  });
-
-  it('needs a month for the bills checklist', () => {
-    expect(ok(ChecklistQuery, { month: '2026-12' })).toBe(true);
-    expect(ok(ChecklistQuery, {})).toBe(false);
   });
 });

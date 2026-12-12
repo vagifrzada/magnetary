@@ -13,6 +13,7 @@ const C = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc';
 const D = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
 const E = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee';
 const F = 'ffffffff-ffff-4fff-8fff-ffffffffffff';
+const G = '99999999-9999-4999-8999-999999999999';
 
 let db: Db;
 let pool: Pool;
@@ -39,11 +40,13 @@ beforeAll(async () => {
                (${C}, 'C', 3000, 'USD', ${CATEGORY}, 'monthly', 5, null, null, null),
                (${D}, 'D', 4000, 'USD', ${CATEGORY}, 'monthly', 10, null, '2026-10-01', now()),
                (${E}, 'E', 5000, 'USD', ${CATEGORY}, 'monthly', 3, null, '2026-11-01', null),
-               (${F}, 'F', 6000, 'USD', ${CATEGORY}, 'monthly', 4, null, '2027-01-01', null)`,
+               (${F}, 'F', 6000, 'USD', ${CATEGORY}, 'monthly', 4, null, '2027-01-01', null),
+               (${G}, 'G', 7000, 'USD', ${CATEGORY}, 'monthly', 6, null, '2026-10-01', now())`,
   );
   await pay(A, '2026-10', '2026-10-31');
   await pay(A, '2026-11', '2026-11-30');
   await pay(C, '2026-11', '2026-11-05');
+  await pay(G, '2026-11', '2026-11-06');
   await pay(null, '2026-11', '2026-11-20');
   await runMigrations(db);
 }, 30_000);
@@ -63,7 +66,7 @@ async function rowsOf(month: string) {
 }
 
 describe('the month lists migration', () => {
-  it('stores a list for every month with a paid bill, as the checklist showed it, plus paid bills now off', async () => {
+  it('stores a list for every month with a paid bill, as the checklist showed it, plus paid bills now off or archived', async () => {
     expect(await rowsOf('2026-10')).toEqual([
       expect.objectContaining({
         bill: 'A',
@@ -78,6 +81,7 @@ describe('the month lists migration', () => {
     expect((await rowsOf('2026-11')).map((row) => [row.bill, row.due_date, row.payments])).toEqual([
       ['E', '2026-11-03', 0],
       ['C', '2026-11-05', 1],
+      ['G', '2026-11-06', 1],
       ['B', '2026-11-15', 0],
       ['A', '2026-11-30', 1],
     ]);
@@ -98,6 +102,7 @@ describe('the month lists migration', () => {
     expect(rows).toEqual([
       { bill_id: A, bill_month: '2026-10', row_bill: A, row_month: '2026-10' },
       { bill_id: C, bill_month: '2026-11', row_bill: C, row_month: '2026-11' },
+      { bill_id: G, bill_month: '2026-11', row_bill: G, row_month: '2026-11' },
       { bill_id: null, bill_month: null, row_bill: null, row_month: null },
       { bill_id: A, bill_month: '2026-11', row_bill: A, row_month: '2026-11' },
     ]);

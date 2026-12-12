@@ -1,10 +1,11 @@
-import { monthOf } from '@board/shared';
+import { monthOf, nextPeriod, previousPeriod } from '@board/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
-import { useToday } from '../../lib/useToday';
-import { BillsChecklist } from './BillsChecklist';
-import { BillsList } from './BillsList';
-import { SpendingPage } from './spending/SpendingPage';
+import { PeriodSwitcher } from '../../components/PeriodSwitcher';
+import { formatMonthYear } from '../../lib/format';
+import { AnalyticsTab } from './analytics/AnalyticsTab';
+import { MonthBillsTab } from './month/MonthBillsTab';
+import { useExpensesMonth } from './useExpensesMonth';
 
 const TABS = [
   { id: 'bills', label: 'Monthly bills' },
@@ -13,10 +14,29 @@ const TABS = [
 
 type TabId = (typeof TABS)[number]['id'];
 
-/** Expenses: this month’s bills to tick off, and where the money went. The tab lives in `?tab=`. */
+/** The month's name, with This month, Last month or Next month under it when one applies. */
+function MonthLabel({ month, today }: { month: string; today: string }) {
+  const current = monthOf(today);
+  const note =
+    month === current
+      ? 'This month'
+      : month === previousPeriod('month', current)
+        ? 'Last month'
+        : month === nextPeriod('month', current)
+          ? 'Next month'
+          : null;
+  return (
+    <>
+      <span className="block">{formatMonthYear(month)}</span>
+      {note !== null && <span className="block text-xs font-normal text-ink/72">{note}</span>}
+    </>
+  );
+}
+
+/** Expenses: a month’s bills to tick off, and where the money went. The tab lives in `?tab=`, the month in `?month=`. */
 export function ExpensesPage() {
   const [params, setParams] = useSearchParams();
-  const today = useToday().date;
+  const { month, today, state, setMonth } = useExpensesMonth();
   const selected: TabId = params.get('tab') === 'analytics' ? 'analytics' : 'bills';
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const baseId = useId();
@@ -79,14 +99,20 @@ export function ExpensesPage() {
         })}
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
-        {selected === 'bills' ? (
-          <div className="flex flex-col gap-2.5">
-            <BillsChecklist month={monthOf(today)} today={today} />
-            <BillsList />
-          </div>
-        ) : (
-          <SpendingPage />
-        )}
+        <div className="flex flex-col gap-2.5">
+          <PeriodSwitcher
+            label={<MonthLabel month={month} today={today} />}
+            previousLabel="Previous month"
+            nextLabel="Next month"
+            onPrevious={() => setMonth(previousPeriod('month', month))}
+            onNext={() => setMonth(nextPeriod('month', month))}
+          />
+          {selected === 'bills' ? (
+            <MonthBillsTab month={month} state={state} today={today} />
+          ) : (
+            <AnalyticsTab month={month} state={state} />
+          )}
+        </div>
       </div>
     </div>
   );
