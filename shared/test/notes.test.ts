@@ -81,6 +81,33 @@ describe('noteLines', () => {
     expect(noteLines('3 < 4 and 5 > 2')).toEqual(['3 < 4 and 5 > 2']);
   });
 
+  it('unwraps an email autolink, removes only tag-shaped input and keeps other angle brackets as typed', () => {
+    expect(noteLines('Mail Elvin <elvin@x.az> today')).toEqual(['Mail Elvin elvin@x.az today']);
+    expect(noteLines('a <b>bold</b> c')).toEqual(['a bold c']);
+    expect(noteLines('x < y and z > w')).toEqual(['x < y and z > w']);
+    expect(noteLines('<!-- hidden -->')).toEqual([]);
+    expect(noteLines('a <!-- hidden --> b')).toEqual(['a b']);
+  });
+
+  it('drops a setext underline, so the line above stays as the heading text', () => {
+    expect(noteLines('Plan\n====\nRent\n---\nCall\n--')).toEqual(['Plan', 'Rent', 'Call']);
+  });
+
+  it('turns table rows into cells joined with a space and drops the delimiter row', () => {
+    expect(noteLines('| Item | Cost |\n|---|---|\n| Rent | **400** |')).toEqual(['Item Cost', 'Rent 400']);
+    expect(noteLines('Item | Cost\n:--|--:\nRent | 400\nafter')).toEqual(['Item Cost', 'Rent 400', 'after']);
+    expect(noteLines('a \\| b')).toEqual(['a | b']);
+  });
+
+  it('removes a closing run of # on a heading and keeps a trailing # in a word', () => {
+    expect(noteLines('## Plan ##\n# Big #\n## C#\n#hash #')).toEqual(['Plan', 'Big', 'C#', '#hash #']);
+  });
+
+  it('keeps a link whose address has balanced parentheses in one piece', () => {
+    expect(noteLines('[doc](https://x.az/a_(b)) next')).toEqual(['doc next']);
+    expect(noteLines('![pic](https://x.az/a_(b).png) next')).toEqual(['pic next']);
+  });
+
   it('drops fence and rule lines and strips quote, heading, numbered and task markers', () => {
     expect(noteLines('~~~\ncode\n~~~\n***\n> > deep\n###### Six\n2) two\n+ plus\n- [ ] open\n  - nested')).toEqual([
       'code',

@@ -18,24 +18,29 @@ const QUOTE = /^> ?/;
 const LIST_MARKER = /^(?:[-*+]|\d+[.)])\s+/;
 const TASK_MARKER = /^\[[ xX]\]\s+/;
 const HEADING = /^#{1,6}(?:\s+|$)/;
+const HEADING_CLOSE = /\s+#+$/;
+const SETEXT = /^(?:=+|-+)$/;
+const TABLE_DELIMITER = /^\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?$/;
+
+/** An HTML tag or comment with the spaces around it. Angle brackets that are not tag-shaped stay as typed. */
+const TAG = /( ?)(?:<\/?[A-Za-z][\w-]*(?:\s[^<>]*)?\/?>|<!--.*?-->)( ?)/g;
 
 /** Block marks at the start of a line: quotes, then a list marker and its task box, then a heading. */
 function stripBlockMarks(line: string): string {
   let rest = line;
   while (QUOTE.test(rest)) rest = rest.replace(QUOTE, '').trimStart();
   if (LIST_MARKER.test(rest)) rest = rest.replace(LIST_MARKER, '').replace(TASK_MARKER, '');
-  return rest.replace(HEADING, '');
+  return HEADING.test(rest) ? rest.replace(HEADING, '').replace(HEADING_CLOSE, '') : rest;
 }
 
 /** Emphasis, code and link marks inside a line. A single `*` or `_` counts only when it wraps text at word edges. */
 function stripInlineMarks(line: string): string {
   return line
-    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
+    .replace(/\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)/g, '$1')
     .replace(/<([A-Za-z][A-Za-z0-9+.-]*:[^\s<>]*)>/g, '$1')
-    .replace(/( ?)<\/?[A-Za-z][^<>]*>( ?)/g, (_tag, before: string, after: string) =>
-      before && after ? ' ' : before + after,
-    )
+    .replace(/<([^\s<>@]+@[^\s<>@]+)>/g, '$1')
+    .replace(TAG, (_tag, before: string, after: string) => (before && after ? ' ' : before + after))
     .replace(/`+([^`]+)`+/g, '$1')
     .replace(/~~(?=\S)(.+?)(?<=\S)~~/g, '$1')
     .replace(/\*\*(?=\S)(.+?)(?<=\S)\*\*/g, '$1')
@@ -50,25 +55,63 @@ const escape = (line: string): string =>
   );
 
 const unescape = (line: string): string =>
-  line.replace(/[-]/g, (char) => ESCAPABLE[char.charCodeAt(0) - ESCAPE_BASE] ?? char);
+  line.replace(/[\ue000-\ue0ff]/g, (char) => ESCAPABLE[char.charCodeAt(0) - ESCAPE_BASE] ?? char);
+
+/** The inline marks of one line or table cell, with escapes undone. */
+const cleanInline = (text: string): string => unescape(stripInlineMarks(text)).trim();
+
+/** A table row's cells, each cleaned and joined with a space. Escaped pipes are already swapped out. */
+const tableCells = (line: string): string =>
+  line
+    .replace(/^\|/, '')
+    .replace(/\|$/, '')
+    .split('|')
+    .map((cell) => cleanInline(cell.trim()))
+    .filter((cell) => cell !== '')
+    .join(' ');
 
 /**
  * The note's non-empty lines as plain text: heading, list, task and quote markers, emphasis and code marks, link
- * targets and HTML tags removed; fence and rule lines dropped; backslash escapes undone.
+ * targets and HTML tags removed; fence, rule, setext underline and table delimiter lines dropped; table cells joined
+ * with a space; backslash escapes undone.
  */
 export function noteLines(markdown: string): string[] {
   const lines: string[] = [];
+  const raws = markdown.split('\n').map((raw) => raw.trim());
   let fenced = false;
-  for (const raw of markdown.split('\n')) {
-    const line = raw.trim();
+  let inTable = false;
+  let afterText = false;
+  raws.forEach((line, index) => {
     if (FENCE.test(line)) {
       fenced = !fenced;
-      continue;
+      afterText = false;
+      return;
     }
-    const text = fenced ? line : unescape(stripInlineMarks(stripBlockMarks(escape(line)).trim())).trim();
-    if (text === '' || (!fenced && RULE.test(line))) continue;
+    if (fenced) {
+      if (line !== '') lines.push(line);
+      return;
+    }
+    const escaped = escape(line);
+    const isDelimiter = escaped.includes('|') && TABLE_DELIMITER.test(escaped);
+    const next = escape(raws[index + 1] ?? '');
+    const startsTable = escaped.includes('|') && next.includes('|') && TABLE_DELIMITER.test(next);
+    const wasText = afterText;
+    afterText = false;
+    if (isDelimiter) {
+      inTable = true;
+      return;
+    }
+    if (inTable && !escaped.includes('|')) inTable = false;
+    if (RULE.test(line) || (wasText && SETEXT.test(line))) return;
+    inTable ||= startsTable;
+    const text =
+      inTable && escaped.includes('|')
+        ? tableCells(escaped)
+        : unescape(stripInlineMarks(stripBlockMarks(escaped).trim())).trim();
+    if (text === '') return;
     lines.push(text);
-  }
+    afterText = true;
+  });
   return lines;
 }
 
