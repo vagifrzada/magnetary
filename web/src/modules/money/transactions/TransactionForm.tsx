@@ -9,13 +9,7 @@ import {
 } from '@board/shared';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
-import {
-  AmountInput,
-  Field,
-  PRIMARY_BUTTON_CLASS,
-  SaveAlert,
-  TextInput,
-} from '../../../components/formControls';
+import { AmountInput, Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
 import { AMOUNT_MESSAGE, parseAmountInput } from '../../../lib/moneyInput';
@@ -42,28 +36,15 @@ type TransactionFormProps = {
 };
 
 /** Opens a row of the list: its fields to change for an expense or income, only Delete for the rest. */
-export function TransactionForm({
-  open,
-  transaction,
-  label,
-  account,
-  categories,
-  onClose,
-}: TransactionFormProps) {
+export function TransactionForm({ open, transaction, label, account, categories, onClose }: TransactionFormProps) {
   const editable = transaction !== null && isEditable(transaction);
-  const title =
-    transaction === null ? '' : editable ? `Edit ${KIND_NOUN[transaction.kind]}` : label;
+  const title = transaction === null ? '' : editable ? `Edit ${KIND_NOUN[transaction.kind]}` : label;
 
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
       {transaction &&
         (editable ? (
-          <EditFields
-            transaction={transaction}
-            account={account}
-            categories={categories}
-            onClose={onClose}
-          />
+          <EditFields transaction={transaction} account={account} categories={categories} onClose={onClose} />
         ) : (
           <Summary transaction={transaction} account={account} onClose={onClose} />
         ))}
@@ -116,9 +97,7 @@ function Summary({
 
 /** The amount paid in another currency, as the form shows it. */
 function paidAmount(transaction: TransactionView): string {
-  return transaction.originalAmountMinor === null
-    ? ''
-    : fromMinor(Math.abs(transaction.originalAmountMinor));
+  return transaction.originalAmountMinor === null ? '' : fromMinor(Math.abs(transaction.originalAmountMinor));
 }
 
 /** What changed since the row was opened, in the shape the server's patch wants. */
@@ -140,8 +119,7 @@ function changesOf(
   }
   if (next.date !== transaction.date) patch.date = next.date;
   if (next.note !== transaction.note) patch.note = next.note;
-  const paidChanged =
-    next.currency !== (transaction.originalCurrency ?? '') || next.paid !== paidAmount(transaction);
+  const paidChanged = next.currency !== (transaction.originalCurrency ?? '') || next.paid !== paidAmount(transaction);
   if (paidChanged) {
     patch.originalAmount = next.currency === '' ? null : next.paid;
     patch.originalCurrency = next.currency === '' ? null : next.currency;
@@ -174,14 +152,12 @@ function EditFields({
   const chips = categories
     .filter(
       (category) =>
-        category.kind === transaction.kind &&
-        (!category.archived || category.id === transaction.categoryId),
+        category.kind === transaction.kind && (!category.archived || category.id === transaction.categoryId),
     )
     .sort((a, b) => a.position - b.position);
   const errors = useFormErrors(patch, FIELDS, EDIT_ERRORS);
 
-  const amountError =
-    attempted && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
+  const amountError = attempted && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
   const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
   const paidError =
     attempted && currency !== '' && parseAmountInput(paid) === null
@@ -233,14 +209,7 @@ function EditFields({
       >
         <AccountLine account={account} />
         <Field label="Amount" error={amountError}>
-          {(a11y) => (
-            <AmountInput
-              {...a11y}
-              value={amount}
-              onChange={setAmount}
-              currency={transaction.currency}
-            />
-          )}
+          {(a11y) => <AmountInput {...a11y} value={amount} onChange={setAmount} currency={transaction.currency} />}
         </Field>
         <CategoryChips
           categories={chips}
@@ -249,14 +218,7 @@ function EditFields({
           emptyMessage="Add a category in Settings first."
         />
         <Field label="Date" error={dateError}>
-          {(a11y) => (
-            <TextInput
-              {...a11y}
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-            />
-          )}
+          {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
         </Field>
         <Field label="Note" error={errors.fieldError('note')}>
           {(a11y) => (
@@ -298,13 +260,7 @@ function EditFields({
 const CONFIRM_MS = 3000;
 
 /** Deleting takes two taps: the first asks, the second deletes, and the question lapses after 3 seconds. */
-function DeleteAction({
-  transaction,
-  onDeleted,
-}: {
-  transaction: TransactionView;
-  onDeleted: () => void;
-}) {
+function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView; onDeleted: () => void }) {
   const toast = useToast();
   const remove = useDeleteTransaction();
   const [asked, setAsked] = useState(false);

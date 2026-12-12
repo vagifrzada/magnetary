@@ -41,9 +41,7 @@ describe('AppShell', () => {
     const topBar = await screen.findByRole('banner');
     const switchGroup = within(topBar).getByRole('group', { name: 'Display currency' });
     const date = within(topBar).getByText('Tue, Dec 8');
-    expect(
-      date.compareDocumentPosition(switchGroup) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(date.compareDocumentPosition(switchGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('updates the date in the top bar when the phone resumes on the next day', async () => {
@@ -81,10 +79,7 @@ describe('AppShell', () => {
         .getAllByRole('link')
         .map((link) => link.textContent),
     ).toEqual(['Home', 'Expenses', 'Checklist']);
-    expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute(
-      'aria-expanded',
-      'false',
-    );
+    expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('marks the current page in the nav', async () => {
@@ -131,11 +126,11 @@ describe('AppShell', () => {
     await user.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
     const menu = document.getElementById(more.getAttribute('aria-controls')!)!;
-    expect(within(menu).getAllByRole('link').map((link) => link.textContent)).toEqual([
-      'Accounts',
-      'Transactions',
-      'Settings',
-    ]);
+    expect(
+      within(menu)
+        .getAllByRole('link')
+        .map((link) => link.textContent),
+    ).toEqual(['Accounts', 'Transactions', 'Settings']);
     await user.click(within(menu).getByRole('link', { name }));
 
     expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
@@ -154,9 +149,7 @@ describe('AppShell', () => {
     await user.click(more);
     await user.keyboard('{Escape}');
 
-    await waitFor(() =>
-      expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
     expect(more).toHaveFocus();
   });
 
@@ -167,9 +160,7 @@ describe('AppShell', () => {
     await user.click(await screen.findByRole('button', { name: 'More' }));
     await user.click(screen.getByTestId('more-backdrop'));
 
-    await waitFor(() =>
-      expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
   });
 
   it('has an empty polite status region where toasts appear', async () => {
@@ -258,8 +249,7 @@ describe('AppShell', () => {
       const user = userEvent.setup();
       const fetchMock = renderAppWithAccount('/transactions');
       const listUrl = `/api/money/transactions?month=${bakuDate().slice(0, 7)}&currency=USD`;
-      const listRequests = () =>
-        fetchMock.mock.calls.filter(([input]) => String(input) === listUrl);
+      const listRequests = () => fetchMock.mock.calls.filter(([input]) => String(input) === listUrl);
       await screen.findByText('No transactions this month. Add one with the button below.');
       expect(listRequests()).toHaveLength(1);
 
@@ -286,8 +276,7 @@ describe('AppShell', () => {
           }),
         [`GET ${networthUrl}`]: () => jsonResponse(200, []),
       });
-      const requests = (url: string) =>
-        fetchMock.mock.calls.filter(([input]) => String(input) === url);
+      const requests = (url: string) => fetchMock.mock.calls.filter(([input]) => String(input) === url);
       await screen.findByText('No spending this month yet.');
       expect(requests(spendingUrl)).toHaveLength(1);
 

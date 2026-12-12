@@ -133,10 +133,7 @@ describe('foldCategories', () => {
   const category = (name: string, totals: number[]) => ({ categoryId: name, name, totals });
 
   it('orders categories by their total over the window, largest first', () => {
-    const folded = foldCategories(
-      [category('Small', [1, 1]), category('Big', [10, 10]), category('Mid', [5, 0])],
-      6,
-    );
+    const folded = foldCategories([category('Small', [1, 1]), category('Big', [10, 10]), category('Mid', [5, 0])], 6);
     expect(folded.map((c) => c.name)).toEqual(['Big', 'Mid', 'Small']);
     expect(folded.map((c) => c.slot)).toEqual([0, 1, 2]);
   });

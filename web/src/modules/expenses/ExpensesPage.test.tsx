@@ -163,9 +163,7 @@ describe('ExpensesPage', () => {
     expect(await screen.findByText('Bill saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, BILL_URLS.patchBill('bill-claude'))).toEqual([{ on: false }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(
-      await within(await screen.findByRole('listitem', { name: 'Claude' })).findByText('Off'),
-    ).toBeInTheDocument();
+    expect(await within(await screen.findByRole('listitem', { name: 'Claude' })).findByText('Off')).toBeInTheDocument();
   });
 
   it('shows the spending report under Analytics and keeps the tab in ?tab=analytics', async () => {

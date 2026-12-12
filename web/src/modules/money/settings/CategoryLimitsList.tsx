@@ -52,10 +52,7 @@ export function CategoryLimitsList() {
   }
 
   function unarchive(category: CategoryView) {
-    update.mutate(
-      { id: category.id, patch: { archived: false } },
-      { onSuccess: () => toast('Category unarchived') },
-    );
+    update.mutate({ id: category.id, patch: { archived: false } }, { onSuccess: () => toast('Category unarchived') });
   }
 
   const failureOf = (category: CategoryView): string | null =>
@@ -101,11 +98,7 @@ export function CategoryLimitsList() {
           {archived.length > 0 && (
             <ArchivedGroup count={archived.length} listClassName="divide-y divide-ink/10">
               {archived.map((category) => (
-                <li
-                  key={category.id}
-                  aria-label={category.name}
-                  className="py-2"
-                >
+                <li key={category.id} aria-label={category.name} className="py-2">
                   <div className="flex min-h-12 items-center justify-between gap-4">
                     <span className="min-w-0 truncate text-base text-ink/72">{category.name}</span>
                     <button
@@ -141,9 +134,7 @@ export function CategoryLimitsList() {
 }
 
 function unarchiveError(error: unknown): string {
-  return error instanceof ApiError && error.status === 0
-    ? OFFLINE_ERROR
-    : 'Couldn’t unarchive. Try again.';
+  return error instanceof ApiError && error.status === 0 ? OFFLINE_ERROR : 'Couldn’t unarchive. Try again.';
 }
 
 type CategoryGroupProps = {
@@ -208,9 +199,7 @@ const KNOWN = {
 
 /** True when the change takes the limit away and nothing else, so the toast can say so. */
 function onlyRemovesLimit(change: CategoryPatch): boolean {
-  return (
-    change.limitAmount === null && change.limitCurrency === null && Object.keys(change).length === 2
-  );
+  return change.limitAmount === null && change.limitCurrency === null && Object.keys(change).length === 2;
 }
 
 type CategoryFormProps = {
@@ -222,15 +211,9 @@ type CategoryFormProps = {
 function CategoryForm({ category, onDone }: CategoryFormProps) {
   const { currency: displayCurrency } = useCurrency();
   const [name, setName] = useState(category?.name ?? '');
-  const [kind, setKind] = useState<CategoryCreate['kind']>(
-    category?.kind === 'income' ? 'income' : 'expense',
-  );
-  const [limit, setLimit] = useState(
-    category?.limitMinor != null ? fromMinor(category.limitMinor) : '',
-  );
-  const [limitCurrency, setLimitCurrency] = useState<DisplayCurrency>(
-    category?.limitCurrency ?? displayCurrency,
-  );
+  const [kind, setKind] = useState<CategoryCreate['kind']>(category?.kind === 'income' ? 'income' : 'expense');
+  const [limit, setLimit] = useState(category?.limitMinor != null ? fromMinor(category.limitMinor) : '');
+  const [limitCurrency, setLimitCurrency] = useState<DisplayCurrency>(category?.limitCurrency ?? displayCurrency);
   const create = useCreateCategory();
   const update = useUpdateCategory();
   const errors = useFormErrors(category ? update : create, FIELDS, KNOWN);
@@ -272,9 +255,7 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
     if (category === null) {
       sending.current = true;
       const body: CategoryCreate =
-        limitAmount === null
-          ? { name: trimmed, kind }
-          : { name: trimmed, kind, limitAmount, limitCurrency };
+        limitAmount === null ? { name: trimmed, kind } : { name: trimmed, kind, limitAmount, limitCurrency };
       create.mutate(body, {
         onSettled: () => {
           sending.current = false;

@@ -33,6 +33,16 @@ describe('CryptoTile', () => {
     expect(within(tile()).getByLabelText('8,230.00 ₼')).toBeInTheDocument();
   });
 
+  it('steps the total down a size by its digits, so a long one stays inside the half-width tile', () => {
+    const { unmount } = renderTile({ totalMinor: 823000, wallets: [wallet('Main', 0.124)] });
+    expect(within(tile()).getByLabelText('$8,230.00')).toHaveClass('text-[26px]');
+    unmount();
+
+    renderTile({ totalMinor: 123456789, wallets: [wallet('Main', 0.124)] }, 'AZN');
+    expect(within(tile()).getByLabelText('1,234,567.89 ₼')).toHaveClass('text-[18px]');
+    expect(within(tile()).getByLabelText('1,234,567.89 ₼')).not.toHaveClass('text-[26px]');
+  });
+
   it('shows each wallet’s return: a gain in the gain colour, a loss with a minus, a dash for none', () => {
     renderTile({ totalMinor: 1, wallets: [wallet('Main', 0.124), wallet('Savings', -0.031), wallet('New', null)] });
 
@@ -55,7 +65,8 @@ describe('CryptoTile', () => {
   });
 
   it('truncates a long label to one line', () => {
-    const long = 'A wallet with a name that goes on and on and on and on and on';
+    const long = 'A wallet whose name goes on and on and on and on and on, on.';
+    expect(long).toHaveLength(60);
     renderTile({ totalMinor: 1, wallets: [wallet(long, 0.1)] });
 
     expect(within(tile()).getByText(long)).toHaveClass('truncate');

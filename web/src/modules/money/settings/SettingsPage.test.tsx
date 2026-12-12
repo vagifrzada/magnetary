@@ -2,7 +2,15 @@ import type { CategoryView } from '@board/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, listServer, mockApi, requestsTo, TOO_LARGE_AMOUNT, type Route } from '../../../test-utils';
+import {
+  deferred,
+  jsonResponse,
+  listServer,
+  mockApi,
+  requestsTo,
+  TOO_LARGE_AMOUNT,
+  type Route,
+} from '../../../test-utils';
 import {
   CATEGORIES,
   EATING_OUT,
@@ -79,8 +87,7 @@ describe('SettingsPage states', () => {
     let failing = true;
     mockApi(
       settingsRoutes({
-        [URLS.categories]: () =>
-          failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, CATEGORIES),
+        [URLS.categories]: () => (failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, CATEGORIES)),
       }),
     );
     renderSettings();
@@ -221,9 +228,7 @@ describe('Categories and limits list', () => {
 
     expect(await screen.findByText('Category unarchived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patchCategory('cat-gifts'))).toEqual([{ archived: false }]);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
     expect(
       within(screen.getByRole('list', { name: 'Expenses' })).getByRole('listitem', {
         name: 'Gifts',
@@ -320,9 +325,7 @@ describe('Edit category', () => {
       { limitAmount: '500.00', limitCurrency: 'USD' },
     ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    expect(
-      await within(await findRow('Eating out')).findByText('Limit $500.00'),
-    ).toBeInTheDocument();
+    expect(await within(await findRow('Eating out')).findByText('Limit $500.00')).toBeInTheDocument();
   });
 
   it('takes a comma amount and the AZN choice', async () => {
@@ -338,9 +341,7 @@ describe('Edit category', () => {
     await user.type(within(dialog).getByLabelText('Limit'), '1 200,5');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() =>
-      expect(requestsTo(fetchMock, URLS.patchCategory('cat-eating-out'))).toHaveLength(1),
-    );
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchCategory('cat-eating-out'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchCategory('cat-eating-out'))[0]).toEqual({
       limitAmount: '1200.50',
       limitCurrency: 'AZN',
@@ -373,9 +374,7 @@ describe('Edit category', () => {
     await user.type(within(dialog).getByLabelText('Limit'), '600');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await waitFor(() =>
-      expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1),
-    );
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))[0]).toEqual({
       limitAmount: '600.00',
       limitCurrency: 'AZN',
@@ -464,9 +463,7 @@ describe('Edit category', () => {
 
     expect(await screen.findByText('Limit removed')).toBeInTheDocument();
     expect(screen.queryByText('Category saved')).not.toBeInTheDocument();
-    await waitFor(() =>
-      expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1),
-    );
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))[0]).toEqual({
       limitAmount: null,
       limitCurrency: null,
@@ -489,12 +486,8 @@ describe('Edit category', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Archive category' }));
 
     expect(await screen.findByText('Category archived')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.patchCategory('cat-eating-out'))).toEqual([
-      { archived: true },
-    ]);
-    await waitFor(() =>
-      expect(screen.queryByRole('listitem', { name: 'Eating out' })).not.toBeInTheDocument(),
-    );
+    expect(requestsTo(fetchMock, URLS.patchCategory('cat-eating-out'))).toEqual([{ archived: true }]);
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Eating out' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Archived (2)' })).toBeInTheDocument();
   });
 
@@ -511,9 +504,7 @@ describe('Edit category', () => {
 
     await user.type(within(dialog).getByLabelText('Name'), 'x'.repeat(41));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
-    expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription(
-      'Use 40 characters or fewer.',
-    );
+    expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Use 40 characters or fewer.');
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
   });
 
@@ -528,9 +519,7 @@ describe('Edit category', () => {
       await user.type(within(dialog).getByLabelText('Limit'), typed);
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-      expect(within(dialog).getByLabelText('Limit')).toHaveAccessibleDescription(
-        'Enter an amount like 500.00.',
-      );
+      expect(within(dialog).getByLabelText('Limit')).toHaveAccessibleDescription('Enter an amount like 500.00.');
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0);
       await user.clear(within(dialog).getByLabelText('Limit'));
       expect(within(dialog).getByLabelText('Limit')).not.toHaveAccessibleDescription();
@@ -564,9 +553,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-eating-out')]: jsonResponse(400, {
         error: 'validation',
-        issues: [
-          { path: ['limitAmount'], message: 'Use a positive number with up to 2 decimals.' },
-        ],
+        issues: [{ path: ['limitAmount'], message: 'Use a positive number with up to 2 decimals.' }],
       }),
     });
     renderSettings();
@@ -583,11 +570,7 @@ describe('Edit category', () => {
   });
 
   it.each([
-    [
-      '400 system_category',
-      jsonResponse(400, { error: 'system_category' }),
-      'That category can’t be changed.',
-    ],
+    ['400 system_category', jsonResponse(400, { error: 'system_category' }), 'That category can’t be changed.'],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That category no longer exists.'],
     ...FAILURES,
   ])('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
@@ -617,9 +600,7 @@ describe('Edit category', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove limit' }));
-    await waitFor(() =>
-      expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t save. Try again.'),
-    );
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toHaveTextContent('Couldn’t save. Try again.'));
   });
 
   it('sends one request for a double tap and shows the saving state', async () => {
@@ -656,9 +637,7 @@ describe('Edit category', () => {
 
     await user.click(screen.getByRole('button', { name: 'Edit Groceries' }));
     await user.keyboard('2{Enter}');
-    await waitFor(() =>
-      expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1),
-    );
+    await waitFor(() => expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.patchCategory('cat-groceries'))[0]).toEqual({
       name: 'Groceries2',
     });
@@ -681,9 +660,7 @@ describe('New category', () => {
     expect(within(dialog).getByRole('radio', { name: 'Expense' })).toBeChecked();
     expect(within(dialog).getByLabelText('Limit')).toHaveValue('');
     expect(within(dialog).getByRole('radio', { name: 'USD' })).toBeChecked();
-    expect(
-      within(dialog).queryByRole('button', { name: 'Archive category' }),
-    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Archive category' })).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Remove limit' })).not.toBeInTheDocument();
   });
 
@@ -788,21 +765,18 @@ describe('New category', () => {
     expect(screen.getByRole('dialog', { name: 'New category' })).toBeInTheDocument();
   });
 
-  it.each(FAILURES)(
-    'keeps the sheet open and explains a failure (%s)',
-    async (_name, failure, message) => {
-      const user = userEvent.setup();
-      mockApi({ ...server().routes, [URLS.createCategory]: failure });
-      renderSettings();
-      const dialog = await openNew(user);
+  it.each(FAILURES)('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
+    const user = userEvent.setup();
+    mockApi({ ...server().routes, [URLS.createCategory]: failure });
+    renderSettings();
+    const dialog = await openNew(user);
 
-      await user.type(within(dialog).getByLabelText('Name'), 'Pets');
-      await user.click(within(dialog).getByRole('button', { name: 'Add category' }));
+    await user.type(within(dialog).getByLabelText('Name'), 'Pets');
+    await user.click(within(dialog).getByRole('button', { name: 'Add category' }));
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-      expect(within(dialog).getByLabelText('Name')).toHaveValue('Pets');
-    },
-  );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+    expect(within(dialog).getByLabelText('Name')).toHaveValue('Pets');
+  });
 
   it('sends one request for a double tap', async () => {
     const user = userEvent.setup();
@@ -865,8 +839,7 @@ describe('Typing while a save is in flight', () => {
   const cases: Case[] = [
     {
       name: 'a category edit',
-      open: (user) =>
-        findRow('Groceries').then(() => openSheet(user, 'Edit Groceries', 'Edit category')),
+      open: (user) => findRow('Groceries').then(() => openSheet(user, 'Edit Groceries', 'Edit category')),
       fill: typeInName,
       button: 'Save',
       route: URLS.patchCategory('cat-groceries'),
@@ -925,9 +898,7 @@ describe('Typing while a save is in flight', () => {
       await user.type(field, '5');
       pending.resolve(jsonResponse(500, { error: 'internal' }));
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        'Couldn’t save. Try again.',
-      );
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: button }));
       await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));

@@ -92,8 +92,8 @@ describe('BillsTile', () => {
   });
 
   it('truncates a long bill name to one line, within the tile, and keeps the rest of the wording', () => {
-    const long = 'A bill with a name that goes on and on and on and on and on';
-    expect(long).toHaveLength(59);
+    const long = 'A bill with a name that goes on and on and on and on and on!';
+    expect(long).toHaveLength(60);
     renderTile(billsTile, bills({ next: next(long, '2026-12-12') }));
 
     expect(within(tile()).getByText(long)).toHaveClass('truncate', 'max-w-full');
@@ -182,6 +182,11 @@ describe('PaceTile', () => {
     renderTile(paceTile, pace({ spentMinor: 1234567 }), { today: '2026-12-11' });
     expect(within(tile()).getByLabelText('$12,345.67')).toHaveClass('text-[22px]');
     expect(within(tile()).getByLabelText('$12,345.67')).not.toHaveClass('text-[26px]');
+  });
+
+  it('steps down by the digits, not by the currency symbol: 1,284.00 ₼ is as wide as $1,284.00', () => {
+    renderTile(paceTile, pace({ spentMinor: 128400 }), { currency: 'AZN', today: '2026-12-11' });
+    expect(within(tile()).getByLabelText('1,284.00 ₼')).toHaveClass('text-[26px]');
   });
 
   it('draws a flat line and says $0.00 when nothing was spent', () => {
@@ -281,7 +286,8 @@ describe('SpentTile', () => {
   });
 
   it('truncates a long category name to one line', () => {
-    const long = 'A category with a name that goes on and on and on and on';
+    const long = 'A category with a name that goes on and on and on and on, on';
+    expect(long).toHaveLength(60);
     renderTile(spentTile, spent({ limits: [limit(long, 100, 50000)] }));
 
     expect(within(tile()).getByText(long)).toHaveClass('truncate');

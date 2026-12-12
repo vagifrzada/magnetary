@@ -31,8 +31,7 @@ const ANY_ID = expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89a
 /** The ids the next new records get, in order. */
 function stubIds(...ids: string[]) {
   const spy = vi.spyOn(globalThis.crypto, 'randomUUID');
-  for (const id of ids)
-    spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
+  for (const id of ids) spy.mockReturnValueOnce(id as `${string}-${string}-${string}-${string}-${string}`);
 }
 
 const ID_1 = '00000000-0000-4000-8000-000000000001';
@@ -76,8 +75,7 @@ describe('AccountsPage states', () => {
     const user = userEvent.setup();
     let failing = true;
     mockApi({
-      [URLS.listUsd]: () =>
-        failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [KAPITAL_USD]),
+      [URLS.listUsd]: () => (failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [KAPITAL_USD])),
       [URLS.walletsUsd]: jsonResponse(200, []),
     });
     renderAccounts();
@@ -119,12 +117,8 @@ describe('AccountsPage states', () => {
     mockApi({ [URLS.listUsd]: jsonResponse(200, []), [URLS.walletsUsd]: jsonResponse(200, []) });
     renderAccounts();
 
-    expect(
-      await screen.findByText('No accounts yet. Add your first bank account or cash.'),
-    ).toBeInTheDocument();
-    expect(
-      await screen.findByText('No wallets yet. Add a public address to follow its balance.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No accounts yet. Add your first bank account or cash.')).toBeInTheDocument();
+    expect(await screen.findByText('No wallets yet. Add a public address to follow its balance.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New account' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Move money' })).not.toBeInTheDocument();
   });
@@ -143,9 +137,7 @@ describe('AccountsPage states', () => {
     mockApi({ [URLS.listUsd]: jsonResponse(200, [REVOLUT_EUR]) });
     renderAccounts();
 
-    expect(
-      await screen.findByText('No accounts yet. Add your first bank account or cash.'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('No accounts yet. Add your first bank account or cash.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Archived (1)' })).toBeInTheDocument();
   });
 });
@@ -163,6 +155,21 @@ describe('AccountsPage list', () => {
     expect(within(cash).getByText('Cash')).toBeInTheDocument();
     expect(within(cash).getByText('1,500.00 ₼')).toBeInTheDocument();
     expect(within(cash).getByText('$882.35')).toBeInTheDocument();
+  });
+
+  it('writes a negative balance in pomegranate and a positive one in ink', async () => {
+    mockApi({
+      ...accountsServer().routes,
+      [URLS.listUsd]: jsonResponse(200, [
+        { ...KAPITAL_USD, balanceMinor: -12550 },
+        { ...CASH_AZN, balanceMinor: 150000 },
+      ]),
+    });
+    renderAccounts();
+
+    expect(within(await findRow('Kapital USD')).getByText('-$125.50')).toHaveClass('text-pomegranate');
+    expect(within(await findRow('Pocket cash')).getByText('1,500.00 ₼')).toHaveClass('text-ink');
+    expect(within(await findRow('Pocket cash')).getByText('1,500.00 ₼')).not.toHaveClass('text-pomegranate');
   });
 
   it('asks for the converted balances in the selected currency and follows a switch to AZN', async () => {
@@ -236,9 +243,7 @@ describe('Archive and Unarchive', () => {
 
     expect(await screen.findByText('Account archived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patch('acc-wallet'))).toEqual([{ archived: true }]);
-    await waitFor(() =>
-      expect(screen.queryByRole('listitem', { name: 'Old wallet' })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Old wallet' })).not.toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Archived (2)' })).toBeInTheDocument();
   });
 
@@ -279,9 +284,7 @@ describe('Archive and Unarchive', () => {
 
     await user.click(within(row).getByRole('button', { name: 'Archive Old wallet' }));
 
-    expect(await within(row).findByRole('alert')).toHaveTextContent(
-      'Set the balance to 0 before archiving.',
-    );
+    expect(await within(row).findByRole('alert')).toHaveTextContent('Set the balance to 0 before archiving.');
     expect(screen.getByRole('listitem', { name: 'Old wallet' })).toBeInTheDocument();
   });
 
@@ -321,12 +324,8 @@ describe('Archive and Unarchive', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const archived = await findRow('Revolut EUR');
     expect(within(archived).getByText('0.00 EUR')).toBeInTheDocument();
-    expect(
-      within(archived).getByRole('button', { name: 'Unarchive Revolut EUR' }),
-    ).toBeInTheDocument();
-    expect(
-      within(archived).queryByRole('button', { name: /^Set balance/ }),
-    ).not.toBeInTheDocument();
+    expect(within(archived).getByRole('button', { name: 'Unarchive Revolut EUR' })).toBeInTheDocument();
+    expect(within(archived).queryByRole('button', { name: /^Set balance/ })).not.toBeInTheDocument();
 
     await user.click(toggle);
     expect(screen.queryByRole('listitem', { name: 'Revolut EUR' })).not.toBeInTheDocument();
@@ -371,9 +370,7 @@ describe('Archive and Unarchive', () => {
 
     expect(await screen.findByText('Account unarchived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patch('acc-eur'))).toEqual([{ archived: false }]);
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument(),
-    );
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
     expect(screen.getByRole('listitem', { name: 'Revolut EUR' })).toBeInTheDocument();
   });
 
@@ -727,9 +724,7 @@ describe('Set balance', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
 
     expect(await screen.findByText('Balance set')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toEqual([
-      { balance: '1450.00', date: TODAY },
-    ]);
+    expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toEqual([{ balance: '1450.00', date: TODAY }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await within(await findRow('Pocket cash')).findByText('1,450.00 ₼')).toBeInTheDocument();
   });
@@ -761,9 +756,7 @@ describe('Set balance', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
 
-    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription(
-      'Enter an amount like 1450.00.',
-    );
+    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
     expect(within(dialog).getByLabelText('Real balance')).toBeInvalid();
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
@@ -778,18 +771,12 @@ describe('Set balance', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
 
-    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription(
-      'Enter an amount like 1450.00.',
-    );
+    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
 
   it.each([
-    [
-      '409 account_archived',
-      jsonResponse(409, { error: 'account_archived' }),
-      'This account is archived.',
-    ],
+    ['409 account_archived', jsonResponse(409, { error: 'account_archived' }), 'This account is archived.'],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
     ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
@@ -877,6 +864,21 @@ describe('Move money', () => {
       .map((option) => option.textContent);
   }
 
+  it('draws the tabs as the segmented pill of the Expenses tabs: the chosen one ink with white text', async () => {
+    const user = userEvent.setup();
+    mockApi(accountsServer().routes);
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
+
+    const strip = within(dialog).getByRole('tablist', { name: 'Kind of move' });
+    expect(strip).toHaveClass('rounded-full', 'p-1');
+    expect(strip).not.toHaveClass('border');
+    const [chosen, other] = within(strip).getAllByRole('tab');
+    expect(chosen).toHaveClass('min-h-11', 'rounded-full', 'bg-ink', 'text-white');
+    expect(other).toHaveClass('min-h-11', 'rounded-full', 'text-ink');
+    expect(other).not.toHaveClass('bg-ink');
+  });
+
   it('opens on Between accounts with three tabs and never offers an archived account', async () => {
     const user = userEvent.setup();
     mockApi(accountsServer().routes);
@@ -884,11 +886,7 @@ describe('Move money', () => {
     const dialog = await openMoveMoney(user);
 
     const tabs = within(dialog).getAllByRole('tab');
-    expect(tabs.map((tab) => tab.textContent)).toEqual([
-      'Between accounts',
-      'From crypto',
-      'To crypto',
-    ]);
+    expect(tabs.map((tab) => tab.textContent)).toEqual(['Between accounts', 'From crypto', 'To crypto']);
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true');
     expect(within(dialog).getByRole('tabpanel')).toBeInTheDocument();
     expect(optionsOf(within(dialog).getByLabelText('From'))).toEqual([
@@ -1017,12 +1015,8 @@ describe('Move money', () => {
     await user.type(within(dialog).getByLabelText('Sent'), '0');
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription(
-      'USD Enter an amount like 12.50.',
-    );
-    expect(within(dialog).getByLabelText('Received')).toHaveAccessibleDescription(
-      'AZN Enter an amount like 12.50.',
-    );
+    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription('USD Enter an amount like 12.50.');
+    expect(within(dialog).getByLabelText('Received')).toHaveAccessibleDescription('AZN Enter an amount like 12.50.');
     expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
   });
 
@@ -1037,9 +1031,7 @@ describe('Move money', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription(
-      'USD Enter an amount like 12.50.',
-    );
+    expect(within(dialog).getByLabelText('Sent')).toHaveAccessibleDescription('USD Enter an amount like 12.50.');
     expect(requestsTo(fetchMock, URLS.transfer)).toHaveLength(0);
   });
 
@@ -1049,9 +1041,7 @@ describe('Move money', () => {
     renderAccounts();
     const dialog = await openMoveMoney(user);
 
-    expect(
-      within(dialog).getByText('Add a second account to move money between accounts.'),
-    ).toBeInTheDocument();
+    expect(within(dialog).getByText('Add a second account to move money between accounts.')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('tab', { name: 'From crypto' }));
@@ -1059,31 +1049,24 @@ describe('Move money', () => {
   });
 
   it.each([
-    [
-      '409 account_archived',
-      jsonResponse(409, { error: 'account_archived' }),
-      'This account is archived.',
-    ],
+    ['409 account_archived', jsonResponse(409, { error: 'account_archived' }), 'This account is archived.'],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
     ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
-  ])(
-    'keeps the sheet open and explains a failed transfer (%s)',
-    async (_name, failure, message) => {
-      const user = userEvent.setup();
-      mockApi({ ...accountsServer().routes, [URLS.transfer]: failure });
-      renderAccounts();
-      const dialog = await openMoveMoney(user);
+  ])('keeps the sheet open and explains a failed transfer (%s)', async (_name, failure, message) => {
+    const user = userEvent.setup();
+    mockApi({ ...accountsServer().routes, [URLS.transfer]: failure });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
 
-      await user.type(within(dialog).getByLabelText('Sent'), '10');
-      await user.type(within(dialog).getByLabelText('Received'), '17');
-      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.type(within(dialog).getByLabelText('Sent'), '10');
+    await user.type(within(dialog).getByLabelText('Received'), '17');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-      expect(screen.getByRole('dialog', { name: 'Move money' })).toBeInTheDocument();
-      expect(within(dialog).getByLabelText('Sent')).toHaveValue('10');
-    },
-  );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('dialog', { name: 'Move money' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Sent')).toHaveValue('10');
+  });
 
   it('shows server validation messages next to Sent, Received and To', async () => {
     const user = userEvent.setup();
@@ -1142,8 +1125,7 @@ describe('Move money', () => {
     let calls = 0;
     const fetchMock = mockApi({
       ...accountsServer().routes,
-      [URLS.cryptoMove]: () =>
-        ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(201, {}),
+      [URLS.cryptoMove]: () => (++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(201, {})),
     });
     renderAccounts();
     const dialog = await openMoveMoney(user);
@@ -1165,9 +1147,7 @@ describe('Move money', () => {
     const fetchMock = mockApi({
       ...accountsServer().routes,
       [URLS.transfer]: () =>
-        ++calls === 1
-          ? jsonResponse(409, { error: 'id_conflict' })
-          : jsonResponse(201, { out: {}, in: {} }),
+        ++calls === 1 ? jsonResponse(409, { error: 'id_conflict' }) : jsonResponse(201, { out: {}, in: {} }),
     });
     renderAccounts();
     const dialog = await openMoveMoney(user);
@@ -1232,36 +1212,18 @@ describe('Move money', () => {
 
     within(dialog).getByRole('tab', { name: 'Between accounts' }).focus();
     await user.keyboard('{ArrowRight}');
-    expect(within(dialog).getByRole('tab', { name: 'From crypto' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'From crypto' })).toHaveAttribute('aria-selected', 'true');
     expect(within(dialog).getByRole('tab', { name: 'From crypto' })).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{ArrowRight}');
-    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{ArrowLeft}');
-    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{Home}');
-    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute('aria-selected', 'true');
     await user.keyboard('{End}');
-    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute(
-      'aria-selected',
-      'true',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute('aria-selected', 'true');
   });
 
   it('keeps only the selected tab in the tab order', async () => {
@@ -1270,20 +1232,11 @@ describe('Move money', () => {
     renderAccounts();
     const dialog = await openMoveMoney(user);
 
-    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute(
-      'tabindex',
-      '0',
-    );
-    expect(within(dialog).getByRole('tab', { name: 'From crypto' })).toHaveAttribute(
-      'tabindex',
-      '-1',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute('tabindex', '0');
+    expect(within(dialog).getByRole('tab', { name: 'From crypto' })).toHaveAttribute('tabindex', '-1');
     await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
     expect(within(dialog).getByRole('tab', { name: 'To crypto' })).toHaveAttribute('tabindex', '0');
-    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute(
-      'tabindex',
-      '-1',
-    );
+    expect(within(dialog).getByRole('tab', { name: 'Between accounts' })).toHaveAttribute('tabindex', '-1');
   });
 
   it('records money coming from crypto into an account', async () => {
@@ -1342,37 +1295,28 @@ describe('Move money', () => {
     await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription(
-      'USD Enter an amount like 12.50.',
-    );
+    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription('USD Enter an amount like 12.50.');
     expect(requestsTo(fetchMock, URLS.cryptoMove)).toHaveLength(0);
   });
 
   it.each([
-    [
-      '409 account_archived',
-      jsonResponse(409, { error: 'account_archived' }),
-      'This account is archived.',
-    ],
+    ['409 account_archived', jsonResponse(409, { error: 'account_archived' }), 'This account is archived.'],
     ['404 not_found', jsonResponse(404, { error: 'not_found' }), 'That account no longer exists.'],
     ['500', jsonResponse(500, { error: 'internal' }), 'Couldn’t save. Try again.'],
     ['a network failure', new Error('offline'), OFFLINE],
-  ])(
-    'keeps the sheet open and explains a failed crypto move (%s)',
-    async (_name, failure, message) => {
-      const user = userEvent.setup();
-      mockApi({ ...accountsServer().routes, [URLS.cryptoMove]: failure });
-      renderAccounts();
-      const dialog = await openMoveMoney(user);
+  ])('keeps the sheet open and explains a failed crypto move (%s)', async (_name, failure, message) => {
+    const user = userEvent.setup();
+    mockApi({ ...accountsServer().routes, [URLS.cryptoMove]: failure });
+    renderAccounts();
+    const dialog = await openMoveMoney(user);
 
-      await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
-      await user.type(within(dialog).getByLabelText('Amount'), '300');
-      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(within(dialog).getByRole('tab', { name: 'To crypto' }));
+    await user.type(within(dialog).getByLabelText('Amount'), '300');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-      expect(screen.getByRole('dialog', { name: 'Move money' })).toBeInTheDocument();
-    },
-  );
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
+    expect(screen.getByRole('dialog', { name: 'Move money' })).toBeInTheDocument();
+  });
 
   it('shows a server validation message next to the amount of a crypto move', async () => {
     const user = userEvent.setup();
@@ -1391,9 +1335,7 @@ describe('Move money', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
-      expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription(
-        'USD Must be more than zero.',
-      ),
+      expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription('USD Must be more than zero.'),
     );
   });
 
@@ -1423,8 +1365,7 @@ describe('Typing while a save is in flight', () => {
     dialogName: string;
   };
 
-  const moveMoney = (user: User) =>
-    findRow('Kapital USD').then(() => openSheet(user, 'Move money', 'Move money'));
+  const moveMoney = (user: User) => findRow('Kapital USD').then(() => openSheet(user, 'Move money', 'Move money'));
 
   const cases: Case[] = [
     {
@@ -1442,10 +1383,7 @@ describe('Typing while a save is in flight', () => {
     },
     {
       name: 'a set balance',
-      open: (user) =>
-        findRow('Pocket cash').then(() =>
-          openSheet(user, 'Set balance for Pocket cash', 'Set balance'),
-        ),
+      open: (user) => findRow('Pocket cash').then(() => openSheet(user, 'Set balance for Pocket cash', 'Set balance')),
       fill: async (user, dialog) => {
         await user.type(within(dialog).getByLabelText('Real balance'), '1450');
         return within(dialog).getByLabelText('Real balance');
@@ -1528,9 +1466,7 @@ describe('Typing while a save is in flight', () => {
       await user.type(field, '5');
       pending.resolve(jsonResponse(500, { error: 'internal' }));
 
-      expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-        'Couldn’t save. Try again.',
-      );
+      expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t save. Try again.');
       expect(screen.getByRole('dialog', { name: dialogName })).toBeInTheDocument();
       await user.click(within(dialog).getByRole('button', { name: button }));
       await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));

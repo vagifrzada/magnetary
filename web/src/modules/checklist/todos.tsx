@@ -46,13 +46,11 @@ function focusNeighbour(deleteButton: HTMLElement | null) {
   const boxes = [...section.querySelectorAll<HTMLElement>('[role="checkbox"]')];
   const here = boxes.findIndex((box) => row.contains(box));
   const target =
-    boxes[here + 1] ??
-    boxes[here - 1] ??
-    section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
+    boxes[here + 1] ?? boxes[here - 1] ?? section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
   target?.focus();
 }
 
-/** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the question lapses after 3 seconds. */
+/** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the ask lapses after 3 seconds. */
 function DeleteTodo({ item }: { item: DayItemView }) {
   const remove = useDeleteDayItem();
   const toast = useToast();
@@ -149,12 +147,7 @@ export function AddTodo({ date }: { date: string }) {
         className="grid size-6 shrink-0 place-items-center rounded-md border-2 border-dashed border-teal/60 text-teal"
       >
         <svg viewBox="0 0 20 20" className="size-3.5">
-          <path
-            d="M10 4v12M4 10h12"
-            stroke="currentColor"
-            strokeWidth={2.5}
-            strokeLinecap="round"
-          />
+          <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />
         </svg>
       </span>
       <input

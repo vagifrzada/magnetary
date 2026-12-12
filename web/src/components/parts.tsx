@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { RETRY_PILL_CLASS } from './formControls';
 
 type SectionProps = {
   title: string;
@@ -27,14 +28,14 @@ export function Section({ title, aside, busy = false, children }: SectionProps) 
 
 const SKELETON_WIDTHS = ['58%', '40%', '50%', '34%'];
 
-/** Still placeholder rows while a section loads: no spinner, no shimmer. */
+/** Still placeholder rows while a section loads, shaped like check rows and light enough for mist, white and butter. */
 export function SkeletonRows({ count }: { count: number }) {
   return (
     <div aria-hidden="true">
       {SKELETON_WIDTHS.slice(0, count).map((width) => (
         <div key={width} className="flex min-h-12 items-center gap-3 px-2">
-          <span className="size-6 shrink-0 rounded-md bg-ink/8" />
-          <span className="h-3 rounded-full bg-ink/8" style={{ width }} />
+          <span className="size-[22px] shrink-0 rounded-[7px] bg-ink/10" />
+          <span className="h-3 rounded-full bg-ink/10" style={{ width }} />
         </div>
       ))}
     </div>
@@ -52,12 +53,7 @@ export function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-2 py-3">
       <p className="text-base text-ink">{message}</p>
-      <button
-        type="button"
-        onClick={onRetry}
-        disabled={retrying}
-        className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
-      >
+      <button type="button" onClick={onRetry} disabled={retrying} className={RETRY_PILL_CLASS}>
         {retrying ? 'Trying…' : 'Try again'}
       </button>
     </div>

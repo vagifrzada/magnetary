@@ -80,9 +80,7 @@ describe('BillsChecklist', () => {
     const claude = await screen.findByRole('checkbox', { name: 'Claude' });
     expect(claude).toHaveAccessibleDescription('$100.00 Overdue');
     expect(within(claude).getByText('Overdue')).toHaveClass('bg-white', 'text-pomegranate');
-    expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription(
-      '900.00 ₼ Due Dec 15',
-    );
+    expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription('900.00 ₼ Due Dec 15');
   });
 
   it('shows the amount paid and the account it was paid from on a paid bill', async () => {
@@ -106,9 +104,7 @@ describe('BillsChecklist', () => {
     renderBills();
 
     const bills = await findBills();
-    expect(
-      await within(bills).findByText('No bills yet. Add the ones you pay every month.'),
-    ).toBeInTheDocument();
+    expect(await within(bills).findByText('No bills yet. Add the ones you pay every month.')).toBeInTheDocument();
     expect(within(bills).queryByText(/paid$/)).not.toBeInTheDocument();
   });
 
@@ -155,18 +151,13 @@ describe('BillsChecklist', () => {
 
       expect(within(sheet).getByRole('combobox', { name: 'Paid from' })).toHaveValue('acc-usd');
       expect(within(sheet).getByRole('textbox', { name: 'Amount in USD' })).toHaveValue('100.00');
-      expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAttribute(
-        'aria-checked',
-        'false',
-      );
+      expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAttribute('aria-checked', 'false');
     });
 
     it('names each account with its currency unless the name already says it', async () => {
       const user = userEvent.setup();
       const cash = { ...AZN_ACCOUNT, id: 'acc-cash', name: 'Cash', type: 'cash' as const };
-      mockApi(
-        billsRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT, cash]) }),
-      );
+      mockApi(billsRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT, cash]) }));
       renderBills();
 
       const sheet = await openPaySheet(user, 'Claude');
@@ -210,10 +201,7 @@ describe('BillsChecklist', () => {
       renderBills();
       const sheet = await openPaySheet(user, 'Claude');
 
-      await user.selectOptions(
-        within(sheet).getByRole('combobox', { name: 'Paid from' }),
-        'acc-usd',
-      );
+      await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Paid from' }), 'acc-usd');
 
       expect(within(sheet).getByRole('textbox', { name: 'Amount in USD' })).toHaveValue('100.00');
     });
@@ -250,10 +238,7 @@ describe('BillsChecklist', () => {
         { month: MONTH, accountId: 'acc-usd', amount: '100.00' },
       ]);
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-      expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAttribute(
-        'aria-checked',
-        'true',
-      );
+      expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true');
       expect(window.localStorage.getItem('board.lastAccount')).toBe('acc-usd');
       expect(await screen.findByText('2 of 4 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
@@ -375,9 +360,7 @@ describe('BillsChecklist', () => {
     it('sends one payment when Mark paid is tapped twice in the same tick', async () => {
       const user = userEvent.setup();
       const pay = deferred();
-      const fetchMock = mockApi(
-        billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
-      );
+      const fetchMock = mockApi(billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }));
       renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const button = within(sheet).getByRole('button', { name: 'Mark paid' });
@@ -385,9 +368,7 @@ describe('BillsChecklist', () => {
       fireEvent.click(button);
       fireEvent.click(button);
 
-      await waitFor(() =>
-        expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1),
-      );
+      await waitFor(() => expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1));
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(requestsTo(fetchMock, 'POST /api/expenses/bills/bill-claude/pay')).toHaveLength(1);
       pay.resolve(jsonResponse(201, { ...CLAUDE, paid: SPOTIFY.paid }));
@@ -398,9 +379,7 @@ describe('BillsChecklist', () => {
     it('keeps Mark paid from sending twice while a payment is on its way', async () => {
       const user = userEvent.setup();
       const pay = deferred();
-      const fetchMock = mockApi(
-        billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }),
-      );
+      const fetchMock = mockApi(billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': () => pay.promise }));
       renderBills();
       const sheet = await openPaySheet(user, 'Claude');
       const button = within(sheet).getByRole('button', { name: 'Mark paid' });
@@ -431,25 +410,22 @@ describe('BillsChecklist', () => {
       [409, 'already_paid', 'This bill is already marked paid.'],
       [503, 'rates_missing', 'Exchange rates aren’t loaded yet. Enter the amount yourself.'],
       [500, 'internal', 'Couldn’t mark it paid. Try again.'],
-    ])(
-      'keeps the sheet open and explains a %i %s under the button',
-      async (status, code, message) => {
-        const user = userEvent.setup();
-        const fetchMock = mockApi(
-          billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
-        );
-        renderBills();
-        const sheet = await openPaySheet(user, 'Claude');
+    ])('keeps the sheet open and explains a %i %s under the button', async (status, code, message) => {
+      const user = userEvent.setup();
+      const fetchMock = mockApi(
+        billsRoutes({ 'POST /api/expenses/bills/bill-claude/pay': jsonResponse(status, { error: code }) }),
+      );
+      renderBills();
+      const sheet = await openPaySheet(user, 'Claude');
 
-        await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
-        expect(await within(sheet).findByRole('alert')).toHaveTextContent(message);
-        expect(screen.getByRole('dialog', { name: 'Claude' })).toBeInTheDocument();
-        expect(within(sheet).getByRole('button', { name: 'Mark paid' })).toBeEnabled();
-        expect(screen.queryByText('Marked paid')).not.toBeInTheDocument();
-        await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
-      },
-    );
+      expect(await within(sheet).findByRole('alert')).toHaveTextContent(message);
+      expect(screen.getByRole('dialog', { name: 'Claude' })).toBeInTheDocument();
+      expect(within(sheet).getByRole('button', { name: 'Mark paid' })).toBeEnabled();
+      expect(screen.queryByText('Marked paid')).not.toBeInTheDocument();
+      await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
+    });
 
     it('says to add an account first when there are none', async () => {
       const user = userEvent.setup();
@@ -473,9 +449,7 @@ describe('BillsChecklist', () => {
       expect(within(sheet).getByText('Loading your accounts…')).toBeInTheDocument();
       expect(within(sheet).queryByRole('button', { name: 'Mark paid' })).not.toBeInTheDocument();
       accounts.resolve(jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]));
-      expect(await within(sheet).findByRole('textbox', { name: 'Amount in USD' })).toHaveValue(
-        '100.00',
-      );
+      expect(await within(sheet).findByRole('textbox', { name: 'Amount in USD' })).toHaveValue('100.00');
     });
 
     it('offers Try again in the sheet when the accounts fail to load', async () => {
@@ -484,9 +458,7 @@ describe('BillsChecklist', () => {
       mockApi(
         billsRoutes({
           [URLS.accounts]: () =>
-            serverUp
-              ? jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT])
-              : jsonResponse(500, { error: 'internal' }),
+            serverUp ? jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]) : jsonResponse(500, { error: 'internal' }),
         }),
       );
       renderBills();
@@ -496,9 +468,7 @@ describe('BillsChecklist', () => {
       serverUp = true;
       await user.click(within(sheet).getByRole('button', { name: 'Try again' }));
 
-      expect(await within(sheet).findByRole('combobox', { name: 'Paid from' })).toHaveValue(
-        'acc-usd',
-      );
+      expect(await within(sheet).findByRole('combobox', { name: 'Paid from' })).toHaveValue('acc-usd');
     });
   });
 
@@ -522,22 +492,15 @@ describe('BillsChecklist', () => {
 
       expect(spotify).toHaveAttribute('aria-checked', 'false');
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-      expect(
-        requestsTo(fetchMock, `DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`),
-      ).toHaveLength(1);
+      expect(requestsTo(fetchMock, `DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`)).toHaveLength(1);
       expect(await screen.findByText('0 of 4 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.checklist)).toHaveLength(2));
-      expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute(
-        'aria-checked',
-        'false',
-      );
+      expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute('aria-checked', 'false');
     });
 
     it('reloads Home, accounts, transactions, spending, net worth and the checklist after unpaying', async () => {
       const user = userEvent.setup();
-      mockApi(
-        billsRoutes({ [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }),
-      );
+      mockApi(billsRoutes({ [`DELETE /api/expenses/bills/bill-spotify/pay?month=${MONTH}`]: jsonResponse(204) }));
       const { client } = renderBills();
       const invalidate = vi.spyOn(client, 'invalidateQueries');
 
@@ -566,10 +529,7 @@ describe('BillsChecklist', () => {
 
       expect(await screen.findByText('Couldn’t undo the payment. Try again.')).toBeInTheDocument();
       await waitFor(() =>
-        expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute(
-          'aria-checked',
-          'true',
-        ),
+        expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute('aria-checked', 'true'),
       );
     });
   });

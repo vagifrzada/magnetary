@@ -105,9 +105,7 @@ describe('SpendingPage: by category', () => {
       'Eating out$70.007%',
     ]);
     expect(within(section).getByText('$1,000.00')).toBeInTheDocument();
-    expect(within(section).getByRole('combobox', { name: 'Month' })).toHaveDisplayValue(
-      'December 2026',
-    );
+    expect(within(section).getByRole('combobox', { name: 'Month' })).toHaveDisplayValue('December 2026');
   });
 
   it('draws plain bars, not progress bars', async () => {
@@ -134,11 +132,7 @@ describe('SpendingPage: by category', () => {
 
     await user.selectOptions(picker, 'November 2026');
 
-    expect(breakdownRows(section)).toEqual([
-      'Rent$400.0053%',
-      'Groceries$300.0040%',
-      'Eating out$50.007%',
-    ]);
+    expect(breakdownRows(section)).toEqual(['Rent$400.0053%', 'Groceries$300.0040%', 'Eating out$50.007%']);
     expect(within(section).getByText('$750.00')).toBeInTheDocument();
   });
 
@@ -193,14 +187,8 @@ describe('SpendingPage: by category', () => {
     await user.click(screen.getByRole('button', { name: 'AZN' }));
 
     await waitFor(() => expect(breakdownRows(section)[0]).toBe('Rent400.00 ₼40%'));
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/expenses/spending?currency=AZN&months=12',
-      expect.anything(),
-    );
-    expect(fetchMock).toHaveBeenCalledWith(
-      '/api/money/networth?currency=AZN&days=365',
-      expect.anything(),
-    );
+    expect(fetchMock).toHaveBeenCalledWith('/api/expenses/spending?currency=AZN&months=12', expect.anything());
+    expect(fetchMock).toHaveBeenCalledWith('/api/money/networth?currency=AZN&days=365', expect.anything());
   });
 
   it('keeps the month chosen when the currency changes', async () => {
@@ -208,17 +196,12 @@ describe('SpendingPage: by category', () => {
     mockApi(routes());
     renderSpending();
     const section = await findCategories();
-    await user.selectOptions(
-      await within(section).findByRole('combobox', { name: 'Month' }),
-      'November 2026',
-    );
+    await user.selectOptions(await within(section).findByRole('combobox', { name: 'Month' }), 'November 2026');
 
     await user.click(screen.getByRole('button', { name: 'AZN' }));
 
     await waitFor(() => expect(breakdownRows(section)[0]).toBe('Rent400.00 ₼53%'));
-    expect(within(section).getByRole('combobox', { name: 'Month' })).toHaveDisplayValue(
-      'November 2026',
-    );
+    expect(within(section).getByRole('combobox', { name: 'Month' })).toHaveDisplayValue('November 2026');
   });
 });
 
@@ -236,9 +219,7 @@ describe('SpendingPage: months', () => {
     const chart = within(section).getByRole('img', {
       name: 'Spending by month, last 6 months, stacked by category',
     });
-    expect(chart.querySelector('title')).toHaveTextContent(
-      'Spending by month, last 6 months, stacked by category',
-    );
+    expect(chart.querySelector('title')).toHaveTextContent('Spending by month, last 6 months, stacked by category');
     const table = within(section).getByRole('table', { name: 'Spending by month and category' });
     // A table ignores overflow clipping, so the hidden class goes on a wrapper that can clip it.
     expect(table.parentElement).toHaveClass('sr-only');
@@ -418,9 +399,7 @@ describe('SpendingPage: net worth', () => {
       name: 'Net worth, last 365 days, from $10,000.00 on Oct 1, 2026 to $12,430.00 on Dec 1, 2026',
     });
     expect(chart.querySelector('title')).toBeInTheDocument();
-    expect(chart.querySelector('path[data-line]')?.getAttribute('d')).toMatch(
-      /^M\d+,\d+( L\d+,\d+)+$/,
-    );
+    expect(chart.querySelector('path[data-line]')?.getAttribute('d')).toMatch(/^M\d+,\d+( L\d+,\d+)+$/);
     const table = within(section).getByRole('table', { name: 'Net worth by day' });
     // A table ignores overflow clipping, so the hidden class goes on a wrapper that can clip it.
     expect(table.parentElement).toHaveClass('sr-only');
@@ -486,9 +465,7 @@ describe('SpendingPage: net worth', () => {
     renderSpending();
 
     const section = await findNetWorth();
-    expect(
-      await within(section).findByText('Net worth history starts after the first full day.'),
-    ).toBeInTheDocument();
+    expect(await within(section).findByText('Net worth history starts after the first full day.')).toBeInTheDocument();
     expect(within(section).queryByRole('img')).not.toBeInTheDocument();
     expect(within(section).queryByRole('table')).not.toBeInTheDocument();
   });
@@ -519,10 +496,7 @@ describe('SpendingPage: loading and errors', () => {
 
     const section = await screen.findByRole('region', { name: 'By category' });
     expect(section).toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('region', { name: 'Month by month' })).toHaveAttribute(
-      'aria-busy',
-      'true',
-    );
+    expect(screen.getByRole('region', { name: 'Month by month' })).toHaveAttribute('aria-busy', 'true');
     expect(within(section).queryByRole('combobox')).not.toBeInTheDocument();
 
     resolve(jsonResponse(200, spendingView()));
@@ -554,9 +528,7 @@ describe('SpendingPage: loading and errors', () => {
     );
     renderSpending();
 
-    expect(
-      await screen.findAllByText('Exchange rates aren’t loaded yet. Try again in a minute.'),
-    ).toHaveLength(2);
+    expect(await screen.findAllByText('Exchange rates aren’t loaded yet. Try again in a minute.')).toHaveLength(2);
     expect(screen.getAllByRole('button', { name: 'Try again' })).toHaveLength(2);
   });
 
@@ -566,17 +538,13 @@ describe('SpendingPage: loading and errors', () => {
     renderSpending();
 
     const section = await screen.findByRole('region', { name: 'Net worth' });
-    expect(
-      await within(section).findByText('Couldn’t load net worth history.'),
-    ).toBeInTheDocument();
+    expect(await within(section).findByText('Couldn’t load net worth history.')).toBeInTheDocument();
     expect(await screen.findByRole('combobox', { name: 'Month' })).toBeInTheDocument();
     const second = mockApi(routes());
     await user.click(within(section).getByRole('button', { name: 'Try again' }));
 
     expect(await within(section).findByRole('img')).toBeInTheDocument();
-    expect(second.mock.calls.map(([url]) => String(url))).toEqual([
-      '/api/money/networth?currency=USD&days=365',
-    ]);
+    expect(second.mock.calls.map(([url]) => String(url))).toEqual(['/api/money/networth?currency=USD&days=365']);
   });
 
   it('reports a network failure like any other load failure', async () => {

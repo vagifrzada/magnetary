@@ -48,11 +48,7 @@ export function formatMonthYear(month: string): string {
 }
 
 /** '420.00 / 500.00 ₼' or '$50.00 / $200.00': the ₼ sign trails, so it is written once, after the limit. */
-export function formatSpentOfLimit(
-  spentMinor: number,
-  limitMinor: number,
-  currency: DisplayCurrency,
-): string {
+export function formatSpentOfLimit(spentMinor: number, limitMinor: number, currency: DisplayCurrency): string {
   const spent = formatMoney(spentMinor, currency);
   return `${currency === 'AZN' ? spent.replace(/ ₼$/, '') : spent} / ${formatMoney(limitMinor, currency)}`;
 }

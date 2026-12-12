@@ -2,7 +2,9 @@ import {
   CHECKLIST_TILES,
   CRYPTO_TILES,
   EXPENSES_TILES,
+  lastDayOfMonth,
   MONEY_TILES,
+  monthsBack,
   TILE_IDS,
   type DisplayCurrency,
   type HomeView,
@@ -40,7 +42,12 @@ export function mockApi(routes: Record<string, Route>) {
   return fetchMock;
 }
 
-/** What each tile sends on a fresh install: no money, no wallets, no bills, no limits, an empty day. A tile missing here fails `tsc`. */
+const zeros = (count: number) => Array.from({ length: count }, () => 0);
+
+/**
+ * What each tile sends on a fresh install: no money, no wallets, no bills, no limits, an empty day, and a spending
+ * pace with one zero for each day so far this month and each day of the month before. A tile missing here fails `tsc`.
+ */
 const emptyTileData = (date: string) =>
   ({
     [MONEY_TILES.netWorth]: {
@@ -56,7 +63,13 @@ const emptyTileData = (date: string) =>
     [CHECKLIST_TILES.today]: { date, items: [] },
     [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
     [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, dueMinor: 0, next: null },
-    [EXPENSES_TILES.pace]: { month: date.slice(0, 7), spentMinor: 0, projectedMinor: 0, thisMonth: [], lastMonth: [] },
+    [EXPENSES_TILES.pace]: {
+      month: date.slice(0, 7),
+      spentMinor: 0,
+      projectedMinor: 0,
+      thisMonth: zeros(Number(date.slice(8))),
+      lastMonth: zeros(lastDayOfMonth(monthsBack(date.slice(0, 7), 2)[0]!)),
+    },
     [EXPENSES_TILES.spent]: {
       month: date.slice(0, 7),
       totalMinor: 0,

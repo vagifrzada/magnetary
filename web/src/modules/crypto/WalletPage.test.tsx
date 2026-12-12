@@ -391,6 +391,14 @@ describe('WalletPage', () => {
     expect(router.state.location.pathname).toBe('/accounts');
   });
 
+  it('presses the way back in the pressed colour of the page, not a teal wash', async () => {
+    setup();
+
+    const back = await screen.findByRole('link', { name: 'Accounts' });
+    expect(back).toHaveClass('active:bg-track');
+    expect(back).not.toHaveClass('active:bg-teal/10');
+  });
+
   it('never shows another wallet in place of the one that is loading', async () => {
     const pending = deferred();
     const server = walletsServer([SOL_WALLET, ETH_WALLET]);

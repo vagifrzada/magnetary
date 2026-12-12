@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { BottomSheet } from './BottomSheet';
 import { CheckRow } from './CheckRow';
 import { LimitBar } from './LimitBar';
+import { LoadError } from './parts';
 import { PeriodSwitcher } from './PeriodSwitcher';
 import { RollingNumber } from './RollingNumber';
 import { ToastProvider, useToast } from './Toast';
@@ -44,8 +45,7 @@ function setReducedMotion(value: boolean) {
 beforeAll(() => {
   Object.defineProperty(window, 'matchMedia', {
     configurable: true,
-    value: (media: string) =>
-      fakeMediaQuery(media, () => media.includes('reduced-motion') && reduceMotion),
+    value: (media: string) => fakeMediaQuery(media, () => media.includes('reduced-motion') && reduceMotion),
   });
 });
 
@@ -102,9 +102,7 @@ describe('RollingNumber', () => {
     render(<RollingNumber minor={1243000} currency="USD" />);
 
     const amount = screen.getByLabelText('$12,430.00');
-    const spoken = [...amount.children].filter(
-      (child) => child.getAttribute('aria-hidden') !== 'true',
-    );
+    const spoken = [...amount.children].filter((child) => child.getAttribute('aria-hidden') !== 'true');
     expect(spoken.map((child) => child.textContent)).toEqual(['$12,430.00']);
   });
 
@@ -130,6 +128,23 @@ describe('RollingNumber', () => {
   });
 });
 
+describe('LoadError', () => {
+  it('offers Try again as a teal pill that is 44 px tall, and says so while it retries', () => {
+    const { rerender } = render(<LoadError message="Couldn’t load this." onRetry={() => {}} retrying={false} />);
+
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveClass(
+      'min-h-11',
+      'rounded-full',
+      'bg-teal',
+      'text-white',
+    );
+    expect(screen.getByRole('button', { name: 'Try again' })).not.toHaveClass('border');
+
+    rerender(<LoadError message="Couldn’t load this." onRetry={() => {}} retrying />);
+    expect(screen.getByRole('button', { name: 'Trying…' })).toBeDisabled();
+  });
+});
+
 describe('LimitBar', () => {
   function bar() {
     return screen.getByRole('progressbar', { name: 'Groceries' });
@@ -146,6 +161,16 @@ describe('LimitBar', () => {
     expect(bar()).toHaveAttribute('aria-valuemax', '100');
     expect(bar()).toHaveAttribute('aria-valuenow', '20');
     expect(bar()).toHaveAttribute('data-state', 'ok');
+  });
+
+  it('is made of spans only, so it can sit inside a button', () => {
+    render(<LimitBar spentMinor={10000} limitMinor={50000} label="Groceries" />);
+
+    expect(bar().tagName).toBe('SPAN');
+    expect(bar().querySelectorAll('div')).toHaveLength(0);
+    expect(fill().tagName).toBe('SPAN');
+    expect(bar()).toHaveClass('block');
+    expect(fill()).toHaveClass('block');
   });
 
   it('turns to the warning state at 84%', () => {
@@ -243,13 +268,10 @@ function contrastOf(foreground: string, alpha: number, background: string, again
     const unit = value / 255;
     return unit <= 0.03928 ? unit / 12.92 : ((unit + 0.055) / 1.055) ** 2.4;
   };
-  const luminance = (rgb: number[]) =>
-    0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
+  const luminance = (rgb: number[]) => 0.2126 * linear(rgb[0]) + 0.7152 * linear(rgb[1]) + 0.0722 * linear(rgb[2]);
   const behind = channels(background);
   const blended = channels(foreground).map((value, at) => value * alpha + behind[at] * (1 - alpha));
-  const [lighter, darker] = [luminance(blended), luminance(channels(against))].sort(
-    (a, b) => b - a,
-  );
+  const [lighter, darker] = [luminance(blended), luminance(channels(against))].sort((a, b) => b - a);
   return (lighter + 0.05) / (darker + 0.05);
 }
 
@@ -304,15 +326,7 @@ describe('CheckRow', () => {
   });
 
   it('shows the tag and meta and describes the row with them', () => {
-    render(
-      <CheckRow
-        checked={false}
-        onToggle={() => {}}
-        label="Internet"
-        tag="from Dec 7"
-        meta="$25.00"
-      />,
-    );
+    render(<CheckRow checked={false} onToggle={() => {}} label="Internet" tag="from Dec 7" meta="$25.00" />);
 
     const row = screen.getByRole('checkbox', { name: 'Internet' });
     expect(screen.getByText('from Dec 7')).toBeInTheDocument();
@@ -664,8 +678,6 @@ describe('Toast', () => {
   it('throws when used outside ToastProvider', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
-    expect(() => renderHook(() => useToast())).toThrow(
-      'useToast must be used inside ToastProvider',
-    );
+    expect(() => renderHook(() => useToast())).toThrow('useToast must be used inside ToastProvider');
   });
 });

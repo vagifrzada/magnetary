@@ -15,7 +15,7 @@ import { SECRET_ERROR, useWalletLabel } from './labelGuard';
 import { TokenList } from './TokenList';
 
 const LINK_CLASS =
-  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
+  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track disabled:opacity-60';
 
 /** A pill on the ink hero tile: white text on a lighter ink. */
 const HERO_PILL =
@@ -98,7 +98,7 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
             Rename
           </button>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-white/75">
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-white/75">
           <span>{FAMILY_NAMES[wallet.family]}</span>
           <span className="num">{shortAddress(wallet.address)}</span>
           <button type="button" onClick={() => void copyAddress()} className={HERO_PILL}>
@@ -154,7 +154,9 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate text-base font-semibold text-ink">{CHAIN_NAMES[chain.chain]}</p>
-          <p className={`text-xs font-semibold break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/72'}`}>
+          <p
+            className={`text-xs font-semibold break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/72'}`}
+          >
             {chainStatusLine(chain, Date.now())}
           </p>
         </div>
@@ -175,7 +177,7 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
 /** How long the second tap has to come after the first. */
 const CONFIRM_MS = 3000;
 
-/** Archiving takes two taps, as deleting does: the first asks, the second archives. An archived wallet can be unarchived at once. */
+/** Archiving takes two taps, as deleting does: the first asks, the second archives. Unarchiving takes one. */
 function ArchiveAction({ wallet }: { wallet: WalletView }) {
   const toast = useToast();
   const navigate = useNavigate();

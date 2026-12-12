@@ -1,11 +1,5 @@
 import type { Currency } from '@board/shared';
-import {
-  useId,
-  type ComponentProps,
-  type ReactNode,
-  type Ref,
-  type SelectHTMLAttributes,
-} from 'react';
+import { useId, type ComponentProps, type ReactNode, type Ref, type SelectHTMLAttributes } from 'react';
 
 // The fields and buttons the sheets share. Every field has a visible label, an optional hint on the
 // right of it (a currency code, say) and an error under it; both are read out with the field.
@@ -80,15 +74,7 @@ type AmountInputProps = ControlProps & {
 };
 
 /** A money field: decimal keypad on a phone, the currency code at its end. */
-export function AmountInput({
-  value,
-  onChange,
-  onBlur,
-  currency,
-  disabled,
-  inputRef,
-  ...control
-}: AmountInputProps) {
+export function AmountInput({ value, onChange, onBlur, currency, disabled, inputRef, ...control }: AmountInputProps) {
   return (
     <div className="relative">
       <TextInput
@@ -269,6 +255,10 @@ export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-white text-ink ring-1 
 /** A small pill that sits on a white tile (Set balance, Refresh, Hide): mist on white, 44 px tall. */
 export const TILE_PILL_CLASS =
   'inline-flex min-h-11 items-center rounded-full bg-mist px-4 text-sm font-semibold text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track disabled:opacity-60';
+
+/** A small main action beside an error message (Try again): teal on mist, white or butter, 44 px tall. */
+export const RETRY_PILL_CLASS =
+  'inline-flex min-h-11 items-center rounded-full bg-teal px-5 text-sm font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/90 disabled:opacity-60';
 
 type PrimaryButtonProps = {
   pending: boolean;

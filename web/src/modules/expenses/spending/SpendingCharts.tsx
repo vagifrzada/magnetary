@@ -1,14 +1,7 @@
 import { formatMoney } from '@board/shared';
 import { useId } from 'react';
 import { formatMonthYear } from '../../../lib/format';
-import {
-  CATEGORY_COLORS,
-  foldCategories,
-  formatFullDate,
-  formatShortMonth,
-  linePath,
-  stackColumns,
-} from './charts';
+import { CATEGORY_COLORS, foldCategories, formatFullDate, formatShortMonth, linePath, stackColumns } from './charts';
 import type { NetworthData } from '../../money/public';
 import type { SpendingData } from './hooks';
 
@@ -118,13 +111,7 @@ export function StackedColumns({ data, shown }: StackedColumnsProps) {
           {categories.map((category) => (
             <li key={category.slot} className="flex items-center gap-1.5 text-sm text-ink">
               <svg viewBox="0 0 12 12" aria-hidden="true" className="size-3">
-                <rect
-                  data-swatch=""
-                  width={12}
-                  height={12}
-                  rx={3}
-                  fill={CATEGORY_COLORS[category.slot]}
-                />
+                <rect data-swatch="" width={12} height={12} rx={3} fill={CATEGORY_COLORS[category.slot]} />
               </svg>
               {category.name}
             </li>
@@ -172,11 +159,7 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
   const { points, currency } = data;
 
   if (points.length < 2) {
-    return (
-      <p className="text-sm text-white/75">
-        Net worth history starts after the first full day.
-      </p>
-    );
+    return <p className="text-sm text-white/75">Net worth history starts after the first full day.</p>;
   }
 
   const first = points[0];
@@ -240,12 +223,7 @@ export function NetWorthLine({ data }: NetWorthLineProps) {
           <text x={0} y={top + plotHeight + 28} className="fill-white/75 text-[11px]">
             {formatFullDate(first.date)}
           </text>
-          <text
-            x={WIDTH}
-            y={top + plotHeight + 28}
-            textAnchor="end"
-            className="fill-white/75 text-[11px]"
-          >
+          <text x={WIDTH} y={top + plotHeight + 28} textAnchor="end" className="fill-white/75 text-[11px]">
             {formatFullDate(last.date)}
           </text>
         </svg>

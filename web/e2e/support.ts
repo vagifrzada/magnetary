@@ -63,13 +63,13 @@ export async function settled(page: Page): Promise<void> {
     .toBe(true);
 }
 
-/** Saves a screenshot of the settled page as `e2e/screenshots/<project>/<step>.png`. */
+/** Saves a screenshot of the settled page, with no toast over it, as `e2e/screenshots/<project>/<step>.png`. */
 export function screenshots(page: Page, testInfo: TestInfo) {
   return async (step: string, options: { fullPage?: boolean } = {}) => {
+    // The toast's live region is always there once logged in; a toast is text in it.
+    await expect(page.getByRole('status').filter({ hasText: /\S/ })).toHaveCount(0);
     await settled(page);
-    const path = fileURLToPath(
-      new URL(`./screenshots/${testInfo.project.name}/${step}.png`, import.meta.url),
-    );
+    const path = fileURLToPath(new URL(`./screenshots/${testInfo.project.name}/${step}.png`, import.meta.url));
     await page.screenshot({ path, ...options });
   };
 }
@@ -103,8 +103,7 @@ export async function expectPhoneLayout(page: Page): Promise<void> {
       if (target === null || !shown(target)) continue;
       const box = target.getBoundingClientRect();
       if (box.width === 0 || box.height === 0) continue;
-      if (box.right > width + 0.5 || box.left < -0.5)
-        found.push(`${describe(target)} runs off the screen`);
+      if (box.right > width + 0.5 || box.left < -0.5) found.push(`${describe(target)} runs off the screen`);
       if (box.width < 44 || box.height < 44) {
         found.push(`${describe(target)} is ${Math.round(box.width)}x${Math.round(box.height)}`);
       }
@@ -122,9 +121,7 @@ export async function expectFocusInClear(field: Locator): Promise<void> {
     const floating = [
       document.querySelector('header'),
       document.querySelector('nav[aria-label="Main"]'),
-      [...document.querySelectorAll('button')].find((button) =>
-        button.textContent?.includes('Add expense'),
-      ),
+      [...document.querySelectorAll('button')].find((button) => button.textContent?.includes('Add expense')),
     ];
     return floating.some((other) => {
       const over = other?.getBoundingClientRect();
@@ -137,10 +134,7 @@ export async function expectFocusInClear(field: Locator): Promise<void> {
       );
     });
   });
-  expect(
-    covered,
-    'the focused field sits under the top bar, the Add expense button or the nav',
-  ).toBe(false);
+  expect(covered, 'the focused field sits under the top bar, the Add expense button or the nav').toBe(false);
 }
 
 /** Scrolls to the very end of the page and checks that its last row stays above the Add expense button. */
@@ -183,10 +177,7 @@ export async function expectFocusRings(page: Page, maxTabs = 40): Promise<void> 
       return {
         key: `${label}@${Math.round(box.top + window.scrollY)}`,
         label,
-        visible:
-          ring(element) ||
-          ring(element.parentElement?.closest('form')) ||
-          ring(element.nextElementSibling),
+        visible: ring(element) || ring(element.parentElement?.closest('form')) || ring(element.nextElementSibling),
       };
     });
     if (result === null) break;

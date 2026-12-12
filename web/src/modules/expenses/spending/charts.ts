@@ -29,10 +29,7 @@ export function linePath(points: Point[], width: number, height: number): string
  * segments from the bottom. A segment's `y` is its top edge.
  */
 export function stackColumns(totals: number[][], height: number): { y: number; h: number }[][] {
-  const tallest = Math.max(
-    0,
-    ...totals.map((column) => column.reduce((sum, value) => sum + value, 0)),
-  );
+  const tallest = Math.max(0, ...totals.map((column) => column.reduce((sum, value) => sum + value, 0)));
   return totals.map((column) => {
     let stacked = 0;
     return column.map((value) => {
@@ -50,10 +47,7 @@ export type ChartCategory = { name: string; totals: number[]; slot: number };
  * With more categories than `slots`, the smallest ones are summed into "Other", which takes the last slot.
  * The ranking uses every month returned, so a category keeps its colour whichever months are shown.
  */
-export function foldCategories(
-  categories: SpendingView['categories'],
-  slots: number,
-): ChartCategory[] {
+export function foldCategories(categories: SpendingView['categories'], slots: number): ChartCategory[] {
   const sum = (values: number[]) => values.reduce((total, value) => total + value, 0);
   const ranked = [...categories].sort((a, b) => sum(b.totals) - sum(a.totals));
   if (ranked.length <= slots) {
@@ -74,15 +68,7 @@ export function foldCategories(
  * The chart tones of the palette, in the order categories are ranked: teal, then the deep blush, lilac, butter and
  * mint, slate, and ink for the last slot, which is "Other" when the categories overflow.
  */
-export const CATEGORY_COLORS = [
-  '#0e3b43',
-  '#e8728a',
-  '#8b7be8',
-  '#e5b92e',
-  '#4fb08c',
-  '#9aa3b2',
-  '#18202b',
-] as const;
+export const CATEGORY_COLORS = ['#0e3b43', '#e8728a', '#8b7be8', '#e5b92e', '#4fb08c', '#9aa3b2', '#18202b'] as const;
 
 const shortMonthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const dateFormatter = new Intl.DateTimeFormat('en-US', {

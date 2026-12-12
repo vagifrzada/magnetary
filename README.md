@@ -1,17 +1,25 @@
 # Board
 
 A private board for money and days, made for a phone. It answers four questions: how much do I have,
-where does it go, how much can I still spend this month, and what am I doing today.
+where does it go, how much can I still spend this month, and what am I doing today. It has four places in the
+bottom bar:
 
-- Bank and cash accounts kept by hand, with Set balance when the real balance drifts.
-- Expenses and income, each paid from an account, and transfers between accounts.
-- Every amount in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
-- Category limits in USD or AZN, the month's bills as a checklist, and what is left to spend.
-- A to-do list and a note for each day; unfinished to-dos carry over.
-- Spending by category, month by month, and net worth over time.
+- **Home**: one screen of tiles. A greeting, today's to-dos (tick them right there) and note, net worth with its
+  change this month, the crypto wallets, the monthly bills that are still due, how fast the month's spending is
+  going, and what is spent against each category limit.
+- **Expenses**: the month's bills as a checklist (Mark paid records the expense), the bills themselves, and an
+  Analytics tab with spending by category and month by month.
+- **Checklist**: a to-do list and a note for each day; unfinished to-dos carry over.
+- **More**: Accounts (bank and cash kept by hand, with Set balance when the real balance drifts, Move money between
+  accounts, and public crypto wallets), Transactions (expenses, income and transfers, each paid from an account) and
+  Settings (categories and their limits).
+
+Every amount is in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 
 It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/`
-(Express 5 API on PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion).
+(Express 5 API on PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion). Each feature is a module (money, checklist, expenses, crypto, goals,
+home) with its own folder in all three, and a new module is added to the registry in `server/src/modules/index.ts` and
+`web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
 
 ## Run it locally
 
@@ -29,7 +37,7 @@ Put the printed hash into `.env` in single quotes, so its `$` signs stay as they
 
 ```sh
 npm run db:migrate -w server
-npm run seed -w server         # the default categories and monthly bills
+npm run seed -w server         # the default categories and monthly bills (every module's seed)
 npm run dev                    # API on :4000, web on :5173
 ```
 
@@ -50,7 +58,7 @@ file.
 | `APP_TZ` | The time zone that decides what "today" is. Default `Asia/Baku`. |
 | `PORT` | The API port. Default `4000`. |
 | `COOKIE_SECURE` | `true` behind HTTPS, `false` on localhost. |
-| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15), the net worth snapshot (23:55), the wallet sync (every six hours) and the crypto price refresh (hourly). The end-to-end run uses it so it never calls out to the internet on its own. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
+| `BOARD_JOBS` | Set to `off` to skip the scheduled jobs: the daily rates sync from the Central Bank (10:15), the net worth snapshot (23:55), filling today's checklist from its templates (just after midnight) and the new month's bills list (the 1st), the wallet sync (every six hours) and the crypto price refresh (hourly). The end-to-end run uses it so it never calls out to the internet on its own. While the database has no rates at all (a first run that started offline), the sync is retried every 5 minutes until it works. |
 | `HELIUS_API_KEY` | Syncs Solana wallets. Optional: without it Solana wallets show an error and nothing else is affected. |
 | `ALCHEMY_API_KEY` | Syncs Ethereum wallets. Optional, the same way. |
 | `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE`, `LLAMA_URL` | Base URLs of the three services, for tests only. The defaults are the real ones. |
@@ -157,12 +165,14 @@ The reset script empties every table, so it refuses any database whose name does
 example `E2E_DATABASE_URL=postgres://board:board@localhost:5433/board_test_mine npm run e2e`.
 
 The run logs in with a test-only password. It saves a screenshot of every step to
-`web/e2e/screenshots/<project>/`, which git ignores.
+`web/e2e/screenshots/<project>/`, which git ignores. Every screen is also checked for what breaks on a phone: nothing
+wider than the screen and every tap target at least 44 px. `home-long.spec.ts` fills Home with a balance of
+1,234,567.89 ₼ and 60-character wallet and bill names.
 
 ### Design checks
 
 ```sh
-npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA; no saffron text
+npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; marks-only colours are never text
 npx tsx web/scripts/check-font.ts       # the font has the Azerbaijani letters and tabular figures
 ```
 

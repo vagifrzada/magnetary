@@ -105,12 +105,7 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
               Month
             </label>
             {/* The shared select: Safari ignores the height of a select drawn natively. */}
-            <Select
-              compact
-              id={pickerId}
-              value={chosen}
-              onChange={(event) => onMonth(event.target.value)}
-            >
+            <Select compact id={pickerId} value={chosen} onChange={(event) => onMonth(event.target.value)}>
               {[...data.months].reverse().map((value) => (
                 <option key={value} value={value}>
                   {formatMonthYear(value)}
@@ -138,10 +133,7 @@ function ByCategory({ data, month, onMonth }: ByCategoryProps) {
                   </span>
                 </div>
                 <div aria-hidden="true" className="mt-1.5 h-2 rounded-full bg-track">
-                  <div
-                    className="h-full rounded-full bg-teal"
-                    style={{ width: `${(row.amount / largest) * 100}%` }}
-                  />
+                  <div className="h-full rounded-full bg-teal" style={{ width: `${(row.amount / largest) * 100}%` }} />
                 </div>
               </li>
             ))}
@@ -160,11 +152,7 @@ function share(amount: number, total: number): string {
 /** The 6 or 12 months choice, as native radios so the arrow keys work. */
 function MonthsToggle({ shown, onChange }: { shown: 6 | 12; onChange: (shown: 6 | 12) => void }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Months shown"
-      className="inline-flex rounded-full bg-white p-1"
-    >
+    <div role="radiogroup" aria-label="Months shown" className="inline-flex rounded-full bg-white p-1">
       {([6, 12] as const).map((count) => (
         <label key={count} className="relative">
           <input

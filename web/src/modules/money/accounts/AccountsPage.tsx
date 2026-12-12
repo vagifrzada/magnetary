@@ -78,11 +78,7 @@ export function AccountsPage() {
               New account
             </button>
             {active.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setMoveOpen(true)}
-                className={SECONDARY_BUTTON_CLASS}
-              >
+              <button type="button" onClick={() => setMoveOpen(true)} className={SECONDARY_BUTTON_CLASS}>
                 Move money
               </button>
             )}

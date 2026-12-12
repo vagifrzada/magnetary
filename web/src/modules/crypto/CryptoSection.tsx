@@ -94,7 +94,9 @@ function WalletRow({ wallet, currency }: { wallet: WalletView; currency: Display
           currency={currency}
           className="mt-2 block text-[26px] leading-none font-extrabold wrap-anywhere text-ink"
         />
-        <p className={`num mt-1 text-xs font-semibold wrap-anywhere ${roi.negative ? 'text-pomegranate' : 'text-ink/72'}`}>
+        <p
+          className={`num mt-1 text-xs font-semibold wrap-anywhere ${roi.negative ? 'text-pomegranate' : 'text-ink/72'}`}
+        >
           {roi.text}
         </p>
         <p className="mt-1 text-xs font-semibold text-ink/72">{walletStatusLine(wallet.chains, Date.now())}</p>

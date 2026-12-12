@@ -19,7 +19,10 @@ const STATE_NOTE: Record<LimitState, string> = {
   over: ', over the limit',
 };
 
-/** A category limit as a plain bar: the spent part is filled in the state's colour, full once over the limit. */
+/**
+ * A category limit as a plain bar: the spent part is filled in the state's colour, full once over the limit. Made of
+ * spans, so it is valid phrasing content inside a button.
+ */
 export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
   const state = limitState(spentMinor, limitMinor);
   const ratio = limitMinor > 0 ? spentMinor / limitMinor : spentMinor > 0 ? 1 : 0;
@@ -28,7 +31,7 @@ export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
   const valueText = limitMinor <= 0 && state === 'over' ? 'Over the limit' : `${percent}% used${STATE_NOTE[state]}`;
 
   return (
-    <div
+    <span
       role="progressbar"
       aria-label={label}
       aria-valuemin={0}
@@ -36,9 +39,13 @@ export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
       aria-valuenow={Math.round(filled * 100)}
       aria-valuetext={valueText}
       data-state={state}
-      className="h-2.5 overflow-hidden rounded-full bg-ink/14"
+      className="block h-2.5 overflow-hidden rounded-full bg-ink/14"
     >
-      <div data-part="fill" className={`h-full rounded-full ${FILL[state]}`} style={{ width: `${filled * 100}%` }} />
-    </div>
+      <span
+        data-part="fill"
+        className={`block h-full rounded-full ${FILL[state]}`}
+        style={{ width: `${filled * 100}%` }}
+      />
+    </span>
   );
 }

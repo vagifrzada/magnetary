@@ -55,44 +55,30 @@ export function BillsList() {
         ) : (
           <>
             <div className="px-2 py-2">
-              <button
-                type="button"
-                onClick={() => openSheet(null)}
-                className={SECONDARY_BUTTON_CLASS}
-              >
+              <button type="button" onClick={() => openSheet(null)} className={SECONDARY_BUTTON_CLASS}>
                 New bill
               </button>
             </div>
             {sorted.length === 0 ? (
-              <p className="px-2 py-3 text-base text-ink/72">
-                No bills yet. Add the ones you pay every month.
-              </p>
+              <p className="px-2 py-3 text-base text-ink/72">No bills yet. Add the ones you pay every month.</p>
             ) : (
               <ul aria-label="Bills">
                 {sorted.map((bill) => (
-                  <li
-                    key={bill.id}
-                    aria-label={bill.name}
-                    className="border-b border-ink/10 last:border-b-0"
-                  >
+                  <li key={bill.id} aria-label={bill.name} className="border-b border-ink/10 last:border-b-0">
                     <button
                       type="button"
                       aria-label={`Edit ${bill.name}`}
                       onClick={() => openSheet(bill)}
-                      className="flex min-h-14 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
+                      className="flex min-h-14 w-full items-center justify-between gap-4 rounded-[16px] px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
                     >
                       <span className="min-w-0">
-                        <span
-                          className={`block truncate text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}
-                        >
+                        <span className={`block truncate text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}>
                           {bill.name}
                         </span>
                         <span className="block text-sm text-ink/72">{scheduleOf(bill)}</span>
                       </span>
                       <span className="shrink-0 text-right">
-                        <span
-                          className={`num block text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}
-                        >
+                        <span className={`num block text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}>
                           {formatMoney(bill.amountMinor, bill.currency)}
                         </span>
                         {!bill.on && <span className="block text-sm text-ink/72">Off</span>}

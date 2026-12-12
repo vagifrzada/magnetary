@@ -2,17 +2,15 @@ import { EXPENSES_TILES, formatMoney, lastDayOfMonth, sameDayLastMonth, type Pac
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay } from '../../../lib/format';
+import { halfTileFigureSize } from '../../../lib/figureSize';
 import { defineTile, type TileProps } from '../../types';
-
-/** The figure steps down a size past this many characters, so `$12,345.67` still fits the half-width tile. */
-const LONG_FIGURE = 9;
 
 const LINE_WIDTH = 300;
 const LINE_HEIGHT = 48;
 /** Keeps the stroke inside the drawing at the top and the bottom. */
 const LINE_PAD = 3;
 
-/** The points of a running total: day 1 at the left edge, the last day of the longer month at the right, `high` at the top. */
+/** The points of a running total: day 1 at the left edge, the longer month's last day at the right, `high` on top. */
 function linePoints(totals: number[], days: number, high: number): string {
   return totals
     .map((minor, i) => {
@@ -35,9 +33,7 @@ function PaceTileView({ data, currency, today }: TileProps<PaceTile>) {
       <RollingNumber
         minor={data.spentMinor}
         currency={currency}
-        className={`mt-1 block leading-none font-extrabold tracking-[-0.02em] ${
-          formatMoney(data.spentMinor, currency).length <= LONG_FIGURE ? 'text-[26px]' : 'text-[22px]'
-        }`}
+        className={`mt-1 block leading-none font-extrabold tracking-[-0.02em] ${halfTileFigureSize(formatMoney(data.spentMinor, currency))}`}
       />
       <p className="mt-2 text-sm">
         About <span className="num">{formatMoney(data.projectedMinor, currency)}</span> by {lastDay}

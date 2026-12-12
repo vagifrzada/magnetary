@@ -5,17 +5,21 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 "Board": a private, single-user, phone-first web app for money (manual bank/cash accounts, expenses, transfers,
-monthly bills, category limits, net worth in USD or AZN) and days (a to-do list and a note per day). It is an
-npm-workspaces monorepo:
+monthly bills, category limits, crypto wallets, net worth in USD or AZN) and days (a to-do list and a note per day).
+It is an npm-workspaces monorepo:
 
-- `shared/`: zod schemas, API types, money and date helpers. It ships TypeScript source (no build step); the server
-  bundle inlines it (`server/tsup.config.ts`).
-- `server/`: Express 5 API on PostgreSQL 17 through Drizzle.
-- `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router).
+- `shared/`: zod schemas, API types, money, date and period helpers, grouped per module in `shared/src/modules/<id>/`.
+  It ships TypeScript source (no build step); the server bundle inlines it (`server/tsup.config.ts`).
+- `server/`: Express 5 API on PostgreSQL 17 through Drizzle, one folder per module in `server/src/modules/<id>/`.
+- `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
+  `web/src/modules/<id>/`.
 
-The design spec is `docs/superpowers/specs/2026-12-08-budget-tracker-design.md`. Plan 1 (`docs/superpowers/plans/2026-12-08-…`)
-is built. Plan 2, crypto wallets, is `docs/superpowers/plans/2026-12-10-budget-tracker-crypto.md`, with verified provider
-details in `docs/superpowers/research/`. Plan 3 is deployment (Express serving the built web app, Docker, the owner's VPS).
+The app has four places in the bottom nav: Home, Expenses, Checklist and More (Accounts, Transactions, Settings).
+The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
+a plan in `docs/superpowers/plans/`: phase 1 (the module contract, the look, the nav, Home and every page restyled) is
+built. Phases 2 to 4 (checklist templates, stored month lists and analytics, goals) have their server side here; their web
+pages are not built yet. The first spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving
+the built web app, Docker, the owner's VPS) is not started.
 
 ## Commands
 
@@ -30,16 +34,16 @@ npm run e2e                        # Playwright on an iPhone 13: chromium, chrom
 
 npm test -w server -- test/bills.test.ts               # one file
 npm test -w web -- src/modules/checklist -t '<test name>'  # a path and a test name
-npm run e2e -w web -- e2e/days-date.spec.ts --project=webkit
+npm run e2e -w web -- e2e/checklist-date.spec.ts --project=webkit
 
-npm run db:generate -w server      # after editing server/src/db/schema.ts: writes SQL to server/drizzle/
+npm run db:generate -w server      # after editing a module's schema.ts: writes SQL to server/drizzle/
 npm run db:migrate -w server
-npm run seed -w server
+npm run seed -w server             # every module's seed: default categories, bills
 npm run hash-password -w server -- 'password'   # for BOARD_PASSWORD_HASH; single-quote it in .env (it has $ signs)
 npm run revoke-sessions -w server
 npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
-npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; saffron is never text
+npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; marks-only colours are never text
 npx tsx web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
 ```
 
@@ -48,30 +52,69 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `server/test/global-setup.ts` creates and
   migrates. Test files run one at a time because they share one database.
 - **e2e** uses its own database (`E2E_DATABASE_URL`, default `board_test_e2e`), which every spec resets. It runs the API
-  on :4100 with `BOARD_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The crypto
+  on :4100 with `BOARD_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The specs
+  start on Home and walk every page; `web/e2e/home-long.spec.ts` stresses Home with a 1,234,567.89 ₼ balance and
+  60-character wallet and bill names. Each step ends with `expectPhoneLayout` (nothing wider than the screen, every
+  tap target 44 px) and saves a screenshot to `web/e2e/screenshots/<project>/`, which git ignores. The crypto
   providers are a fixture server on :4200 (`server/scripts/crypto-stub.ts`): the API gets dummy keys and
   `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
   shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
-- **Migrations**: Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
+- **Migrations**: a module's tables live in `server/src/modules/<id>/schema.ts`, re-exported from
+  `server/src/db/schema.ts`, which drizzle-kit reads. Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
   `account_type`, so no migration that can run in the same batch as `0002` may use that value.
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
   starts with `board_test` on localhost.
 
 ## Architecture
 
+### Modules
+
+Every feature is a module: money, checklist, expenses, crypto, goals and home. The ids are kebab-case, unique and never
+`auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `shared/` and on the
+web. Each module has a server half and a web half, and neither registry changes when a module is added beyond one line.
+
+| Module | API | What it owns |
+| --- | --- | --- |
+| `money` | `/api/money` | accounts, categories and limits, transactions, transfers, crypto moves, exchange rates, net worth |
+| `checklist` | `/api/checklist` | the to-dos and the note of each day, and checklist templates (`/templates`) |
+| `expenses` | `/api/expenses` | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
+| `crypto` | `/api/crypto` | wallets, their sync and token prices |
+| `goals` | `/api/goals` | goals (server only so far) |
+| `home` | `/api/home` | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer |
+
+Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accounts`, `/api/wallets`, …) answers 404
+`not_found`.
+
 ### Server
 
-- **Dependencies are injected.** `createApp(deps)` (`server/src/app.ts`) takes
-  `AppDeps = { db, clock, passwordHash, secureCookies, fetchImpl, env }`. Only `server/src/index.ts` wires real
-  ones: it runs migrations, seeds and boots every module on every boot, then starts their jobs. The crypto module builds
-  its own sync queue and providers from its env keys. Tests use `testDeps()` from `server/test/helpers.ts`: a fixed
-  clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call, and `testModules()`, the real registry with an inert
-  crypto queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested against fixtures in `server/test/fixtures/`.
-- **Each domain folder** (`accounts`, `transactions`, `categories`, `auth`,
-  `wallets`) exports a `xxxRouter(deps)` factory. `server/src/modules/crypto` holds the wallet routes (under `/api/crypto`), the
-  Helius, Alchemy and DefiLlama clients, the token math (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own module for
-  unit tests: `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (`accounts/service.ts`) is
-  either the db or a transaction handle, so service functions compose inside `db.transaction`.
+- **The server contract** is `server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, onBoot?, jobs?,
+  tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and tile
+  order: money before expenses (the bill seed needs its categories), `home` last (it reads every other module's tiles).
+  `server/src/modules/runtime.ts` checks the registry (`assertModules`: a repeated, reserved or badly spelled id, or a
+  repeated tile id throws) and walks it: `mountModules` puts each router at `/api/<id>` behind the session check,
+  `seedModules` and `bootModules` run the hooks one module at a time, and `server/src/jobs` (`startModuleJobs`)
+  registers the jobs. `server/test/modules.test.ts` enforces the contract.
+- **Dependencies are injected.** `createApp(deps, modules = serverModules)` (`server/src/app.ts`) takes
+  `AppDeps = { db, clock, fetchImpl, env, passwordHash, secureCookies }`; a module gets
+  `ModuleDeps = { db, clock, fetchImpl, env, modules }`. Only `server/src/index.ts` wires real ones: it runs
+  migrations, then `seedModules` and `bootModules` on every boot, then starts the jobs. The crypto module builds its own
+  sync queue and providers from its env keys. Tests use `testDeps()` from `server/test/helpers.ts`: a fixed clock on
+  `TEST_TODAY`, and a `fetchImpl` that throws on any call, and `testModules()`, the real registry with an inert crypto
+  queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested
+  against fixtures in `server/test/fixtures/`.
+- **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
+  and its `public.ts`. `server/src/modules/crypto` has the Helius, Alchemy and DefiLlama clients, the token math
+  (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
+  `modules/expenses/bills/occurrence.ts`, `modules/checklist/dayview.ts`. `DbExecutor` (from `money/public`) is either
+  the db or a transaction handle, so service functions compose inside `db.transaction`.
+- **A module reaches another only through its `public.ts`.** Money's exports are the account, rate, net worth,
+  transaction, bill payment and expense reads; expenses exports `checklistFor`, `monthFor`, `computeLimits` and
+  `spendingPace`; crypto exports `cryptoUsdMinor` and `walletViews`. A module's `schema.ts` may import another's
+  `schema.ts` to declare a foreign key. The one recorded exception is crypto importing money's `accounts` table, because
+  a wallet is an `accounts` row of type `wallet`. `server/test/modules.test.ts` fails on any other import.
+- **Tables and migrations.** A module's tables are in `server/src/modules/<id>/schema.ts`, re-exported from
+  `server/src/db/schema.ts`. Only the owning module touches its tables, except that bill payments are money's
+  `transactions` rows (see below). `npm run db:generate -w server -- --name=<id>_<change>` writes the migration.
 - **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@board/shared`. Express 5 passes
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes
   400 `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
@@ -79,24 +122,41 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Auth.** There is one password, its bcrypt hash in `BOARD_PASSWORD_HASH`. Sessions live in Postgres, keyed by the
   sha256 of the cookie token. Each stores a fingerprint of the password hash, so a new hash ends every older session.
   Everything under `/api` needs a session except `/api/health` and `/api/auth`.
-- **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `syncRates` (`fx/store.ts`) tries
-  valyuta.com first, because cbar.az resets connections from outside Azerbaijan and production runs abroad. If that
-  fails it falls back to CBAR's XML. Nothing is written unless one source is complete. `createRateBook` converts minor
-  units through AZN at the latest rate on or before the row's date, falling back to the earliest rate. With no rate at
-  all it answers 503 `rates_missing`.
-- **Jobs** (each module's `jobs`, started by `server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
-  worth snapshot at 23:55, the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
-  the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
-  queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
-  keys in `.env` that makes live calls.
-- **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
-  unique on `(bill_id, bill_month)`. Unpaying deletes that expense.
+- **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `syncRates`
+  (`server/src/modules/money/fx/store.ts`) tries valyuta.com first, because cbar.az resets connections from outside
+  Azerbaijan and production runs abroad. If that fails it falls back to CBAR's XML. Nothing is written unless one source
+  is complete. `createRateBook` (`fx/ratebook.ts`) converts minor units through AZN at the latest rate on or before the
+  row's date, falling back to the earliest rate. With no rate at all it answers 503 `rates_missing`.
+- **Seeds** are each module's `seed` hook, run on every boot and by `npm run seed -w server`, and they are safe to
+  repeat. Money adds the default categories only on a first install, so renames survive, and always makes sure the
+  system category "Unrecorded" exists, found by kind. Set balance records the difference as a `correction` in that
+  category. Expenses adds the default bills (Claude, Spotify) only while no bill exists.
+- **Boot hooks** (`onBoot`) run on every boot whatever `BOARD_JOBS` says. Crypto's settles the chains a restart left
+  `queued` or `syncing`: an archived wallet's rest as `ok`, and with jobs off an active wallet's become errors.
+- **Jobs** (each module's `jobs`, `{ name, cron, run, atStart? }`, started by `startModuleJobs`) run on node-cron inside
+  the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync
+  at 10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the
+  net worth snapshot at 23:55. Checklist: filling today from the templates at 00:05. Expenses: filling the new month's
+  list on the 1st at 00:05. Crypto: the wallet sync every 6 hours (at start it queues the wallets that did not finish
+  before the last restart) and the token price refresh hourly. `BOARD_JOBS=off` turns all of these off, but adding or
+  refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
+- **Stored period lists.** `server/src/lists/ensure.ts` is the toolkit that decides when a day's or a month's list is
+  stored: a past period reads and stores nothing, the current one stores its missing rows on every read, and a future
+  one is only previewed until something acts on it. Checklist (days, from its templates) and expenses (months, from
+  the bills) both use it.
+- **Bills** are templates. Each month's list is stored in `month_bills`, filled from the switched-on bills. Paying a
+  month's bill inserts an expense through money's `insertTransaction`, linked to that row and unique on it. Unpaying
+  deletes that expense (`deleteMonthBillPayment`).
+- **Home tiles.** A module lists `tiles: [{ id, load(deps, { today, currency }) }]`; `homeRouter` asks every provider
+  at once and answers `HomeView { today, currency, tiles }`, each `TileResult` either `{ ok: true, data }` or
+  `{ ok: false, error }`. A provider that throws `HttpError` gives its code as the error (`rates_missing`), one that
+  takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
+  The tile ids and data types are in `shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`shared/src/modules/index.ts`)
+  lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `expenses-bills`,
+  `expenses-pace`, `expenses-spent`, `crypto-wallets`. Both registries are tested against it.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
-- **Seeding.** `seedDefaults` adds the default categories and bills only on a first install, so renames survive. It
-  always makes sure the system category "Unrecorded" exists, found by kind. Set balance records the difference as a
-  `correction` in that category.
 
 ### Domain invariants (shared by server and web)
 
@@ -114,7 +174,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
-- **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`). On the
+- **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`; day, week, month and year periods are in `shared/src/periods.ts`). On the
   server, "today" is the date in `APP_TZ` and comes from the injected `Clock`, never `new Date()`. The web app
   hard-codes Asia/Baku (`web/src/lib/today.ts`).
 - **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a request
@@ -122,28 +182,64 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 ### Web
 
+- **The web contract** is `web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, tiles? }`. The registry is
+  `webModules` in `web/src/modules/index.ts` (Home, Expenses, Checklist, money, crypto); `ModulesProvider` and
+  `useModules()` (`web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
+  (`web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
+  the More menu, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
+  `HomePage`.
+- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30; at most four,
+  and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10, Transactions 20,
+  Settings 30); a page under a More entry's path marks More as current. Routes are children of the session gate, inside
+  `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any other path shows the
+  not-found page.
+- **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
+  `tiles/` and test fixtures. A module file imports another module only through that module's `public.ts`
+  (`money/public`: `QuickAddSheet`, `useAccounts`, `useCategories`, `useAllCategories`, `useNetworth`; `crypto/public`:
+  `CryptoSection`, `walletLabel`, `useWallets`). `AppShell` and the registry, which sit outside every module, may also
+  use a module's `index`. `modules/contract.test.tsx` enforces both. The display currency is a context
+  (`web/src/lib/currency.tsx`) saved in localStorage.
+- **Home** (`web/src/modules/home/`) asks `GET /api/home` once through `useHome(currency, today)` (key
+  `['home', currency, today]`) and lays out every registered tile in a two-column grid, sorted by `order`. A tile is
+  `defineTile<T>({ id, title, order, size, Component })` with `size` `wide` (two columns), `half` or `tall` (two rows),
+  and its component gets `TileProps<T> = { data, currency, today }` and draws itself inside `TileFrame({ title, to,
+  tone })` (`web/src/components/Tile.tsx`), whose title is the link that opens the tile's page and whose stretched
+  `::after` makes the whole tile tappable. `TILE_IDS` in `shared` lists every tile id and the contract test checks that
+  each has a spec. A tile whose server answer is an error shows `TileError` with Try again and the others carry on; one
+  that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10 (wide, no fill), net worth 20
+  (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60 (half, white), spent this
+  month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half, white). A figure in a half-width tile steps its
+  text size down with its digits (`halfTileFigureSize`, `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
   `invalid_password` sends the user to `/login`.
 - **Queries.** Query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks live in its own
-  `hooks.ts`. After any change that moves money,
-  call `invalidateMoney(client)`, which reloads Home, accounts, transactions, spending and net worth. `useDay` and
+  `hooks.ts`. After any change that moves money, call `invalidateMoney(client)`, which reloads Home, accounts,
+  transactions, spending and net worth; a change that only alters a tile's data invalidates `['home']`. `useDay` and
   `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
-- **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts` and
-  test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,
-  `crypto/public`); `modules/contract.test.tsx` enforces it. The display currency is a context
-  (`web/src/lib/currency.tsx`) saved in localStorage.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
-  on, so tests never wait for animations.
+  on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
+  fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
 
-### Visual design ("Caspian")
+### Visual design ("Playground")
 
-- The palette tokens are in `web/src/styles/theme.css`: `caspian`, `seaglass`, `pomegranate`, `saffron`, `ink`,
-  `surface`. Saffron is never a text colour.
-- Every amount gets the `num` utility for tabular figures. The category limit bars use the `woven` mask, and their
-  knit-in is the only animation that plays on load.
-- Every animation turns off under `prefers-reduced-motion`.
+- **Tokens** are in `web/src/styles/theme.css`, and they are the only colours. Page `mist`, text `ink`, `teal` for money
+  and primary actions, `butter` (checklist), `blush` (bills), `lilac` (goals), `mint` (spending and positive change),
+  white tiles, `pomegranate` for over a limit and negatives. Marks only, never text: `track`, `warn` and the chart tones
+  `butter-deep`, `blush-deep`, `lilac-deep`, `mint-deep`, `slate`. Text on the dark tiles (teal, ink) only: `gain` and
+  `loss`. Secondary text is `text-ink/72`; pomegranate text never sits on blush or lilac. `check-contrast.ts` checks all
+  of it.
+- **Type** is Onest (`@fontsource-variable/onest`, checked by `check-font.ts` for every Azerbaijani letter and tabular
+  figures). Page title 32 px / 800; greeting 30 px; net worth 44 px / 800 (34 px when the amount is long); tile figure
+  26 px / 800; tile label 12 px / 600 at 72 % (75 % white on dark tiles). Every amount gets the `num` utility for tabular
+  figures.
+- **Shapes.** Tiles are `rounded-[26px] p-3.5` on a two-column grid with `gap-2.5`, the net worth tile
+  `rounded-[30px]`. Buttons and pills are `rounded-full`; a segmented control is a pill with the chosen segment `bg-ink
+  text-white`. Sheets slide up from the bottom. No grey drop shadows. Every tap target is at least 44 px.
+- **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out and
+  sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has its
+  own switch; the CSS sets durations to nothing).
 - Copy is sentence case, with no all-caps labels and the typographic apostrophe (’). An action keeps one name through
-  its flow: "Add expense" → "Expense added", "Set balance", "Mark paid".
+  its flow: "Add expense" → "Expense added", "Set balance", "Mark paid". An empty state says what to do next.
 
 ## Conventions
 

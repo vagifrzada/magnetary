@@ -1,6 +1,7 @@
-import { CRYPTO_TILES, type CryptoTile } from '@board/shared';
+import { CRYPTO_TILES, formatMoney, type CryptoTile } from '@board/shared';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
+import { halfTileFigureSize } from '../../../lib/figureSize';
 import { formatSignedPercent } from '../../../lib/format';
 import { defineTile, type TileProps } from '../../types';
 
@@ -30,7 +31,7 @@ function CryptoTileView({ data, currency }: TileProps<CryptoTile>) {
           <RollingNumber
             minor={data.totalMinor}
             currency={currency}
-            className="mt-1 block text-[26px] leading-none font-extrabold tracking-[-0.02em]"
+            className={`mt-1 block leading-none font-extrabold tracking-[-0.02em] ${halfTileFigureSize(formatMoney(data.totalMinor, currency))}`}
           />
           <ul className="mt-3 flex flex-col gap-1.5 text-xs">
             {shown.map((wallet) => (

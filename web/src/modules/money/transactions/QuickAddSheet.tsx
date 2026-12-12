@@ -62,11 +62,7 @@ export function QuickAddSheet({ open, onClose }: QuickAddSheetProps) {
   }
 
   return (
-    <BottomSheet
-      open={open}
-      onClose={onClose}
-      title={kind === 'expense' ? 'Add expense' : 'Add income'}
-    >
+    <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? 'Add expense' : 'Add income'}>
       <QuickAddBody key={opening} kind={kind} onKindChange={setKind} onClose={onClose} />
     </BottomSheet>
   );
@@ -86,11 +82,7 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
     if (failed.isError) {
       return (
         <LoadError
-          message={
-            accounts.data === undefined
-              ? 'Couldn’t load your accounts.'
-              : 'Couldn’t load your categories.'
-          }
+          message={accounts.data === undefined ? 'Couldn’t load your accounts.' : 'Couldn’t load your categories.'}
           onRetry={() => void failed.refetch()}
           retrying={failed.isFetching}
         />
@@ -195,9 +187,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
   const errors = useFormErrors(create, FIELDS, CREATE_ERRORS);
 
   const amountError =
-    (attempted || amountLeft) && parseAmountInput(amount) === null
-      ? AMOUNT_MESSAGE
-      : errors.fieldError('amount');
+    (attempted || amountLeft) && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
   const categoryError = attempted && categoryId === null ? 'Pick a category.' : null;
   const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
   const paidError =
@@ -283,11 +273,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
       noValidate
       className="flex flex-col gap-4"
     >
-      <div
-        role="group"
-        aria-label="Type"
-        className="grid grid-cols-2 rounded-full bg-mist p-0.5"
-      >
+      <div role="group" aria-label="Type" className="grid grid-cols-2 rounded-full bg-mist p-0.5">
         {(['expense', 'income'] as const).map((option) => (
           <button
             key={option}
@@ -325,11 +311,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
 
       <Field label={kind === 'expense' ? 'Paid from' : 'Paid into'}>
         {(a11y) => (
-          <Select
-            {...a11y}
-            value={account.id}
-            onChange={(event) => changeAccount(event.target.value)}
-          >
+          <Select {...a11y} value={account.id} onChange={(event) => changeAccount(event.target.value)}>
             {destinations.map((option) => (
               <option key={option.id} value={option.id}>
                 {option.label}
@@ -366,14 +348,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
         {moreOpen && (
           <div id={moreId} className="mt-3 flex flex-col gap-5">
             <Field label="Date" error={dateError}>
-              {(a11y) => (
-                <TextInput
-                  {...a11y}
-                  type="date"
-                  value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              )}
+              {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
             </Field>
             <Field label="Note" error={errors.fieldError('note')}>
               {(a11y) => (

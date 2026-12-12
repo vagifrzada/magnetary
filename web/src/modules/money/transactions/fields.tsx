@@ -16,14 +16,7 @@ type CategoryChipsProps = {
 };
 
 /** Categories as big tap targets in one radio group, so arrow keys move through them. */
-export function CategoryChips({
-  categories,
-  value,
-  onChange,
-  error,
-  emptyMessage,
-  limit,
-}: CategoryChipsProps) {
+export function CategoryChips({ categories, value, onChange, error, emptyMessage, limit }: CategoryChipsProps) {
   const [expanded, setExpanded] = useState(false);
   const shown = limit === undefined || expanded ? categories : categories.slice(0, limit);
   const labelId = useId();

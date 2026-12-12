@@ -89,7 +89,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
         role="tablist"
         aria-label="Kind of move"
         onKeyDown={onKeyDown}
-        className="flex h-12 gap-1 rounded-full border border-teal/55 bg-white p-1"
+        className="flex gap-1 rounded-full bg-mist p-1"
       >
         {TABS.map((tab, index) => {
           const active = tab.id === selected;
@@ -106,7 +106,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
               aria-controls={active ? panelId : undefined}
               tabIndex={active ? 0 : -1}
               onClick={() => setSelected(tab.id)}
-              className={`-my-1 flex-auto whitespace-nowrap rounded-full border-y-4 border-transparent bg-clip-padding px-1.5 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
+              className={`min-h-11 flex-auto rounded-full px-2 text-[13px] font-semibold whitespace-nowrap outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
                 active ? 'bg-ink text-white' : 'text-ink'
               }`}
             >
@@ -116,9 +116,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
         })}
       </div>
       <div role="tabpanel" id={panelId} aria-labelledby={`${baseId}-${selected}`} className="mt-5">
-        {selected === 'between' && (
-          <TransferTab accounts={accounts} onSaved={onSaved} moveId={moveId} />
-        )}
+        {selected === 'between' && <TransferTab accounts={accounts} onSaved={onSaved} moveId={moveId} />}
         {selected === 'from-crypto' && (
           <CryptoTab direction="from_crypto" accounts={accounts} onSaved={onSaved} moveId={moveId} />
         )}
@@ -134,9 +132,7 @@ type TabProps = { accounts: AccountView[]; onSaved: () => void; moveId: MoveId }
 
 function TransferTab(props: TabProps) {
   if (props.accounts.length < 2) {
-    return (
-      <p className="text-base text-ink">Add a second account to move money between accounts.</p>
-    );
+    return <p className="text-base text-ink">Add a second account to move money between accounts.</p>;
   }
   return <TransferForm {...props} />;
 }
@@ -225,9 +221,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
           if (sameCurrency) errors.changed('amountIn');
         }}
         hint={from.currency}
-        error={
-          errors.fieldError('amountOut') ?? (sameCurrency ? errors.fieldError('amountIn') : null)
-        }
+        error={errors.fieldError('amountOut') ?? (sameCurrency ? errors.fieldError('amountIn') : null)}
         inputMode="decimal"
         numeric
       />
@@ -253,12 +247,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
 
 const CRYPTO_FIELDS = ['accountId', 'amount'];
 
-function CryptoTab({
-  direction,
-  accounts,
-  onSaved,
-  moveId,
-}: TabProps & { direction: CryptoMoveCreate['direction'] }) {
+function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direction: CryptoMoveCreate['direction'] }) {
   const [accountId, setAccountId] = useState(accounts[0]!.id);
   const [typed, setTyped] = useState('');
   const move = useCryptoMove();

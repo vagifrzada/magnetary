@@ -4,9 +4,7 @@ import { expectPhoneLayout, goTo, resetDatabase, screenshots, whenStill } from '
 
 test.beforeAll(() => resetDatabase());
 
-test('a fresh install on a phone: the password and the empty screens', async ({
-  page,
-}, testInfo) => {
+test('a fresh install on a phone: the password and the empty screens', async ({ page }, testInfo) => {
   const shot = screenshots(page, testInfo);
   const password = page.getByLabel('Password');
   const logIn = page.getByRole('button', { name: 'Log in' });
@@ -45,16 +43,12 @@ test('a fresh install on a phone: the password and the empty screens', async ({
     await expectPhoneLayout(page);
     await sheet.getByRole('link', { name: 'Go to Accounts' }).click();
     await expect(sheet).toBeHidden();
-    await expect(
-      page.getByText('No accounts yet. Add your first bank account or cash.'),
-    ).toBeVisible();
+    await expect(page.getByText('No accounts yet. Add your first bank account or cash.')).toBeVisible();
   });
 
   await test.step('transactions and spending start empty', async () => {
     await goTo(page, 'Transactions');
-    await expect(
-      page.getByText('No transactions this month. Add one with the button below.'),
-    ).toBeVisible();
+    await expect(page.getByText('No transactions this month. Add one with the button below.')).toBeVisible();
     await shot('setup-3-transactions-empty');
     await expectPhoneLayout(page);
     await goTo(page, 'Expenses');

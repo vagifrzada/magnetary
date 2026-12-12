@@ -144,9 +144,7 @@ export function TransactionsPage() {
           month={filters.month}
           currentMonth={currentMonth}
           filtered={hasFilters}
-          onClear={() =>
-            setFilters({ accountId: undefined, categoryId: undefined, kind: undefined })
-          }
+          onClear={() => setFilters({ accountId: undefined, categoryId: undefined, kind: undefined })}
         />
       ) : (
         <DayGroups rows={lookups.rows} lookups={lookups} currency={currency} onOpen={open} />
@@ -259,11 +257,7 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-[26px] bg-white p-3.5">
         <p className="text-base text-ink">No transactions match these filters.</p>
-        <button
-          type="button"
-          onClick={onClear}
-          className={TILE_PILL_CLASS}
-        >
+        <button type="button" onClick={onClear} className={TILE_PILL_CLASS}>
           Clear filters
         </button>
       </div>
@@ -271,8 +265,8 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
   }
   return (
     <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">
-      No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add one
-      with the button below.
+      No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add one with the button
+      below.
     </p>
   );
 }
@@ -295,14 +289,7 @@ function DayGroups({ rows, lookups, currency, onOpen }: DayGroupsProps) {
   return (
     <div className="flex flex-col gap-4">
       {days.map(([date, dayRows]) => (
-        <Day
-          key={date}
-          date={date}
-          rows={dayRows}
-          lookups={lookups}
-          currency={currency}
-          onOpen={onOpen}
-        />
+        <Day key={date} date={date} rows={dayRows} lookups={lookups} currency={currency} onOpen={onOpen} />
       ))}
     </div>
   );
@@ -344,9 +331,7 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
       className="flex min-h-16 w-full items-center justify-between gap-4 rounded-[20px] px-2.5 py-2.5 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
     >
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-base font-semibold text-ink">
-          {transactionLabel(row, lookups)}
-        </span>
+        <span className="truncate text-base font-semibold text-ink">{transactionLabel(row, lookups)}</span>
         <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
           <span>{account?.name ?? 'Unknown account'}</span>
           {row.note && <span className="truncate">{row.note}</span>}
@@ -358,14 +343,10 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
         </span>
       </span>
       <span className="num flex shrink-0 flex-col items-end">
-        <span
-          className={`text-base font-bold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}
-        >
+        <span className={`text-base font-bold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}>
           {formatMoney(row.amountMinor, row.currency)}
         </span>
-        {showDisplay && (
-          <span className="text-sm text-ink/72">{formatMoney(row.displayMinor!, currency)}</span>
-        )}
+        {showDisplay && <span className="text-sm text-ink/72">{formatMoney(row.displayMinor!, currency)}</span>}
       </span>
     </button>
   );
