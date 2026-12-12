@@ -34,6 +34,8 @@ test('finds Goals in the nav and walks its periods', async ({ page }, testInfo) 
 const SAVE = 'Şəki səfərinə qənaət';
 const BOOKS = 'Oxu: “Əli və Nino”';
 const RUN = 'Ağrısız qaçış';
+/** A title long enough to wrap over several lines, above a progress line. */
+const LONG = 'Şəkiyəqədərqaçış'.repeat(8).slice(0, 120);
 
 test('adds, edits, updates and ticks goals', async ({ page }, testInfo) => {
   const shot = screenshots(page, testInfo);
@@ -124,21 +126,20 @@ test('a long goal fits on a phone', async ({ page }) => {
   await goTo(page, 'Goals');
   await page.getByRole('button', { name: 'Next week' }).click();
 
-  const title = 'Şəkiyəqədərqaçış'.repeat(8).slice(0, 120);
   await page.getByRole('button', { name: 'Add goal', exact: true }).click();
   const sheet = page.getByRole('dialog', { name: 'Add goal' });
-  await sheet.getByLabel('Title').fill(title);
+  await sheet.getByLabel('Title').fill(LONG);
   await sheet.getByLabel('Target (optional)').fill('999999999.99');
   await sheet.getByLabel('Unit (optional)').fill('kilometrlər');
   await sheet.getByRole('button', { name: 'Add goal' }).click();
   await expect(page.getByText('Goal added')).toBeVisible();
 
-  await expect(page.getByRole('checkbox', { name: title })).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: LONG })).toBeVisible();
   await expectPhoneLayout(page);
   await page.getByRole('button', { name: 'Previous week' }).click();
 });
 
-test('reorders, moves, archives and restores goals', async ({ page }, testInfo) => {
+test('reorders, moves, archives and restores goals', async ({ page, browserName }, testInfo) => {
   const shot = screenshots(page, testInfo);
   await logIn(page);
   await goTo(page, 'Goals');
@@ -167,6 +168,20 @@ test('reorders, moves, archives and restores goals', async ({ page }, testInfo) 
   await page.getByRole('button', { name: 'Next week' }).click();
   await expect(row(SAVE).getByText('From last week')).toBeVisible();
   await expect(row(SAVE).getByText('$1,240.50 of $2,500')).toBeVisible();
+  // Tabbing on from the long goal's progress line shows its Move group on the first line, clear of the progress.
+  const moves = page.getByRole('group', { name: LONG });
+  const progressLine = page.getByRole('button', { name: `Update progress for ${LONG}:` });
+  await progressLine.focus();
+  // Safari, and so WebKit, tabs to buttons only with Option held.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab');
+  await expect(moves.getByRole('button', { name: 'Move down' })).toBeFocused();
+  await expect(moves).toHaveCSS('clip-path', 'none');
+  const group = (await moves.boundingBox())!;
+  const progress = (await progressLine.boundingBox())!;
+  expect(group.y + group.height).toBeLessThanOrEqual(progress.y);
+  const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth;
+  expect(await page.evaluate(fits)).toBe(true);
+  await shot('goals-move-focused');
   await page.getByRole('button', { name: 'Previous week' }).click();
 
   // 4. Archiving the first goal takes it out of the list.
