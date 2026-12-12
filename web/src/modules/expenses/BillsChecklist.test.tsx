@@ -48,7 +48,7 @@ const MONEY_AND_CHECKLIST = [
   ['home'],
   ['accounts'],
   ['transactions'],
-  ['spending'],
+  ['analytics'],
   ['networth'],
   ['checklist', MONTH],
 ];

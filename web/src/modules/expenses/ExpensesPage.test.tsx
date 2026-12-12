@@ -1,4 +1,4 @@
-import { monthsBack, type BillView } from '@board/shared';
+import type { BillView } from '@board/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -12,6 +12,7 @@ import { createQueryClient } from '../../lib/queryClient';
 import { jsonResponse, listServer, mockApi, requestsTo, type Route } from '../../test-utils';
 import { CATEGORIES } from '../money/settings/settingsFixtures';
 import { BILLS, CLAUDE_BILL, URLS as BILL_URLS } from './billFixtures';
+import { analyticsUrl, emptyAnalyticsView } from './analytics/analyticsFixtures';
 import { ExpensesPage } from './ExpensesPage';
 
 beforeEach(() => {
@@ -30,12 +31,7 @@ function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = 
     [URLS.accounts]: jsonResponse(200, []),
     [BILL_URLS.bills]: jsonResponse(200, BILLS),
     [BILL_URLS.categories]: jsonResponse(200, CATEGORIES),
-    'GET /api/expenses/spending?currency=USD&months=12': jsonResponse(200, {
-      months: monthsBack('2026-12', 12),
-      categories: [],
-      totals: Array(12).fill(0),
-    }),
-    'GET /api/money/networth?currency=USD&days=365': jsonResponse(200, []),
+    [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
     ...overrides,
   });
   const client = createQueryClient();
@@ -76,7 +72,7 @@ describe('ExpensesPage', () => {
     expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
     expect(await screen.findByRole('list', { name: 'Bills' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'By category' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Where it went' })).not.toBeInTheDocument();
   });
 
   it('puts the bills list under the checklist, and leaves it out of Analytics', async () => {
@@ -89,7 +85,7 @@ describe('ExpensesPage', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
-    await screen.findByText('No spending this month yet.');
+    await screen.findByText('Nothing spent in December yet.');
     expect(screen.queryByRole('region', { name: 'Bills' })).not.toBeInTheDocument();
   });
 
@@ -168,7 +164,7 @@ describe('ExpensesPage', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows the spending report under Analytics and keeps the tab in ?tab=analytics', async () => {
+  it('shows the analytics under Analytics, with the month switcher, and keeps the tab in ?tab=analytics', async () => {
     const user = userEvent.setup();
     const { router } = renderExpenses();
 
@@ -176,7 +172,8 @@ describe('ExpensesPage', () => {
 
     expect(router.state.location.search).toBe('?tab=analytics');
     expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('No spending this month yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing spent in December yet.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'December bills' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
   });
@@ -185,14 +182,14 @@ describe('ExpensesPage', () => {
     renderExpenses('/expenses?tab=analytics');
 
     expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('No spending this month yet.')).toBeInTheDocument();
+    expect(await screen.findByText('Nothing spent in December yet.')).toBeInTheDocument();
   });
 
   it('goes back to Monthly bills with the browser’s Back', async () => {
     const user = userEvent.setup();
     const { router } = renderExpenses();
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-    await screen.findByText('No spending this month yet.');
+    await screen.findByText('Nothing spent in December yet.');
 
     await act(() => router.navigate(-1));
 
@@ -205,7 +202,7 @@ describe('ExpensesPage', () => {
     const user = userEvent.setup();
     const { router } = renderExpenses('/expenses?tab=analytics');
     const key = router.state.location.key;
-    await screen.findByText('No spending this month yet.');
+    await screen.findByText('Nothing spent in December yet.');
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
@@ -216,13 +213,15 @@ describe('ExpensesPage', () => {
 
   it('keeps the rest of the query string when switching tabs', async () => {
     const user = userEvent.setup();
-    const { router } = renderExpenses('/expenses?month=2026-11');
+    const { router } = renderExpenses('/expenses?month=2026-11', {
+      [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView('2026-11', 'past')),
+    });
     await screen.findByRole('region', { name: 'December bills' });
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
     expect(router.state.location.search).toBe('?month=2026-11&tab=analytics');
-    await screen.findByText('No spending this month yet.');
+    await screen.findByText('Nothing was spent in November.');
 
     await user.click(screen.getByRole('tab', { name: 'Monthly bills' }));
 

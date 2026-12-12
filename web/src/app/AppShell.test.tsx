@@ -1,9 +1,10 @@
-import { monthsBack } from '@board/shared';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { emptyAnalyticsView } from '../modules/expenses/analytics/analyticsFixtures';
 import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
+import { formatMonthName } from '../lib/format';
 import { bakuDate } from '../lib/today';
 import { emptyHomeRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
 import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
@@ -272,24 +273,16 @@ describe('AppShell', () => {
       await waitFor(() => expect(listRequests()).toHaveLength(2));
     });
 
-    it('adds the expense on Expenses → Analytics and reloads spending and net worth behind the sheet', async () => {
+    it('adds the expense on Expenses → Analytics and reloads the analytics behind the sheet', async () => {
       const user = userEvent.setup();
       const month = bakuDate().slice(0, 7);
-      const spendingUrl = '/api/expenses/spending?currency=USD&months=12';
-      const networthUrl = '/api/money/networth?currency=USD&days=365';
+      const analytics = `/api/expenses/analytics?month=${month}&currency=USD`;
       const fetchMock = renderAppWithAccount('/expenses?tab=analytics', {
-        [`GET ${spendingUrl}`]: () =>
-          jsonResponse(200, {
-            months: monthsBack(month, 12),
-            categories: [],
-            totals: Array(12).fill(0),
-          }),
-        [`GET ${networthUrl}`]: () => jsonResponse(200, []),
+        [`GET ${analytics}`]: () => jsonResponse(200, emptyAnalyticsView(month)),
       });
-      const requests = (url: string) =>
-        fetchMock.mock.calls.filter(([input]) => String(input) === url);
-      await screen.findByText('No spending this month yet.');
-      expect(requests(spendingUrl)).toHaveLength(1);
+      const requests = () => fetchMock.mock.calls.filter(([input]) => String(input) === analytics);
+      await screen.findByText(`Nothing spent in ${formatMonthName(month)} yet.`);
+      expect(requests()).toHaveLength(1);
 
       await user.click(screen.getByRole('button', { name: 'Add expense' }));
       await user.type(await screen.findByLabelText('Amount'), '12,50');
@@ -297,8 +290,7 @@ describe('AppShell', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();
-      await waitFor(() => expect(requests(spendingUrl)).toHaveLength(2));
-      await waitFor(() => expect(requests(networthUrl)).toHaveLength(2));
+      await waitFor(() => expect(requests()).toHaveLength(2));
     });
   });
 });

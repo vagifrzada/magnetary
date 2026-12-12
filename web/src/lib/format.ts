@@ -16,6 +16,7 @@ const dayHeadingFormatter = new Intl.DateTimeFormat('en-US', {
 });
 const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
+const shortMonthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
 const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'long',
   year: 'numeric',
@@ -40,6 +41,11 @@ export function formatDayHeading(date: string): string {
 /** '2026-12' → 'December' */
 export function formatMonthName(month: string): string {
   return monthFormatter.format(new Date(`${month}-01T00:00:00Z`));
+}
+
+/** '2026-12' → 'Dec' */
+export function formatShortMonth(month: string): string {
+  return shortMonthFormatter.format(new Date(`${month}-01T00:00:00Z`));
 }
 
 /** '2026-12' → 'December 2026' */

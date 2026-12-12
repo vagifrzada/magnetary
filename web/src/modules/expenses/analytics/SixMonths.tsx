@@ -1,0 +1,63 @@
+import { formatMoney, type AnalyticsView } from '@board/shared';
+import { ChartTable } from '../../../components/ChartTable';
+import { TileFrame } from '../../../components/Tile';
+import { formatMonthYear, formatShortMonth } from '../../../lib/format';
+import { barHeights, compactAmount } from './geometry';
+import { mostExpensiveSentence } from './text';
+
+/** The height, in px, of the tallest bar. */
+const BAR_MAX = 104;
+
+/** What was spent in each of the last six months. The current month is filled to what it has so far, and outlined to where it is heading. */
+export function SixMonths({ data }: { data: AnalyticsView }) {
+  const { currency, state, months, pace } = data;
+  const projected = state === 'current' && pace.projectedMinor ? pace.projectedMinor : null;
+  // The projection is scaled with the rest, so it shows how far the month may climb.
+  const heights = barHeights(
+    [...months.map((month) => month.spentMinor), ...(projected === null ? [] : [projected])],
+    BAR_MAX,
+  );
+  const sentence = mostExpensiveSentence(months);
+
+  return (
+    <TileFrame title="Last six months" titleStyle="heading" tone="mint">
+      {sentence === null ? (
+        <p className="mt-2 text-sm">No spending in these six months.</p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm">{sentence}</p>
+          <div data-chart="months" aria-hidden="true" className="mt-4 grid grid-cols-6 gap-2">
+            {months.map((month, index) => {
+              const current = index === months.length - 1;
+              const outline = current && projected !== null ? heights[months.length]! : null;
+              return (
+                <div key={month.month} className="flex min-w-0 flex-col items-center justify-end gap-1">
+                  <span className="num text-xs font-semibold">{compactAmount(month.spentMinor)}</span>
+                  <div className="relative w-8" style={{ height: Math.max(heights[index]!, outline ?? 0) }}>
+                    {outline !== null && (
+                      <div
+                        data-bar="projection"
+                        className="absolute inset-0 rounded-t-lg border-2 border-b-0 border-dashed border-teal"
+                      />
+                    )}
+                    <div
+                      data-bar="spent"
+                      className="absolute inset-x-0 bottom-0 rounded-t-lg bg-teal"
+                      style={{ height: heights[index] }}
+                    />
+                  </div>
+                  <span className="text-xs">{formatShortMonth(month.month)}</span>
+                </div>
+              );
+            })}
+          </div>
+          <ChartTable
+            caption="Spending in the last six months"
+            head={['Month', 'Spent']}
+            rows={months.map((month) => [formatMonthYear(month.month), formatMoney(month.spentMinor, currency)])}
+          />
+        </>
+      )}
+    </TileFrame>
+  );
+}

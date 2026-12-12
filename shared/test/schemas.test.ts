@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
 import { DayItemCreate, DayItemPatch, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery, SpendingQuery } from '../src/modules/expenses';
+import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -318,12 +318,6 @@ describe('query schemas', () => {
     expect(ok(HomeQuery, { currency: 'USD' })).toBe(true);
     expect(ok(HomeQuery, {})).toBe(false);
     expect(ok(HomeQuery, { currency: 'EUR' })).toBe(false);
-  });
-
-  it('defaults spending to 6 months and allows 1 to 24', () => {
-    expect(SpendingQuery.parse({ currency: 'AZN' })).toEqual({ currency: 'AZN', months: 6 });
-    expect(SpendingQuery.parse({ currency: 'AZN', months: '12' })).toEqual({ currency: 'AZN', months: 12 });
-    for (const months of ['0', '25', '1.5', 'abc', '']) expect(ok(SpendingQuery, { currency: 'AZN', months }), months).toBe(false);
   });
 
   it('defaults net worth to 365 days and allows 1 to 730', () => {

@@ -707,7 +707,7 @@ describe('QuickAddSheet', () => {
           ['home'],
           ['accounts'],
           ['transactions'],
-          ['spending'],
+          ['analytics'],
           ['networth'],
         ]),
       );

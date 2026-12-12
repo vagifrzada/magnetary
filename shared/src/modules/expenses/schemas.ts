@@ -56,12 +56,6 @@ export type BillPay = z.infer<typeof BillPay>;
 export const BillMonthPay = z.strictObject({ month: Month, ...BillPay.shape });
 export type BillMonthPay = z.infer<typeof BillMonthPay>;
 
-export const SpendingQuery = z.object({
-  currency: DisplayCurrencyCode,
-  months: z.coerce.number().int().min(1).max(24).default(6),
-});
-export type SpendingQuery = z.infer<typeof SpendingQuery>;
-
 export const AnalyticsQuery = z.object({ month: Month, currency: DisplayCurrencyCode });
 export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;
 

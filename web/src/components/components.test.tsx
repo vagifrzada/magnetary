@@ -1,12 +1,15 @@
-import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState, type ReactNode } from 'react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BottomSheet } from './BottomSheet';
+import { ChartTable } from './ChartTable';
 import { CheckRow } from './CheckRow';
 import { LimitBar } from './LimitBar';
 import { PeriodSwitcher } from './PeriodSwitcher';
 import { RollingNumber } from './RollingNumber';
+import { TileFrame } from './Tile';
 import { ToastProvider, useToast } from './Toast';
 
 /*
@@ -667,5 +670,56 @@ describe('Toast', () => {
     expect(() => renderHook(() => useToast())).toThrow(
       'useToast must be used inside ToastProvider',
     );
+  });
+});
+
+describe('ChartTable', () => {
+  it('is a table with a caption, a column head and a row per entry, its first cell naming the row', () => {
+    render(
+      <ChartTable
+        caption="Spending in the last six months"
+        head={['Month', 'Spent']}
+        rows={[
+          ['November 2026', '$5,475.00'],
+          ['December 2026', '$1,284.00'],
+        ]}
+      />,
+    );
+
+    const table = screen.getByRole('table', { name: 'Spending in the last six months' });
+    expect(within(table).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(['Month', 'Spent']);
+    expect(within(table).getByRole('rowheader', { name: 'December 2026' })).toBeInTheDocument();
+    expect(within(table).getAllByRole('cell').map((cell) => cell.textContent)).toEqual(['$5,475.00', '$1,284.00']);
+  });
+
+  it('is visually hidden, not hidden from a screen reader', () => {
+    render(<ChartTable caption="Pace" head={['Day']} rows={[['1']]} />);
+
+    expect(screen.getByRole('table').parentElement).toHaveClass('sr-only');
+  });
+});
+
+describe('TileFrame title style', () => {
+  const renderTile = (titleStyle?: 'label' | 'heading') =>
+    render(
+      <MemoryRouter>
+        <TileFrame title="Where it went" tone="white" titleStyle={titleStyle}>
+          Body
+        </TileFrame>
+      </MemoryRouter>,
+    );
+
+  it('draws the title as a small label by default', () => {
+    renderTile();
+
+    expect(screen.getByRole('heading', { name: 'Where it went' })).toHaveClass('text-xs', 'font-semibold', 'text-ink/72');
+  });
+
+  it('draws a heading title at 16 px and weight 800', () => {
+    renderTile('heading');
+
+    const heading = screen.getByRole('heading', { name: 'Where it went' });
+    expect(heading).toHaveClass('text-base', 'font-extrabold');
+    expect(heading).not.toHaveClass('text-xs');
   });
 });
