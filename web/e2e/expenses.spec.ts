@@ -118,7 +118,7 @@ test('add the bill Rent, open it and switch it off and on', async ({ page }, tes
 
     // The switch itself is visually hidden; its label is what a thumb hits.
     await page.getByText('Fills monthly bills', { exact: true }).click();
-    await expect(toast(page, 'Bill switched off.')).toBeVisible();
+    await expect(toast(page, 'Bill switched off')).toBeVisible();
     await expect(rentSwitch).not.toBeChecked();
     await expectPhoneLayout(page);
 

@@ -12,16 +12,17 @@ import {
   type OneOffBillCreate,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { formatMonthName } from '../../lib/format';
-import { changeCache, invalidateMoney, refresh } from '../../lib/queries';
+import { afterLastMutation, changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
 
 export const expensesKeys = {
-  analytics: (month: string, currency: DisplayCurrency) => ['analytics', month, currency] as const,
+  analytics: (month: string, currency: DisplayCurrency) => [...queryKeys.analytics, month, currency] as const,
   bills: (all: boolean) => ['bills', all ? 'all' : 'active'] as const,
-  bill: (id: string) => ['bill', id] as const,
-  month: (month: string) => ['bills-month', month] as const,
+  bill: (id: string) => [...queryKeys.bill, id] as const,
+  month: (month: string) => [...queryKeys.billsMonth, month] as const,
 };
 
 /**
@@ -35,6 +36,20 @@ export function useAnalytics(month: string, currency: DisplayCurrency, enabled: 
     enabled,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === month ? previous : undefined),
   });
+}
+
+/**
+ * A month's list is stored on its first read once the month has started, and the analytics count the days so far, so
+ * a page left open past midnight reads both again.
+ */
+export function useReloadOnNewDay(today: string) {
+  const client = useQueryClient();
+  const seen = useRef(today);
+  useEffect(() => {
+    if (today === seen.current) return;
+    seen.current = today;
+    for (const queryKey of [queryKeys.billsMonth, queryKeys.analytics]) void client.invalidateQueries({ queryKey });
+  }, [client, today]);
 }
 
 /** One month's bills and note. Another month's must never stand in for it while it loads. */
@@ -66,7 +81,7 @@ export function useBill(id: string) {
 
 /** A bill's change reaches the lists, its page, the months it joins and Home's tiles (a new bill joins this month). */
 function refreshBills(client: QueryClient, id?: string): void {
-  const keys = [['bills'], ...(id === undefined ? [] : [expensesKeys.bill(id)]), ['bills-month'], ['home']];
+  const keys = [['bills'], ...(id === undefined ? [] : [expensesKeys.bill(id)]), queryKeys.billsMonth, ['home']];
   for (const queryKey of keys) {
     void client.invalidateQueries({ queryKey });
   }
@@ -101,7 +116,8 @@ function withRow(month: MonthView, id: string, change: (row: MonthBillView) => M
  * Pay, unpay and remove of one month share this key prefix, so each can tell whether another is still waiting for its
  * answer.
  */
-const monthActionKey = (month: string, action: 'pay' | 'unpay' | 'remove') => ['bills-month', month, action] as const;
+const monthActionKey = (month: string, action: 'pay' | 'unpay' | 'remove') =>
+  [...expensesKeys.month(month), action] as const;
 
 /** A month's change reaches its list and Home's bills tile. */
 function refreshMonth(client: QueryClient, month: string): void {
@@ -110,14 +126,11 @@ function refreshMonth(client: QueryClient, month: string): void {
 }
 
 /**
- * Reloads the month and Home's tile once no pay, unpay or removal of it is waiting for its answer, so a
- * removal that is still on its way is not undone by another action's reload. Not returned, so the action that calls it
- * can finish while the check waits a beat; until then it still counts as pending, so 1 means no other is waiting.
+ * Reloads the month and Home's tile once no pay, unpay or removal of it is waiting for its answer, so a removal that
+ * is still on its way is not undone by another action's reload.
  */
 function refreshMonthWhenIdle(client: QueryClient, month: string): void {
-  void Promise.resolve().then(() => {
-    if (client.isMutating({ mutationKey: expensesKeys.month(month) }) <= 1) refreshMonth(client, month);
-  });
+  afterLastMutation(client, expensesKeys.month(month), () => refreshMonth(client, month));
 }
 
 export type PayBillInput = {
@@ -147,15 +160,16 @@ export function usePayBill(month: string) {
     // Also after a failure: "already paid" means the list on screen is out of date.
     onSettled: () => {
       invalidateMoney(client);
+      refresh(client, queryKeys.bill);
       refreshMonthWhenIdle(client, month);
     },
   });
 }
 
 /**
- * Unticks a paid row. The row shows it at once. If that fails, that one row goes back to paid and the others stay as
- * they are, so undos that overlap never undo each other, and the failure is reported here. The month reloads once the
- * last undo is over.
+ * Unticks a paid row. The row shows it at once, and a toast says it once it is done, since one tap does it. If that
+ * fails, that one row goes back to paid and the others stay as they are, so undos that overlap never undo each other,
+ * and the failure is reported here. The month reloads once the last undo is over.
  */
 export function useUnpayBill(month: string) {
   const client = useQueryClient();
@@ -173,8 +187,10 @@ export function useUnpayBill(month: string) {
       );
       toast('Couldn’t undo the payment. Try again.');
     },
+    onSuccess: () => toast('Marked unpaid'),
     onSettled: () => {
       invalidateMoney(client);
+      refresh(client, queryKeys.bill);
       refreshMonthWhenIdle(client, month);
     },
   });

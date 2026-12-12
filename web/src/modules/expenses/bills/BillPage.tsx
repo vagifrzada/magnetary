@@ -8,7 +8,7 @@ import { TileFrame } from '../../../components/Tile';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { formatDay, formatMonthYear } from '../../../lib/format';
-import { scheduleLabel, startsLabel } from '../../../lib/schedule';
+import { scheduleLabel, startsLabel, withStart } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useAllAccounts, useAllCategories } from '../../money/public';
 import { BILL_ARCHIVED, BillSheet } from '../BillSheet';
@@ -72,10 +72,8 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
     patch.mutate(
       { id: bill.id, patch: { on } },
       {
-        onSuccess: (view: BillView) => {
-          const startsNow = startsLabel(view.activeFrom, today);
-          toast(on ? `Bill switched on.${startsNow ? ` ${startsNow}.` : ''}` : 'Bill switched off.');
-        },
+        onSuccess: (view: BillView) =>
+          toast(on ? withStart('Bill switched on', view.activeFrom, today) : 'Bill switched off'),
         onError: (error) => toast(failure(error, 'Couldn’t switch the bill. Try again.')),
       },
     );
@@ -85,8 +83,8 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
     patch.mutate(
       { id: bill.id, patch: { archived } },
       {
-        onSuccess: () => {
-          toast(archived ? 'Bill archived' : 'Bill restored');
+        onSuccess: (view: BillView) => {
+          toast(archived ? 'Bill archived' : withStart('Bill restored', view.activeFrom, today));
           if (archived) void navigate('/expenses/bills');
         },
         onError: (error) => toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the bill. Try again.`)),

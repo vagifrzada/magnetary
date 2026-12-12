@@ -205,6 +205,25 @@ describe('BillsPage', () => {
     await waitFor(() => expect(location()).toBe('/expenses/bills/bill-claude'));
   });
 
+  it('says when a restored bill that is on starts', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    state.bills.update('bill-old', { on: true, activeFrom: '2026-11-01' });
+    mockApi({
+      ...state.routes,
+      [URLS.patchBill('bill-old')]: () => {
+        state.bills.update('bill-old', { archived: false, activeFrom: '2027-01-01' });
+        return jsonResponse(200, { ...OLD_BILL, on: true, archived: false, activeFrom: '2027-01-01' });
+      },
+    });
+    renderBills();
+
+    await user.click(await screen.findByRole('button', { name: 'Archived (1)' }));
+    await user.click(screen.getByRole('button', { name: 'Restore Old gym' }));
+
+    expect(await screen.findByText('Bill restored. Starts Jan 1.')).toBeInTheDocument();
+  });
+
   it('keeps archived bills under Archived and restores one', async () => {
     const user = userEvent.setup();
     const state = server();

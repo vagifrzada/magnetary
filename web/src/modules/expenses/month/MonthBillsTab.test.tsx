@@ -38,8 +38,8 @@ async function findBills(name = 'December bills') {
 
 const PAID_SPOTIFY = SPOTIFY.paid!;
 
-/** What paying or unpaying a bill reloads: it is money moving, and the month's list changes. */
-const MONEY_AND_MONTH = [['home'], ['accounts'], ['transactions'], ['analytics'], ['networth'], ['bills-month', MONTH]];
+/** What paying or unpaying a bill reloads: it is money moving, the month's list changes, and so do the bill pages. */
+const MONEY_AND_MONTH = [['home'], ['accounts'], ['transactions'], ['analytics'], ['bill'], ['bills-month', MONTH]];
 
 async function openPaySheet(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.click(await screen.findByRole('checkbox', { name }));
@@ -726,7 +726,8 @@ describe('MonthBillsTab', () => {
       expect(within(sheet).getByRole('combobox', { name: 'Paid from' })).toHaveValue('acc-azn');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in AZN' });
       expect(amount).toHaveValue('');
-      expect(amount).toHaveAttribute('placeholder', 'Converted at today’s rate');
+      // Claude was due Dec 1, so its expense is dated then and converted at that day's rate.
+      expect(amount).toHaveAttribute('placeholder', 'Converted at the rate on Dec 1');
     });
 
     it('refills the amount when an account in the bill currency is picked', async () => {
@@ -769,7 +770,7 @@ describe('MonthBillsTab', () => {
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });
 
-    it('reloads Home, accounts, transactions, spending, net worth and the month after paying', async () => {
+    it('reloads Home, accounts, transactions, analytics, the bill pages and the month after paying', async () => {
       const user = userEvent.setup();
       const { client } = renderExpenses(
         '/expenses',
@@ -918,6 +919,8 @@ describe('MonthBillsTab', () => {
     it.each([
       [409, 'already_paid', 'This bill is already marked paid.'],
       [503, 'rates_missing', 'Exchange rates aren’t loaded yet. Enter the amount yourself.'],
+      [404, 'not_found', 'This bill isn’t on this month’s list any more.'],
+      [409, 'account_archived', 'That account is archived. Pick another.'],
       [500, 'internal', 'Couldn’t mark it paid. Try again.'],
     ])('keeps the sheet open and explains a %i %s under the button', async (status, code, message) => {
       const user = userEvent.setup();
@@ -982,7 +985,7 @@ describe('MonthBillsTab', () => {
   describe('unpaying', () => {
     const spotifyUrl = 'DELETE /api/expenses/month-bills/row-spotify/pay';
 
-    it('unticks a paid bill and removes its payment', async () => {
+    it('unticks a paid bill and removes its payment, saying Marked unpaid', async () => {
       const user = userEvent.setup();
       const month = monthServer(monthView({ bills: BILLS }));
       const fetchMock = renderExpenses(
@@ -1003,11 +1006,12 @@ describe('MonthBillsTab', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       expect(requestsTo(fetchMock, spotifyUrl)).toHaveLength(1);
       expect(await screen.findByText('0 of 4 paid')).toBeInTheDocument();
+      expect(await screen.findByText('Marked unpaid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
       expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute('aria-checked', 'false');
     });
 
-    it('reloads Home, accounts, transactions, spending, net worth and the month after unpaying', async () => {
+    it('reloads Home, accounts, transactions, analytics, the bill pages and the month after unpaying', async () => {
       const user = userEvent.setup();
       const { client } = renderExpenses('/expenses', monthRoutes({ [spotifyUrl]: jsonResponse(204) }));
       const invalidate = vi.spyOn(client, 'invalidateQueries');
@@ -1032,6 +1036,7 @@ describe('MonthBillsTab', () => {
       await waitFor(() =>
         expect(screen.getByRole('checkbox', { name: 'Spotify' })).toHaveAttribute('aria-checked', 'true'),
       );
+      expect(screen.queryByText('Marked unpaid')).not.toBeInTheDocument();
     });
 
     describe('when several ticks overlap', () => {

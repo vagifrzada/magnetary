@@ -158,7 +158,7 @@ describe('BillPage', () => {
     open();
 
     await user.click(await screen.findByRole('switch', { name: 'Fills monthly bills' }));
-    expect(await screen.findByText('Bill switched off.')).toBeInTheDocument();
+    expect(await screen.findByText('Bill switched off')).toBeInTheDocument();
     await waitFor(() =>
       expect(screen.getByRole('switch', { name: 'Fills monthly bills' })).toHaveAccessibleDescription(
         'Switch on to start next month.',
@@ -218,6 +218,24 @@ describe('BillPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Bills' })).toBeInTheDocument();
   });
 
+  it('says when a restored bill that is on starts', async () => {
+    const user = userEvent.setup();
+    const onOld: BillView = { ...OLD_BILL, on: true, activeFrom: '2026-11-01' };
+    const { detail, routes } = pageOf(onOld);
+    mockApi({
+      ...routes,
+      [URLS.patchBill('bill-old')]: () => {
+        detail.set({ archived: false, activeFrom: '2027-01-01' });
+        return jsonResponse(200, { ...onOld, archived: false, activeFrom: '2027-01-01' });
+      },
+    });
+    open(onOld);
+
+    await user.click(await screen.findByRole('button', { name: 'Restore bill' }));
+
+    expect(await screen.findByText('Bill restored. Starts Jan 1.')).toBeInTheDocument();
+  });
+
   it('shows an archived bill read-only with Restore bill', async () => {
     const user = userEvent.setup();
     const { detail, routes } = pageOf(OLD_BILL, [PAID_NOVEMBER]);
@@ -238,6 +256,7 @@ describe('BillPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Restore bill' }));
 
+    // It is switched off, so nothing starts.
     expect(await screen.findByText('Bill restored')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patchBill('bill-old'))).toEqual([{ archived: false }]);
     await waitFor(() => expect(screen.queryByText('This bill is archived.')).not.toBeInTheDocument());

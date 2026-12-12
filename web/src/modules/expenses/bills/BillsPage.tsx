@@ -6,7 +6,7 @@ import { PRIMARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formC
 import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { TileFrame } from '../../../components/Tile';
 import { useToast } from '../../../components/Toast';
-import { scheduleLabel, startsLabel } from '../../../lib/schedule';
+import { scheduleLabel, startsLabel, withStart } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useAllCategories } from '../../money/public';
 import { BillSheet } from '../BillSheet';
@@ -83,7 +83,7 @@ export function BillsPage() {
       {archived.length > 0 && (
         <ArchivedGroup count={archived.length} listClassName="flex flex-col gap-2.5">
           {archived.map((bill) => (
-            <ArchivedRow key={bill.id} bill={bill} />
+            <ArchivedRow key={bill.id} bill={bill} today={today} />
           ))}
         </ArchivedGroup>
       )}
@@ -93,7 +93,7 @@ export function BillsPage() {
   );
 }
 
-function ArchivedRow({ bill }: { bill: BillView }) {
+function ArchivedRow({ bill, today }: { bill: BillView; today: string }) {
   const patch = usePatchBill();
   const toast = useToast();
 
@@ -114,7 +114,7 @@ function ArchivedRow({ bill }: { bill: BillView }) {
           patch.mutate(
             { id: bill.id, patch: { archived: false } },
             {
-              onSuccess: () => toast('Bill restored'),
+              onSuccess: (view) => toast(withStart('Bill restored', view.activeFrom, today)),
               onError: () => toast('Couldn’t restore the bill. Try again.'),
             },
           )

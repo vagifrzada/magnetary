@@ -10,6 +10,7 @@ import { useAccounts } from '../money/public';
 import { usePayBill } from './hooks';
 import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
 import { LoadError } from '../../components/parts';
+import { useToday } from '../../lib/useToday';
 
 type PayBillSheetProps = {
   /** The bill being paid; null keeps the sheet closed. */
@@ -73,12 +74,20 @@ function amountFor(bill: MonthBillView, account: AccountView): string {
   return account.currency === bill.currency ? fromMinor(bill.amountMinor) : '';
 }
 
+const PAY_ERRORS: Record<string, string> = {
+  already_paid: 'This bill is already marked paid.',
+  rates_missing: 'Exchange rates aren’t loaded yet. Enter the amount yourself.',
+  not_found: 'This bill isn’t on this month’s list any more.',
+  account_archived: 'That account is archived. Pick another.',
+};
+
 function payErrorMessage(error: Error): string {
-  if (error instanceof ApiError && error.code === 'already_paid') return 'This bill is already marked paid.';
-  if (error instanceof ApiError && error.code === 'rates_missing') {
-    return 'Exchange rates aren’t loaded yet. Enter the amount yourself.';
-  }
-  return 'Couldn’t mark it paid. Try again.';
+  return (error instanceof ApiError && PAY_ERRORS[error.code]) || 'Couldn’t mark it paid. Try again.';
+}
+
+/** The expense is dated the due day when that has passed, else today, and converted at that day's rate. */
+function convertedAt(bill: MonthBillView, today: string): string {
+  return bill.dueDate < today ? `Converted at the rate on ${formatDay(bill.dueDate)}` : 'Converted at today’s rate';
 }
 
 type PayFormProps = {
@@ -93,6 +102,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
   const [amount, setAmount] = useState(() => amountFor(bill, account));
   const [amountError, setAmountError] = useState<string | null>(null);
   const pay = usePayBill(month);
+  const today = useToday().date;
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -154,7 +164,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
         onChange={typeAmount}
         error={amountError}
         inputMode="decimal"
-        placeholder={account.currency === bill.currency ? undefined : 'Converted at today’s rate'}
+        placeholder={account.currency === bill.currency ? undefined : convertedAt(bill, today)}
         numeric
       />
       <SubmitButton pending={pay.isPending} label="Mark paid" pendingLabel="Marking paid…" />

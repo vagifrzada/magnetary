@@ -35,3 +35,9 @@ export function startsLabel(activeFrom: string | null, today: string): string | 
   if (activeFrom === null || activeFrom <= today) return null;
   return activeFrom === addDays(today, 1) ? 'Starts tomorrow' : `Starts ${formatDay(activeFrom)}`;
 }
+
+/** A toast that adds when the thing starts, if that is ahead: 'Bill restored. Starts Jan 1.' or 'Bill restored'. */
+export function withStart(done: string, activeFrom: string | null, today: string): string {
+  const starts = startsLabel(activeFrom, today);
+  return starts === null ? done : `${done}. ${starts}.`;
+}

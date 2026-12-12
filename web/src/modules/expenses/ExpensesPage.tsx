@@ -4,6 +4,7 @@ import { useSearchParams } from 'react-router';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { formatMonthYear } from '../../lib/format';
 import { AnalyticsTab } from './analytics/AnalyticsTab';
+import { useReloadOnNewDay } from './hooks';
 import { MonthBillsTab } from './month/MonthBillsTab';
 import { useExpensesMonth } from './useExpensesMonth';
 
@@ -37,6 +38,7 @@ function MonthLabel({ month, today }: { month: string; today: string }) {
 export function ExpensesPage() {
   const [params, setParams] = useSearchParams();
   const { month, today, state, setMonth } = useExpensesMonth();
+  useReloadOnNewDay(today);
   const selected: TabId = params.get('tab') === 'analytics' ? 'analytics' : 'bills';
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const baseId = useId();

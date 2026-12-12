@@ -1,5 +1,6 @@
 import {
   byDueDateNameId,
+  isActiveIn,
   monthOf,
   occurrenceIn,
   type BillPay,
@@ -7,7 +8,7 @@ import {
   type MonthView,
   type OneOffBillCreate,
 } from '@board/shared';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError, isUniqueViolation } from '../../../errors';
 import { amountToMinor } from '../../../money';
@@ -22,7 +23,8 @@ import {
   type BillPayment,
   type DbExecutor,
 } from '../../money/public';
-import { monthBills, monthNotes } from '../schema';
+import { toMonthSchedule } from '../bills/schedule';
+import { bills, monthBills, monthNotes } from '../schema';
 import { ensureMonth } from './lists';
 
 export type MonthBillRow = typeof monthBills.$inferSelect;
@@ -239,6 +241,46 @@ export async function removeMonthBill(db: Db, id: string): Promise<void> {
         .set({ droppedAt: sql`now()` })
         .where(eq(monthBills.id, id));
   });
+}
+
+/**
+ * Brings a bill's change to its rows in the months after the current one that were stored early (by a payment, a
+ * removal or a one-off there), so such a month follows the bill as a preview would. A row the bill no longer fills
+ * (switched off, archived, or a schedule that leaves the month) is deleted, and the month the bill now falls in gets it
+ * when that month is stored; any other row takes the bill's name, amount, currency, category, account and due date.
+ * Paid and dropped rows, and the rows of the current and past months, keep their copies. Run it in the transaction
+ * that changed the bill: the rows are locked, so a payment of one either finished first or waits and pays the new copy.
+ */
+export async function followBillInLaterMonths(
+  tx: DbExecutor,
+  bill: typeof bills.$inferSelect,
+  today: string,
+): Promise<void> {
+  const rows = await tx
+    .select()
+    .from(monthBills)
+    .where(and(eq(monthBills.billId, bill.id), gt(monthBills.month, monthOf(today)), isNull(monthBills.droppedAt)))
+    .orderBy(asc(monthBills.id))
+    .for('update');
+  const payments = await monthBillPayments(
+    tx,
+    rows.map((row) => row.id),
+  );
+  const schedule = toMonthSchedule(bill);
+  for (const row of rows) {
+    if (payments.has(row.id)) continue;
+    const fills = bill.archivedAt === null && isActiveIn(bill.activeFrom, 'month', row.month);
+    const dueDate = fills ? occurrenceIn(schedule, row.month) : null;
+    if (dueDate === null) {
+      await tx.delete(monthBills).where(eq(monthBills.id, row.id));
+      continue;
+    }
+    const { name, amountMinor, currency, categoryId, accountId } = bill;
+    await tx
+      .update(monthBills)
+      .set({ name, amountMinor, currency, categoryId, accountId, dueDate })
+      .where(eq(monthBills.id, row.id));
+  }
 }
 
 /** An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. */

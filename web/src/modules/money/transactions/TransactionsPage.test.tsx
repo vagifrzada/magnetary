@@ -887,7 +887,7 @@ describe('TransactionsPage', () => {
 
       await screen.findByText('Changes saved');
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-        expect.arrayContaining([['home'], ['accounts'], ['bills-month'], ['transactions']]),
+        expect.arrayContaining([['home'], ['accounts'], ['bills-month'], ['bill'], ['transactions']]),
       );
     });
   });
@@ -1042,7 +1042,7 @@ describe('TransactionsPage', () => {
 
       await screen.findByText('Expense deleted');
       expect(invalidate.mock.calls.map(([filters]) => filters?.queryKey)).toEqual(
-        expect.arrayContaining([['home'], ['accounts'], ['bills-month'], ['transactions']]),
+        expect.arrayContaining([['home'], ['accounts'], ['bills-month'], ['bill'], ['transactions']]),
       );
     });
   });

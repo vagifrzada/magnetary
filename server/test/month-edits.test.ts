@@ -12,6 +12,7 @@ import { addAccount, addBill, billBody, categoryId, monthOn, payRow, storedRows 
 import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
+const DAY = 24 * 60 * 60 * 1000;
 
 async function setup() {
   const clock = fixedClock(TEST_TODAY);
@@ -42,6 +43,20 @@ async function rowOf(ctx: Ctx, name: string, month = '2026-12'): Promise<MonthBi
 }
 
 const names = (bills: MonthBillView[]) => bills.map((bill) => bill.name);
+
+/** Waits until some other backend of this database is blocked on a lock: the request has reached the row we hold. */
+async function waitForLockWait(db: Ctx['deps']['db']) {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const { rows } = await db.execute(sql`
+      select 1 from pg_stat_activity
+      where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'
+    `);
+    if (rows.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('No request ever waited on the row lock.');
+}
 
 beforeEach(async () => {
   const { db } = await testDeps();
@@ -303,21 +318,200 @@ describe('removing a bill from a month', () => {
   });
 });
 
-describe('a drop and a payment of the same row', () => {
-  /** Waits until some other backend of this database is blocked on a lock: the request has reached the row we hold. */
-  async function waitForLockWait(db: Ctx['deps']['db']) {
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      const { rows } = await db.execute(sql`
-        select 1 from pg_stat_activity
-        where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'
-      `);
-      if (rows.length > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    }
-    throw new Error('No request ever waited on the row lock.');
+describe('a bill change and the months stored after this one', () => {
+  /** Stores `month` early by paying Claude's preview in it, as paying January's rent in December does. */
+  async function storeEarly(ctx: Ctx, month: string): Promise<void> {
+    const usd = await addAccount(ctx.agent, 'USD', `Bank for ${month}`);
+    const res = await payRow(ctx.agent, await rowOf(ctx, 'Claude', month), month, usd.id);
+    expect(res.status).toBe(201);
   }
 
+  /** The bill's row in `month` as the table holds it, dropped or not. */
+  async function storedRowOf(ctx: Ctx, month: string, billId: string) {
+    return (await storedRows(ctx.deps.db, month)).find((row) => row.billId === billId);
+  }
+
+  const patchBill = (ctx: Ctx, id: string, body: object) =>
+    ctx.agent.patch(`/api/expenses/bills/${id}`).send(body).expect(200);
+
+  it('copies a new name, amount, currency, category and account into an unpaid row of a stored later month', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+    expect(spotify.preview).toBe(false);
+    const entertainment = await categoryId(ctx.deps.db, 'Entertainment');
+    const azn = await addAccount(ctx.agent, 'AZN');
+
+    await patchBill(ctx, spotify.billId!, {
+      name: 'Spotify Family',
+      amount: '12.99',
+      currency: 'AZN',
+      categoryId: entertainment,
+      accountId: azn.id,
+    });
+
+    expect(await rowOf(ctx, 'Spotify Family', '2027-01')).toEqual({
+      ...spotify,
+      name: 'Spotify Family',
+      amountMinor: 1299,
+      currency: 'AZN',
+      categoryId: entertainment,
+      accountId: azn.id,
+    });
+    // This month's row is a copy that stays as it was.
+    expect(await rowOf(ctx, 'Spotify')).toMatchObject({ amountMinor: 750, currency: 'USD', accountId: null });
+  });
+
+  it('moves the due date of an unpaid row in a stored later month to the new due day', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-02');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-02');
+
+    await patchBill(ctx, spotify.billId!, { schedule: { kind: 'monthly', day: 31 } });
+
+    expect(await rowOf(ctx, 'Spotify', '2027-02')).toEqual({ ...spotify, dueDate: '2027-02-28' });
+    expect((await rowOf(ctx, 'Spotify')).dueDate).toBe('2026-12-01');
+  });
+
+  it('takes a bill switched off off a stored later month, and a switch on brings it back as a preview', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+
+    await patchBill(ctx, spotify.billId!, { on: false });
+
+    expect(await storedRowOf(ctx, '2027-01', spotify.billId!)).toBeUndefined();
+    expect(names((await monthOn(ctx.agent, '2027-01')).bills)).toEqual(['Claude']);
+    expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Claude', 'Spotify']);
+
+    await patchBill(ctx, spotify.billId!, { on: true });
+    expect((await rowOf(ctx, 'Spotify', '2027-01')).preview).toBe(true);
+  });
+
+  it('takes an archived bill off a stored later month, and a restore brings it back as a preview', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+
+    await patchBill(ctx, spotify.billId!, { archived: true });
+
+    expect(await storedRowOf(ctx, '2027-01', spotify.billId!)).toBeUndefined();
+    expect(names((await monthOn(ctx.agent, '2027-01')).bills)).toEqual(['Claude']);
+    expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Claude', 'Spotify']);
+
+    await patchBill(ctx, spotify.billId!, { archived: false });
+    expect((await rowOf(ctx, 'Spotify', '2027-01')).preview).toBe(true);
+  });
+
+  it('takes a yearly bill moved to another month off a stored month, and stores it in its new month when that comes', async () => {
+    const ctx = await setup();
+    const category = await categoryId(ctx.deps.db, 'Housing & utilities');
+    const domain = await addBill(
+      ctx.agent,
+      billBody(category, { name: 'Domain', amount: '20.00', schedule: { kind: 'yearly', month: 1, day: 10 } }),
+    );
+    await storeEarly(ctx, '2027-01');
+    await storeEarly(ctx, '2027-02');
+    expect(await storedRowOf(ctx, '2027-01', domain.id)).toBeDefined();
+    expect(await storedRowOf(ctx, '2027-02', domain.id)).toBeUndefined();
+
+    await patchBill(ctx, domain.id, { schedule: { kind: 'yearly', month: 2, day: 10 } });
+
+    expect(await storedRowOf(ctx, '2027-01', domain.id)).toBeUndefined();
+    expect(names((await monthOn(ctx.agent, '2027-01')).bills)).toEqual(['Claude', 'Spotify']);
+    const february = await rowOf(ctx, 'Domain', '2027-02');
+    expect([february.preview, february.dueDate]).toEqual([true, '2027-02-10']);
+
+    ctx.clock.advance(60 * DAY);
+    const stored = await rowOf(ctx, 'Domain', '2027-02');
+    expect([stored.preview, stored.dueDate, stored.amountMinor]).toEqual([false, '2027-02-10', 2000]);
+  });
+
+  it('leaves a paid row of a stored later month as it was', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const claude = await rowOf(ctx, 'Claude', '2027-01');
+    expect(claude.paid).not.toBeNull();
+
+    await patchBill(ctx, claude.billId!, {
+      name: 'Claude Max',
+      amount: '200.00',
+      schedule: { kind: 'monthly', day: 15 },
+    });
+    await patchBill(ctx, claude.billId!, { on: false });
+    await patchBill(ctx, claude.billId!, { archived: true });
+
+    expect(await rowOf(ctx, 'Claude', '2027-01')).toEqual(claude);
+  });
+
+  it('leaves a row dropped from a stored later month dropped', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+    await ctx.agent.delete(`/api/expenses/month-bills/${spotify.id}`).expect(204);
+    const dropped = await storedRowOf(ctx, '2027-01', spotify.billId!);
+
+    await patchBill(ctx, spotify.billId!, { amount: '9.00', schedule: { kind: 'monthly', day: 5 } });
+    await patchBill(ctx, spotify.billId!, { on: false });
+    await patchBill(ctx, spotify.billId!, { on: true });
+
+    expect(await storedRowOf(ctx, '2027-01', spotify.billId!)).toEqual(dropped);
+    expect(names((await monthOn(ctx.agent, '2027-01')).bills)).toEqual(['Claude']);
+  });
+
+  it('lets a payment of a later month’s row finish while the bill changes, and keeps the paid copy', async () => {
+    const ctx = await setup();
+    await storeEarly(ctx, '2027-01');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+    const account = await addAccount(ctx.agent, 'USD');
+    let patching: ReturnType<typeof ctx.agent.patch> | undefined;
+    await ctx.deps.db.transaction(async (tx) => {
+      // A payment locks its row first, and the change of the bill waits for it.
+      await tx.select().from(monthBills).where(eq(monthBills.id, spotify.id)).for('update');
+      patching = ctx.agent.patch(`/api/expenses/bills/${spotify.billId}`).send({ amount: '9.00' });
+      void patching.then(() => undefined);
+      await waitForLockWait(ctx.deps.db);
+      // Then its expense names the bill, which must not wait on the change.
+      await insertTransaction(tx, {
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -750,
+        categoryId: spotify.categoryId,
+        date: '2026-12-08',
+        note: 'Spotify',
+        billId: spotify.billId,
+        billMonth: '2027-01',
+        monthBillId: spotify.id,
+      });
+    });
+    const res = await patching!;
+    expect(res.status).toBe(200);
+    expect(await rowOf(ctx, 'Spotify', '2027-01')).toMatchObject({ amountMinor: 750, paid: expect.anything() });
+  });
+
+  it('never changes the rows of the current month or a past one', async () => {
+    const ctx = await setup();
+    await monthOn(ctx.agent, '2026-12');
+    ctx.clock.advance(33 * DAY);
+    await monthOn(ctx.agent, '2027-01');
+    await storeEarly(ctx, '2027-02');
+    const spotify = await rowOf(ctx, 'Spotify', '2027-02');
+
+    await patchBill(ctx, spotify.billId!, { amount: '9.00' });
+
+    const amounts = async (month: string) => (await storedRowOf(ctx, month, spotify.billId!))?.amountMinor;
+    expect([await amounts('2026-12'), await amounts('2027-01'), await amounts('2027-02')]).toEqual([750, 750, 900]);
+
+    await patchBill(ctx, spotify.billId!, { on: false });
+    expect([await amounts('2026-12'), await amounts('2027-01'), await amounts('2027-02')]).toEqual([
+      750,
+      750,
+      undefined,
+    ]);
+  });
+});
+
+describe('a drop and a payment of the same row', () => {
   it('answers 404 for a payment that was waiting on a drop, and records no expense', async () => {
     const ctx = await setup();
     const claude = await rowOf(ctx, 'Claude');

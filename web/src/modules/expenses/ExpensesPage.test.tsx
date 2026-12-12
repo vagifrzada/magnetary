@@ -1,7 +1,7 @@
 import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, type Route } from '../../test-utils';
+import { jsonResponse, requestsTo, type Route } from '../../test-utils';
 import { analyticsUrl, emptyAnalyticsView } from './analytics/analyticsFixtures';
 import { NOW, monthRoutes, monthView, renderExpenses as render, URLS } from './monthFixtures';
 
@@ -23,6 +23,38 @@ function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = 
 }
 
 describe('ExpensesPage', () => {
+  describe('when the Baku date changes while the page is open', () => {
+    /** The phone wakes up on another day in Baku. */
+    function wakeUpOn(instant: string) {
+      vi.setSystemTime(new Date(instant));
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+
+    it('reads a month that has just started again, so its list is stored', async () => {
+      const january = '2027-01';
+      const { fetchMock } = renderExpenses(`/expenses?month=${january}`, {
+        [URLS.month(january)]: () => jsonResponse(200, monthView({ month: january, state: 'future' })),
+      });
+      await screen.findByRole('region', { name: 'January bills' });
+      expect(requestsTo(fetchMock, URLS.month(january))).toHaveLength(1);
+
+      // 00:30 on Jan 1 in Baku.
+      await act(async () => wakeUpOn('2026-12-31T20:30:00Z'));
+
+      await vi.waitFor(() => expect(requestsTo(fetchMock, URLS.month(january))).toHaveLength(2));
+    });
+
+    it('reads the analytics again, since they count the days so far', async () => {
+      const { fetchMock } = renderExpenses('/expenses?tab=analytics');
+      await screen.findAllByText('Nothing spent in December yet.');
+      expect(requestsTo(fetchMock, analyticsUrl('2026-12'))).toHaveLength(1);
+
+      await act(async () => wakeUpOn('2026-12-09T05:00:00Z'));
+
+      await vi.waitFor(() => expect(requestsTo(fetchMock, analyticsUrl('2026-12'))).toHaveLength(2));
+    });
+  });
+
   it('opens on Monthly bills with this month’s checklist', async () => {
     renderExpenses();
 

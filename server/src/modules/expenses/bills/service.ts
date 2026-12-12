@@ -22,6 +22,7 @@ import {
   type DbExecutor,
 } from '../../money/public';
 import { ensureMonth } from '../months/lists';
+import { followBillInLaterMonths } from '../months/service';
 import { bills } from '../schema';
 import { toMonthSchedule } from './schedule';
 
@@ -134,13 +135,15 @@ export async function createBill(
 
 /**
  * An archived bill takes no change but restoring. This month's list is stored before any change, so the change never
- * reaches it. Switching on starts next month at the earliest, and a new schedule or a restore moves a bill that is on
- * to next month at the earliest.
+ * reaches it; the unpaid rows of later months stored early follow it (`followBillInLaterMonths`). Switching on starts
+ * next month at the earliest, and a new schedule or a restore moves a bill that is on to next month at the earliest.
  */
 export async function patchBill(db: Db, today: string, id: string, patch: BillPatch): Promise<BillView> {
   await ensureMonth(db, monthOf(today), today, 'read');
   return db.transaction(async (tx) => {
-    const [row] = await tx.select().from(bills).where(eq(bills.id, id)).for('update');
+    // Not FOR UPDATE: a payment that holds one of the bill's month rows takes a key share lock on the bill for its
+    // expense's foreign key, while this change waits for that row below.
+    const [row] = await tx.select().from(bills).where(eq(bills.id, id)).for('no key update');
     if (!row) throw new HttpError(404, 'not_found');
     const archived = row.archivedAt !== null;
     if (archived && patch.archived !== false) throw new HttpError(409, 'bill_archived');
@@ -169,6 +172,7 @@ export async function patchBill(db: Db, today: string, id: string, patch: BillPa
 
     if (Object.keys(set).length === 0) return toBillView(row);
     const [updated] = await tx.update(bills).set(set).where(eq(bills.id, id)).returning();
+    await followBillInLaterMonths(tx, updated!, today);
     return toBillView(updated!);
   });
 }
