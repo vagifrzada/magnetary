@@ -1,8 +1,10 @@
 import { addDays, type DayItemView } from '@board/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { SECONDARY_BUTTON_CLASS } from '../../components/formControls';
 import { ReorderList } from '../../components/ReorderList';
 import { formatDayHeading } from '../../lib/format';
+import { FillSheet } from './FillSheet';
 import { useDay, useReorderDay, useSaveNote } from './hooks';
 import { useToday } from '../../lib/useToday';
 import { AddTodo, TodoRow } from './todos';
@@ -133,16 +135,18 @@ function DayList({ date, today }: { date: string; today: string }) {
 }
 
 function DayContent({ date, today, items }: { date: string; today: string; items: DayItemView[] }) {
+  const [filling, setFilling] = useState(false);
   const carried = items.filter((item) => item.carriedFrom !== null);
-  const own = items.filter((item) => item.carriedFrom === null);
-  const future = date > today;
-  const hint = future
-    ? 'Plan ahead: add to-dos for this day.'
-    : items.length > 0
+  const own = items.filter((item) => item.carriedFrom === null && !item.preview);
+  const previews = items.filter((item) => item.preview);
+  const hint =
+    items.length > 0
       ? null
       : date < today
         ? 'Nothing was planned for this day.'
-        : 'No to-dos yet. Add the first one for today.';
+        : date === today
+          ? 'No to-dos yet. Add the first one for today.'
+          : 'Nothing planned yet. Add a to-do or fill from a template.';
 
   return (
     <>
@@ -157,7 +161,27 @@ function DayContent({ date, today, items }: { date: string; today: string; items
         </ul>
       )}
       <OwnItems date={date} items={own} />
+      {previews.length > 0 && (
+        <>
+          <p className="px-2 pt-3 pb-1 text-sm text-ink/72">Preview: templates add these when the day starts.</p>
+          <ul>
+            {previews.map((item) => (
+              <li key={item.id}>
+                <TodoRow item={item} date={date} />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <AddTodo date={date} />
+      {date >= today && (
+        <>
+          <button type="button" onClick={() => setFilling(true)} className={`mx-2 mt-3 ${SECONDARY_BUTTON_CLASS}`}>
+            Fill from template
+          </button>
+          <FillSheet date={date} open={filling} onClose={() => setFilling(false)} />
+        </>
+      )}
     </>
   );
 }

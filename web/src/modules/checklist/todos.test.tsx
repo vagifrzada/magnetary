@@ -10,6 +10,7 @@ import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
+import { dayItem } from './checklistFixtures';
 
 // The day's to-dos and note on today's Checklist: ticking, deleting, adding and saving the note. "Now" is Tuesday
 // 2026-12-08, 13:00 in Baku.
@@ -20,16 +21,9 @@ const TODAY = '2026-12-08';
 const DAY: DayView = {
   date: TODAY,
   items: [
-    {
-      id: 'item-domain',
-      text: 'Renew domain',
-      done: false,
-      carriedFrom: '2026-12-07',
-      templateItemId: null,
-      preview: false,
-    },
-    { id: 'item-call', text: 'Call supplier', done: true, carriedFrom: null, templateItemId: null, preview: false },
-    { id: 'item-gym', text: 'Gym', done: false, carriedFrom: null, templateItemId: null, preview: false },
+    dayItem('item-domain', 'Renew domain', { carriedFrom: '2026-12-07' }),
+    dayItem('item-call', 'Call supplier', { done: true }),
+    dayItem('item-gym', 'Gym'),
   ],
   note: 'Ask about the parcel',
 };
@@ -386,14 +380,7 @@ describe('the to-dos of the day', () => {
   });
 
   describe('adding', () => {
-    const MILK = {
-      id: 'item-milk',
-      text: 'Buy milk',
-      done: false,
-      carriedFrom: null,
-      templateItemId: null,
-      preview: false,
-    };
+    const MILK = dayItem('item-milk', 'Buy milk');
 
     it('adds a to-do on Enter and clears the input', async () => {
       const user = userEvent.setup();

@@ -10,7 +10,6 @@ const CONFIRM_MS = 3000;
 
 export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toggle = useToggleDayItem(date);
-  const toast = useToast();
 
   return (
     <div className="flex items-center">
@@ -18,16 +17,11 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
         <CheckRow
           checked={item.done}
           label={item.text}
-          tag={item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
-          onToggle={() =>
-            toggle.mutate(
-              { id: item.id, done: !item.done },
-              { onError: () => toast('Couldn’t update the to-do. Try again.') },
-            )
-          }
+          tag={item.preview ? 'Preview' : item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
+          onToggle={() => toggle.mutate({ item, done: !item.done })}
         />
       </div>
-      <DeleteTodo item={item} />
+      <DeleteTodo item={item} date={date} />
     </div>
   );
 }
@@ -52,8 +46,8 @@ function focusNeighbour(deleteButton: HTMLElement | null) {
 }
 
 /** A quiet delete at the end of a to-do: the first tap asks, the second deletes, and the question lapses after 3 seconds. */
-function DeleteTodo({ item }: { item: DayItemView }) {
-  const remove = useDeleteDayItem();
+function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
+  const remove = useDeleteDayItem(date);
   const toast = useToast();
   const [asked, setAsked] = useState(false);
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -74,7 +68,7 @@ function DeleteTodo({ item }: { item: DayItemView }) {
     }
     sending.current = true;
     setAsked(false);
-    remove.mutate(item.id, {
+    remove.mutate(item, {
       onSuccess: () => {
         focusNeighbour(button.current);
         toast('To-do deleted');

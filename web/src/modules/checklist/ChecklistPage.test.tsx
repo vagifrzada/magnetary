@@ -10,25 +10,17 @@ import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
+import { dayItem } from './checklistFixtures';
+import { MORNING } from './templates/templateFixtures';
 
 // "Now" is Tuesday 2026-12-08, 13:00 in Baku.
 const NOW = new Date('2026-12-08T09:00:00Z');
 const TODAY = '2026-12-08';
 
-const item = (id: string, text: string, extra: Partial<DayItemView> = {}): DayItemView => ({
-  id,
-  text,
-  done: false,
-  carriedFrom: null,
-  templateItemId: null,
-  preview: false,
-  ...extra,
-});
-
-const CARRIED = item('i-carried', 'Renew domain', { carriedFrom: '2026-12-05' });
-const CALL = item('i-call', 'Call supplier');
-const GYM = item('i-gym', 'Gym');
-const PACK = item('i-pack', 'Pack parcels');
+const CARRIED = dayItem('i-carried', 'Renew domain', { carriedFrom: '2026-12-05' });
+const CALL = dayItem('i-call', 'Call supplier');
+const GYM = dayItem('i-gym', 'Gym');
+const PACK = dayItem('i-pack', 'Pack parcels');
 
 function day(date: string, items: DayItemView[] = [], note = ''): DayView {
   return { date, items, note };
@@ -296,28 +288,30 @@ describe('ChecklistPage: states', () => {
     expect(screen.queryByText(/No to-dos yet/)).not.toBeInTheDocument();
   });
 
-  it('invites planning on an empty future day', async () => {
+  it('says what to do on an empty future day', async () => {
     mockApi({ [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12')) });
     renderChecklist('/checklist?date=2026-12-12');
 
-    expect(await screen.findByText('Plan ahead: add to-dos for this day.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Nothing planned yet. Add a to-do or fill from a template.'),
+    ).toBeInTheDocument();
     expect(screen.queryByText('Nothing was planned for this day.')).not.toBeInTheDocument();
   });
 
-  it('keeps the planning line on a future day that has items', async () => {
+  it('shows no hint on a future day that has items', async () => {
     mockApi({ [dayUrl('2026-12-12')]: jsonResponse(200, day('2026-12-12', [CALL])) });
     renderChecklist('/checklist?date=2026-12-12');
 
     expect(await screen.findByRole('checkbox', { name: 'Call supplier' })).toBeInTheDocument();
-    expect(screen.getByText('Plan ahead: add to-dos for this day.')).toBeInTheDocument();
+    expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
   });
 
-  it('shows no planning line on today or a past day', async () => {
+  it('shows the future hint on no other day', async () => {
     mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY, [CALL])) });
     renderChecklist();
 
     await screen.findByRole('checkbox', { name: 'Call supplier' });
-    expect(screen.queryByText(/Plan ahead/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Nothing planned yet/)).not.toBeInTheDocument();
   });
 });
 
@@ -374,11 +368,11 @@ describe('ChecklistPage: items', () => {
     const server = dayServer(day('2026-12-12'));
     const fetchMock = mockApi({
       [dayUrl('2026-12-12')]: server.route,
-      'POST /api/checklist/days/2026-12-12/items': jsonResponse(201, item('i-new', 'Buy flowers')),
+      'POST /api/checklist/days/2026-12-12/items': jsonResponse(201, dayItem('i-new', 'Buy flowers')),
     });
     renderChecklist('/checklist?date=2026-12-12');
 
-    server.set([item('i-new', 'Buy flowers')]);
+    server.set([dayItem('i-new', 'Buy flowers')]);
     await user.type(
       await screen.findByRole('textbox', { name: 'Add a to-do' }),
       'Buy flowers{Enter}',
@@ -834,5 +828,234 @@ describe('ChecklistPage: order', () => {
 
     expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
+  });
+});
+
+describe('ChecklistPage: previews', () => {
+  const FUTURE = '2026-12-12';
+  const STRETCH = dayItem('preview:ti-stretch', 'Stretch', { preview: true, templateItemId: 'ti-stretch' });
+  const STORED_STRETCH = dayItem('i-stretch', 'Stretch', { templateItemId: 'ti-stretch' });
+  const tickUrl = `PATCH /api/checklist/days/${FUTURE}/template-items/ti-stretch`;
+  const deleteUrl = `DELETE /api/checklist/days/${FUTURE}/template-items/ti-stretch`;
+  const PREVIEW_LINE = 'Preview: templates add these when the day starts.';
+
+  /** The names of the day's to-dos, top to bottom. */
+  function names() {
+    return screen
+      .getAllByRole('checkbox')
+      .map((box) => document.getElementById(box.getAttribute('aria-labelledby')!)!.textContent);
+  }
+
+  const follows = (before: Element, after: Element) =>
+    Boolean(before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+  it('shows a future day’s template to-dos as a preview after the day’s own ones, without drag handles', async () => {
+    mockApi({ [dayUrl(FUTURE)]: jsonResponse(200, day(FUTURE, [CALL, GYM, STRETCH])) });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    const stretch = await screen.findByRole('checkbox', { name: 'Stretch' });
+    const line = screen.getByText(PREVIEW_LINE);
+    expect(stretch).toHaveAccessibleDescription('Preview');
+    expect(follows(screen.getByRole('checkbox', { name: 'Gym' }), line)).toBe(true);
+    expect(follows(line, stretch)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Delete Stretch' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Stretch' })).not.toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Call supplier' })).toBeInTheDocument();
+  });
+
+  it('shows no preview line when the day has no preview to-do', async () => {
+    mockApi({ [dayUrl(FUTURE)]: jsonResponse(200, day(FUTURE, [CALL])) });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    await screen.findByRole('checkbox', { name: 'Call supplier' });
+    expect(screen.queryByText(PREVIEW_LINE)).not.toBeInTheDocument();
+  });
+
+  it('ticks a preview to-do through its template item and reloads the day', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day(FUTURE, [STRETCH]));
+    const fetchMock = mockApi({
+      [dayUrl(FUTURE)]: server.route,
+      [tickUrl]: () => {
+        server.set([{ ...STORED_STRETCH, done: true }]);
+        return jsonResponse(200, { ...STORED_STRETCH, done: true });
+      },
+    });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Stretch' }));
+
+    await waitFor(() => expect(calls(fetchMock, tickUrl)).toEqual([{ done: true }]));
+    await waitFor(() => expect(calls(fetchMock, dayUrl(FUTURE))).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByText(PREVIEW_LINE)).not.toBeInTheDocument());
+    expect(screen.getByRole('checkbox', { name: 'Stretch' })).toBeChecked();
+  });
+
+  it('removes a preview to-do with two taps through its template item', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day(FUTURE, [STRETCH]));
+    const fetchMock = mockApi({
+      [dayUrl(FUTURE)]: server.route,
+      [deleteUrl]: () => {
+        server.set([]);
+        return jsonResponse(204);
+      },
+    });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Stretch' }));
+    expect(calls(fetchMock, deleteUrl)).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Tap again to delete Stretch' }));
+
+    expect(await screen.findByText('To-do deleted')).toBeInTheDocument();
+    expect(calls(fetchMock, deleteUrl)).toHaveLength(1);
+    await waitFor(() => expect(calls(fetchMock, dayUrl(FUTURE))).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Stretch' })).not.toBeInTheDocument());
+  });
+
+  it('reloads the day and says so when a preview to-do is no longer planned', async () => {
+    const user = userEvent.setup();
+    const server = dayServer(day(FUTURE, [STRETCH]));
+    const fetchMock = mockApi({
+      [dayUrl(FUTURE)]: server.route,
+      [tickUrl]: () => {
+        server.set([]);
+        return jsonResponse(404, { error: 'not_found' });
+      },
+    });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+
+    await user.click(await screen.findByRole('checkbox', { name: 'Stretch' }));
+
+    expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(calls(fetchMock, dayUrl(FUTURE))).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Stretch' })).not.toBeInTheDocument());
+  });
+
+  it('keeps carried to-dos on top and lets only the day’s own be moved', async () => {
+    const user = userEvent.setup();
+    const reorder = deferred();
+    const fetchMock = mockApi({
+      [dayUrl(FUTURE)]: jsonResponse(200, day(FUTURE, [CARRIED, CALL, GYM, STRETCH])),
+      [`POST /api/checklist/days/${FUTURE}/reorder`]: () => reorder.promise,
+    });
+    renderChecklist(`/checklist?date=${FUTURE}`);
+    await screen.findByRole('checkbox', { name: 'Stretch' });
+
+    expect(names()).toEqual(['Renew domain', 'Call supplier', 'Gym', 'Stretch']);
+    expect(screen.queryByRole('group', { name: 'Renew domain' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Stretch' })).not.toBeInTheDocument();
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Call supplier' })).getByRole('button', { name: 'Move down' }),
+    );
+
+    // While the save is on its way the carried row is still first and the preview row still last.
+    expect(names()).toEqual(['Renew domain', 'Gym', 'Call supplier', 'Stretch']);
+    expect(screen.getByText(PREVIEW_LINE)).toBeInTheDocument();
+    expect(calls(fetchMock, `POST /api/checklist/days/${FUTURE}/reorder`)).toEqual([{ ids: ['i-gym', 'i-call'] }]);
+    reorder.resolve(jsonResponse(204));
+  });
+
+  describe('Fill from template', () => {
+    it('is offered from today on, and not on past days', async () => {
+      mockApi({
+        [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
+        [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
+        [dayUrl(FUTURE)]: jsonResponse(200, day(FUTURE)),
+      });
+      const past = renderChecklist('/checklist?date=2026-12-07');
+      await screen.findByText('Nothing was planned for this day.');
+      expect(screen.queryByRole('button', { name: 'Fill from template' })).not.toBeInTheDocument();
+      past.unmount();
+
+      const today = renderChecklist();
+      expect(await screen.findByRole('button', { name: 'Fill from template' })).toBeInTheDocument();
+      today.unmount();
+
+      renderChecklist(`/checklist?date=${FUTURE}`);
+      expect(await screen.findByRole('button', { name: 'Fill from template' })).toBeInTheDocument();
+    });
+
+    it('fills the day from the chosen template and shows its to-dos', async () => {
+      const user = userEvent.setup();
+      const server = dayServer(day(FUTURE));
+      const fetchMock = mockApi({
+        [dayUrl(FUTURE)]: server.route,
+        'GET /api/checklist/templates': jsonResponse(200, [MORNING]),
+        [`POST /api/checklist/days/${FUTURE}/fill`]: jsonResponse(200, { added: 1, day: day(FUTURE, [STORED_STRETCH]) }),
+      });
+      renderChecklist(`/checklist?date=${FUTURE}`);
+
+      await user.click(await screen.findByRole('button', { name: 'Fill from template' }));
+      await user.click(await screen.findByRole('button', { name: /Morning routine/ }));
+
+      expect(await screen.findByText('Filled from Morning routine.')).toBeInTheDocument();
+      expect(calls(fetchMock, `POST /api/checklist/days/${FUTURE}/fill`)).toEqual([{ templateId: 't-morning' }]);
+      expect(await screen.findByRole('checkbox', { name: 'Stretch' })).toBeInTheDocument();
+    });
+  });
+
+  it('links to Templates', async () => {
+    mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
+    renderChecklist();
+
+    expect(screen.getByRole('link', { name: 'Templates' })).toHaveAttribute('href', '/checklist/templates');
+    await findDay();
+  });
+});
+
+describe('ChecklistPage: overlapping ticks', () => {
+  const DATE = '2026-12-07';
+  const patchOf = (id: string) => `PATCH /api/checklist/day-items/${id}`;
+  const failed = () => jsonResponse(500, { error: 'internal' });
+
+  it('puts back only the to-do whose save failed and reloads the day once the last save is over', async () => {
+    const user = userEvent.setup();
+    const saves = [deferred(), deferred()];
+    const server = dayServer(day(DATE, [CALL, GYM]));
+    const fetchMock = mockApi({
+      [dayUrl(DATE)]: server.route,
+      [patchOf('i-call')]: () => saves[0]!.promise,
+      [patchOf('i-gym')]: () => saves[1]!.promise,
+    });
+    renderChecklist(`/checklist?date=${DATE}`);
+    await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Gym' }));
+
+    saves[0]!.resolve(failed());
+
+    expect(await screen.findByText('Couldn’t update the to-do. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked());
+    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls(fetchMock, dayUrl(DATE))).toHaveLength(1);
+
+    server.set([CALL, { ...GYM, done: true }]);
+    saves[1]!.resolve(jsonResponse(200, { ...GYM, done: true }));
+    await waitFor(() => expect(calls(fetchMock, dayUrl(DATE))).toHaveLength(2));
+    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeChecked();
+  });
+
+  it('reloads the day once when two failing saves end together', async () => {
+    const user = userEvent.setup();
+    const saves = [deferred(), deferred()];
+    const fetchMock = mockApi({
+      [dayUrl(DATE)]: jsonResponse(200, day(DATE, [CALL, GYM])),
+      [patchOf('i-call')]: () => saves[0]!.promise,
+      [patchOf('i-gym')]: () => saves[1]!.promise,
+    });
+    renderChecklist(`/checklist?date=${DATE}`);
+    await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Gym' }));
+
+    saves[0]!.resolve(failed());
+    saves[1]!.resolve(failed());
+
+    await waitFor(() => expect(calls(fetchMock, dayUrl(DATE))).toHaveLength(2));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls(fetchMock, dayUrl(DATE))).toHaveLength(2);
+    expect(screen.getByRole('checkbox', { name: 'Call supplier' })).not.toBeChecked();
+    expect(screen.getByRole('checkbox', { name: 'Gym' })).not.toBeChecked();
   });
 });

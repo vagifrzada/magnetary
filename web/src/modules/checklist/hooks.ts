@@ -2,6 +2,7 @@ import {
   CHECKLIST_TILES,
   type DayItemView,
   type DayView,
+  type FillResult,
   type GreetingTile,
   type HomeView,
   type TodayTile,
@@ -35,23 +36,46 @@ export function useAddDayItem(date: string) {
   });
 }
 
+/** Where a to-do is reached: a stored one by its id, a preview (not stored yet) by its template item and the day. */
+function itemUrl(item: DayItemView, date: string): string {
+  return item.preview
+    ? `/api/checklist/days/${date}/template-items/${item.templateItemId}`
+    : `/api/checklist/day-items/${item.id}`;
+}
+
+/** The day with one item's tick set to `done`. */
+function withDayTick(day: DayView, id: string, done: boolean): DayView {
+  return { ...day, items: day.items.map((item) => (item.id === id ? { ...item, done } : item)) };
+}
+
 /**
- * Ticks an item on the viewed day. The answer only says whether the item is ticked on any day,
- * so the day is reloaded rather than patched from it.
+ * Ticks an item on the viewed day; a preview is stored by the tick, which gives it a new id. The day shows the tick at
+ * once. If saving fails, that one item goes back and the others stay as they are, so ticks that overlap never undo each
+ * other, and the failure is reported here. The answer only says whether the item is ticked on any day, so the day
+ * reloads rather than being patched from it: once the last tick is over, and after any tick of a preview.
  */
 export function useToggleDayItem(date: string) {
   const client = useQueryClient();
+  const toast = useToast();
   const key = queryKeys.day(date);
+  const mutationKey = ['day', 'toggle', date];
   return useMutation({
-    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
-      api<DayItemView>(`/api/checklist/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
-    onMutate: ({ id, done }) =>
-      changeCache<DayView>(client, key, (day) => ({
-        ...day,
-        items: day.items.map((item) => (item.id === id ? { ...item, done } : item)),
-      })),
-    onError: (_error, _variables, snapshot) => client.setQueryData(key, snapshot?.previous),
-    onSettled: () => refresh(client, key),
+    mutationKey,
+    mutationFn: ({ item, done }: { item: DayItemView; done: boolean }) =>
+      api<DayItemView>(itemUrl(item, date), { method: 'PATCH', body: item.preview ? { done } : { done, on: date } }),
+    onMutate: ({ item, done }) => changeCache<DayView>(client, key, (day) => withDayTick(day, item.id, done)),
+    onError: (_error, { item, done }) => {
+      client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done));
+      toast('Couldn’t update the to-do. Try again.');
+    },
+    onSettled: (_item, _error, { item }) => {
+      // Not returned, so this tick can finish while the check waits a beat. Until then this tick still counts as
+      // pending, so 1 means no other tick is waiting for its answer.
+      void Promise.resolve().then(() => {
+        if (!item.preview && client.isMutating({ mutationKey }) > 1) return;
+        refresh(client, key);
+      });
+    },
   });
 }
 
@@ -101,33 +125,57 @@ export function useToggleTileItem() {
       toast('Couldn’t update the to-do. Try again.');
     },
     onSettled: (_item, _error, { date }) => {
-      // This tick still counts as pending here, so 1 means no other tick is waiting for its answer.
-      if (client.isMutating({ mutationKey: TILE_TICK_KEY }) <= 1) refresh(client, ['home']);
       refresh(client, queryKeys.day(date));
+      // Not returned, so this tick can finish while the check waits a beat. Until then this tick still counts as
+      // pending, so 1 means no other tick is waiting for its answer.
+      void Promise.resolve().then(() => {
+        if (client.isMutating({ mutationKey: TILE_TICK_KEY }) <= 1) refresh(client, ['home']);
+      });
     },
   });
 }
 
 /**
- * Deletes a to-do from the day it was made for. A carried to-do shows on later days too, so it leaves
- * every loaded day at once and all of them reload. One that is already gone counts as deleted.
+ * Deletes a to-do from the day it was made for; a preview is removed through its template item and the day. A carried
+ * to-do shows on later days too, so it leaves every loaded day at once and all of them reload. A stored to-do that is
+ * already gone counts as deleted. After a preview is acted on, success or failure, its day reloads.
  */
-export function useDeleteDayItem() {
+export function useDeleteDayItem(date: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async (item: DayItemView) => {
       try {
-        await api<void>(`/api/checklist/day-items/${id}`, { method: 'DELETE' });
+        await api<void>(itemUrl(item, date), { method: 'DELETE' });
       } catch (error) {
-        if (!(error instanceof ApiError && error.status === 404)) throw error;
+        if (item.preview || !(error instanceof ApiError && error.status === 404)) throw error;
       }
     },
-    onSuccess: (_answer, id) => {
+    onSuccess: (_answer, item) => {
+      // A preview is only on its own day, whose other days have their own previews with the same template item.
       client.setQueriesData<DayView>(
-        { queryKey: ['day'] },
-        (day) => day && { ...day, items: day.items.filter((item) => item.id !== id) },
+        { queryKey: item.preview ? queryKeys.day(date) : ['day'] },
+        (day) => day && { ...day, items: day.items.filter((other) => other.id !== item.id) },
       );
       void client.invalidateQueries({ queryKey: ['day'] });
+    },
+    onError: (_error, item) => {
+      if (item.preview) refresh(client, queryKeys.day(date));
+    },
+  });
+}
+
+/**
+ * Fills the day from a template: the day shows the answer at once, and Home reloads since today's tiles may have
+ * changed. A repeated fill adds nothing new, so a retry is safe.
+ */
+export function useFillDay(date: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (templateId: string) =>
+      api<FillResult>(`/api/checklist/days/${date}/fill`, { method: 'POST', body: { templateId } }),
+    onSuccess: (result) => {
+      client.setQueryData(queryKeys.day(date), result.day);
+      refresh(client, ['home']);
     },
   });
 }
@@ -145,8 +193,8 @@ export function useSaveNote(date: string) {
 }
 
 /**
- * Saves the order of the day's own items (`ids` is exactly those items, in the new order). The list shows the new
- * order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is
+ * Saves the order of the day's own items (`ids` is exactly those items, in the new order; carried rows stay first and
+ * previews last). The list shows the new order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is
  * waiting, the order from before the first of the overlapping saves comes back; while another is waiting, the cache
  * is left to it. The day loads again once the last save is over.
  */
@@ -162,9 +210,10 @@ export function useReorderDay(date: string) {
     mutationFn: (ids: string[]) => api<void>(`/api/checklist/days/${date}/reorder`, { method: 'POST', body: { ids } }),
     onMutate: async (ids) => {
       const { previous } = await changeCache<DayView>(client, key, (day) => {
-        const own = new Map(day.items.filter((i) => i.carriedFrom === null).map((i) => [i.id, i]));
+        const own = new Map(day.items.filter((i) => i.carriedFrom === null && !i.preview).map((i) => [i.id, i]));
         const carried = day.items.filter((i) => i.carriedFrom !== null);
-        return { ...day, items: [...carried, ...ids.flatMap((id) => own.get(id) ?? [])] };
+        const previews = day.items.filter((i) => i.preview);
+        return { ...day, items: [...carried, ...ids.flatMap((id) => own.get(id) ?? []), ...previews] };
       });
       before.current ??= previous;
     },
