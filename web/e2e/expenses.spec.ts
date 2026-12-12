@@ -62,7 +62,7 @@ async function addExpense(page: Page, amount: string, category: string, date?: s
   await sheet.getByText(category, { exact: true }).click();
   await sheet.getByLabel('Paid from').selectOption({ label: 'Kapital AZN' });
   if (date !== undefined) {
-    await sheet.getByRole('button', { name: 'More' }).click();
+    await sheet.getByRole('button', { name: 'More', exact: true }).click();
     await sheet.getByLabel('Date').fill(date);
   }
   await sheet.getByRole('button', { name: 'Save' }).click();
@@ -258,7 +258,8 @@ test('read where the month went on Analytics, in the past and in AZN', async ({ 
   await expect(region('Day by day')).toContainText('cost you the most');
   await expect(region('Bills against everyday spending')).toContainText('Monthly bills');
   await expect(region('Bills against everyday spending')).toContainText('Everything else');
-  await expect(region('Income against spending')).toContainText(`No income recorded in ${monthName(MONTH)}.`);
+  // Income is shown for the three months before this one, so the last of them is last month.
+  await expect(region('Income against spending')).toContainText(`No income recorded in ${monthName(LAST_MONTH)}.`);
   await expect(region('Biggest this month').getByRole('listitem').first()).toBeVisible();
   await expectPhoneLayout(page);
   await shot('analytics', { fullPage: true });

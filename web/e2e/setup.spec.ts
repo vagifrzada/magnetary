@@ -11,6 +11,10 @@ test('a fresh install on a phone: the password and the empty screens', async ({ 
   const shot = screenshots(page, testInfo);
   const password = page.getByLabel('Password');
   const logIn = page.getByRole('button', { name: 'Log in' });
+  // Several Analytics tiles say it; the category one stands for them all.
+  const nothingSpent = page
+    .getByRole('region', { name: 'Where it went' })
+    .getByText(`Nothing spent in ${thisMonth} yet.`);
 
   await test.step('the app asks for the password first', async () => {
     await page.goto('/');
@@ -57,14 +61,14 @@ test('a fresh install on a phone: the password and the empty screens', async ({ 
     await expectPhoneLayout(page);
     await goTo(page, 'Expenses');
     await page.getByRole('tab', { name: 'Analytics' }).click();
-    await expect(page.getByText(`Nothing spent in ${thisMonth} yet.`)).toBeVisible();
+    await expect(nothingSpent).toBeVisible();
     await shot('setup-4-spending-empty');
     await expectPhoneLayout(page);
   });
 
   await test.step('the session outlives a reload', async () => {
     await page.reload();
-    await expect(page.getByText(`Nothing spent in ${thisMonth} yet.`)).toBeVisible();
+    await expect(nothingSpent).toBeVisible();
     await expect(page).not.toHaveURL(/\/login$/);
   });
 });

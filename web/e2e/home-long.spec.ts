@@ -45,8 +45,9 @@ test('Home keeps a huge balance and 60-character names on the phone screen', asy
 
   await test.step('a bill with a 60-character name', async () => {
     await goTo(page, 'Expenses');
-    await page.getByRole('button', { name: 'New bill' }).click();
-    const sheet = page.getByRole('dialog', { name: 'New bill' });
+    await page.getByRole('link', { name: 'All bills' }).click();
+    await page.getByRole('button', { name: 'Add bill' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Add bill' });
     await sheet.getByLabel('Name').fill(BILL_NAME);
     await sheet.getByLabel('Amount').fill('20');
     await sheet.getByLabel('Category').selectOption({ label: 'Subscriptions' });
