@@ -1,6 +1,5 @@
 import { goalPercent, type GoalView } from '@board/shared';
 import { CheckRow } from '../../components/CheckRow';
-import { useToast } from '../../components/Toast';
 import { formatGoalProgress } from './format';
 import { useTickGoal } from './hooks';
 import { ProgressBar } from './ProgressBar';
@@ -11,7 +10,6 @@ const UNDER_LABEL = 'pl-[42px]';
 /** One goal: its box to tick, a tag if it was copied or moved, and for a numeric goal its progress and bar. */
 export function GoalRow({ goal }: { goal: GoalView }) {
   const tick = useTickGoal(goal.kind, goal.period);
-  const toast = useToast();
   const tag = [goal.carried && `From last ${goal.kind}`, goal.moved && `Moved to next ${goal.kind}`]
     .filter(Boolean)
     .join(' · ');
@@ -24,12 +22,7 @@ export function GoalRow({ goal }: { goal: GoalView }) {
           checked={goal.done}
           label={goal.title}
           tag={tag || undefined}
-          onToggle={() =>
-            tick.mutate(
-              { id: goal.id, done: !goal.done },
-              { onError: () => toast('Couldn’t update the goal. Try again.') },
-            )
-          }
+          onToggle={() => tick.mutate({ id: goal.id, done: !goal.done })}
         />
       </div>
       {percent !== null && (

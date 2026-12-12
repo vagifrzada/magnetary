@@ -33,9 +33,12 @@ const location = () => screen.getByTestId('location').textContent;
 
 const listUrl = (kind: string, period: string) => `GET /api/goals?kind=${kind}&period=${period}&all=1`;
 
-function renderGoals(entry = '/goals', routes: Record<string, Route> = goalsRoutes('week', '2026-W50', [])) {
+function renderGoals(
+  entry = '/goals',
+  routes: Record<string, Route> = goalsRoutes('week', '2026-W50', []),
+  client = createQueryClient(),
+) {
   const fetchMock = mockApi(routes);
-  const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   render(
     <QueryClientProvider client={client}>
@@ -57,7 +60,7 @@ describe('GoalsPage', () => {
     const fetchMock = renderGoals();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Goals' })).toBeInTheDocument();
-    expect(screen.getByRole('tablist')).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Goal period' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'This week' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'This week' })).toHaveClass('bg-ink', 'text-white');
     expect(screen.getByRole('tab', { name: 'This month' })).toHaveAttribute('aria-selected', 'false');
@@ -278,6 +281,109 @@ describe('GoalsPage', () => {
       await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
 
       await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+    });
+
+    describe('ticks that overlap', () => {
+      const patch = (row: GoalView) => `PATCH /api/goals/${row.id}`;
+
+      function setup(client = createQueryClient()) {
+        const rows = [goal({ title: 'Read' }), goal({ title: 'Walk' })];
+        const answers = new Map(rows.map((row) => [row.id, deferred()]));
+        const fetchMock = renderGoals(
+          '/goals',
+          {
+            ...goalsRoutes('week', '2026-W50', rows),
+            ...goalsRoutes('week', '2026-W51', []),
+            ...Object.fromEntries(rows.map((row) => [patch(row), () => answers.get(row.id)!.promise])),
+          },
+          client,
+        );
+        return { rows, answers, fetchMock };
+      }
+
+      const box = (name: string) => screen.getByRole('checkbox', { name });
+
+      it('puts back only the goal that failed, and leaves the other ticked', async () => {
+        const user = userEvent.setup();
+        const { rows, answers } = setup();
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(box('Walk'));
+        expect(box('Read')).toHaveAttribute('aria-checked', 'true');
+        expect(box('Walk')).toHaveAttribute('aria-checked', 'true');
+
+        answers.get(rows[0]!.id)!.resolve(jsonResponse(500, { error: 'unknown' }));
+
+        expect(await screen.findByText('Couldn’t update the goal. Try again.')).toBeInTheDocument();
+        await vi.waitFor(() => expect(box('Read')).toHaveAttribute('aria-checked', 'false'));
+        expect(box('Walk')).toHaveAttribute('aria-checked', 'true');
+      });
+
+      it('puts every goal back when all of them fail', async () => {
+        const user = userEvent.setup();
+        const { rows, answers } = setup();
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(box('Walk'));
+
+        answers.get(rows[1]!.id)!.resolve(jsonResponse(500, { error: 'unknown' }));
+        answers.get(rows[0]!.id)!.resolve(jsonResponse(500, { error: 'unknown' }));
+
+        await vi.waitFor(() => expect(box('Read')).toHaveAttribute('aria-checked', 'false'));
+        expect(box('Walk')).toHaveAttribute('aria-checked', 'false');
+      });
+
+      it('still shows the toast when a tick fails after the period changed', async () => {
+        const user = userEvent.setup();
+        const { rows, answers } = setup();
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Next week' }));
+        await screen.findByText('No goals for this week yet. Add the first one.');
+        expect(screen.queryByRole('checkbox', { name: 'Read' })).not.toBeInTheDocument();
+
+        answers.get(rows[0]!.id)!.resolve(jsonResponse(500, { error: 'unknown' }));
+
+        expect(await screen.findByText('Couldn’t update the goal. Try again.')).toBeInTheDocument();
+      });
+
+      it('reloads the list and Home once, after the last tick', async () => {
+        const user = userEvent.setup();
+        const client = createQueryClient();
+        const invalidate = vi.spyOn(client, 'invalidateQueries');
+        const { rows, answers, fetchMock } = setup(client);
+        const reloads = (key: string) => invalidate.mock.calls.filter(([filters]) => filters?.queryKey?.[0] === key);
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(box('Walk'));
+
+        answers.get(rows[0]!.id)!.resolve(jsonResponse(200, { ...rows[0], done: true }));
+        await vi.waitFor(() => expect(box('Read')).toHaveAttribute('aria-checked', 'true'));
+        await new Promise((done) => setTimeout(done, 20));
+        expect(reloads('goals')).toHaveLength(0);
+        expect(reloads('home')).toHaveLength(0);
+        expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
+
+        answers.get(rows[1]!.id)!.resolve(jsonResponse(200, { ...rows[1], done: true }));
+
+        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+        expect(reloads('goals')).toHaveLength(1);
+        expect(reloads('home')).toHaveLength(1);
+      });
+
+      it('reloads once when two ticks settle together', async () => {
+        const user = userEvent.setup();
+        const client = createQueryClient();
+        const invalidate = vi.spyOn(client, 'invalidateQueries');
+        const { rows, answers } = setup(client);
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(box('Walk'));
+
+        answers.get(rows[0]!.id)!.resolve(jsonResponse(200, { ...rows[0], done: true }));
+        answers.get(rows[1]!.id)!.resolve(jsonResponse(200, { ...rows[1], done: true }));
+
+        await vi.waitFor(() =>
+          expect(invalidate.mock.calls.filter(([f]) => f?.queryKey?.[0] === 'home')).toHaveLength(1),
+        );
+        await new Promise((done) => setTimeout(done, 20));
+        expect(invalidate.mock.calls.filter(([f]) => f?.queryKey?.[0] === 'goals')).toHaveLength(1);
+      });
     });
   });
 

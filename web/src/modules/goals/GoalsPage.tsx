@@ -66,7 +66,12 @@ export function GoalsPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Goals</h1>
-      <div role="tablist" aria-label="Goals" onKeyDown={onKeyDown} className="flex gap-1 rounded-full bg-white p-1">
+      <div
+        role="tablist"
+        aria-label="Goal period"
+        onKeyDown={onKeyDown}
+        className="flex gap-1 rounded-full bg-white p-1"
+      >
         {TABS.map((tab, index) => {
           const active = tab.kind === kind;
           return (

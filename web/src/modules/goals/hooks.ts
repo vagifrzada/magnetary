@@ -1,5 +1,6 @@
 import type { GoalKind, GoalView } from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { changeCache, refresh } from '../../lib/queries';
 
@@ -20,19 +21,37 @@ export function useGoals(kind: GoalKind, period: string) {
   });
 }
 
-/** Ticks or unticks a goal. The row flips at once and goes back if saving fails; Home's tile reloads either way. */
+const TICK_KEY = ['goals', 'tick'];
+
+const withDone = (goals: GoalView[], id: string, done: boolean) =>
+  goals.map((goal) => (goal.id === id ? { ...goal, done } : goal));
+
+/**
+ * Ticks or unticks a goal. The row flips at once. If saving fails only that goal flips back, so ticks that overlap never
+ * undo each other, and the toast is shown here so it outlives the row. The list and Home reload once the last tick is over.
+ */
 export function useTickGoal(kind: GoalKind, period: string) {
   const client = useQueryClient();
+  const toast = useToast();
   const key = goalKeys.period(kind, period);
   return useMutation({
+    mutationKey: TICK_KEY,
     mutationFn: ({ id, done }: { id: string; done: boolean }) =>
       api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: { done } }),
-    onMutate: ({ id, done }) =>
-      changeCache<GoalView[]>(client, key, (goals) => goals.map((goal) => (goal.id === id ? { ...goal, done } : goal))),
-    onError: (_error, _variables, snapshot) => client.setQueryData(key, snapshot?.previous),
+    onMutate: ({ id, done }) => changeCache<GoalView[]>(client, key, (goals) => withDone(goals, id, done)),
+    onError: (_error, { id, done }) => {
+      client.setQueryData<GoalView[]>(key, (goals) => goals && withDone(goals, id, !done));
+      toast('Couldn’t update the goal. Try again.');
+    },
     onSettled: () => {
-      refresh(client, key);
-      refresh(client, ['home']);
+      // Not returned, so this tick can finish while the check waits a beat: ticks that settle in the same microtask
+      // drain are then all done but the last one. This tick still counts as pending when the check runs, so 1 means
+      // no other tick is waiting for its answer.
+      void Promise.resolve().then(() => {
+        if (client.isMutating({ mutationKey: TICK_KEY }) > 1) return;
+        refresh(client, key);
+        refresh(client, ['home']);
+      });
     },
   });
 }
