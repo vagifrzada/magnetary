@@ -515,7 +515,30 @@ describe('ChecklistPage: the note', () => {
     mockApi({ [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], 'Parcel came')) });
     renderChecklist('/checklist?date=2026-12-07');
 
-    expect(await screen.findByRole('textbox', { name: 'Note' })).toHaveValue('Parcel came');
+    expect(await screen.findByText('Parcel came')).toBeInTheDocument();
+  });
+
+  it('shows the day’s saved note rendered, and saves an edit under Write', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], '**Parcel** came')),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    expect((await screen.findByText('Parcel')).tagName).toBe('STRONG');
+    expect(screen.queryByRole('textbox', { name: 'Note' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Write' }));
+    const note = screen.getByRole('textbox', { name: 'Note' });
+    expect(note).toHaveValue('**Parcel** came');
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+    fireEvent.change(note, { target: { value: '**Parcel** came late' } });
+    await vi.advanceTimersByTimeAsync(600);
+
+    expect(calls(fetchMock, 'PUT /api/checklist/days/2026-12-07/note')).toEqual([
+      { body: '**Parcel** came late' },
+    ]);
   });
 
   it('saves an edited note of a past day to that day', async () => {

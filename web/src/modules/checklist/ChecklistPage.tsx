@@ -4,9 +4,10 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useToast } from '../../components/Toast';
 import { formatDayHeading } from '../../lib/format';
-import { useDay, useReorderDay } from './hooks';
+import { useDay, useReorderDay, useSaveNote } from './hooks';
 import { useToday } from '../../lib/useToday';
-import { AddTodo, NoteField, TodoRow } from './todos';
+import { AddTodo, TodoRow } from './todos';
+import { NoteEditor } from '../../components/NoteEditor';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
@@ -89,6 +90,8 @@ export function ChecklistPage() {
 
 function DayList({ date, today }: { date: string; today: string }) {
   const day = useDay(date);
+  const saveNote = useSaveNote(date);
+  const toast = useToast();
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -108,7 +111,15 @@ function DayList({ date, today }: { date: string; today: string }) {
           )}
         </div>
       </TileFrame>
-      {day.data && <NoteField date={date} saved={day.data.note} placeholder="Anything to remember" />}
+      {day.data && (
+        <TileFrame title="Note" tone="white">
+          <NoteEditor
+            key={date}
+            saved={day.data.note}
+            onSave={(body) => saveNote.mutate(body, { onError: () => toast('Couldn’t save the note. Try again.') })}
+          />
+        </TileFrame>
+      )}
     </div>
   );
 }

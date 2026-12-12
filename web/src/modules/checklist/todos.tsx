@@ -1,11 +1,10 @@
 import type { DayItemView } from '@board/shared';
-import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
-import { useAddDayItem, useDeleteDayItem, useSaveNote, useToggleDayItem } from './hooks';
+import { useAddDayItem, useDeleteDayItem, useToggleDayItem } from './hooks';
 
-const NOTE_SAVE_DELAY_MS = 600;
 /** How long the second tap on Delete has to come after the first. */
 const CONFIRM_MS = 3000;
 
@@ -168,56 +167,5 @@ export function AddTodo({ date }: { date: string }) {
         className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink placeholder:text-ink/72 focus:outline-none"
       />
     </form>
-  );
-}
-
-/** Saves the note once typing has paused, and on leaving the page if a save is still waiting. */
-export function NoteField({
-  date,
-  saved,
-  placeholder = 'Anything to remember today',
-}: {
-  date: string;
-  saved: string;
-  placeholder?: string;
-}) {
-  const [body, setBody] = useState(saved);
-  const { mutate } = useSaveNote(date);
-  const toast = useToast();
-  const fieldId = useId();
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const unsaved = useRef<string | null>(null);
-
-  const save = useCallback(() => {
-    clearTimeout(timer.current);
-    if (unsaved.current === null) return;
-    mutate(unsaved.current, { onError: () => toast('Couldn’t save the note. Try again.') });
-    unsaved.current = null;
-  }, [mutate, toast]);
-
-  useEffect(() => save, [save]);
-
-  function change(value: string) {
-    setBody(value);
-    unsaved.current = value;
-    clearTimeout(timer.current);
-    timer.current = setTimeout(save, NOTE_SAVE_DELAY_MS);
-  }
-
-  return (
-    <div className="rounded-[26px] bg-white p-3.5">
-      <label htmlFor={fieldId} className="text-xs font-semibold text-ink/72">
-        Note
-      </label>
-      <textarea
-        id={fieldId}
-        value={body}
-        onChange={(event) => change(event.target.value)}
-        placeholder={placeholder}
-        maxLength={5000}
-        rows={2}
-        className="mt-2 block min-h-[4.5rem] w-full resize-none rounded-[14px] border border-teal/55 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
-      />
-    </div>
   );
 }

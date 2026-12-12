@@ -105,7 +105,8 @@ export async function expectPhoneLayout(page: Page): Promise<void> {
       if (box.width === 0 || box.height === 0) continue;
       if (box.right > width + 0.5 || box.left < -0.5)
         found.push(`${describe(target)} runs off the screen`);
-      if (box.width < 44 || box.height < 44) {
+      // A link inside a note sits in the line of text, so only the overflow check applies to it.
+      if (!control.matches('[data-markdown] a') && (box.width < 44 || box.height < 44)) {
         found.push(`${describe(target)} is ${Math.round(box.width)}x${Math.round(box.height)}`);
       }
     }

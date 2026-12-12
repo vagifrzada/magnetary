@@ -119,7 +119,7 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     await page.evaluate(() => window.scrollTo(0, 0));
     const addExpense = page.getByRole('button', { name: 'Add expense' });
     await expect(addExpense).toBeVisible();
-    for (const field of [page.getByLabel('Add a to-do'), page.getByLabel('Note')]) {
+    for (const field of [page.getByLabel('Add a to-do'), page.getByRole('textbox', { name: 'Note' })]) {
       await field.focus();
       await expect(addExpense).toBeHidden();
       await field.blur();
@@ -136,7 +136,7 @@ test('a first day on a phone', async ({ page }, testInfo) => {
       'false',
     );
     await page.evaluate(() => window.scrollTo(0, 0));
-    const note = page.getByLabel('Note');
+    const note = page.getByRole('textbox', { name: 'Note' });
     await expectFocusInClear(note);
     await note.fill('Çay, şəkər, ğ, ı, ü');
     await shot('08-checklist-todos');
@@ -273,8 +273,10 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     // Home also shows this to-do and a region named “Today’s note”, so wait until the Checklist page has replaced it.
     await expect(page.getByRole('heading', { level: 1, name: 'Checklist' })).toBeAttached();
     await expect(page.getByRole('checkbox', { name: 'Ödəniş — Şəki' })).toBeVisible();
-    await expect(page.getByLabel('Note')).toHaveValue('Çay, şəkər, ğ, ı, ü');
-    await expectFocusInClear(page.getByLabel('Note'));
+    // A day that has a note opens on Preview.
+    await page.getByRole('tab', { name: 'Write' }).click();
+    await expect(page.getByRole('textbox', { name: 'Note' })).toHaveValue('Çay, şəkər, ğ, ı, ü');
+    await expectFocusInClear(page.getByRole('textbox', { name: 'Note' }));
     await shot('18-days');
     await expectPhoneLayout(page);
     await expectFocusRings(page);
@@ -282,7 +284,7 @@ test('a first day on a phone', async ({ page }, testInfo) => {
 
   await test.step('keep the Move buttons out of sight until the keyboard reaches them', async () => {
     const moves = page.getByRole('group', { name: 'Gym' });
-    await page.getByLabel('Note').focus();
+    await page.getByRole('textbox', { name: 'Note' }).focus();
     await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
     await moves.getByRole('button', { name: 'Move down' }).focus();
     await expect(moves).toHaveCSS('clip-path', 'none');
@@ -294,7 +296,7 @@ test('a first day on a phone', async ({ page }, testInfo) => {
     const fits = () => document.documentElement.scrollWidth <= document.documentElement.clientWidth;
     expect(await page.evaluate(fits)).toBe(true);
     await shot('18b-days-move-buttons');
-    await page.getByLabel('Note').focus();
+    await page.getByRole('textbox', { name: 'Note' }).focus();
     await expect(moves).toHaveCSS('clip-path', 'inset(50%)');
   });
 
