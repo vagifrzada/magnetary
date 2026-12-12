@@ -31,10 +31,8 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['patch', `/api/checklist/template-items/${someId}`],
   ['get', '/api/expenses/bills'],
   ['post', '/api/expenses/bills'],
-  ['get', '/api/expenses/bills/checklist?month=2026-12'],
   ['get', `/api/expenses/bills/${someId}`],
   ['patch', `/api/expenses/bills/${someId}`],
-  ['post', `/api/expenses/bills/${someId}/pay`],
   ['get', '/api/expenses/months/2026-12'],
   ['post', `/api/expenses/months/2026-12/bills/${someId}/pay`],
   ['post', `/api/expenses/month-bills/${someId}/pay`],
@@ -109,6 +107,20 @@ it('no longer answers /api/bills, /api/spending or /api/expenses/spending', asyn
     const res = await agent[method](path).send({});
     expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
   }
+});
+
+it('no longer answers POST or DELETE /api/expenses/bills/:id/pay, and reads /bills/checklist as a bad bill id', async () => {
+  const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
+  for (const [method, path] of [
+    ['post', `/api/expenses/bills/${someId}/pay`],
+    ['delete', `/api/expenses/bills/${someId}/pay?month=2026-12`],
+  ] as const) {
+    const res = await agent[method](path).send({});
+    expect([path, res.status, res.body]).toEqual([path, 404, { error: 'not_found' }]);
+  }
+  const checklist = await agent.get('/api/expenses/bills/checklist?month=2026-12');
+  expect(checklist.status).toBe(400);
+  expect(checklist.body.error).toBe('validation');
 });
 
 it('keeps health public', async () => {

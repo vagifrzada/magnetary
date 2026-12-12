@@ -2,7 +2,6 @@ import {
   monthOf,
   occurrenceIn,
   type BillPay,
-  type ChecklistItem,
   type MonthBillView,
   type MonthView,
   type OneOffBillCreate,
@@ -254,24 +253,4 @@ export async function saveMonthNote(db: Db, month: string, body: string): Promis
     .insert(monthNotes)
     .values({ month, body })
     .onConflictDoUpdate({ target: monthNotes.month, set: { body, updatedAt: sql`now()` } });
-}
-
-/** @deprecated The bills tile's old shape of a month; the legacy routes and the board read it until they use `monthFor`. */
-export function toChecklistItem(view: MonthBillView & { billId: string }): ChecklistItem {
-  return {
-    billId: view.billId,
-    name: view.name,
-    amountMinor: view.amountMinor,
-    currency: view.currency,
-    categoryId: view.categoryId,
-    accountId: view.accountId,
-    dueDate: view.dueDate,
-    paid: view.paid,
-  };
-}
-
-/** @deprecated The month's rows (a future month's previews too) as old checklist items, without one-offs. */
-export async function checklistFor(db: DbExecutor, month: string, today: string): Promise<ChecklistItem[]> {
-  const { bills } = await monthFor(db, month, today);
-  return bills.flatMap((bill) => (bill.billId === null ? [] : [toChecklistItem({ ...bill, billId: bill.billId })]));
 }

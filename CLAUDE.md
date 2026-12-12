@@ -88,7 +88,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   units through AZN at the latest rate on or before the row's date, falling back to the earliest rate. With no rate at
   all it answers 503 `rates_missing`.
 - **Jobs** (each module's `jobs`, started by `server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
-  worth snapshot at 23:55, filling today's checklist from the templates at 00:05 (also at start), the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
+  worth snapshot at 23:55, filling today's checklist from the templates at 00:05 (also at start), filling the new month's bill list at 00:05 on the 1st (also at start), the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
   queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
   keys in `.env` that makes live calls.
@@ -107,8 +107,11 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   current period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
   `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
   `<thing>_archived`. Fill from template (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
-- **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
-  unique on `(bill_id, bill_month)`. Unpaying deletes that expense.
+- **Bills** are templates, and each month's list is stored in `month_bills` by the toolkit above: the job on the 1st
+  at 00:05 (also at start) fills the new month, and reading the current month fills it too. A future month is only
+  previewed (`preview:<billId>`) until a bill in it is paid, removed or added to. Paying a row inserts an expense
+  linked to it and unique on it; unpaying deletes that expense. Removing a bill drops its row from one month (a
+  one-off is deleted), and a paid row cannot be removed. Each month has a markdown note.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.

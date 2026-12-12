@@ -1,0 +1,105 @@
+import { formatMoney, type MonthBillView } from '@board/shared';
+import { useEffect, useState } from 'react';
+import { CheckRow } from '../../../components/CheckRow';
+import { formatDay, formatMonthName } from '../../../lib/format';
+import { useRemoveMonthBill, useUnpayBill } from '../hooks';
+
+/** How long the second tap on Remove has to come after the first. */
+const CONFIRM_MS = 3000;
+
+type MonthBillRowProps = {
+  bill: MonthBillView;
+  month: string;
+  today: string;
+  /** The name of the account a paid bill came out of, when it is known. */
+  paidFrom: string | undefined;
+  onPay: (bill: MonthBillView) => void;
+};
+
+/** One bill of the month: ticking it opens the pay sheet (or undoes the payment), and an unpaid one can be removed. */
+export function MonthBillRow({ bill, month, today, paidFrom, onPay }: MonthBillRowProps) {
+  const unpay = useUnpayBill(month);
+  const { paid } = bill;
+  // A stored row that is unpaid and past its due date; a preview is not due yet.
+  const overdue = paid === null && !bill.preview && bill.dueDate < today;
+
+  // The stored payment is an expense, so its amount is negative; the row shows what left the account.
+  const amount = paid
+    ? formatMoney(Math.abs(paid.amountMinor), paid.currency)
+    : formatMoney(bill.amountMinor, bill.currency);
+  const detail = paid
+    ? paidFrom === undefined
+      ? `Paid ${formatDay(paid.date)}`
+      : `Paid from ${paidFrom}`
+    : `Due ${formatDay(bill.dueDate)}`;
+
+  return (
+    <div className="flex items-center">
+      <div className="min-w-0 flex-1">
+        <CheckRow
+          checked={paid !== null}
+          onToggle={() => (paid === null ? onPay(bill) : unpay.mutate(bill))}
+          label={bill.name}
+          truncate
+          tag={bill.preview ? 'Preview' : bill.billId === null ? 'One-off' : undefined}
+          meta={
+            <span className="flex flex-col items-end">
+              <span>{amount}</span>{' '}
+              {overdue ? (
+                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-pomegranate">
+                  Overdue
+                </span>
+              ) : (
+                <span className="text-ink/72">{detail}</span>
+              )}
+            </span>
+          }
+        />
+      </div>
+      {paid === null && <RemoveBill bill={bill} month={month} />}
+    </div>
+  );
+}
+
+/** A quiet remove at the end of an unpaid bill: the first tap asks, the second removes, and the question lapses after 3 seconds. */
+function RemoveBill({ bill, month }: { bill: MonthBillView; month: string }) {
+  const remove = useRemoveMonthBill(month);
+  const [asked, setAsked] = useState(false);
+
+  useEffect(() => {
+    if (!asked) return;
+    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
+    return () => clearTimeout(timer);
+  }, [asked]);
+
+  function press() {
+    if (!asked) {
+      setAsked(true);
+      return;
+    }
+    setAsked(false);
+    // The row goes at once and the hook reports a failure, so nothing here outlives it.
+    remove.mutate(bill);
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={press}
+      aria-label={asked ? `Tap again to remove ${bill.name}` : `Remove ${bill.name} from ${formatMonthName(month)}`}
+      className={`shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 ${
+        asked
+          ? 'min-h-11 bg-pomegranate px-3 text-sm font-semibold text-white focus-visible:outline-pomegranate'
+          : 'grid size-11 place-items-center text-ink/72 focus-visible:outline-teal active:bg-teal/10'
+      }`}
+    >
+      {asked ? (
+        'Tap again'
+      ) : (
+        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+          <path d="M5.5 5.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" />
+        </svg>
+      )}
+    </button>
+  );
+}

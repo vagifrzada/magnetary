@@ -503,7 +503,9 @@ describe('the bills tile', () => {
     const add = (name: string, overrides: Parameters<typeof billBody>[1] = {}) =>
       addBill(ctx.agent, billBody(subscriptions, { name, amount: '25.00', currency: 'AZN', ...overrides }));
     const pay = async (billId: string, month = '2026-12') => {
-      const res = await ctx.agent.post(`/api/expenses/bills/${billId}/pay`).send({ month, accountId: account });
+      const res = await ctx.agent
+        .post(`/api/expenses/months/${month}/bills/${billId}/pay`)
+        .send({ accountId: account });
       expect(res.status).toBe(201);
     };
     return { ctx, add, pay, subscriptions };
@@ -962,8 +964,8 @@ describe('the spent tile', () => {
     expect(unpaid.limits[0]).toMatchObject({ spentMinor: 0, unpaidBillsMinor: 6500, remainingMinor: 3500 });
 
     const pay = await ctx.agent
-      .post(`/api/expenses/bills/${rent.id}/pay`)
-      .send({ month: '2026-12', accountId: account, amount: '40.00' });
+      .post(`/api/expenses/months/2026-12/bills/${rent.id}/pay`)
+      .send({ accountId: account, amount: '40.00' });
     expect(pay.status).toBe(201);
     const paid = await spentTile(ctx, 'AZN');
     expect(paid.limits[0]).toMatchObject({ spentMinor: 4000, unpaidBillsMinor: 2500, remainingMinor: 3500 });

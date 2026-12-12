@@ -9,7 +9,7 @@ import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider, useCurrency } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
-import { NOW } from '../checklistFixtures';
+import { NOW } from '../monthFixtures';
 import { ExpensesPage } from '../ExpensesPage';
 import { analyticsUrl, analyticsView, emptyAnalyticsView } from './analyticsFixtures';
 

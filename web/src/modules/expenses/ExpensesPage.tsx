@@ -1,11 +1,10 @@
 import { monthOf, nextPeriod, previousPeriod } from '@board/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
-import { Link, useSearchParams } from 'react-router';
-import { SECONDARY_BUTTON_CLASS } from '../../components/formControls';
+import { useSearchParams } from 'react-router';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { formatMonthYear } from '../../lib/format';
-import { BillsChecklist } from './BillsChecklist';
 import { AnalyticsTab } from './analytics/AnalyticsTab';
+import { MonthBillsTab } from './month/MonthBillsTab';
 import { useExpensesMonth } from './useExpensesMonth';
 
 const TABS = [
@@ -34,7 +33,7 @@ function MonthLabel({ month, today }: { month: string; today: string }) {
   );
 }
 
-/** Expenses: this month’s bills to tick off, and where the money went. The tab lives in `?tab=`. */
+/** Expenses: a month’s bills to tick off, and where the money went. The tab lives in `?tab=`, the month in `?month=`. */
 export function ExpensesPage() {
   const [params, setParams] = useSearchParams();
   const { month, today, state, setMonth } = useExpensesMonth();
@@ -100,25 +99,20 @@ export function ExpensesPage() {
         })}
       </div>
       <div role="tabpanel" id={`${baseId}-panel`} aria-labelledby={`${baseId}-${selected}`}>
-        {selected === 'bills' ? (
-          <div className="flex flex-col gap-2.5">
-            <BillsChecklist month={monthOf(today)} today={today} />
-            <Link to="/expenses/bills" className={`inline-flex items-center self-start ${SECONDARY_BUTTON_CLASS}`}>
-              All bills
-            </Link>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            <PeriodSwitcher
-              label={<MonthLabel month={month} today={today} />}
-              previousLabel="Previous month"
-              nextLabel="Next month"
-              onPrevious={() => setMonth(previousPeriod('month', month))}
-              onNext={() => setMonth(nextPeriod('month', month))}
-            />
+        <div className="flex flex-col gap-2.5">
+          <PeriodSwitcher
+            label={<MonthLabel month={month} today={today} />}
+            previousLabel="Previous month"
+            nextLabel="Next month"
+            onPrevious={() => setMonth(previousPeriod('month', month))}
+            onNext={() => setMonth(nextPeriod('month', month))}
+          />
+          {selected === 'bills' ? (
+            <MonthBillsTab month={month} state={state} today={today} />
+          ) : (
             <AnalyticsTab month={month} state={state} />
-          </div>
-        )}
+          )}
+        </div>
       </div>
     </div>
   );

@@ -52,13 +52,5 @@ export const BillPay = z.strictObject({
 });
 export type BillPay = z.infer<typeof BillPay>;
 
-/** @deprecated The body of `POST /bills/:id/pay`, which pays one month of a bill; pay a month's row instead. */
-export const BillMonthPay = z.strictObject({ month: Month, ...BillPay.shape });
-export type BillMonthPay = z.infer<typeof BillMonthPay>;
-
 export const AnalyticsQuery = z.object({ month: Month, currency: DisplayCurrencyCode });
 export type AnalyticsQuery = z.infer<typeof AnalyticsQuery>;
-
-/** @deprecated Used by the `/bills/checklist` and `/bills/:id/pay` routes only. */
-export const ChecklistQuery = z.object({ month: Month });
-export type ChecklistQuery = z.infer<typeof ChecklistQuery>;

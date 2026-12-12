@@ -9,10 +9,12 @@ type CheckRowProps = {
   meta?: ReactNode;
   /** Quiet note under the label, such as "from Dec 7". */
   tag?: string;
+  /** Keeps a long label on one line, cut with an ellipsis; the full text is still its accessible name. */
+  truncate?: boolean;
 };
 
 /** A to-do or bill row: ticking it draws the check, strikes the label through and lets the row settle. */
-export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps) {
+export function CheckRow({ checked, onToggle, label, meta, tag, truncate = false }: CheckRowProps) {
   const reduceMotion = useReducedMotion();
   const labelId = useId();
   const tagId = useId();
@@ -57,7 +59,7 @@ export function CheckRow({ checked, onToggle, label, meta, tag }: CheckRowProps)
       <span className="flex min-w-0 flex-1 flex-col">
         <span
           id={labelId}
-          className={`text-base transition-colors duration-200 ${
+          className={`text-base transition-colors duration-200 ${truncate ? 'truncate' : ''} ${
             checked ? 'text-ink/72 line-through decoration-ink/72' : 'text-ink'
           }`}
         >

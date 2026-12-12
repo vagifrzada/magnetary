@@ -5,7 +5,7 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
-import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
+import { accounts, bills, categories, transactions } from '../src/db/schema';
 import { addAccount, addBill, billBody, categoryId } from './expenses-helpers';
 import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
 import { seedWallet } from './wallet-fixtures';
@@ -35,10 +35,6 @@ async function billId(ctx: Ctx, name: string): Promise<string> {
   return row!.id;
 }
 
-async function addRates(ctx: Ctx): Promise<void> {
-  await ctx.deps.db.insert(fxRates).values([{ date: '2026-12-01', code: 'USD', aznPerUnit: 1.7 }]);
-}
-
 async function archive(ctx: Ctx, accountId: string): Promise<void> {
   await ctx.deps.db.update(accounts).set({ archived: true }).where(eq(accounts.id, accountId));
 }
@@ -65,12 +61,6 @@ async function newBill(ctx: Ctx, overrides: Partial<BillCreate> = {}): Promise<s
     billBody(category, { name: 'Rent', amount: '25.00', schedule: monthly(15), ...overrides }),
   );
   return bill.id;
-}
-
-async function checklist(ctx: Ctx, month = MONTH) {
-  const res = await ctx.agent.get(`/api/expenses/bills/checklist?month=${month}`);
-  expect(res.status).toBe(200);
-  return res.body as Array<Record<string, unknown> & { name: string; dueDate: string; paid: unknown }>;
 }
 
 beforeEach(async () => {
@@ -137,89 +127,6 @@ describe('the default bills after a rename or a delete', () => {
   });
 });
 
-// Deprecated: thin wrappers over the month rows, kept until the home tile no longer needs them. The month lists and
-// paying through a row are tested in month-lists.test.ts and month-pay.test.ts.
-describe('the deprecated /bills/checklist and /bills/:id/pay routes', () => {
-  it('lists the month’s rows in the old shape, and previews a future month', async () => {
-    const ctx = await setup();
-    const items = await checklist(ctx);
-    expect(items.map((item) => item.name)).toEqual(['Claude', 'Spotify']);
-    expect(items[0]).toEqual({
-      billId: await billId(ctx, 'Claude'),
-      name: 'Claude',
-      amountMinor: 10000,
-      currency: 'USD',
-      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
-      accountId: null,
-      dueDate: '2026-12-01',
-      paid: null,
-    });
-    expect((await checklist(ctx, '2027-01')).map((item) => item.name)).toEqual(['Claude', 'Spotify']);
-    expect(await checklist(ctx, '2026-11')).toEqual([]);
-  });
-
-  it.each([
-    ['missing', ''],
-    ['malformed', '?month=2026-13'],
-    ['a date', '?month=2026-12-01'],
-  ])('answers 400 when the month is %s', async (_name, query) => {
-    const ctx = await setup();
-    const res = await ctx.agent.get(`/api/expenses/bills/checklist${query}`);
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
-  });
-
-  it('pays a bill’s month through its row and unpays it', async () => {
-    const ctx = await setup();
-    await addRates(ctx);
-    const account = await createAccount(ctx.agent);
-    const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.post(`/api/expenses/bills/${claude}/pay`).send({ month: MONTH, accountId: account.id });
-    expect(res.status).toBe(201);
-    const [row] = await ctx.deps.db.select().from(transactions);
-    expect(row).toMatchObject({ amountMinor: -17000, billId: claude, billMonth: MONTH, date: '2026-12-01' });
-    expect(res.body).toEqual({
-      billId: claude,
-      name: 'Claude',
-      amountMinor: 10000,
-      currency: 'USD',
-      categoryId: await categoryId(ctx.deps.db, 'Subscriptions'),
-      accountId: null,
-      dueDate: '2026-12-01',
-      paid: { transactionId: row!.id, accountId: account.id, amountMinor: -17000, currency: 'AZN', date: '2026-12-01' },
-    });
-    expect((await checklist(ctx)).find((item) => item.name === 'Claude')?.paid).toEqual(res.body.paid);
-
-    await ctx.agent.delete(`/api/expenses/bills/${claude}/pay?month=${MONTH}`).expect(204);
-    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
-  });
-
-  it('answers 409 already_paid, 404 not_paid and 404 not_found', async () => {
-    const ctx = await setup();
-    const account = await createAccount(ctx.agent, { currency: 'USD' });
-    const claude = await billId(ctx, 'Claude');
-    const pay = (id: string, month = MONTH) =>
-      ctx.agent.post(`/api/expenses/bills/${id}/pay`).send({ month, accountId: account.id });
-    expect((await ctx.agent.delete(`/api/expenses/bills/${claude}/pay?month=${MONTH}`)).body.error).toBe('not_paid');
-    await pay(claude).expect(201);
-    expect((await pay(claude)).body.error).toBe('already_paid');
-    expect((await pay(MISSING_ID)).body.error).toBe('not_found');
-    expect((await pay(claude, '2026-11')).body.error).toBe('not_found');
-  });
-
-  it.each([
-    ['a missing month', { accountId: randomUUID() }],
-    ['a bad month', { month: '2026-13', accountId: randomUUID() }],
-    ['a missing account', { month: MONTH }],
-  ])('answers 400 for %s', async (_name, body) => {
-    const ctx = await setup();
-    const claude = await billId(ctx, 'Claude');
-    const res = await ctx.agent.post(`/api/expenses/bills/${claude}/pay`).send(body);
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
-  });
-});
-
 describe('GET /api/expenses/bills', () => {
   it('lists bills that are on first, then those that are off, each by name, with every field', async () => {
     const ctx = await setup();
@@ -271,8 +178,8 @@ describe('GET /api/expenses/bills/:id', () => {
     const claude = await billId(ctx, 'Claude');
     for (const month of ['2026-12', '2027-01']) {
       await ctx.agent
-        .post(`/api/expenses/bills/${claude}/pay`)
-        .send({ month, accountId: account.id, date: `${month}-01` })
+        .post(`/api/expenses/months/${month}/bills/${claude}/pay`)
+        .send({ accountId: account.id, date: `${month}-01` })
         .expect(201);
     }
     const res = await ctx.agent.get(`/api/expenses/bills/${claude}`);
@@ -672,7 +579,7 @@ describe('bills and wallet accounts', () => {
     const ctx = await setup();
     const walletId = await seedWallet(ctx.deps.db);
     const id = await newBill(ctx);
-    const res = await ctx.agent.post(`/api/expenses/bills/${id}/pay`).send({ accountId: walletId, month: MONTH });
+    const res = await ctx.agent.post(`/api/expenses/months/${MONTH}/bills/${id}/pay`).send({ accountId: walletId });
     expect(res.status).toBe(400);
     expect(res.body).toEqual(NOT_MANUAL);
     expect(await ctx.deps.db.select().from(transactions)).toEqual([]);

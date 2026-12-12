@@ -2,7 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { NOW } from './checklistFixtures';
+import { NOW } from './monthFixtures';
 import { useExpensesMonth } from './useExpensesMonth';
 
 // "Now" is Tuesday 2026-12-08 in Baku.

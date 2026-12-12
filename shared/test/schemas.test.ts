@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
 import { DayItemCreate, DayItemPatch, ReorderBody } from '../src/modules/checklist';
-import { BillCreate, BillMonthPay, BillPatch, BillPay, BillsQuery, ChecklistQuery } from '../src/modules/expenses';
+import { BillCreate, BillPatch, BillPay, BillsQuery } from '../src/modules/expenses';
 import {
   AccountCreate,
   AccountPatch,
@@ -296,15 +296,6 @@ describe('BillPay', () => {
   });
 });
 
-describe('BillMonthPay', () => {
-  it('also needs the month', () => {
-    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA })).toBe(true);
-    expect(ok(BillMonthPay, { month: '2026-12', accountId: uuidA, amount: '170.00', date: '2026-12-01' })).toBe(true);
-    expect(ok(BillMonthPay, { month: '2026-13', accountId: uuidA })).toBe(false);
-    expect(ok(BillMonthPay, { accountId: uuidA })).toBe(false);
-  });
-});
-
 describe('query schemas', () => {
   it('filters transactions by optional month, account, category, kind and currency', () => {
     expect(TransactionsQuery.parse({})).toEqual({});
@@ -324,10 +315,5 @@ describe('query schemas', () => {
     expect(NetworthQuery.parse({ currency: 'USD' })).toEqual({ currency: 'USD', days: 365 });
     expect(NetworthQuery.parse({ currency: 'USD', days: '730' })).toEqual({ currency: 'USD', days: 730 });
     expect(ok(NetworthQuery, { currency: 'USD', days: '731' })).toBe(false);
-  });
-
-  it('needs a month for the bills checklist', () => {
-    expect(ok(ChecklistQuery, { month: '2026-12' })).toBe(true);
-    expect(ok(ChecklistQuery, {})).toBe(false);
   });
 });

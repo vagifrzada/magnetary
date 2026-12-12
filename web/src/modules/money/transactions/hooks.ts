@@ -63,10 +63,10 @@ export function useAllAccounts() {
 
 // Mutations. Money moved, so the board, the accounts and the lists are reloaded once they succeed.
 
-/** A bill's payment is a transaction too, so changing or deleting one changes the bills checklist. */
+/** A bill's payment is a transaction too, so changing or deleting one changes the month's bills. */
 function invalidateMoneyAndBills(client: QueryClient): void {
   invalidateMoney(client);
-  void client.invalidateQueries({ queryKey: ['checklist'] });
+  void client.invalidateQueries({ queryKey: ['bills-month'] });
 }
 
 export function useCreateTransaction() {

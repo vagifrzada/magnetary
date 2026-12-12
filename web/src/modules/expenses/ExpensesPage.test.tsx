@@ -1,16 +1,9 @@
-import { QueryClientProvider } from '@tanstack/react-query';
-import { act, render, screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MotionConfig } from 'motion/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ToastProvider } from '../../components/Toast';
-import { CHECKLIST, NOW, URLS } from './checklistFixtures';
-import { CurrencyProvider } from '../../lib/currency';
-import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { jsonResponse, type Route } from '../../test-utils';
 import { analyticsUrl, emptyAnalyticsView } from './analytics/analyticsFixtures';
-import { ExpensesPage } from './ExpensesPage';
+import { NOW, monthRoutes, monthView, renderExpenses as render, URLS } from './monthFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -23,35 +16,10 @@ afterEach(() => {
 });
 
 function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = {}) {
-  const fetchMock = mockApi({
-    [URLS.checklist]: jsonResponse(200, CHECKLIST),
-    [URLS.accounts]: jsonResponse(200, []),
-    [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
-    ...overrides,
-  });
-  const client = createQueryClient();
-  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
-  const router = createMemoryRouter(
-    [
-      {
-        path: '/expenses',
-        element: (
-          <QueryClientProvider client={client}>
-            <CurrencyProvider>
-              <MotionConfig reducedMotion="user">
-                <ToastProvider>
-                  <ExpensesPage />
-                </ToastProvider>
-              </MotionConfig>
-            </CurrencyProvider>
-          </QueryClientProvider>
-        ),
-      },
-    ],
-    { initialEntries: [entry] },
+  return render(
+    entry,
+    monthRoutes({ [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()), ...overrides }),
   );
-  render(<RouterProvider router={router} />);
-  return { router, fetchMock };
 }
 
 describe('ExpensesPage', () => {
@@ -134,21 +102,39 @@ describe('ExpensesPage', () => {
     expect(router.state.location.key).toBe(key);
   });
 
-  it('keeps the rest of the query string when switching tabs', async () => {
+  it('keeps the rest of the query string when switching tabs, and the month on both of them', async () => {
     const user = userEvent.setup();
     const { router } = renderExpenses('/expenses?month=2026-11', {
+      [URLS.month('2026-11')]: jsonResponse(200, monthView({ month: '2026-11', state: 'past' })),
       [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView('2026-11', 'past')),
     });
-    await screen.findByRole('region', { name: 'December bills' });
+    await screen.findByRole('region', { name: 'November bills' });
+    expect(screen.getByText('November 2026')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
     expect(router.state.location.search).toBe('?month=2026-11&tab=analytics');
     await screen.findAllByText('Nothing was spent in November.');
+    expect(screen.getByText('November 2026')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Monthly bills' }));
 
     expect(router.state.location.search).toBe('?month=2026-11');
-    expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'November bills' })).toBeInTheDocument();
+  });
+
+  it('shows one month switcher on both tabs, with This month under the current month', async () => {
+    const user = userEvent.setup();
+    renderExpenses();
+
+    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
+    expect(screen.getByText('December 2026')).toBeInTheDocument();
+    expect(screen.getByText('This month')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
+
+    expect(screen.getAllByRole('button', { name: 'Previous month' })).toHaveLength(1);
+    expect(screen.getByText('December 2026')).toBeInTheDocument();
   });
 });

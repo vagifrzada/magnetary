@@ -1,4 +1,4 @@
-import { formatMoney, fromMinor, type AccountView, type ChecklistItem } from '@board/shared';
+import { formatMoney, fromMinor, type AccountView, type MonthBillView } from '@board/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SelectField, SubmitButton, TextField } from '../../components/formControls';
@@ -13,7 +13,7 @@ import { LoadError } from '../../components/parts';
 
 type PayBillSheetProps = {
   /** The bill being paid; null keeps the sheet closed. */
-  bill: ChecklistItem | null;
+  bill: MonthBillView | null;
   month: string;
   onClose: () => void;
 };
@@ -27,7 +27,7 @@ export function PayBillSheet({ bill, month, onClose }: PayBillSheetProps) {
   );
 }
 
-type PayBillBodyProps = { bill: ChecklistItem; month: string; onPaid: () => void };
+type PayBillBodyProps = { bill: MonthBillView; month: string; onPaid: () => void };
 
 function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
   const accounts = useAccounts();
@@ -59,7 +59,7 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
 }
 
 /** The bill's own account, else the one used last, else the first. */
-function startingAccount(bill: ChecklistItem, accounts: AccountView[]): AccountView {
+function startingAccount(bill: MonthBillView, accounts: AccountView[]): AccountView {
   const preferred = [bill.accountId, readStorage(LAST_ACCOUNT_KEY)];
   for (const id of preferred) {
     const account = accounts.find((candidate) => candidate.id === id);
@@ -69,7 +69,7 @@ function startingAccount(bill: ChecklistItem, accounts: AccountView[]): AccountV
 }
 
 /** The bill amount when the account is in the bill's currency; blank otherwise, so the server converts it. */
-function amountFor(bill: ChecklistItem, account: AccountView): string {
+function amountFor(bill: MonthBillView, account: AccountView): string {
   return account.currency === bill.currency ? fromMinor(bill.amountMinor) : '';
 }
 
@@ -83,7 +83,7 @@ function payErrorMessage(error: Error): string {
 }
 
 type PayFormProps = {
-  bill: ChecklistItem;
+  bill: MonthBillView;
   month: string;
   accounts: AccountView[];
   onPaid: () => void;
@@ -127,7 +127,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     }
     sending.current = true;
     pay.mutate(
-      { billId: bill.billId, accountId: account.id, amount: typed },
+      { bill, accountId: account.id, amount: typed },
       {
         onSettled: () => {
           sending.current = false;

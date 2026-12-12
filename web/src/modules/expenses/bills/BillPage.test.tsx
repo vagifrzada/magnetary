@@ -17,7 +17,7 @@ import {
   renderBills,
   URLS,
 } from '../billFixtures';
-import { NOW } from '../checklistFixtures';
+import { NOW } from '../monthFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });

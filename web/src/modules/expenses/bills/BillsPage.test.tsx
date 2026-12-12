@@ -12,7 +12,7 @@ import {
   type Route,
 } from '../../../test-utils';
 import { CATEGORIES, SUBSCRIPTIONS } from '../../money/settings/settingsFixtures';
-import { NOW } from '../checklistFixtures';
+import { NOW } from '../monthFixtures';
 import {
   BILLS,
   billsRoutes,

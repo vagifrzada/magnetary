@@ -1,6 +1,6 @@
 import { lastDayOfMonth, monthsBack, type AnalyticsView, type DisplayCurrency } from '@board/shared';
 
-// Shared fixtures for the Analytics tab. "Now" is Tuesday 2026-12-08, 13:00 in Baku (see `checklistFixtures`).
+// Shared fixtures for the Analytics tab. "Now" is Tuesday 2026-12-08, 13:00 in Baku (see `monthFixtures`).
 
 export const analyticsUrl = (month: string, currency: DisplayCurrency = 'USD') =>
   `GET /api/expenses/analytics?month=${month}&currency=${currency}`;

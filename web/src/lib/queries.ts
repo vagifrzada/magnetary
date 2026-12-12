@@ -5,7 +5,6 @@ export const queryKeys = {
   /** Home's one call. Its date is part of the key, so a new day never shows the old day's tiles. */
   home: (currency: DisplayCurrency, today: string) => ['home', currency, today] as const,
   day: (date: string) => ['day', date] as const,
-  checklist: (month: string) => ['checklist', month] as const,
   accounts: ['accounts'] as const,
   /** Every account, archived ones too: it continues the accounts key, so a money change reloads it as well. */
   allAccounts: ['accounts', 'all'] as const,
