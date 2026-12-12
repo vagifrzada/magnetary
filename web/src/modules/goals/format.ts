@@ -59,3 +59,13 @@ export function addGoalHeading(kind: GoalKind, key: string, today: string): stri
   const relative = relativePeriod(kind, key, today);
   return `Add goal for ${relative === null ? formatPeriod(kind, key) : relative.toLowerCase()}`;
 }
+
+/**
+ * What an empty period says: a past one had none; one still to come asks for its first goal, and is named as it
+ * relates to today ('this week', 'next month', 'that year').
+ */
+export function emptyGoalsLine(kind: GoalKind, key: string, today: string): string {
+  if (periodEnd(kind, key) < today) return `No goals were set for that ${kind}.`;
+  const relative = relativePeriod(kind, key, today);
+  return `No goals for ${relative === null ? `that ${kind}` : relative.toLowerCase()} yet. Add the first one.`;
+}

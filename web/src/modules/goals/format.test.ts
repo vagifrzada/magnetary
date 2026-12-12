@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { addGoalHeading, formatGoalNumber, formatGoalProgress, formatPeriod, relativePeriod } from './format';
+import {
+  addGoalHeading,
+  emptyGoalsLine,
+  formatGoalNumber,
+  formatGoalProgress,
+  formatPeriod,
+  relativePeriod,
+} from './format';
 
 describe('formatGoalNumber', () => {
   it.each([
@@ -80,5 +87,28 @@ describe('addGoalHeading', () => {
     ['year', '2030', 'Add goal for 2030'],
   ] as const)('names the further %s %s by its dates: “%s”', (kind, key, heading) => {
     expect(addGoalHeading(kind, key, '2026-12-08')).toBe(heading);
+  });
+});
+
+describe('emptyGoalsLine', () => {
+  it.each([
+    ['week', '2026-W50', 'No goals for this week yet. Add the first one.'],
+    ['week', '2026-W51', 'No goals for next week yet. Add the first one.'],
+    ['week', '2026-W52', 'No goals for that week yet. Add the first one.'],
+    ['month', '2027-01', 'No goals for next month yet. Add the first one.'],
+    ['month', '2027-03', 'No goals for that month yet. Add the first one.'],
+    ['year', '2026', 'No goals for this year yet. Add the first one.'],
+    ['year', '2027', 'No goals for next year yet. Add the first one.'],
+    ['year', '2030', 'No goals for that year yet. Add the first one.'],
+  ] as const)('asks for the first goal of the %s %s on Dec 8, 2026', (kind, key, line) => {
+    expect(emptyGoalsLine(kind, key, '2026-12-08')).toBe(line);
+  });
+
+  it.each([
+    ['week', '2026-W49', 'No goals were set for that week.'],
+    ['month', '2026-11', 'No goals were set for that month.'],
+    ['year', '2025', 'No goals were set for that year.'],
+  ] as const)('says a past %s %s had none', (kind, key, line) => {
+    expect(emptyGoalsLine(kind, key, '2026-12-08')).toBe(line);
   });
 });

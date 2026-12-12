@@ -19,23 +19,27 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 function renderSheet(goalToEdit: GoalView | null, routes: Record<string, Route>) {
   const fetchMock = mockApi(routes);
   const onClose = vi.fn();
-  render(
-    <QueryClientProvider client={createQueryClient()}>
+  const client = createQueryClient();
+  const sheet = (shown: GoalView | null) => (
+    <QueryClientProvider client={client}>
       <MotionConfig reducedMotion="user">
         <ToastProvider>
           <GoalSheet
             open
-            title={goalToEdit ? 'Edit goal' : 'Add goal'}
+            title={shown ? 'Edit goal' : 'Add goal'}
             kind="week"
             period="2026-W50"
-            goal={goalToEdit}
+            goal={shown}
             onClose={onClose}
           />
         </ToastProvider>
       </MotionConfig>
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
-  return { fetchMock, onClose };
+  const { rerender } = render(sheet(goalToEdit));
+  /** The goal as the list hands it over after its cache changed, with the sheet still open. */
+  const showGoal = (shown: GoalView) => rerender(sheet(shown));
+  return { fetchMock, onClose, showGoal };
 }
 
 const ADD = 'POST /api/goals';
@@ -220,13 +224,41 @@ describe('GoalSheet', () => {
     await user.type(within(dialog).getByLabelText('Target (optional)'), '0');
     await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
     expect(await screen.findByText('Goal saved')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, route)).toEqual([
-      { title: 'Şəki 2', target: '25000.00', unit: '$', current: '1240.50' },
-    ]);
+    expect(requestsTo(fetchMock, route)).toEqual([{ title: 'Şəki 2', target: '25000.00' }]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('empties Unit and So far with the target and sends only the title and target null', async () => {
+  it('sends only what was edited, so progress saved meanwhile is not undone', async () => {
+    const user = userEvent.setup();
+    const opened = goal({ title: 'Şəki', target: '2500.00', current: '1240.50', unit: '$' });
+    const route = `PATCH /api/goals/${opened.id}`;
+    const { fetchMock, showGoal } = renderSheet(opened, { [route]: jsonResponse(200, opened), ...REFRESH_ROUTES });
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+
+    // Progress is updated while the sheet is open (from another tab, say), and the list's cache follows it.
+    showGoal({ ...opened, current: '2000.00' });
+    await user.type(within(dialog).getByLabelText('Title'), ' trip');
+    await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
+
+    await screen.findByText('Goal saved');
+    expect(requestsTo(fetchMock, route)).toEqual([{ title: 'Şəki trip' }]);
+  });
+
+  it('sends nothing and closes when nothing was changed', async () => {
+    const user = userEvent.setup();
+    const opened = goal({ title: 'Şəki', target: '2500.00', current: '1240.50', unit: '$' });
+    const route = `PATCH /api/goals/${opened.id}`;
+    const { fetchMock, onClose } = renderSheet(opened, { [route]: jsonResponse(200, opened), ...REFRESH_ROUTES });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(requestsTo(fetchMock, route)).toEqual([]);
+    expect(screen.queryByText('Goal saved')).not.toBeInTheDocument();
+  });
+
+  it('empties Unit and So far with the target and sends only target null', async () => {
     const user = userEvent.setup();
     const saved = goal({ title: 'Şəki', target: '2500.00', current: '1240.50', unit: '$' });
     const route = `PATCH /api/goals/${saved.id}`;
@@ -239,7 +271,7 @@ describe('GoalSheet', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
 
     await screen.findByText('Goal saved');
-    expect(requestsTo(fetchMock, route)).toEqual([{ title: 'Şəki', target: null }]);
+    expect(requestsTo(fetchMock, route)).toEqual([{ target: null }]);
   });
 
   it('says a goal is archived on the form when the server says so', async () => {
@@ -249,6 +281,7 @@ describe('GoalSheet', () => {
     renderSheet(saved, { [route]: jsonResponse(409, { error: 'goal_archived' }) });
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.type(within(dialog).getByLabelText('Title'), ' goal');
     await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This goal is archived. Restore it first.');
@@ -261,6 +294,7 @@ describe('GoalSheet', () => {
     renderSheet(saved, { [route]: jsonResponse(409, { error: 'goal_has_no_target' }) });
 
     const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.type(within(dialog).getByLabelText('Title'), ' goal');
     await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Add a target first.');

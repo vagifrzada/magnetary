@@ -1159,6 +1159,25 @@ describe('the goals tile', () => {
     expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'Week', percent: 50 });
   });
 
+  it('on New Year’s Day counts week 53 of the old year beside the new year’s month and year', async () => {
+    const ctx = await setup('2027-01-01');
+    await addGoal(ctx, { period: '2026-W53', title: 'Gym' }, { done: true });
+    await addGoal(ctx, { period: '2026-W53', title: 'Run', target: '10', current: '3' });
+    await addGoal(ctx, { period: '2026-W52', title: 'Last week', target: '10', current: '9' });
+    await addGoal(ctx, { period: '2027-W01', title: 'Next week', target: '10', current: '9' });
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'December', target: '10', current: '8' });
+    await addGoal(ctx, { kind: 'month', period: '2027-01', title: 'January', target: '10', current: '4' });
+    await addGoal(ctx, { kind: 'year', period: '2026', title: 'Last year', target: '10', current: '7' });
+    await addGoal(ctx, { kind: 'year', period: '2027', title: 'This year', target: '10', current: '5' });
+
+    expect(await goalsTile(ctx)).toEqual({
+      week: '2026-W53',
+      done: 1,
+      total: 2,
+      furthest: { title: 'This year', current: '5.00', target: '10.00', unit: '', percent: 50 },
+    });
+  });
+
   it('breaks a tie between the month and the year toward the month, then goes by position', async () => {
     const ctx = await setup();
     await addGoal(ctx, { kind: 'year', period: '2026', title: 'Year', target: '10', current: '5' });

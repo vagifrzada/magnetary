@@ -231,6 +231,30 @@ describe('GoalList: moving to the next period', () => {
     }
   });
 
+  it('keeps a moved goal as history: its box and Archive stay, its progress and fields cannot change', async () => {
+    const user = userEvent.setup();
+    const moved = { ...SAVE, moved: true };
+    const fetchMock = renderList({ [LIST]: serve('week', [moved]).route, [patch(moved)]: jsonResponse(200, moved) });
+
+    await screen.findByRole('checkbox', { name: moved.title });
+    const row = rowOf(moved.title);
+    expect(within(row).getByText('$1,240.50 of $2,500')).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: /^Update progress/ })).not.toBeInTheDocument();
+
+    await user.click(within(row).getByRole('button', { name: `Edit ${moved.title}` }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    expect(
+      within(dialog).getByText('Moved to next week. Update the copy there; this one stays as it was.'),
+    ).toBeVisible();
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Save goal' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: /^Move to next/ })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Archive goal' }));
+    expect(await screen.findByText('Goal archived')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, patch(moved))).toEqual([{ archived: true }]);
+  });
+
   it('names the move by the tab: Move to next month, Move to next year', async () => {
     const user = userEvent.setup();
     for (const kind of ['month', 'year'] as const) {
@@ -295,6 +319,71 @@ describe('GoalList: archiving', () => {
     expect(requestsTo(fetchMock, patch(SAVE))).toEqual([{ archived: true }, { archived: false }]);
     await waitFor(() => expect(titles()).toEqual(['Oxu', 'Şəki səfərinə qənaət']));
     expect(screen.queryByRole('button', { name: 'Archived (1)' })).not.toBeInTheDocument();
+  });
+
+  describe('keeps the keyboard in the list', () => {
+    /** A list whose PATCH archives or restores the goal it names, as the server would. */
+    function archivable(initial: GoalView[]) {
+      const server = serve('week', initial);
+      let goals = initial;
+      const routes: Record<string, Route> = { [LIST]: server.route };
+      for (const item of initial) {
+        routes[patch(item)] = () => {
+          const body = requestsTo(fetchMock, patch(item)).at(-1) as { archived: boolean };
+          // An archived goal goes after the active ones; a restored one joins their end.
+          const changed = { ...item, archived: body.archived };
+          goals = [...goals.filter((other) => other.id !== item.id && !other.archived), changed].concat(
+            goals.filter((other) => other.id !== item.id && other.archived),
+          );
+          server.set(goals);
+          return jsonResponse(200, changed);
+        };
+      }
+      const fetchMock = renderList(routes);
+      return fetchMock;
+    }
+
+    async function archive(user: ReturnType<typeof userEvent.setup>, title: string) {
+      await user.click(await screen.findByRole('button', { name: `Edit ${title}` }));
+      const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+      await user.click(within(dialog).getByRole('button', { name: 'Archive goal' }));
+      await waitFor(() => expect(screen.queryByRole('checkbox', { name: title })).not.toBeInTheDocument());
+    }
+
+    it('moves to the next goal’s box after Archive, and to Add goal when none is left', async () => {
+      const user = userEvent.setup();
+      archivable([READ, RUN]);
+
+      await archive(user, READ.title);
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: RUN.title })).toHaveFocus());
+
+      await archive(user, RUN.title);
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add goal' })).toHaveFocus());
+    });
+
+    it('moves to the previous goal’s box after the last one is archived', async () => {
+      const user = userEvent.setup();
+      archivable([READ, RUN]);
+
+      await archive(user, RUN.title);
+
+      await waitFor(() => expect(screen.getByRole('checkbox', { name: READ.title })).toHaveFocus());
+    });
+
+    it('moves to the next Restore after Restore, and to Add goal when the group is gone', async () => {
+      const user = userEvent.setup();
+      const [one, two] = [goal({ title: 'One', archived: true }), goal({ title: 'Two', archived: true })];
+      archivable([READ, one, two]);
+      await user.click(await screen.findByRole('button', { name: 'Archived (2)' }));
+
+      await user.click(screen.getByRole('button', { name: 'Restore One' }));
+      await screen.findByRole('checkbox', { name: 'One' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Restore Two' })).toHaveFocus());
+
+      await user.click(screen.getByRole('button', { name: 'Restore Two' }));
+      await screen.findByRole('checkbox', { name: 'Two' });
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Add goal' })).toHaveFocus());
+    });
   });
 
   it('says so when archiving or restoring fails', async () => {

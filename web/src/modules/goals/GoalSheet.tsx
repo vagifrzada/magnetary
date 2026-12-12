@@ -1,4 +1,4 @@
-import type { GoalKind, GoalView } from '@board/shared';
+import type { GoalKind, GoalPatch, GoalView } from '@board/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import {
@@ -27,7 +27,10 @@ type GoalSheetProps = {
   onClose: () => void;
 };
 
-/** Adds a goal to a period or edits one: a title, and optionally a number to reach with its unit and progress. */
+/**
+ * Adds a goal to a period or edits one: a title, and optionally a number to reach with its unit and progress. A moved
+ * goal is history, so its sheet only says so and offers Archive.
+ */
 export function GoalSheet({ open, title, kind, period, goal, onClose }: GoalSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
@@ -45,7 +48,30 @@ const KNOWN = {
 
 type GoalFormProps = { kind: GoalKind; period: string; goal: GoalView | null; onDone: () => void };
 
+/**
+ * What an edit changes against the goal as the sheet opened with it, so a field left alone never overwrites what was
+ * saved meanwhile (progress updated elsewhere, say).
+ */
+function editPatch(
+  opened: GoalView,
+  title: string,
+  numbers: { target: string; unit: string; current: string } | null,
+): GoalPatch {
+  const patch: GoalPatch = {};
+  if (title !== opened.title) patch.title = title;
+  if (numbers === null) {
+    if (opened.target !== null) patch.target = null;
+    return patch;
+  }
+  if (numbers.target !== opened.target) patch.target = numbers.target;
+  if (numbers.unit !== opened.unit) patch.unit = numbers.unit;
+  if (numbers.current !== opened.current) patch.current = numbers.current;
+  return patch;
+}
+
 function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
+  // The goal as the sheet opened with it: the list hands over a newer one whenever its cache changes.
+  const [opened] = useState(goal);
   const [title, setTitle] = useState(goal?.title ?? '');
   const [target, setTarget] = useState(goal?.target ? goalNumberInput(goal.target) : '');
   const [unit, setUnit] = useState(goal?.target ? goal.unit : '');
@@ -86,6 +112,12 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       found.unit = TARGET_FIRST_ERROR;
     }
     if (!errors.check(found)) return;
+    const patch = opened === null ? null : editPatch(opened, trimmed, numbers);
+    // Nothing changed, so there is nothing to send, as on Edit template.
+    if (patch !== null && Object.keys(patch).length === 0) {
+      onDone();
+      return;
+    }
 
     sending.current = true;
     const callbacks = {
@@ -93,7 +125,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         sending.current = false;
       },
       onSuccess: () => {
-        toast(goal ? 'Goal saved' : 'Goal added');
+        toast(patch === null ? 'Goal added' : 'Goal saved');
         onDone();
       },
       onError: (error: Error) => {
@@ -101,11 +133,8 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
       },
     };
-    if (goal === null) {
-      add.mutate({ id, kind, period, title: trimmed, ...numbers }, callbacks);
-    } else {
-      update.mutate({ id: goal.id, patch: { title: trimmed, ...(numbers ?? { target: null }) } }, callbacks);
-    }
+    if (opened === null || patch === null) add.mutate({ id, kind, period, title: trimmed, ...numbers }, callbacks);
+    else update.mutate({ id: opened.id, patch }, callbacks);
   }
 
   /** Moves the goal to the next period or archives it: a toast says how it went, and the sheet closes if it worked. */
@@ -137,6 +166,32 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       errors.changed('unit');
       errors.changed('current');
     }
+  }
+
+  const archiveButton = goal !== null && (
+    <button
+      type="button"
+      disabled={busy}
+      onClick={() =>
+        void act(
+          () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),
+          'Goal archived',
+          'Couldn’t archive the goal. Try again.',
+        )
+      }
+      className={SECONDARY_BUTTON_CLASS}
+    >
+      Archive goal
+    </button>
+  );
+
+  if (goal?.moved) {
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-base text-ink">{`Moved to next ${kind}. Update the copy there; this one stays as it was.`}</p>
+        {archiveButton}
+      </div>
+    );
   }
 
   return (
@@ -191,7 +246,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         disabled={busy}
       />
       <SaveAlert message={errors.general} />
-      {goal !== null && !goal.done && !goal.moved && (
+      {goal !== null && !goal.done && (
         <button
           type="button"
           disabled={busy}
@@ -203,22 +258,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
           {`Move to next ${kind}`}
         </button>
       )}
-      {goal !== null && (
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void act(
-              () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),
-              'Goal archived',
-              'Couldn’t archive the goal. Try again.',
-            )
-          }
-          className={SECONDARY_BUTTON_CLASS}
-        >
-          Archive goal
-        </button>
-      )}
+      {archiveButton}
     </form>
   );
 }

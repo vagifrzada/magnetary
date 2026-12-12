@@ -217,7 +217,7 @@ describe('GoalsPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Next week' }));
     await user.click(screen.getByRole('button', { name: 'Next week' }));
-    expect(await screen.findByText('No goals for this week yet. Add the first one.')).toBeInTheDocument();
+    expect(await screen.findByText('No goals for next week yet. Add the first one.')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'This year' }));
     expect(await screen.findByText('No goals for this year yet. Add the first one.')).toBeInTheDocument();
@@ -390,7 +390,7 @@ describe('GoalsPage', () => {
         const { rows, answers } = setup();
         await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
         await user.click(screen.getByRole('button', { name: 'Next week' }));
-        await screen.findByText('No goals for this week yet. Add the first one.');
+        await screen.findByText('No goals for next week yet. Add the first one.');
         expect(screen.queryByRole('checkbox', { name: 'Read' })).not.toBeInTheDocument();
 
         answers.get(rows[0]!.id)!.resolve(jsonResponse(500, { error: 'unknown' }));
@@ -433,11 +433,12 @@ describe('GoalsPage', () => {
         await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
         await user.click(screen.getByRole('button', { name: 'Edit Read' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+        await user.type(within(dialog).getByLabelText('Title'), ' more');
         await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
         await screen.findByText('Goal saved');
         await new Promise((done) => setTimeout(done, 20));
 
-        expect(requestsTo(fetchMock, patch(row))).toHaveLength(2);
+        expect(requestsTo(fetchMock, patch(row))).toEqual([{ done: true }, { title: 'Read more' }]);
         expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
         expect(box('Read')).toHaveAttribute('aria-checked', 'true');
 
@@ -558,7 +559,7 @@ describe('GoalsPage', () => {
     expect(screen.queryByText('This week’s goal')).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Goals' })).toHaveAttribute('aria-busy', 'true');
     next.resolve(jsonResponse(200, []));
-    expect(await screen.findByText('No goals for this week yet. Add the first one.')).toBeInTheDocument();
+    expect(await screen.findByText('No goals for next week yet. Add the first one.')).toBeInTheDocument();
   });
 
   it('offers to try again when the goals do not load', async () => {
