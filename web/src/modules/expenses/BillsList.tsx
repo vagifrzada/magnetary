@@ -3,25 +3,10 @@ import { useState } from 'react';
 import { SECONDARY_BUTTON_CLASS } from '../../components/formControls';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
+import { scheduleLabel } from '../../lib/schedule';
 import { useAllCategories } from '../money/public';
 import { BillSheet } from './BillSheet';
 import { useBills } from './hooks';
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
-function ordinal(n: number): string {
-  const teens = n % 100 >= 11 && n % 100 <= 13;
-  const suffix = teens ? 'th' : (({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th');
-  return `${n}${suffix}`;
-}
-
-/** 'Monthly on the 1st' or 'Yearly on Mar 15'. */
-function scheduleOf({ schedule }: BillView): string {
-  return schedule.kind === 'yearly'
-    ? `Yearly on ${MONTHS[schedule.month - 1]} ${schedule.day}`
-    : `Monthly on the ${ordinal(schedule.day)}`;
-}
 
 /** The recurring bills the checklist is built from: those that are on first, those that are off dimmed. */
 export function BillsList() {
@@ -75,7 +60,7 @@ export function BillsList() {
                         <span className={`block truncate text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}>
                           {bill.name}
                         </span>
-                        <span className="block text-sm text-ink/72">{scheduleOf(bill)}</span>
+                        <span className="block text-sm text-ink/72">{scheduleLabel(bill.schedule)}</span>
                       </span>
                       <span className="shrink-0 text-right">
                         <span className={`num block text-base ${bill.on ? 'text-ink' : 'text-ink/72'}`}>

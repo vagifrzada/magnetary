@@ -1,15 +1,17 @@
 # Board
 
 A private board for money and days, made for a phone. It answers four questions: how much do I have,
-where does it go, how much can I still spend this month, and what am I doing today. It has four places in the
+where does it go, how much can I still spend this month, and what am I doing today. It has five places in the
 bottom bar:
 
 - **Home**: one screen of tiles. A greeting, today's to-dos (tick them right there) and note, net worth with its
   change this month, the crypto wallets, the monthly bills that are still due, how fast the month's spending is
-  going, and what is spent against each category limit.
+  going, this week's goals, and what is spent against each category limit.
 - **Expenses**: the month's bills as a checklist (Mark paid records the expense), the bills themselves, and an
   Analytics tab with spending by category and month by month.
 - **Checklist**: a to-do list and a note for each day; unfinished to-dos carry over.
+- **Goals**: goals for the week, the month and the year. Tick them off or give them a number to reach, reorder them,
+  move an unfinished one to the next period, and archive them. This week's progress is on Home.
 - **More**: Accounts (bank and cash kept by hand, with Set balance when the real balance drifts, Move money between
   accounts, and public crypto wallets), Transactions (expenses, income and transfers, each paid from an account) and
   Settings (categories and their limits).

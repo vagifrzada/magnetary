@@ -1,0 +1,117 @@
+import { goalPercent, type GoalView } from '@board/shared';
+import { useState } from 'react';
+import { CheckRow } from '../../components/CheckRow';
+import { formatGoalProgress } from './format';
+import { GoalSheet } from './GoalSheet';
+import { useTickGoal } from './hooks';
+import { ProgressBar } from './ProgressBar';
+import { ProgressSheet } from './ProgressSheet';
+
+/** The progress sits under the label: 8 px in, then the box (22 px) and its gap (12 px). */
+const UNDER_LABEL = 'pl-[42px]';
+
+function ChevronIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0 text-ink/72"
+    >
+      <path d="m7.5 5 5 5-5 5" />
+    </svg>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12.5 4.5 15.5 7.5 7 16H4v-3z" />
+      <path d="m11 6 3 3" />
+    </svg>
+  );
+}
+
+/**
+ * One goal, for a list item that holds it: its box to tick, a pencil to edit it, a tag if it was copied or moved, and
+ * for a numeric goal its progress (a button that updates it) and bar.
+ */
+export function GoalRow({ goal }: { goal: GoalView }) {
+  const tick = useTickGoal(goal.kind, goal.period);
+  const [sheet, setSheet] = useState<'edit' | 'progress' | null>(null);
+  const tag = [goal.carried && `From last ${goal.kind}`, goal.moved && `Moved to next ${goal.kind}`]
+    .filter(Boolean)
+    .join(' · ');
+  const percent = goal.target === null ? null : goalPercent(goal.current, goal.target);
+
+  return (
+    <div className="flex flex-wrap items-center [overflow-wrap:anywhere]">
+      <div className="min-w-0 flex-1">
+        <CheckRow
+          checked={goal.done}
+          label={goal.title}
+          tag={tag || undefined}
+          onToggle={() => tick.mutate({ id: goal.id, done: !goal.done })}
+        />
+      </div>
+      <button
+        type="button"
+        aria-label={`Edit ${goal.title}`}
+        onClick={() => setSheet('edit')}
+        className="grid size-11 shrink-0 place-items-center rounded-full text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/10"
+      >
+        <PencilIcon />
+      </button>
+      {percent !== null && (
+        <div className={`w-full pr-2 pb-2.5 ${UNDER_LABEL}`}>
+          <button
+            type="button"
+            onClick={() => setSheet('progress')}
+            className="num mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left text-sm text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+          >
+            <span className="sr-only">Update progress for {goal.title}: </span>
+            <span>{formatGoalProgress(goal)}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              <span className="font-semibold">{percent}%</span>
+              <ChevronIcon />
+            </span>
+          </button>
+          <ProgressBar percent={percent} label={`${goal.title} progress`} />
+        </div>
+      )}
+      <GoalSheet
+        open={sheet === 'edit'}
+        title="Edit goal"
+        kind={goal.kind}
+        period={goal.period}
+        goal={goal}
+        onClose={() => setSheet(null)}
+      />
+      {goal.target !== null && (
+        <ProgressSheet
+          open={sheet === 'progress'}
+          kind={goal.kind}
+          period={goal.period}
+          goal={goal}
+          onClose={() => setSheet(null)}
+        />
+      )}
+    </div>
+  );
+}

@@ -32,6 +32,7 @@ test('a fresh install on a phone: the password and the empty screens', async ({ 
     await expect(page.getByText('No to-dos yet. Add one on the Checklist page.')).toBeVisible();
     await expect(page.getByText('No note yet. Write one on the Checklist page.')).toBeVisible();
     await expect(page.getByText('No limits set. Add one in Settings.')).toBeVisible();
+    await expect(page.getByText('No goals for this week yet. Add one on the Goals page.')).toBeVisible();
   });
 
   await test.step('quick add sends a first-timer to Accounts', async () => {

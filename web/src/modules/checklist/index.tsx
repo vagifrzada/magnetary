@@ -4,10 +4,16 @@ import { TickedBoxIcon } from './icons';
 import { greetingTile } from './tiles/GreetingTile';
 import { noteTile } from './tiles/NoteTile';
 import { todayTile } from './tiles/TodayTile';
+import { TemplatePage } from './templates/TemplatePage';
+import { TemplatesPage } from './templates/TemplatesPage';
 
 export const checklistModule: WebModule = {
   id: 'checklist',
   nav: { label: 'Checklist', to: '/checklist', order: 30, icon: TickedBoxIcon },
   tiles: [greetingTile, todayTile, noteTile],
-  routes: [{ path: '/checklist', element: <ChecklistPage /> }],
+  routes: [
+    { path: '/checklist', element: <ChecklistPage /> },
+    { path: '/checklist/templates', element: <TemplatesPage /> },
+    { path: '/checklist/templates/:id', element: <TemplatePage /> },
+  ],
 };

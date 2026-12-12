@@ -70,7 +70,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'AZN' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('has a bottom nav with Home, Expenses, Checklist and More', async () => {
+  it('has a bottom nav with Home, Expenses, Checklist, Goals and More', async () => {
     renderApp();
 
     const nav = await screen.findByRole('navigation', { name: 'Main' });
@@ -78,7 +78,7 @@ describe('AppShell', () => {
       within(nav)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Home', 'Expenses', 'Checklist']);
+    ).toEqual(['Home', 'Expenses', 'Checklist', 'Goals']);
     expect(within(nav).getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'false');
   });
 

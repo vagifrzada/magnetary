@@ -1,8 +1,10 @@
 import {
   EXPENSES_TILES,
+  GOALS_TILES,
   TILE_IDS,
   type BillsTile,
   type CryptoTile,
+  type GoalsWeekTile,
   type GreetingTile,
   type HomeView,
   type NetWorthTile,
@@ -930,5 +932,93 @@ describe('the spending pace tile', () => {
     expect(aznTile.thisMonth).toEqual([0, 1700, 1700, 2600, 2600, 2600, 2600, 2600]);
     expect(aznTile.lastMonth[29]).toBe(1600 + 800);
     expect(aznTile.projectedMinor).toBe(10075);
+  });
+});
+
+describe('the goals tile', () => {
+  const goalsTile = (ctx: Ctx) => tileData<GoalsWeekTile>(ctx, GOALS_TILES.week);
+
+  async function addGoal(ctx: Ctx, body: Record<string, unknown>, patch?: Record<string, unknown>) {
+    const res = await ctx.agent.post('/api/goals').send({ kind: 'week', period: '2026-W50', ...body });
+    expect(res.status).toBe(201);
+    if (patch) expect((await ctx.agent.patch(`/api/goals/${res.body.id}`).send(patch)).status).toBe(200);
+    return res.body.id as string;
+  }
+
+  it('gives the goals tile this week’s ticked count and the furthest unfinished numeric goal of this week, month or year', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { title: 'Gym' }, { done: true });
+    await addGoal(ctx, { title: 'Read 4 books', target: '4', unit: 'books', current: '1' });
+    await addGoal(ctx, { title: 'Old', target: '2', current: '2' }, { done: true, archived: true });
+    await addGoal(ctx, { period: '2026-W51', title: 'Next week' });
+    await addGoal(ctx, {
+      kind: 'month',
+      period: '2026-12',
+      title: 'Save $10k',
+      target: '10000',
+      unit: '$',
+      current: '6200',
+    });
+    await addGoal(
+      ctx,
+      { kind: 'year', period: '2026', title: 'Read 24 books', target: '24', current: '22' },
+      { done: true },
+    );
+
+    expect(await goalsTile(ctx)).toEqual({
+      week: '2026-W50',
+      done: 1,
+      total: 2,
+      furthest: { title: 'Save $10k', current: '6200.00', target: '10000.00', unit: '$', percent: 62 },
+    });
+  });
+
+  it('never picks an archived goal as the furthest, even an unfinished one with the highest percent', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { title: 'Archived', target: '10', current: '9' }, { archived: true });
+    await addGoal(ctx, { title: 'Live', target: '10', current: '2' });
+
+    expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'Live', percent: 20 });
+  });
+
+  it('gives zeros and no furthest goal without goals', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'Ticked only' });
+    await addGoal(ctx, { period: '2026-W49', title: 'Last week', target: '4', current: '1' });
+
+    expect(await goalsTile(ctx)).toEqual({ week: '2026-W50', done: 0, total: 0, furthest: null });
+  });
+
+  it('gives a goal past its target as more than 100 percent', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { title: 'Run', target: '10', unit: 'km', current: '11' });
+
+    expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'Run', percent: 110 });
+  });
+
+  it('breaks a tie toward the week', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { kind: 'year', period: '2026', title: 'Year', target: '10', current: '5' });
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'Month', target: '10', current: '5' });
+    await addGoal(ctx, { title: 'Week', target: '10', current: '5' });
+
+    expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'Week', percent: 50 });
+  });
+
+  it('breaks a tie between the month and the year toward the month, then goes by position', async () => {
+    const ctx = await setup();
+    await addGoal(ctx, { kind: 'year', period: '2026', title: 'Year', target: '10', current: '5' });
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'Second', target: '10', current: '5' });
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'Third', target: '20', current: '10' });
+    await addGoal(ctx, { kind: 'month', period: '2026-12', title: 'First', target: '10', current: '5' });
+    const { agent } = ctx;
+    const month = (await agent.get('/api/goals?kind=month&period=2026-12')).body as { id: string; title: string }[];
+    const idOf = (title: string) => month.find((g) => g.title === title)!.id;
+    const reorder = await agent
+      .post('/api/goals/reorder')
+      .send({ kind: 'month', period: '2026-12', ids: [idOf('First'), idOf('Second'), idOf('Third')] });
+    expect(reorder.status).toBe(204);
+
+    expect((await goalsTile(ctx)).furthest).toMatchObject({ title: 'First' });
   });
 });

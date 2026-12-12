@@ -5,8 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 "Board": a private, single-user, phone-first web app for money (manual bank/cash accounts, expenses, transfers,
-monthly bills, category limits, crypto wallets, net worth in USD or AZN) and days (a to-do list and a note per day).
-It is an npm-workspaces monorepo:
+monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (a to-do list and a note per day) and
+goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
 - `shared/`: zod schemas, API types, money, date and period helpers, grouped per module in `shared/src/modules/<id>/`.
   It ships TypeScript source (no build step); the server bundle inlines it (`server/tsup.config.ts`).
@@ -14,11 +14,11 @@ It is an npm-workspaces monorepo:
 - `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `web/src/modules/<id>/`.
 
-The app has four places in the bottom nav: Home, Expenses, Checklist and More (Accounts, Transactions, Settings).
+The app has five places in the bottom nav: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings).
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`: phase 1 (the module contract, the look, the nav, Home and every page restyled) is
-built. Phases 2 to 4 (checklist templates, stored month lists and analytics, goals) have their server side here; their web
-pages are not built yet. The first spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving
+built, and so is phase 4 (goals). Phases 2 and 3 (checklist templates, stored month lists and analytics) have their
+server side here; their web pages are not built yet. The first spec and plans (`2026-12-08-…`, crypto `2026-12-10-…`) are history. Deployment (Express serving
 the built web app, Docker, the owner's VPS) is not started.
 
 ## Commands
@@ -79,7 +79,7 @@ web. Each module has a server half and a web half, and neither registry changes 
 | `checklist` | `/api/checklist` | the to-dos and the note of each day, and checklist templates (`/templates`) |
 | `expenses` | `/api/expenses` | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto` | `/api/crypto` | wallets, their sync and token prices |
-| `goals` | `/api/goals` | goals (server only so far) |
+| `goals` | `/api/goals` | goals for a week, a month or a year, with their progress, and their Home tile |
 | `home` | `/api/home` | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer |
 
 Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accounts`, `/api/wallets`, …) answers 404
@@ -147,13 +147,22 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 - **Bills** are templates. Each month's list is stored in `month_bills`, filled from the switched-on bills. Paying a
   month's bill inserts an expense through money's `insertTransaction`, linked to that row and unique on it. Unpaying
   deletes that expense (`deleteMonthBillPayment`).
+- **Goals** live in the `goals` module (`server/src/modules/goals`, `/api/goals`), one row per goal, keyed by its kind
+  (`week`, `month` or `year`) and period key (`2026-W50`, `2026-12`, `2026`, from `shared/src/periods.ts`). Target and
+  progress are decimals kept as integer hundredths, and go over the API as decimal strings. A progress update that
+  takes the goal from below its target to the target or past it ticks it. Move copies an unfinished goal into the next
+  period once, as `moved_from` is unique, and answers the existing copy if there is one. Archiving sets `archived_at`;
+  lists leave archived goals out unless asked with `all=1`. The Home tile `goals-week`
+  (`server/src/modules/goals/tiles.ts`) gives this week's ticked count and the unfinished goal with a target that is
+  furthest along this week, this month or this year; a tie goes to the week, then the month, then the year, then the
+  goal's position.
 - **Home tiles.** A module lists `tiles: [{ id, load(deps, { today, currency }) }]`; `homeRouter` asks every provider
   at once and answers `HomeView { today, currency, tiles }`, each `TileResult` either `{ ok: true, data }` or
   `{ ok: false, error }`. A provider that throws `HttpError` gives its code as the error (`rates_missing`), one that
   takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
   The tile ids and data types are in `shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`shared/src/modules/index.ts`)
   lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `expenses-bills`,
-  `expenses-pace`, `expenses-spent`, `crypto-wallets`. Both registries are tested against it.
+  `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`. Both registries are tested against it.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
@@ -183,12 +192,12 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
 ### Web
 
 - **The web contract** is `web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, tiles? }`. The registry is
-  `webModules` in `web/src/modules/index.ts` (Home, Expenses, Checklist, money, crypto); `ModulesProvider` and
+  `webModules` in `web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto); `ModulesProvider` and
   `useModules()` (`web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
   the More menu, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
   `HomePage`.
-- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30; at most four,
+- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at most four,
   and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10, Transactions 20,
   Settings 30); a page under a More entry's path marks More as current. Routes are children of the session gate, inside
   `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any other path shows the
@@ -207,8 +216,8 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   `::after` makes the whole tile tappable. `TILE_IDS` in `shared` lists every tile id and the contract test checks that
   each has a spec. A tile whose server answer is an error shows `TileError` with Try again and the others carry on; one
   that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10 (wide, no fill), net worth 20
-  (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60 (half, white), spent this
-  month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half, white). A figure in a half-width tile steps its
+  (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60 (half, white), goals 65
+  (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half, white). A figure in a half-width tile steps its
   text size down with its digits (`halfTileFigureSize`, `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
   `invalid_password` sends the user to `/login`.
@@ -216,6 +225,13 @@ Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accou
   `hooks.ts`. After any change that moves money, call `invalidateMoney(client)`, which reloads Home, accounts,
   transactions, spending and net worth; a change that only alters a tile's data invalidates `['home']`. `useDay` and
   `useChecklist` opt out of `keepPreviousData` on purpose: another day's or month's data must never show in their place.
+- **Goals** (`web/src/modules/goals/`) are the fourth place in the bottom nav (Home, Expenses, Checklist, Goals, then
+  More). The page has a tab for the week, the month and the year (`?tab=`, `?period=`), each period's goals in a lilac
+  tile that can be reordered, and a sheet to add, edit, move to the next period or archive a goal. Its Home tile
+  (`tiles/GoalsTile.tsx`, wide, lilac, order 65, between the spending pace and spent this month tiles) shows this week's
+  ticked count and the furthest goal with its percent and a bar, and opens the page. A tick follows `useToggleTileItem`'s
+  rules: only the failed goal flips back, the toast comes from the hook, and the list and Home reload once no tick of that
+  period is waiting.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
   fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
