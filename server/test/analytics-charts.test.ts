@@ -1,4 +1,4 @@
-import { type CategoryView } from '@board/shared';
+import { roundHalfAwayFromZero, type CategoryView } from '@board/shared';
 import { describe, expect, it } from 'vitest';
 import {
   billsSplit,
@@ -7,6 +7,7 @@ import {
   categoryChart,
   incomeChart,
   monthsChart,
+  paceChart,
 } from '../src/modules/expenses/analytics/charts';
 import { toSpendPoints, type SpendPoint } from '../src/modules/expenses/analytics/points';
 import { createRateBook } from '../src/modules/money/fx/ratebook';
@@ -65,6 +66,62 @@ describe('toSpendPoints', () => {
   });
 });
 
+describe('paceChart', () => {
+  it('paces the current month with a projection and the same day last month', () => {
+    const points = [
+      point('2026-10-30', 777), // older than last month: never counted
+      point('2026-11-02', 500),
+      point('2026-11-08', 700),
+      point('2026-11-09', 900), // after the same day last month
+      point('2026-12-01', 1000),
+      point('2026-12-03', 2000),
+      point('2026-12-08', 3000),
+    ];
+    const pace = paceChart(points, '2026-12', '2026-12-08', 'current');
+    expect(pace.thisMonth).toEqual([1000, 1000, 3000, 3000, 3000, 3000, 3000, 6000]);
+    expect(pace.lastMonth).toHaveLength(30);
+    expect(pace.lastMonth.slice(0, 3)).toEqual([0, 500, 500]);
+    expect(pace.lastMonth[29]).toBe(2100);
+    expect(pace).toMatchObject({
+      spentMinor: 6000,
+      projectedMinor: roundHalfAwayFromZero((6000 * 31) / 8),
+      comparedTo: '2026-11-08',
+      lastMonthToDateMinor: 1200,
+    });
+  });
+
+  it('paces a past month in full with no projection, against the whole month before', () => {
+    const points = [
+      point('2026-10-01', 300),
+      point('2026-10-31', 500),
+      point('2026-11-05', 1000),
+      point('2026-11-30', 2000),
+      point('2026-12-03', 999), // after the month
+    ];
+    const pace = paceChart(points, '2026-11', '2026-11-30', 'past');
+    expect(pace.thisMonth).toHaveLength(30);
+    expect(pace.thisMonth[29]).toBe(3000);
+    expect(pace.lastMonth).toHaveLength(31);
+    expect(pace).toMatchObject({
+      spentMinor: 3000,
+      projectedMinor: null,
+      comparedTo: '2026-10-31',
+      lastMonthToDateMinor: 800,
+    });
+  });
+
+  it('gives zeros, not NaN, on the 1st of a month with nothing spent', () => {
+    expect(paceChart([], '2027-01', '2027-01-01', 'current')).toMatchObject({
+      spentMinor: 0,
+      projectedMinor: 0,
+      thisMonth: [0],
+      comparedTo: '2026-12-01',
+      lastMonthToDateMinor: 0,
+    });
+    expect(paceChart([], '2026-03', '2026-03-31', 'current').comparedTo).toBe('2026-02-28');
+  });
+});
+
 describe('categoryChart', () => {
   it('ranks categories by spend, names a missing category Uncategorized and flags one over its limit in the limit’s currency', () => {
     const categories = [
@@ -82,6 +139,23 @@ describe('categoryChart', () => {
       { categoryId: 'shop', name: 'Shopping', spentMinor: 6000, over: true },
       { categoryId: 'food', name: 'Groceries', spentMinor: 5000, over: false },
       { categoryId: null, name: 'Uncategorized', spentMinor: 2000, over: false },
+    ]);
+  });
+});
+
+describe('categoryChart over a limit', () => {
+  it('flags a category that has spent exactly its limit, and never an archived one', () => {
+    const categories = [
+      category('shop', 'Shopping', { limitMinor: 10000, limitCurrency: 'AZN' }),
+      category('old', 'Old hobby', { limitMinor: 1000, limitCurrency: 'AZN', archived: true }),
+    ];
+    const inMonth = [
+      point('2026-12-02', 5882, { categoryId: 'shop', currency: 'AZN', amountMinor: 10000 }), // exactly 100 ₼
+      point('2026-12-03', 5000, { categoryId: 'old' }),
+    ];
+    expect(categoryChart(inMonth, categories, rates, '2026-12-08')).toEqual([
+      { categoryId: 'shop', name: 'Shopping', spentMinor: 5882, over: true },
+      { categoryId: 'old', name: 'Old hobby', spentMinor: 5000, over: false },
     ]);
   });
 });
@@ -135,6 +209,27 @@ describe('calendarChart', () => {
     expect(calendarChart([], '2027-01', '2027-01-01')).toEqual({ days: [0], costliest: null });
   });
 
+  it('picks the costliest weekday by its exact average, not by the rounded one', () => {
+    // Tuesdays Dec 1 and 8 average 1.5 (which rounds to 2); the one Wednesday, Dec 2, averages 2.
+    const inMonth = [point('2026-12-01', 1), point('2026-12-08', 2), point('2026-12-02', 2)];
+    expect(calendarChart(inMonth, '2026-12', '2026-12-08').costliest).toEqual({ weekday: 3, averageMinor: 2 });
+  });
+
+  it('can name Sunday', () => {
+    expect(calendarChart([point('2026-12-06', 900)], '2026-12', '2026-12-08').costliest).toEqual({
+      weekday: 7,
+      averageMinor: 900,
+    });
+  });
+
+  it('has one day for each day of a past month, in a 28, 29 and 31 day month', () => {
+    expect(calendarChart([], '2027-02', '2027-02-28').days).toHaveLength(28);
+    expect(calendarChart([], '2028-02', '2028-02-29').days).toHaveLength(29);
+    const december = calendarChart([point('2026-12-31', 5)], '2026-12', '2026-12-31');
+    expect(december.days).toHaveLength(31);
+    expect(december.days[30]).toBe(5);
+  });
+
   it('ignores points after asOf and outside the month', () => {
     const inMonth = [point('2026-12-05', 100), point('2026-12-09', 900), point('2026-11-30', 800)];
     expect(calendarChart(inMonth, '2026-12', '2026-12-08').days).toEqual([0, 0, 0, 0, 100, 0, 0, 0]);
@@ -168,6 +263,22 @@ describe('incomeChart', () => {
       { month: '2026-10', incomeMinor: 5000, spentMinor: 300 },
       { month: '2026-11', incomeMinor: 0, spentMinor: 0 },
       { month: '2026-12', incomeMinor: 8000, spentMinor: 500 },
+    ]);
+  });
+});
+
+describe('incomeChart across a year boundary', () => {
+  it('pairs November, December and January', () => {
+    const months = ['2026-11', '2026-12', '2027-01'];
+    const points = [point('2026-12-31', 200), point('2027-01-01', 300)];
+    const income = [
+      { date: '2026-12-31', minor: 1000 },
+      { date: '2027-01-01', minor: 4000 },
+    ];
+    expect(incomeChart(points, income, months)).toEqual([
+      { month: '2026-11', incomeMinor: 0, spentMinor: 0 },
+      { month: '2026-12', incomeMinor: 1000, spentMinor: 200 },
+      { month: '2027-01', incomeMinor: 4000, spentMinor: 300 },
     ]);
   });
 });
@@ -218,5 +329,10 @@ describe('biggestExpenses', () => {
     ];
     expect(biggestExpenses(inMonth, categoryNames, accountNames).map((e) => e.transactionId)).toEqual(['z', 'a', 'b']);
     expect(biggestExpenses(inMonth, categoryNames, accountNames, 2)).toHaveLength(2);
+  });
+
+  it('orders equal ids by code point, not by locale', () => {
+    const inMonth = [point('2026-12-02', 500, { id: 'a' }), point('2026-12-02', 500, { id: 'B' })];
+    expect(biggestExpenses(inMonth, categoryNames, accountNames).map((e) => e.transactionId)).toEqual(['B', 'a']);
   });
 });

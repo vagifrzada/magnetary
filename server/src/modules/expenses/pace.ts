@@ -2,7 +2,7 @@ import { lastDayOfMonth, monthsBack, monthOf, roundHalfAwayFromZero, type PaceTi
 
 /** Running totals per day of `month`: entry i is what was spent through day i + 1. Days after `lastDay` are left out. */
 function runningTotals(
-  points: { date: string; minor: number }[],
+  points: readonly { date: string; minor: number }[],
   month: string,
   days: number,
   lastDay: number,
@@ -20,7 +20,7 @@ function runningTotals(
  * The month of `today` against the month before: running totals per day (this month up to today, last month in full)
  * and the month's total if spending keeps this pace. `points` are expenses already in the display currency.
  */
-export function spendingPace(points: { date: string; minor: number }[], today: string): PaceTile {
+export function spendingPace(points: readonly { date: string; minor: number }[], today: string): PaceTile {
   const month = monthOf(today);
   const dayOfMonth = Number(today.slice(8));
   const previous = monthsBack(month, 2)[0]!;

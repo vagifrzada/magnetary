@@ -648,16 +648,19 @@ describe('the spent tile', () => {
     expect(await spentTile(end)).toMatchObject({ month: '2026-12', comparedTo: '2026-11-30' });
   });
 
-  it('counts December from the 1st to the 31st, both included, and nothing from November or January', async () => {
+  it('counts December from the 1st through today, both included, and nothing from November, later in December or January', async () => {
     const { ctx, account, food } = await setupSpent();
     await spend(ctx, account, food, '10.00', '2026-11-30');
     await spend(ctx, account, food, '20.00', '2026-12-01');
-    await spend(ctx, account, food, '40.00', '2026-12-31');
-    await spend(ctx, account, food, '80.00', '2027-01-01');
+    await spend(ctx, account, food, '40.00', '2026-12-08');
+    await spend(ctx, account, food, '80.00', '2026-12-09');
+    await spend(ctx, account, food, '160.00', '2026-12-31');
+    await spend(ctx, account, food, '320.00', '2027-01-01');
 
     const tile = await spentTile(ctx, 'AZN');
     expect(tile.totalMinor).toBe(6000);
-    expect(tile.limits[0]!.spentMinor).toBe(6000);
+    // A limit is a budget for the whole month, so it still counts what is already dated later in it.
+    expect(tile.limits[0]!.spentMinor).toBe(30000);
   });
 
   it('adds last month up to the same day, the day itself included, and nothing after it', async () => {
@@ -950,5 +953,46 @@ describe('the spending pace tile', () => {
     expect(aznTile.thisMonth).toEqual([0, 1700, 1700, 2600, 2600, 2600, 2600, 2600]);
     expect(aznTile.lastMonth[29]).toBe(1600 + 800);
     expect(aznTile.projectedMinor).toBe(10075);
+  });
+});
+
+describe('the pace and spent tiles beside Analytics', () => {
+  it('gives the pace and spent tiles the same figures as Analytics for this month', async () => {
+    const ctx = await setup();
+    await addRates(ctx, [
+      { date: '2026-11-01', aznPerUnit: 1.6 },
+      { date: '2026-12-01', aznPerUnit: 1.7 },
+      { date: '2026-12-04', aznPerUnit: 1.8 },
+    ]);
+    const azn = await createAccount(ctx);
+    const usd = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '100.00' });
+    const food = await createCategory(ctx, 'Food', 'expense', { limitMinor: 100000, limitCurrency: 'AZN' });
+    await spend(ctx, azn, food, '16.00', '2026-10-05');
+    await spend(ctx, azn, food, '16.00', '2026-11-03');
+    await spend(ctx, usd, food, '5.00', '2026-11-08');
+    await spend(ctx, usd, food, '7.00', '2026-11-09');
+    await spend(ctx, azn, food, '17.00', '2026-12-02');
+    await spend(ctx, usd, food, '5.00', '2026-12-04');
+    await spend(ctx, azn, food, '99.00', '2026-12-20'); // after today
+
+    for (const currency of ['USD', 'AZN'] as const) {
+      const res = await ctx.agent.get(`/api/expenses/analytics?month=2026-12&currency=${currency}`);
+      expect(res.status).toBe(200);
+      const { pace } = res.body;
+      expect(await paceTile(ctx, currency)).toEqual({
+        month: '2026-12',
+        spentMinor: pace.spentMinor,
+        projectedMinor: pace.projectedMinor,
+        thisMonth: pace.thisMonth,
+        lastMonth: pace.lastMonth,
+      });
+      expect(await spentTile(ctx, currency)).toMatchObject({
+        month: '2026-12',
+        totalMinor: pace.spentMinor,
+        comparedTo: pace.comparedTo,
+        lastMonthToDateMinor: pace.lastMonthToDateMinor,
+      });
+    }
+    expect((await spentTile(ctx, 'AZN')).lastMonthToDateMinor).toBe(1600 + 800);
   });
 });

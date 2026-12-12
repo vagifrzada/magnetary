@@ -51,6 +51,7 @@ const guarded: [method: 'get' | 'post' | 'patch' | 'put' | 'delete', path: strin
   ['put', '/api/crypto/token-modes'],
   ['get', '/api/home?currency=USD'],
   ['get', '/api/expenses/spending?currency=USD'],
+  ['get', '/api/expenses/analytics?month=2026-12&currency=USD'],
   ['get', '/api/money/networth?currency=USD'],
   ['get', '/api/anything-else'],
 ];
