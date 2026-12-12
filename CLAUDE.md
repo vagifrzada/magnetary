@@ -88,21 +88,18 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   units through AZN at the latest rate on or before the row's date, falling back to the earliest rate. With no rate at
   all it answers 503 `rates_missing`.
 - **Jobs** (each module's `jobs`, started by `server/src/jobs`) run on node-cron inside the API process, in `APP_TZ`: the rates sync at 10:15, the net
-  worth snapshot at 23:55, the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
+  worth snapshot at 23:55, filling today's checklist from the templates at 00:05 (also at start), the wallet sync every 6 hours and the token price refresh hourly. While no rate row exists,
   the rates sync also retries every 5 minutes. At startup the wallets that did not finish before the last restart are
   queued again. On every boot an archived wallet's waiting chains rest as `ok`, and with jobs off an active wallet's interrupted chains become errors. `BOARD_JOBS=off` turns all of these off, but adding or refreshing a wallet still syncs it, so with real
   keys in `.env` that makes live calls.
 - **Lists and templates.** A day's to-do list (and later a month's bill list) is stored from templates by one toolkit:
-  `shared/src/periods.ts` (day, week, month and year keys: `periodKey`, `periodStart`, `periodEnd`, `nextPeriod`),
-  `shared/src/schedules.ts` (`DaySchedule`, `MonthSchedule`, `occurrenceIn`, `activeFromOnCreate`, `activeFromOnSwitchOn`,
-  `isActiveIn`, `periodState`) and `shared/src/notes.ts` (`NoteBody`, `noteLines`, `noteExcerpt`), with
-  `server/src/lists/ensure.ts` on the server. A module gives `ensurePeriod(store, key, today, mode)` a
-  `PeriodListStore` (its candidates, and `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index
-  `(template item, period)`). A past period reads and stores nothing; the current one stores its missing rows on every
-  read; a future one is only previewed on `'read'` and stored on `'act'`. The Checklist's version is
-  `modules/checklist/lists.ts` (`checklistStore`, `ensureDay`) with its job `ensure today` at 00:05, which also runs at
-  start (reads ensure too, so `BOARD_JOBS=off` still works). A future day shows its due template items as previews:
-  `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes through
+  `shared/src/periods.ts`, `shared/src/schedules.ts` and `shared/src/notes.ts`, with `server/src/lists/ensure.ts` on
+  the server. A module gives `ensurePeriod(store, key, today, mode)` a `PeriodListStore` (its candidates, and
+  `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
+  reads and stores nothing; the current one stores its missing rows on every read; a future one is only previewed on
+  `'read'` and stored on `'act'`. The Checklist's version is `modules/checklist/lists.ts` (`checklistStore`,
+  `ensureDay`); reads ensure too, so `BOARD_JOBS=off` still works. A future day shows its due template items as
+  previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes through
   `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated to-do
   sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
   deleted. Templates (`/api/checklist/templates`, items under `template-items`) follow the conventions in

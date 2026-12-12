@@ -7,13 +7,16 @@ export const NOTE_SAVE_DELAY_MS = 600;
 export type NoteEditorProps = {
   /** The stored note. The editor starts from it and ignores later changes: key it by the day or month. */
   saved: string;
-  /** Called with the body once typing has paused for NOTE_SAVE_DELAY_MS, and on unmount while a save waits.
-   * The latest callback is used, so an inline function is fine. */
-  onSave(body: string): void;
+  /** Called with the body once typing has paused for NOTE_SAVE_DELAY_MS, and on unmount while a save waits. When the
+   * page is hidden or left it also gets `{ keepalive: true }`: the request has to outlive the page. The latest
+   * callback is used, so an inline function is fine. */
+  onSave(body: string, options?: NoteSaveOptions): void;
   /** The textarea's accessible name. */
   label?: string;
   placeholder?: string;
 };
+
+export type NoteSaveOptions = { keepalive: boolean };
 
 const TABS = ['Write', 'Preview'] as const;
 
@@ -49,24 +52,26 @@ export function NoteEditor({
     [],
   );
 
-  function save() {
+  function save(options?: NoteSaveOptions) {
     clearTimeout(timer.current);
     if (unsaved.current === null) return;
-    latestOnSave.current(unsaved.current);
+    if (options === undefined) latestOnSave.current(unsaved.current);
+    else latestOnSave.current(unsaved.current, options);
     unsaved.current = null;
   }
 
   // A phone may drop the page to the background or close it without running the cleanup above, so a waiting save is
-  // sent as soon as the page is hidden or left.
+  // sent as soon as the page is hidden or left, with keepalive so the browser doesn't cancel it with the page.
   useEffect(() => {
-    const flush = () => {
-      if (document.visibilityState === 'hidden') save();
+    const flush = () => save({ keepalive: true });
+    const flushWhenHidden = () => {
+      if (document.visibilityState === 'hidden') flush();
     };
-    document.addEventListener('visibilitychange', flush);
-    window.addEventListener('pagehide', save);
+    document.addEventListener('visibilitychange', flushWhenHidden);
+    window.addEventListener('pagehide', flush);
     return () => {
-      document.removeEventListener('visibilitychange', flush);
-      window.removeEventListener('pagehide', save);
+      document.removeEventListener('visibilitychange', flushWhenHidden);
+      window.removeEventListener('pagehide', flush);
     };
   }, []);
 
@@ -74,7 +79,7 @@ export function NoteEditor({
     setBody(value);
     unsaved.current = value;
     clearTimeout(timer.current);
-    timer.current = setTimeout(save, NOTE_SAVE_DELAY_MS);
+    timer.current = setTimeout(() => save(), NOTE_SAVE_DELAY_MS);
   }
 
   function select(index: number, byClick = false) {

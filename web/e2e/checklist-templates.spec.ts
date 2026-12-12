@@ -95,6 +95,8 @@ test('checklist templates, previews, Fill from template and markdown notes on a 
 
     await water.click();
     await expect(water).toHaveAttribute('aria-checked', 'true');
+    // The tick is optimistic; the line goes once the save has stored the day and the list has loaded again.
+    await expect(page.getByText(PREVIEW_LINE)).toHaveCount(0);
 
     await page.reload();
     await expect(water).toHaveAttribute('aria-checked', 'true');
@@ -166,7 +168,8 @@ test('checklist templates, previews, Fill from template and markdown notes on a 
     await page.getByRole('tab', { name: 'Preview' }).click();
     const preview = page.locator('[data-markdown]');
     await expect(preview.locator('strong', { hasText: 'Buy' })).toBeVisible();
-    await expect(preview.locator('p').first()).toHaveText('Buy milk\nCall Elvin', { useInnerText: true });
+    // toHaveText folds whitespace, so the line break is asserted as the element itself.
+    await expect(preview.locator('p').first().locator('br')).toHaveCount(1);
     await expect(preview.getByRole('table')).toBeVisible();
     const link = preview.getByRole('link');
     await expect(link).toHaveAttribute('href', ADDRESS);
@@ -178,6 +181,7 @@ test('checklist templates, previews, Fill from template and markdown notes on a 
     await goTo(page, 'Home');
     const tile = page.getByRole('region', { name: 'Today’s note' });
     await expect(tile).toContainText(/Buy milk\s+Call Elvin/);
+    expect(await tile.evaluate((element) => (element as HTMLElement).innerText)).toMatch(/Buy milk\s*\n\s*Call Elvin/);
     await expect(tile).not.toContainText('**');
     await expectPhoneLayout(page);
   });

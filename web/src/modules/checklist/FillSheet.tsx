@@ -30,7 +30,7 @@ function Templates({ date, onClose }: { date: string; onClose: () => void }) {
     fill.mutate(
       { templateId: id, name },
       {
-        onSuccess: onClose,
+        onSuccess: () => onClose(),
         onSettled: () => {
           sending.current = false;
         },

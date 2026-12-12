@@ -187,8 +187,9 @@ export function useFillDay(date: string) {
 export function useSaveNote(date: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: string) => api<void>(`/api/checklist/days/${date}/note`, { method: 'PUT', body: { body } }),
-    onSuccess: (_result, body) => {
+    mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
+      api<void>(`/api/checklist/days/${date}/note`, { method: 'PUT', body: { body }, keepalive }),
+    onSuccess: (_result, { body }) => {
       // A page that opens again shows the cached day first, so the cache holds the note that was just saved.
       client.setQueryData<DayView>(queryKeys.day(date), (day) => (day === undefined ? day : { ...day, note: body }));
       refresh(client, queryKeys.day(date));

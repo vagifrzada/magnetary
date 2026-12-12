@@ -140,7 +140,7 @@ describe('NoteEditor', () => {
         Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
       });
 
-      it('sends a waiting save at once, once', async () => {
+      it('sends a waiting save at once, once, marked keepalive so the request outlives the page', async () => {
         const onSave = vi.fn();
         render(<NoteEditor saved="" onSave={onSave} />);
         fireEvent.change(note(), { target: { value: 'Call Murad' } });
@@ -149,7 +149,7 @@ describe('NoteEditor', () => {
         act(leave);
 
         expect(onSave).toHaveBeenCalledTimes(1);
-        expect(onSave).toHaveBeenCalledWith('Call Murad');
+        expect(onSave).toHaveBeenCalledWith('Call Murad', { keepalive: true });
         await act(() => vi.advanceTimersByTimeAsync(2000));
         expect(onSave).toHaveBeenCalledTimes(1);
       });

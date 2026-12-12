@@ -120,7 +120,12 @@ function DayList({ date, today }: { date: string; today: string }) {
           <NoteEditor
             key={date}
             saved={day.data.note}
-            onSave={(body) => saveNote.mutate(body, { onError: () => toast('Couldn’t save the note. Try again.') })}
+            onSave={(body, options) =>
+              saveNote.mutate(
+                { body, keepalive: options?.keepalive },
+                { onError: () => toast('Couldn’t save the note. Try again.') },
+              )
+            }
           />
         </TileFrame>
       )}

@@ -552,6 +552,28 @@ describe('ChecklistPage: the note', () => {
     );
     expect(await screen.findByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
   });
+
+  it('sends a waiting note with keepalive when the page is left, and an ordinary save without it', async () => {
+    const fetchMock = mockApi({
+      [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    const note = await screen.findByRole('textbox', { name: 'Note' });
+    const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => init);
+
+    fireEvent.change(note, { target: { value: 'Call back' } });
+    fireEvent(window, new Event('pagehide'));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(puts()[0]).toMatchObject({ keepalive: true });
+
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
+    fireEvent.change(note, { target: { value: 'Call back later' } });
+    await vi.advanceTimersByTimeAsync(600);
+    expect(puts()).toHaveLength(2);
+    expect(puts()[1]).not.toHaveProperty('keepalive');
+  });
 });
 
 describe('ChecklistPage: order', () => {
