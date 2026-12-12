@@ -108,29 +108,43 @@ export const URLS = {
   createBill: 'POST /api/expenses/bills',
   patchBill: (id: string) => `PATCH /api/expenses/bills/${id}`,
   accounts: 'GET /api/money/accounts',
+  allAccounts: 'GET /api/money/accounts?all=1',
 } as const;
+
+const ACCOUNTS = [
+  {
+    id: 'acc-usd',
+    name: 'Kapital USD',
+    type: 'bank',
+    currency: 'USD',
+    balanceMinor: 420000,
+    archived: false,
+  },
+  {
+    id: 'acc-azn',
+    name: 'Pocket cash',
+    type: 'cash',
+    currency: 'AZN',
+    balanceMinor: 150000,
+    archived: false,
+  },
+] as const;
 
 /** Every request the bills pages and their sheet make on load. */
 export function billsRoutes(overrides: Record<string, ApiRoute> = {}): Record<string, ApiRoute> {
   return {
     [URLS.categories]: jsonResponse(200, CATEGORIES),
     [URLS.bills]: jsonResponse(200, [...BILLS, OLD_BILL]),
-    [URLS.accounts]: jsonResponse(200, [
+    [URLS.accounts]: jsonResponse(200, ACCOUNTS),
+    [URLS.allAccounts]: jsonResponse(200, [
+      ...ACCOUNTS,
       {
-        id: 'acc-usd',
-        name: 'Kapital USD',
-        type: 'bank',
-        currency: 'USD',
-        balanceMinor: 420000,
-        archived: false,
-      },
-      {
-        id: 'acc-azn',
-        name: 'Pocket cash',
+        id: 'acc-old',
+        name: 'Closed wallet',
         type: 'cash',
         currency: 'AZN',
-        balanceMinor: 150000,
-        archived: false,
+        balanceMinor: 0,
+        archived: true,
       },
     ]),
     ...overrides,

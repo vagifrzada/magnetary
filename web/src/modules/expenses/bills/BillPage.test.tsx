@@ -79,6 +79,50 @@ describe('BillPage', () => {
     expect(within(rows[1]!).getByText('95.00 ₼')).toBeInTheDocument();
   });
 
+  it('shows an archived account’s name, in the default account and in a payment', async () => {
+    mockApi(pageOf({ ...CLAUDE_BILL, accountId: 'acc-old' }, [{ ...PAID_DECEMBER, accountId: 'acc-old' }]).routes);
+    open();
+
+    expect(await screen.findByText('Paid from Closed wallet')).toBeInTheDocument();
+    expect(screen.getByText('Dec 1 from Closed wallet')).toBeInTheDocument();
+    expect(screen.queryByText(/archived account/)).not.toBeInTheDocument();
+  });
+
+  it('shows no account wording while the accounts load', async () => {
+    const accounts = deferred();
+    mockApi({
+      ...pageOf({ ...CLAUDE_BILL, accountId: 'acc-usd' }, [PAID_DECEMBER]).routes,
+      [URLS.allAccounts]: () => accounts.promise,
+    });
+    open();
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Claude' })).toBeInTheDocument();
+    expect(await screen.findByText('Dec 1')).toBeInTheDocument();
+    expect(screen.queryByText(/Paid from/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/account/)).not.toBeInTheDocument();
+
+    await act(async () => accounts.resolve(jsonResponse(200, [{ id: 'acc-usd', name: 'Kapital USD' }])));
+    expect(await screen.findByText('Paid from Kapital USD')).toBeInTheDocument();
+    expect(screen.getByText('Dec 1 from Kapital USD')).toBeInTheDocument();
+  });
+
+  it('says an account when the accounts fail to load or one is missing from them', async () => {
+    mockApi({
+      ...pageOf({ ...CLAUDE_BILL, accountId: 'acc-usd' }, [PAID_DECEMBER]).routes,
+      [URLS.allAccounts]: jsonResponse(500, { error: 'internal' }),
+    });
+    const { unmount } = open();
+
+    expect(await screen.findByText('Paid from an account')).toBeInTheDocument();
+    expect(screen.getByText('Dec 1 from an account')).toBeInTheDocument();
+    expect(screen.queryByText(/archived/)).not.toBeInTheDocument();
+    unmount();
+
+    mockApi(pageOf({ ...CLAUDE_BILL, accountId: 'acc-gone' }).routes);
+    open();
+    expect(await screen.findByText('Paid from an account')).toBeInTheDocument();
+  });
+
   it('says so when the bill has no default account and was never paid', async () => {
     mockApi(pageOf(CLAUDE_BILL).routes);
     open();
@@ -87,7 +131,7 @@ describe('BillPage', () => {
     expect(screen.getByText('Not paid in any month yet.')).toBeInTheDocument();
   });
 
-  it('says when a switched-on bill has not started yet, and when it is off', async () => {
+  it('says when a switched-on bill has not started yet', async () => {
     mockApi(pageOf({ ...CLAUDE_BILL, activeFrom: '2027-01-01' }).routes);
     open();
 
@@ -293,6 +337,7 @@ describe('Edit bill', () => {
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['bill', 'bill-claude']);
     expect(keys).toContainEqual(['bills-month']);
+    expect(keys).toContainEqual(['checklist']);
   });
 
   it('switches a yearly bill to monthly and sends the schedule whole', async () => {

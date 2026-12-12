@@ -10,7 +10,7 @@ import { ApiError } from '../../../lib/api';
 import { formatDay, formatMonthYear } from '../../../lib/format';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
-import { useAccounts, useAllCategories } from '../../money/public';
+import { useAllAccounts, useAllCategories } from '../../money/public';
 import { BILL_ARCHIVED, BillSheet } from '../BillSheet';
 import { useBill, usePatchBill } from '../hooks';
 
@@ -51,7 +51,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
   const toast = useToast();
   const patch = usePatchBill(bill.id);
   const categories = useAllCategories();
-  const accounts = useAccounts();
+  const accounts = useAllAccounts();
   const [editing, setEditing] = useState(false);
 
   const starts = startsLabel(bill.activeFrom, today);
@@ -61,8 +61,9 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
       ? `${starts}.`
       : 'Joins each month it’s due in.';
   const category = categories.data?.find((candidate) => candidate.id === bill.categoryId)?.name;
+  // Nothing until the accounts are known, so an active account is never called archived while they load.
   const accountName = (accountId: string) =>
-    accounts.data?.find((account) => account.id === accountId)?.name ?? 'an archived account';
+    accounts.isPending ? null : (accounts.data?.find((account) => account.id === accountId)?.name ?? 'an account');
 
   function switchTo(on: boolean) {
     patch.mutate(
@@ -109,9 +110,13 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
         </p>
         <p className="mt-1 text-base text-ink">{scheduleLabel(bill.schedule)}</p>
         {category && <p className="text-sm text-ink/72">{category}</p>}
-        <p className="text-sm text-ink/72">
-          {bill.accountId === null ? 'No default account' : `Paid from ${accountName(bill.accountId)}`}
-        </p>
+        {bill.accountId === null ? (
+          <p className="text-sm text-ink/72">No default account</p>
+        ) : (
+          accountName(bill.accountId) !== null && (
+            <p className="text-sm text-ink/72">Paid from {accountName(bill.accountId)}</p>
+          )
+        )}
       </TileFrame>
 
       {bill.archived ? (
@@ -151,7 +156,8 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
                 <span className="min-w-0">
                   <span className="block text-base font-medium text-ink">{formatMonthYear(payment.month)}</span>
                   <span className="block text-sm text-ink/72">
-                    {formatDay(payment.date)} from {accountName(payment.accountId)}
+                    {formatDay(payment.date)}
+                    {accountName(payment.accountId) !== null && ` from ${accountName(payment.accountId)}`}
                   </span>
                 </span>
                 <span className="num shrink-0 text-base text-ink">

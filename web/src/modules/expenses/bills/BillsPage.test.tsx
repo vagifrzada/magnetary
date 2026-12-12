@@ -116,6 +116,27 @@ describe('BillsPage', () => {
     expect(within(gymRow).queryByText('Off')).not.toBeInTheDocument();
   });
 
+  it('lists the bills that are on first, then the off ones, each group in the server’s order', async () => {
+    const bill = (id: string, on: boolean): BillView => ({ ...INSURANCE_BILL, id, name: id, on });
+    mockApi(
+      billsRoutes({
+        [URLS.bills]: jsonResponse(200, [
+          bill('off-a', false),
+          bill('on-a', true),
+          bill('off-b', false),
+          bill('on-b', true),
+        ]),
+      }),
+    );
+    renderBills();
+
+    await findRow('on-a');
+    const names = within(screen.getByRole('region', { name: 'Your bills' }))
+      .getAllByRole('listitem')
+      .map((row) => row.getAttribute('aria-label'));
+    expect(names).toEqual(['on-a', 'on-b', 'off-a', 'off-b']);
+  });
+
   it('says what to do when there are no bills', async () => {
     mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, []) }));
     renderBills();
@@ -236,6 +257,7 @@ describe('BillsPage', () => {
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['bills-month']);
+    expect(keys).toContainEqual(['checklist']);
     expect(keys).toContainEqual(['bill', expect.any(String)]);
   });
 

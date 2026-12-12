@@ -7,6 +7,8 @@ export const queryKeys = {
   day: (date: string) => ['day', date] as const,
   checklist: (month: string) => ['checklist', month] as const,
   accounts: ['accounts'] as const,
+  /** Every account, archived ones too: it continues the accounts key, so a money change reloads it as well. */
+  allAccounts: ['accounts', 'all'] as const,
   categories: ['categories'] as const,
   /** Every wallet list; its keys continue with the display currency. */
   wallets: ['wallets'] as const,

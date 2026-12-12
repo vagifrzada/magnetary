@@ -22,7 +22,9 @@ export function BillsPage() {
   useAllCategories();
   const [adding, setAdding] = useState(false);
 
-  const active = bills.data?.filter((bill) => !bill.archived);
+  // The ones that are on come first, the off ones after, each group in the server's order.
+  const unarchived = bills.data?.filter((bill) => !bill.archived);
+  const active = unarchived && [...unarchived.filter((bill) => bill.on), ...unarchived.filter((bill) => !bill.on)];
   const archived = bills.data?.filter((bill) => bill.archived) ?? [];
 
   return (
