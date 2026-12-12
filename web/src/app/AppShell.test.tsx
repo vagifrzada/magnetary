@@ -31,6 +31,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** The main navigation: Home's tiles may link to the same pages (the empty Spent tile links to Settings). */
+const inNav = () => within(screen.getByRole('navigation', { name: 'Main' }));
+
 describe('AppShell', () => {
   it('shows today in Baku on the left and the currency switch on the right of the top bar', async () => {
     renderApp();
@@ -123,7 +126,7 @@ describe('AppShell', () => {
     const user = userEvent.setup();
     const router = renderApp('/', name === 'Transactions' ? emptyTransactionsRoutes() : {});
     const more = await screen.findByRole('button', { name: 'More' });
-    expect(screen.queryByRole('link', { name })).not.toBeInTheDocument();
+    expect(inNav().queryByRole('link', { name })).not.toBeInTheDocument();
 
     await user.click(more);
     expect(more).toHaveAttribute('aria-expanded', 'true');
@@ -138,7 +141,7 @@ describe('AppShell', () => {
     expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe(path);
     for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
+    await waitFor(() => expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument());
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(more).toHaveAttribute('aria-current', 'true');
   });
@@ -152,7 +155,7 @@ describe('AppShell', () => {
     await user.keyboard('{Escape}');
 
     await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
+      expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
     );
     expect(more).toHaveFocus();
   });
@@ -165,7 +168,7 @@ describe('AppShell', () => {
     await user.click(screen.getByTestId('more-backdrop'));
 
     await waitFor(() =>
-      expect(screen.queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
+      expect(inNav().queryByRole('link', { name: 'Settings' })).not.toBeInTheDocument(),
     );
   });
 

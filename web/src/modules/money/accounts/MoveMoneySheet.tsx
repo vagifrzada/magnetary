@@ -107,7 +107,7 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
               tabIndex={active ? 0 : -1}
               onClick={() => setSelected(tab.id)}
               className={`-my-1 flex-auto whitespace-nowrap rounded-full border-y-4 border-transparent bg-clip-padding px-1.5 text-[13px] font-medium outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-                active ? 'bg-teal text-white' : 'text-ink'
+                active ? 'bg-ink text-white' : 'text-ink'
               }`}
             >
               {tab.label}

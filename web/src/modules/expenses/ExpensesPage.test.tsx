@@ -70,7 +70,9 @@ describe('ExpensesPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Expenses' })).toBeInTheDocument();
     expect(screen.getByRole('tablist')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Monthly bills' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: 'Monthly bills' })).toHaveClass('bg-ink', 'text-white');
     expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'false');
+    expect(screen.getByRole('tab', { name: 'Analytics' })).not.toHaveClass('bg-ink');
     expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
     expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
     expect(await screen.findByRole('list', { name: 'Bills' })).toBeInTheDocument();

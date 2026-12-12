@@ -92,7 +92,7 @@ function Summary({
 }) {
   return (
     <div className="flex flex-col gap-5">
-      <p className="num text-2xl font-semibold">
+      <p className="num text-[26px] leading-none font-extrabold wrap-anywhere">
         {formatMoney(transaction.amountMinor, transaction.currency)}
       </p>
       <AccountLine account={account} />

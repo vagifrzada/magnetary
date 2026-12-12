@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKLIST_TILES, CRYPTO_TILES, MONEY_TILES, TILE_IDS } from '../src/modules';
+import { CHECKLIST_TILES, CRYPTO_TILES, EXPENSES_TILES, MONEY_TILES, TILE_IDS } from '../src/modules';
 
 describe('tile ids', () => {
   it('lists every module’s tile ids once, kebab-case', () => {
     expect([...TILE_IDS].sort()).toEqual(
-      [...Object.values(MONEY_TILES), ...Object.values(CRYPTO_TILES), ...Object.values(CHECKLIST_TILES)].sort(),
+      [
+        ...Object.values(MONEY_TILES),
+        ...Object.values(CRYPTO_TILES),
+        ...Object.values(CHECKLIST_TILES),
+        ...Object.values(EXPENSES_TILES),
+      ].sort(),
     );
     expect(new Set(TILE_IDS).size).toBe(TILE_IDS.length);
     for (const id of TILE_IDS) expect(id).toMatch(/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/);
@@ -21,5 +26,9 @@ describe('tile ids', () => {
   it('names the net worth and crypto tiles', () => {
     expect(MONEY_TILES.netWorth).toBe('money-net-worth');
     expect(CRYPTO_TILES.wallets).toBe('crypto-wallets');
+  });
+
+  it('names the expenses tiles', () => {
+    expect(EXPENSES_TILES).toEqual({ bills: 'expenses-bills', pace: 'expenses-pace', spent: 'expenses-spent' });
   });
 });

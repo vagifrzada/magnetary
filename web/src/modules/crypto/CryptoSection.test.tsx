@@ -69,6 +69,15 @@ describe('CryptoSection', () => {
     expect(within(ethereum).getAllByText('$400.00').length).toBeGreaterThan(0);
   });
 
+  it('totals the active wallets next to the title and leaves the archived one out', async () => {
+    const wallets = [SOL_WALLET, ETH_WALLET, { ...OLD_WALLET, valueMinor: 999 }];
+    mockApi({ ...noAccountsRoutes(), ...walletsServer(wallets).routes });
+    renderCrypto();
+
+    const section = (await screen.findByRole('heading', { name: 'Crypto' })).closest('section')!;
+    expect(await within(section).findByLabelText('$1,650.00')).toBeInTheDocument();
+  });
+
   it('shows the money in AZN after a switch to AZN', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({ ...noAccountsRoutes(), ...walletsServer().routes });

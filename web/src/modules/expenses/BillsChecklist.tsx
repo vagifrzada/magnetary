@@ -5,7 +5,8 @@ import { useToast } from '../../components/Toast';
 import { formatDay, formatMonthName } from '../../lib/format';
 import { useAccounts } from '../money/public';
 import { useChecklist, useUnpayBill } from './hooks';
-import { LoadError, Section, SkeletonRows } from '../../components/parts';
+import { LoadError, SkeletonRows } from '../../components/parts';
+import { TileFrame } from '../../components/Tile';
 import { PayBillSheet } from './PayBillSheet';
 
 type BillsChecklistProps = {
@@ -23,40 +24,44 @@ export function BillsChecklist({ month, today }: BillsChecklistProps) {
   const paidCount = bills?.filter((bill) => bill.paid !== null).length ?? 0;
 
   return (
-    <Section
+    <TileFrame
       title={`${formatMonthName(month)} bills`}
+      tone="blush"
       aside={bills && bills.length > 0 ? `${paidCount} of ${bills.length} paid` : undefined}
       busy={checklist.isPending}
     >
-      {bills ? (
-        bills.length === 0 ? (
-          <p className="px-2 py-3 text-base text-ink/72">No bills yet. Add the ones you pay every month.</p>
+      {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
+      <div className="-mx-2 mt-1">
+        {bills ? (
+          bills.length === 0 ? (
+            <p className="px-2 py-3 text-sm">No bills yet. Add the ones you pay every month.</p>
+          ) : (
+            <ul>
+              {bills.map((bill) => (
+                <li key={bill.billId}>
+                  <BillRow
+                    bill={bill}
+                    month={month}
+                    overdue={bill.paid === null && bill.dueDate < today}
+                    paidFrom={bill.paid ? accountNames.get(bill.paid.accountId) : undefined}
+                    onPay={setPaying}
+                  />
+                </li>
+              ))}
+            </ul>
+          )
+        ) : checklist.isError ? (
+          <LoadError
+            message="Couldn’t load this section."
+            onRetry={() => void checklist.refetch()}
+            retrying={checklist.isFetching}
+          />
         ) : (
-          <ul>
-            {bills.map((bill) => (
-              <li key={bill.billId}>
-                <BillRow
-                  bill={bill}
-                  month={month}
-                  overdue={bill.paid === null && bill.dueDate < today}
-                  paidFrom={bill.paid ? accountNames.get(bill.paid.accountId) : undefined}
-                  onPay={setPaying}
-                />
-              </li>
-            ))}
-          </ul>
-        )
-      ) : checklist.isError ? (
-        <LoadError
-          message="Couldn’t load this section."
-          onRetry={() => void checklist.refetch()}
-          retrying={checklist.isFetching}
-        />
-      ) : (
-        <SkeletonRows count={4} />
-      )}
+          <SkeletonRows count={4} />
+        )}
+      </div>
       <PayBillSheet bill={paying} month={month} onClose={() => setPaying(null)} />
-    </Section>
+    </TileFrame>
   );
 }
 
@@ -100,7 +105,11 @@ function BillRow({ bill, month, overdue, paidFrom, onPay }: BillRowProps) {
       meta={
         <span className="flex flex-col items-end">
           <span>{amount}</span>{' '}
-          <span className={overdue ? 'font-medium text-pomegranate' : 'text-ink/72'}>{detail}</span>
+          {overdue ? (
+            <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-pomegranate">{detail}</span>
+          ) : (
+            <span className="text-ink/72">{detail}</span>
+          )}
         </span>
       }
     />

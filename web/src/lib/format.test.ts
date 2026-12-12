@@ -9,6 +9,7 @@ import {
   formatSignedMoney,
   formatSignedPercent,
   formatSpentOfLimit,
+  formatWeekday,
 } from './format';
 
 describe('formatDay', () => {
@@ -16,6 +17,13 @@ describe('formatDay', () => {
     expect(formatDay('2026-12-07')).toBe('Dec 7');
     expect(formatDay('2027-01-01')).toBe('Jan 1');
     expect(formatDay('2026-12-31')).toBe('Dec 31');
+  });
+});
+
+describe('formatWeekday', () => {
+  it('writes the short weekday of a date', () => {
+    expect(formatWeekday('2026-12-12')).toBe('Sat');
+    expect(formatWeekday('2027-01-01')).toBe('Fri');
   });
 });
 

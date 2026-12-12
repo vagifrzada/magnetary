@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { BottomSheet } from './BottomSheet';
 import { CheckRow } from './CheckRow';
 import { LimitBar } from './LimitBar';
+import { PeriodSwitcher } from './PeriodSwitcher';
 import { RollingNumber } from './RollingNumber';
 import { ToastProvider, useToast } from './Toast';
 
@@ -351,6 +352,55 @@ function SheetHarness({ children }: { children?: ReactNode }) {
     </>
   );
 }
+
+describe('PeriodSwitcher', () => {
+  function renderSwitcher(onPrevious = vi.fn(), onNext = vi.fn()) {
+    render(
+      <PeriodSwitcher
+        label="Tue, Dec 8"
+        previousLabel="Previous day"
+        nextLabel="Next day"
+        onPrevious={onPrevious}
+        onNext={onNext}
+      />,
+    );
+  }
+
+  it('names its step buttons and calls back on each', async () => {
+    const user = userEvent.setup();
+    const onPrevious = vi.fn();
+    const onNext = vi.fn();
+    renderSwitcher(onPrevious, onNext);
+
+    await user.click(screen.getByRole('button', { name: 'Previous day' }));
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'Next day' }));
+    expect(onNext).toHaveBeenCalledTimes(1);
+    expect(onPrevious).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each step button a 44 px box with the 40 px circle inside it', () => {
+    renderSwitcher();
+
+    for (const name of ['Previous day', 'Next day']) {
+      const button = screen.getByRole('button', { name });
+      expect(button).toHaveClass('size-11');
+      expect(button.firstElementChild).toHaveClass('size-10', 'rounded-full', 'bg-white');
+    }
+  });
+
+  it('shows the label between the step buttons', () => {
+    renderSwitcher();
+
+    const previous = screen.getByRole('button', { name: 'Previous day' });
+    const next = screen.getByRole('button', { name: 'Next day' });
+    const label = screen.getByText('Tue, Dec 8');
+    expect(previous.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(label.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
 
 describe('BottomSheet', () => {
   it('renders nothing while closed', () => {

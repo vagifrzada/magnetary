@@ -11,8 +11,9 @@ import {
 // right of it (a currency code, say) and an error under it; both are read out with the field.
 
 const CONTROL =
-  'block w-full rounded-[14px] border border-teal/55 bg-white px-3.5 text-ink placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal disabled:opacity-50 aria-invalid:border-pomegranate';
-const REGULAR = 'h-12 text-base';
+  'block w-full border bg-white px-3.5 text-ink placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal disabled:opacity-50 aria-invalid:border-pomegranate';
+const FIELD = 'rounded-[14px] border-teal/55';
+const REGULAR = `h-12 text-base ${FIELD}`;
 
 /** What `Field` hands its control so the label, hint and error are tied to it. */
 export type ControlProps = {
@@ -112,18 +113,24 @@ export function AmountInput({
   );
 }
 
-/** A select with its own chevron, so it looks the same on every phone. `compact` is for filters. */
+/** What a select looks like in each size: a field, a compact field, or a white pill for filters. */
+const SELECT_SIZE = {
+  regular: REGULAR,
+  compact: `h-11 text-sm ${FIELD}`,
+  pill: 'h-11 rounded-full border-transparent pl-4 text-sm font-semibold',
+};
+
+/** A select with its own chevron, so it looks the same on every phone. `compact` and `pill` are for filters. */
 export function Select({
   children,
   compact = false,
+  pill = false,
   ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean }) {
+}: SelectHTMLAttributes<HTMLSelectElement> & { compact?: boolean; pill?: boolean }) {
+  const size = pill ? SELECT_SIZE.pill : compact ? SELECT_SIZE.compact : SELECT_SIZE.regular;
   return (
     <div className="relative">
-      <select
-        {...props}
-        className={`${CONTROL} ${compact ? 'h-11 text-sm' : REGULAR} appearance-none pr-10`}
-      >
+      <select {...props} className={`${CONTROL} ${size} appearance-none pr-10`}>
         {children}
       </select>
       <svg
@@ -259,6 +266,9 @@ const BUTTON_CLASS =
 
 export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-teal text-white active:bg-teal/90`;
 export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-white text-ink ring-1 ring-ink/20 active:bg-mist`;
+/** A small pill that sits on a white tile (Set balance, Refresh, Hide): mist on white, 44 px tall. */
+export const TILE_PILL_CLASS =
+  'inline-flex min-h-11 items-center rounded-full bg-mist px-4 text-sm font-semibold text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track disabled:opacity-60';
 
 type PrimaryButtonProps = {
   pending: boolean;

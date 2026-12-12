@@ -7,7 +7,9 @@ import { formatDayHeading } from '../../lib/format';
 import { useDay, useReorderDay } from './hooks';
 import { useToday } from '../../lib/useToday';
 import { AddTodo, NoteField, TodoRow } from './todos';
-import { LoadError, Section, SkeletonRows } from '../../components/parts';
+import { PeriodSwitcher } from '../../components/PeriodSwitcher';
+import { LoadError, SkeletonRows } from '../../components/parts';
+import { TileFrame } from '../../components/Tile';
 
 /** The earliest day the date field goes to. */
 const FIRST_DAY = '2000-01-01';
@@ -49,23 +51,21 @@ export function ChecklistPage() {
           : null;
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="sr-only">Checklist</h1>
+    <div className="flex flex-col gap-4">
+      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Checklist</h1>
       <div>
-        <div className="flex items-center justify-between gap-2">
-          <StepButton
-            label="Previous day"
-            direction="previous"
-            onClick={() => go(addDays(date, -1))}
-          />
-          <h2 className="min-w-0 text-center text-2xl font-semibold tracking-tight text-ink">
-            {formatDayHeading(date)}
-            {relative && (
-              <span className="block text-base font-medium text-ink/72">{relative}</span>
-            )}
-          </h2>
-          <StepButton label="Next day" direction="next" onClick={() => go(addDays(date, 1))} />
-        </div>
+        <PeriodSwitcher
+          previousLabel="Previous day"
+          nextLabel="Next day"
+          onPrevious={() => go(addDays(date, -1))}
+          onNext={() => go(addDays(date, 1))}
+          label={
+            <h2>
+              {formatDayHeading(date)}
+              {relative && <span className="block text-sm font-medium text-ink/72">{relative}</span>}
+            </h2>
+          }
+        />
         <label className="mt-3 flex items-center justify-center gap-2 text-sm text-ink/72">
           Go to date
           {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
@@ -78,7 +78,7 @@ export function ChecklistPage() {
               // Only a day from the year 2000 on is one to show.
               if (picked && picked >= FIRST_DAY) go(picked);
             }}
-            className="num min-h-11 rounded-xl border border-teal/60 bg-white px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
+            className="num min-h-11 rounded-[14px] border border-teal/55 bg-white px-3 text-base text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
           />
         </label>
       </div>
@@ -87,67 +87,33 @@ export function ChecklistPage() {
   );
 }
 
-function StepButton({
-  label,
-  direction,
-  onClick,
-}: {
-  label: string;
-  direction: 'previous' | 'next';
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className="grid size-12 shrink-0 place-items-center rounded-full text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
-    >
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
-        <path
-          d={direction === 'previous' ? 'M12.5 4 6.5 10l6 6' : 'M7.5 4l6 6-6 6'}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.25}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
-  );
-}
-
 function DayList({ date, today }: { date: string; today: string }) {
   const day = useDay(date);
 
   return (
-    <Section title="To-dos" busy={day.isPending}>
-      {day.data ? (
-        <DayContent date={date} today={today} items={day.data.items} note={day.data.note} />
-      ) : day.isError ? (
-        <LoadError
-          message="Couldn’t load this day."
-          onRetry={() => void day.refetch()}
-          retrying={day.isFetching}
-        />
-      ) : (
-        <SkeletonRows count={3} />
-      )}
-    </Section>
+    <div className="flex flex-col gap-2.5">
+      <TileFrame title="To-dos" tone="butter" busy={day.isPending}>
+        {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
+        <div className="-mx-2 mt-1">
+          {day.data ? (
+            <DayContent date={date} today={today} items={day.data.items} />
+          ) : day.isError ? (
+            <LoadError
+              message="Couldn’t load this day."
+              onRetry={() => void day.refetch()}
+              retrying={day.isFetching}
+            />
+          ) : (
+            <SkeletonRows count={3} />
+          )}
+        </div>
+      </TileFrame>
+      {day.data && <NoteField date={date} saved={day.data.note} placeholder="Anything to remember" />}
+    </div>
   );
 }
 
-function DayContent({
-  date,
-  today,
-  items,
-  note,
-}: {
-  date: string;
-  today: string;
-  items: DayItemView[];
-  note: string;
-}) {
+function DayContent({ date, today, items }: { date: string; today: string; items: DayItemView[] }) {
   const carried = items.filter((item) => item.carriedFrom !== null);
   const own = items.filter((item) => item.carriedFrom === null);
   const future = date > today;
@@ -161,7 +127,7 @@ function DayContent({
 
   return (
     <>
-      {hint && <p className="px-2 py-3 text-base text-ink/72">{hint}</p>}
+      {hint && <p className="px-2 py-3 text-sm">{hint}</p>}
       {carried.length > 0 && (
         <ul>
           {carried.map((item) => (
@@ -173,7 +139,6 @@ function DayContent({
       )}
       <OwnItems date={date} items={own} />
       <AddTodo date={date} />
-      <NoteField date={date} saved={note} placeholder="Anything to remember" />
     </>
   );
 }
