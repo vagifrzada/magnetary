@@ -8,6 +8,7 @@ import type {
   TemplateView,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useToast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
 import { changeCache } from '../../../lib/queries';
 
@@ -81,11 +82,15 @@ export function usePatchTemplateItem(templateId: string) {
 
 /**
  * Saves the order of the template's active items (`ids` is exactly those items, in the new order). The page shows
- * the new order at once, goes back to the old one if saving fails, and loads again either way.
+ * the new order at once. A failure is reported here, so it outlives the page, and nothing is put back by hand:
+ * the template loads again once the last save is over, so moves that overlap never undo each other.
  */
 export function useReorderTemplate(id: string) {
   const client = useQueryClient();
+  const toast = useToast();
+  const mutationKey = ['templates', 'reorder', id];
   return useMutation({
+    mutationKey,
     mutationFn: (ids: string[]) =>
       api<void>(`/api/checklist/templates/${id}/reorder`, { method: 'POST', body: { ids } }),
     onMutate: (ids) =>
@@ -94,8 +99,13 @@ export function useReorderTemplate(id: string) {
         const archived = template.items.filter((item) => item.archived);
         return { ...template, items: [...ids.flatMap((itemId) => active.get(itemId) ?? []), ...archived] };
       }),
-    onError: (_error, _ids, snapshot) => client.setQueryData(checklistKeys.template(id), snapshot?.previous),
-    // Not returned: the call site's own callbacks would wait for the reload.
-    onSettled: () => refreshTemplates(client, id),
+    onError: () => toast('Couldn’t save the order. Try again.'),
+    onSettled: () => {
+      // Not returned, so this save can finish while the check waits a beat. It still counts as pending when the
+      // check runs, so 1 means no other save is waiting for its answer.
+      void Promise.resolve().then(() => {
+        if (client.isMutating({ mutationKey }) <= 1) refreshTemplates(client, id);
+      });
+    },
   });
 }

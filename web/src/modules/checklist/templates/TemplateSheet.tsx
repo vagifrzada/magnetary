@@ -26,9 +26,10 @@ export function TemplateSheet({ open, template, onClose }: TemplateSheetProps) {
 }
 
 const FIELDS = ['name', 'schedule', 'items'];
+export const TEMPLATE_ARCHIVED = 'This template is archived. Restore it to change it.';
 const KNOWN = {
   id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
-  template_archived: { message: 'This template is archived. Restore it to change it.' },
+  template_archived: { message: TEMPLATE_ARCHIVED },
 };
 const ITEM_TOO_LONG = 'Keep each item to 200 characters.';
 

@@ -2,7 +2,7 @@ import type { TemplateItemView } from '@board/shared';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { jsonResponse, mockApi, requestsTo } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo } from '../../../test-utils';
 import {
   detailOf,
   detailServer,
@@ -185,6 +185,129 @@ describe('TemplatePage', () => {
       expect(requestsTo(fetchMock, URLS.reorder(ID))).toEqual([{ ids: ['i-water', 'i-stretch', 'i-read'] }]),
     );
     await waitFor(() => expect(rowTexts()).toEqual(['Water the plants', 'Stretch', 'Read']));
+  });
+
+  describe('overlapping order saves', () => {
+    const ORDER_FAILED = 'Couldn’t save the order. Try again.';
+    const down = async (name: string) =>
+      within(await screen.findByRole('group', { name })).getByRole('button', { name: 'Move down' });
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+    const loads = (fetchMock: ReturnType<typeof mockApi>) => requestsTo(fetchMock, URLS.one(ID)).length;
+
+    it('keeps both moves and loads once, after the last save', async () => {
+      const user = userEvent.setup();
+      const server = detailServer(detailOf(MORNING, [STRETCH, WATER, READ]));
+      const first = deferred();
+      const second = deferred();
+      const fetchMock = mockApi({
+        [URLS.one(ID)]: server.route,
+        [URLS.reorder(ID)]: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      open();
+
+      await user.click(await down('Stretch'));
+      await user.click(await down('Stretch'));
+      expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+      first.resolve(jsonResponse(204));
+      await pause();
+      expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']);
+      expect(loads(fetchMock)).toBe(1);
+
+      server.set({ items: [WATER, READ, STRETCH] });
+      second.resolve(jsonResponse(204));
+      await waitFor(() => expect(loads(fetchMock)).toBe(2));
+      await waitFor(() => expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']));
+      expect(requestsTo(fetchMock, URLS.reorder(ID))).toEqual([
+        { ids: ['i-water', 'i-stretch', 'i-read'] },
+        { ids: ['i-water', 'i-read', 'i-stretch'] },
+      ]);
+    });
+
+    it('says so once for the failed save and ends in the server’s order when a later one works', async () => {
+      const user = userEvent.setup();
+      const server = detailServer(detailOf(MORNING, [STRETCH, WATER, READ]));
+      const first = deferred();
+      const second = deferred();
+      const fetchMock = mockApi({
+        [URLS.one(ID)]: server.route,
+        [URLS.reorder(ID)]: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      open();
+
+      await user.click(await down('Stretch'));
+      await user.click(await down('Stretch'));
+
+      first.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+      expect(await screen.findByText(ORDER_FAILED)).toBeInTheDocument();
+      // The second move is still on its way: it stays, and nothing is loaded yet.
+      expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']);
+      expect(loads(fetchMock)).toBe(1);
+
+      server.set({ items: [WATER, READ, STRETCH] });
+      second.resolve(jsonResponse(204));
+      await waitFor(() => expect(loads(fetchMock)).toBe(2));
+      await waitFor(() => expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']));
+      expect(screen.getAllByText(ORDER_FAILED)).toHaveLength(1);
+    });
+
+    it('still says so when the save fails after the page was left', async () => {
+      const user = userEvent.setup();
+      const failing = deferred();
+      mockApi({
+        [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, WATER])),
+        [URLS.reorder(ID)]: () => failing.promise,
+        [URLS.all]: jsonResponse(200, []),
+      });
+      open();
+
+      await user.click(await down('Stretch'));
+      await user.click(screen.getByRole('link', { name: 'Templates' }));
+      await waitFor(() => expect(location()).toBe('/checklist/templates'));
+      failing.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+
+      expect(await screen.findByText(ORDER_FAILED)).toBeInTheDocument();
+    });
+  });
+
+  it('says the server’s reason when switching an archived template off', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])),
+      [URLS.patch(ID)]: jsonResponse(409, { error: 'template_archived' }),
+    });
+    open();
+
+    await user.click(await screen.findByRole('switch', { name: 'Fills Checklist' }));
+
+    expect(await screen.findByText('This template is archived. Restore it to change it.')).toBeInTheDocument();
+    expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
+  });
+
+  it('says the server’s reason when archiving an item of an archived template', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, WATER])),
+      [URLS.patchItem(WATER.id)]: jsonResponse(409, { error: 'template_archived' }),
+    });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Archive Water the plants' }));
+
+    expect(await screen.findByText('This template is archived. Restore it to change it.')).toBeInTheDocument();
+    expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
+  });
+
+  it('lets a long unbroken name wrap inside the title', async () => {
+    mockApi({
+      [URLS.one(ID)]: jsonResponse(
+        200,
+        detailOf({ ...MORNING, name: 'Supercalifragilisticexpialidocious'.repeat(3) }, []),
+      ),
+    });
+    open();
+
+    expect(await screen.findByRole('heading', { level: 1 })).toHaveClass('[overflow-wrap:anywhere]');
   });
 
   it('says so and keeps the order when saving it fails', async () => {

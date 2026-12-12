@@ -13,7 +13,11 @@ import { newId } from '../../../lib/newId';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useAddTemplateItem, usePatchTemplate, usePatchTemplateItem, useReorderTemplate, useTemplate } from './hooks';
-import { TemplateSheet } from './TemplateSheet';
+import { TEMPLATE_ARCHIVED, TemplateSheet } from './TemplateSheet';
+
+/** The server's own reason when the template was archived meanwhile (on another device), else the usual advice. */
+const failure = (error: unknown, fallback: string) =>
+  error instanceof ApiError && error.code === 'template_archived' ? TEMPLATE_ARCHIVED : fallback;
 
 /** One template: its schedule, whether it fills the Checklist, and its items. */
 export function TemplatePage() {
@@ -61,7 +65,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
       { on },
       {
         onSuccess: () => toast(on ? 'Template switched on. Starts tomorrow.' : 'Template switched off.'),
-        onError: () => toast('Couldn’t switch the template. Try again.'),
+        onError: (error) => toast(failure(error, 'Couldn’t switch the template. Try again.')),
       },
     );
   }
@@ -74,7 +78,8 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
           toast(archived ? 'Template archived' : 'Template restored');
           if (archived) void navigate('/checklist/templates');
         },
-        onError: () => toast(`Couldn’t ${archived ? 'archive' : 'restore'} the template. Try again.`),
+        onError: (error) =>
+          toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the template. Try again.`)),
       },
     );
   }
@@ -83,7 +88,9 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
     <>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">{template.name}</h1>
+          <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] [overflow-wrap:anywhere] text-ink">
+            {template.name}
+          </h1>
           <p className="text-base text-ink/72">{scheduleLabel(template.schedule)}</p>
         </div>
         {!template.archived && (
@@ -106,17 +113,15 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
           </button>
         </>
       ) : (
-        <>
-          <div className="rounded-[26px] bg-white p-3.5">
-            <Switch
-              label="Fills Checklist"
-              hint={switchHint}
-              checked={template.on}
-              onChange={switchTo}
-              disabled={patch.isPending}
-            />
-          </div>
-        </>
+        <div className="rounded-[26px] bg-white p-3.5">
+          <Switch
+            label="Fills Checklist"
+            hint={switchHint}
+            checked={template.on}
+            onChange={switchTo}
+            disabled={patch.isPending}
+          />
+        </div>
       )}
 
       <ItemsTile template={template} today={today} />
@@ -149,7 +154,8 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
       { id: item.id, patch: { archived: archivedNow } },
       {
         onSuccess: () => toast(archivedNow ? 'Item archived' : 'Item restored'),
-        onError: () => toast(`Couldn’t ${archivedNow ? 'archive' : 'restore'} the item. Try again.`),
+        onError: (error) =>
+          toast(failure(error, `Couldn’t ${archivedNow ? 'archive' : 'restore'} the item. Try again.`)),
       },
     );
   }
@@ -173,7 +179,7 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
               items={active}
               idOf={(item) => item.id}
               labelOf={(item) => item.text}
-              onReorder={(ids) => reorder.mutateAsync(ids).catch(() => toast('Couldn’t save the order. Try again.'))}
+              onReorder={(ids) => reorder.mutateAsync(ids)}
               renderRow={(item) => (
                 <div className="flex items-center">
                   <div className="min-w-0 flex-1">

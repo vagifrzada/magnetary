@@ -2,7 +2,6 @@ import { addDays, type DayItemView } from '@board/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { ReorderList } from '../../components/ReorderList';
-import { useToast } from '../../components/Toast';
 import { formatDayHeading } from '../../lib/format';
 import { useDay, useReorderDay } from './hooks';
 import { useToday } from '../../lib/useToday';
@@ -154,14 +153,13 @@ function DayContent({ date, today, items }: { date: string; today: string; items
 /** The day's own items, which can be dragged by their handle or moved with the Move up and Move down buttons. */
 function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
   const reorder = useReorderDay(date);
-  const toast = useToast();
 
   return (
     <ReorderList
       items={items}
       idOf={(item) => item.id}
       labelOf={(item) => item.text}
-      onReorder={(ids) => reorder.mutateAsync(ids).catch(() => toast('Couldn’t save the order. Try again.'))}
+      onReorder={(ids) => reorder.mutateAsync(ids)}
       renderRow={(item) => <TodoRow item={item} date={date} />}
     />
   );

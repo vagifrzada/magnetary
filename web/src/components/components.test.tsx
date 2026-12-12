@@ -495,6 +495,29 @@ describe('ReorderList', () => {
     expect(onReorder).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the newest order shown until every save has settled', async () => {
+    const user = userEvent.setup();
+    const first = deferredPromise();
+    const second = deferredPromise();
+    const onReorder = vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
+    renderList(onReorder);
+
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+    await user.click(within(screen.getByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }));
+    expect(onReorder).toHaveBeenLastCalledWith(['b', 'c', 'a']);
+    expect(order()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+    first.resolve();
+    await act(async () => {
+      await first.promise;
+    });
+    // The second save is still in flight, so its order stays.
+    expect(order()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+    second.resolve();
+    await waitFor(() => expect(order()).toEqual(['Stretch', 'Water the plants', 'Read']));
+  });
+
   it('gives a lone row no move buttons and an empty list nothing', () => {
     const { rerender } = renderList(vi.fn(), ITEMS.slice(0, 1));
     expect(screen.getByText('Stretch')).toBeInTheDocument();

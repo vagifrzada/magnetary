@@ -50,7 +50,7 @@ export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerP
             role="group"
             aria-labelledby={groupId}
             aria-describedby={error ? errorId : undefined}
-            className="flex gap-1"
+            className="flex flex-wrap gap-1"
           >
             {WEEKDAYS.map((day) => {
               const pressed = value.days.includes(day);
@@ -61,7 +61,7 @@ export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerP
                   aria-pressed={pressed}
                   aria-label={WEEKDAY_NAMES[day - 1]}
                   onClick={() => toggle(day)}
-                  className={`h-11 min-w-0 flex-1 rounded-full border text-sm font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
+                  className={`h-11 min-w-11 flex-1 rounded-full border text-sm font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
                     pressed ? 'border-ink bg-ink text-white' : 'border-teal/55 bg-white text-ink'
                   }`}
                 >

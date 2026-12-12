@@ -1,12 +1,12 @@
 import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from 'motion/react';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 export type ReorderListProps<T> = {
   items: readonly T[];
   idOf(item: T): string;
   /** Names the row's Move up / Move down group. */
   labelOf(item: T): string;
-  /** Saves a new order. The list shows it at once and until this settles; the caller reports a failure. */
+  /** Saves a new order. The list shows it at once and until this and every other save has settled; the caller reports a failure. */
   onReorder(ids: string[]): Promise<unknown>;
   /** The row's content; the drag handle sits after it, and the row's own trailing button must be 44 px wide. */
   renderRow(item: T): ReactNode;
@@ -17,6 +17,8 @@ export function ReorderList<T>({ items, idOf, labelOf, onReorder, renderRow }: R
   const reduceMotion = useReducedMotion();
   // The order while it is being changed, until the save has settled.
   const [pending, setPending] = useState<string[] | null>(null);
+  // Saves that have not settled. The order stays shown until the last one has, so an earlier answer cannot undo a later move.
+  const saving = useRef(0);
 
   const byId = new Map(items.map((item) => [idOf(item), item]));
   const shown = pending
@@ -30,10 +32,14 @@ export function ReorderList<T>({ items, idOf, labelOf, onReorder, renderRow }: R
       return;
     }
     setPending(next);
+    saving.current += 1;
     // A failure is the caller's to report; either way the list goes back to what `items` says.
     void onReorder(next)
       .catch(() => undefined)
-      .finally(() => setPending(null));
+      .finally(() => {
+        saving.current -= 1;
+        if (saving.current === 0) setPending(null);
+      });
   }
 
   function move(index: number, by: -1 | 1) {

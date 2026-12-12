@@ -141,6 +141,22 @@ describe('TemplatesPage', () => {
     expect(screen.queryByText('Template added')).not.toBeInTheDocument();
   });
 
+  it('keeps each day button at least 44 px wide and lets the row wrap on a narrow phone', async () => {
+    const user = userEvent.setup();
+    mockApi({ [URLS.all]: jsonResponse(200, []) });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Add template' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add template' });
+    await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Repeats' }), 'Chosen days');
+
+    const days = within(sheet).getByRole('group', { name: 'Days' });
+    expect(days).toHaveClass('flex-wrap');
+    for (const day of within(days).getAllByRole('button')) {
+      expect(day).toHaveClass('min-w-11', 'h-11');
+    }
+  });
+
   it('says to keep each item to 200 characters when the server refuses one', async () => {
     const user = userEvent.setup();
     mockApi({
