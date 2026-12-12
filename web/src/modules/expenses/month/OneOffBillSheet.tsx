@@ -2,7 +2,6 @@ import { monthOf, periodEnd, periodStart, type CategoryView } from '@board/share
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';
-import { LoadError } from '../../../components/parts';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
@@ -11,8 +10,7 @@ import { parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
-import { useAllCategories } from '../../money/public';
-import { BillFields, type BillFieldValues } from '../BillFields';
+import { BILL_FIELD_FAILURES, BillFields, billFieldErrors, WithCategories, type BillFieldValues } from '../BillFields';
 import { useAddOneOffBill } from '../hooks';
 
 type OneOffBillSheetProps = {
@@ -25,27 +23,11 @@ type OneOffBillSheetProps = {
 export function OneOffBillSheet({ month, open, onClose }: OneOffBillSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title={`Add a bill for ${formatMonthName(month)}`}>
-      <OneOffBody month={month} onDone={onClose} />
+      <WithCategories>
+        {(categories) => <OneOffForm month={month} categories={categories} onDone={onClose} />}
+      </WithCategories>
     </BottomSheet>
   );
-}
-
-/** The form needs the categories to pick from, so it waits for them. */
-function OneOffBody({ month, onDone }: { month: string; onDone: () => void }) {
-  const categories = useAllCategories();
-
-  if (categories.data === undefined) {
-    return categories.isError ? (
-      <LoadError
-        message="Couldn’t load your categories."
-        onRetry={() => void categories.refetch()}
-        retrying={categories.isFetching}
-      />
-    ) : (
-      <p className="text-base text-ink/72">Loading your categories…</p>
-    );
-  }
-  return <OneOffForm month={month} categories={categories.data} onDone={onDone} />;
 }
 
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDate'];
@@ -68,12 +50,8 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
   const [id, setId] = useState(newId);
   const add = useAddOneOffBill(month);
   const errors = useFormErrors(add, FIELDS, {
-    unknown_category: { message: 'Pick an expense category.', field: 'categoryId' },
-    category_kind_mismatch: { message: 'Pick an expense category.', field: 'categoryId' },
-    account_archived: { message: 'This account is archived.', field: 'accountId' },
-    not_found: { message: 'That account no longer exists.' },
+    ...BILL_FIELD_FAILURES,
     not_in_month: { message: dayMessage, field: 'dueDate' },
-    id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
   });
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -85,11 +63,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
     const { currency, categoryId, accountId } = values;
     const trimmed = values.name.trim();
     const parsedAmount = parseAmountInput(values.amount);
-    const found: Record<string, string> = {};
-    if (trimmed === '') found.name = 'Enter a name.';
-    else if (trimmed.length > 60) found.name = 'Use 60 characters or fewer.';
-    if (parsedAmount === null) found.amount = 'Enter an amount like 100.00.';
-    if (categoryId === '') found.categoryId = 'Pick a category.';
+    const found = billFieldErrors(values);
     if (monthOf(dueDate) !== month) found.dueDate = dayMessage;
     if (!errors.check(found) || parsedAmount === null) return;
 

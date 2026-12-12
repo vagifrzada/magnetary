@@ -15,6 +15,7 @@ export function useAccounts() {
   });
 }
 
+/** Every account, archived ones too: old transactions and bills still belong to them. */
 export function useAllAccounts() {
   return useQuery({
     queryKey: queryKeys.allAccounts,

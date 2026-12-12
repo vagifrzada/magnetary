@@ -1,16 +1,21 @@
-import { fromMinor, type BillPatch, type BillView, type CategoryView, type MonthSchedule } from '@board/shared';
+import {
+  fromMinor,
+  sameMonthSchedule,
+  type BillPatch,
+  type BillView,
+  type CategoryView,
+  type MonthSchedule,
+} from '@board/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, Segmented, SelectField, SubmitButton, TextField, type Option } from '../../components/formControls';
-import { LoadError } from '../../components/parts';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
 import { parseAmountInput } from '../../lib/moneyInput';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { useAllCategories } from '../money/public';
-import { BillFields, type BillFieldValues } from './BillFields';
+import { BILL_FIELD_FAILURES, BillFields, billFieldErrors, WithCategories, type BillFieldValues } from './BillFields';
 import { useCreateBill, usePatchBill } from './hooks';
 
 type BillSheetProps = {
@@ -24,27 +29,11 @@ type BillSheetProps = {
 export function BillSheet({ open, bill, onClose }: BillSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title={bill === null ? 'Add bill' : 'Edit bill'}>
-      <BillBody bill={bill} onDone={onClose} />
+      <WithCategories>
+        {(categories) => <BillForm bill={bill} categories={categories} onDone={onClose} />}
+      </WithCategories>
     </BottomSheet>
   );
-}
-
-/** The form needs the categories to pick from, so it waits for them. */
-function BillBody({ bill, onDone }: { bill: BillView | null; onDone: () => void }) {
-  const categories = useAllCategories();
-
-  if (categories.data === undefined) {
-    return categories.isError ? (
-      <LoadError
-        message="Couldn’t load your categories."
-        onRetry={() => void categories.refetch()}
-        retrying={categories.isFetching}
-      />
-    ) : (
-      <p className="text-base text-ink/72">Loading your categories…</p>
-    );
-  }
-  return <BillForm bill={bill} categories={categories.data} onDone={onDone} />;
 }
 
 const CADENCES = [
@@ -71,14 +60,7 @@ const MONTH_OPTIONS: Option[] = [
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDay', 'dueMonth'];
 const SCHEDULE_FIELDS: Record<string, string> = { day: 'dueDay', month: 'dueMonth' };
 export const BILL_ARCHIVED = 'This bill is archived. Restore it to change it.';
-const KNOWN = {
-  unknown_category: { message: 'Pick an expense category.', field: 'categoryId' },
-  category_kind_mismatch: { message: 'Pick an expense category.', field: 'categoryId' },
-  account_archived: { message: 'This account is archived.', field: 'accountId' },
-  not_found: { message: 'That account no longer exists.' },
-  bill_archived: { message: BILL_ARCHIVED },
-  id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
-};
+const KNOWN = { ...BILL_FIELD_FAILURES, bill_archived: { message: BILL_ARCHIVED } };
 
 /** The server names the schedule's day and month; the form's Due day and Due month fields hold them. */
 function renameScheduleIssues(error: unknown): unknown {
@@ -89,9 +71,6 @@ function renameScheduleIssues(error: unknown): unknown {
   });
   return new ApiError(error.status, error.code, issues);
 }
-
-const sameSchedule = (a: MonthSchedule, b: MonthSchedule): boolean =>
-  a.kind === b.kind && a.day === b.day && (a.kind === 'monthly' || (b.kind === 'yearly' && a.month === b.month));
 
 type BillFormProps = {
   bill: BillView | null;
@@ -114,8 +93,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
   // The id belongs to this bill, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
   const create = useCreateBill();
-  // Only edits send it, so adding has no bill to name.
-  const update = usePatchBill(bill?.id ?? '');
+  const update = usePatchBill();
   const save = bill ? update : create;
   const errors = useFormErrors(
     { isError: save.isError, error: renameScheduleIssues(save.error), reset: save.reset },
@@ -133,11 +111,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     const trimmed = values.name.trim();
     const parsedAmount = parseAmountInput(values.amount);
     const day = /^\d{1,2}$/.test(dueDay.trim()) ? Number(dueDay.trim()) : 0;
-    const found: Record<string, string> = {};
-    if (trimmed === '') found.name = 'Enter a name.';
-    else if (trimmed.length > 60) found.name = 'Use 60 characters or fewer.';
-    if (parsedAmount === null) found.amount = 'Enter an amount like 100.00.';
-    if (categoryId === '') found.categoryId = 'Pick a category.';
+    const found = billFieldErrors(values);
     if (day < 1 || day > 31) found.dueDay = 'Enter a day from 1 to 31.';
     if (cadence === 'yearly' && dueMonth === '') found.dueMonth = 'Pick the month it’s due.';
     if (!errors.check(found) || parsedAmount === null) return;
@@ -174,14 +148,14 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     if (currency !== bill.currency) change.currency = currency;
     if (categoryId !== bill.categoryId) change.categoryId = categoryId;
     if ((accountId || null) !== bill.accountId) change.accountId = accountId || null;
-    if (!sameSchedule(schedule, bill.schedule)) change.schedule = schedule;
+    if (!sameMonthSchedule(schedule, bill.schedule)) change.schedule = schedule;
 
     if (Object.keys(change).length === 0) {
       sending.current = false;
       onDone();
       return;
     }
-    update.mutate(change, callbacks);
+    update.mutate({ id: bill.id, patch: change }, callbacks);
   }
 
   /** Clears the field's message, and the old failure, when its value changes. */

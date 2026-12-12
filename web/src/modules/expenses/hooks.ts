@@ -1,14 +1,15 @@
-import type {
-  AnalyticsView,
-  BillCreate,
-  BillDetailView,
-  BillPatch,
-  BillPay,
-  BillView,
-  DisplayCurrency,
-  MonthBillView,
-  MonthView,
-  OneOffBillCreate,
+import {
+  byDueDateNameId,
+  type AnalyticsView,
+  type BillCreate,
+  type BillDetailView,
+  type BillPatch,
+  type BillPay,
+  type BillView,
+  type DisplayCurrency,
+  type MonthBillView,
+  type MonthView,
+  type OneOffBillCreate,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useToast } from '../../components/Toast';
@@ -75,18 +76,19 @@ export function useCreateBill() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: BillCreate) => api<BillView>('/api/expenses/bills', { method: 'POST', body }),
-    onSettled: (_view, _error, body) => refreshBills(client, body.id),
+    onSettled: () => refreshBills(client),
   });
 }
 
-/** Edits, switches on or off, archives or restores the bill. Its page shows the answer at once. */
-export function usePatchBill(id: string) {
+/** Edits, switches on or off, archives or restores a bill. Its page shows the answer at once. */
+export function usePatchBill() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (patch: BillPatch) => api<BillView>(`/api/expenses/bills/${id}`, { method: 'PATCH', body: patch }),
-    onSuccess: (view) =>
+    mutationFn: ({ id, patch }: { id: string; patch: BillPatch }) =>
+      api<BillView>(`/api/expenses/bills/${id}`, { method: 'PATCH', body: patch }),
+    onSuccess: (view, { id }) =>
       client.setQueryData<BillDetailView>(expensesKeys.bill(id), (detail) => detail && { ...detail, ...view }),
-    onSettled: () => refreshBills(client, id),
+    onSettled: (_view, _error, { id }) => refreshBills(client, id),
   });
 }
 
@@ -94,9 +96,6 @@ export function usePatchBill(id: string) {
 function withRow(month: MonthView, id: string, change: (row: MonthBillView) => MonthBillView): MonthView {
   return { ...month, bills: month.bills.map((row) => (row.id === id ? change(row) : row)) };
 }
-
-const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
-  a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * Pay, unpay and remove of one month share this key prefix, so each can tell whether another is still waiting for its

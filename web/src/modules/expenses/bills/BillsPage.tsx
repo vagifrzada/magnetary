@@ -94,7 +94,7 @@ export function BillsPage() {
 }
 
 function ArchivedRow({ bill }: { bill: BillView }) {
-  const patch = usePatchBill(bill.id);
+  const patch = usePatchBill();
   const toast = useToast();
 
   return (
@@ -112,7 +112,7 @@ function ArchivedRow({ bill }: { bill: BillView }) {
         disabled={patch.isPending}
         onClick={() =>
           patch.mutate(
-            { archived: false },
+            { id: bill.id, patch: { archived: false } },
             {
               onSuccess: () => toast('Bill restored'),
               onError: () => toast('Couldn’t restore the bill. Try again.'),

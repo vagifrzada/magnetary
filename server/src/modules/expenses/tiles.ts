@@ -40,7 +40,10 @@ function currentPace(
   return paceChart(toSpendPoints(upToToday, rates, currency), monthOf(today), today, 'current');
 }
 
-/** Whether a bill that is not archived exists, or a one-off that was not removed: anything to show a month. */
+/**
+ * Whether any bill is not archived, or any stored month row is not dropped. A bill archived after its row was stored
+ * still counts through that row, and so does a one-off.
+ */
 async function anyBill(db: DbExecutor): Promise<boolean> {
   const [bill] = await db.select({ id: bills.id }).from(bills).where(isNull(bills.archivedAt)).limit(1);
   if (bill) return true;

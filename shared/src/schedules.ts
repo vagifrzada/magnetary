@@ -31,6 +31,10 @@ export const MonthSchedule = z.discriminatedUnion('kind', [
 ]);
 export type MonthSchedule = z.infer<typeof MonthSchedule>;
 
+/** Whether two monthly or yearly schedules fall on the same days. */
+export const sameMonthSchedule = (a: MonthSchedule, b: MonthSchedule): boolean =>
+  a.kind === b.kind && a.day === b.day && (a.kind === 'monthly' || (b.kind === 'yearly' && a.month === b.month));
+
 export const ListSchedule = z.discriminatedUnion('kind', [...DaySchedule.options, ...MonthSchedule.options]);
 export type ListSchedule = z.infer<typeof ListSchedule>;
 

@@ -1,4 +1,5 @@
 import {
+  byDueDateNameId,
   monthOf,
   occurrenceIn,
   type BillPay,
@@ -40,9 +41,6 @@ function toMonthBillView(row: MonthBillRow, paid: BillPayment | null): MonthBill
     preview: false,
   };
 }
-
-const byDueDateNameId = (a: MonthBillView, b: MonthBillView): number =>
-  a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
  * The bills of one month, as `GET /months/:month` answers it. Reading the current month stores its list; a future

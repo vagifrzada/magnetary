@@ -18,6 +18,9 @@ import { useBill, usePatchBill } from '../hooks';
 const failure = (error: unknown, fallback: string) =>
   error instanceof ApiError && error.code === 'bill_archived' ? BILL_ARCHIVED : fallback;
 
+/** An unknown bill answers 404, and an id that is not even a bill id (a mistyped address) answers 400. */
+const NOT_A_BILL = [400, 404];
+
 /** One bill: what it costs, when it repeats, whether it joins each month, and every month it was paid. */
 export function BillPage() {
   const { id = '' } = useParams();
@@ -29,7 +32,7 @@ export function BillPage() {
       {bill.data ? (
         <BillDetailPage bill={bill.data} />
       ) : bill.isError ? (
-        bill.error instanceof ApiError && bill.error.status === 404 ? (
+        bill.error instanceof ApiError && NOT_A_BILL.includes(bill.error.status) ? (
           <p className="text-base text-ink">Bill not found.</p>
         ) : (
           <LoadError
@@ -49,7 +52,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
   const today = useToday().date;
   const navigate = useNavigate();
   const toast = useToast();
-  const patch = usePatchBill(bill.id);
+  const patch = usePatchBill();
   const categories = useAllCategories();
   const accounts = useAllAccounts();
   const [editing, setEditing] = useState(false);
@@ -67,7 +70,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
 
   function switchTo(on: boolean) {
     patch.mutate(
-      { on },
+      { id: bill.id, patch: { on } },
       {
         onSuccess: (view: BillView) => {
           const startsNow = startsLabel(view.activeFrom, today);
@@ -80,7 +83,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
 
   function archive(archived: boolean) {
     patch.mutate(
-      { archived },
+      { id: bill.id, patch: { archived } },
       {
         onSuccess: () => {
           toast(archived ? 'Bill archived' : 'Bill restored');

@@ -252,6 +252,13 @@ describe('BillPage', () => {
     expect(screen.getByRole('link', { name: 'Bills' })).toHaveAttribute('href', '/expenses/bills');
   });
 
+  it('says Bill not found. for an id that is not a bill id at all', async () => {
+    mockApi({ ...billsRoutes(), [URLS.bill('nope')]: jsonResponse(400, { error: 'validation', issues: [] }) });
+    renderBills('/expenses/bills/nope');
+
+    expect(await screen.findByText('Bill not found.')).toBeInTheDocument();
+  });
+
   it('says it could not load the bill for any other failure, and tries again on request', async () => {
     const user = userEvent.setup();
     const answers = [jsonResponse(500, { error: 'internal' }), jsonResponse(200, detailOf(CLAUDE_BILL))];

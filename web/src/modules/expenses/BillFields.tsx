@@ -1,9 +1,11 @@
 import { CURRENCIES, type AccountView, type BillView, type CategoryView, type Currency } from '@board/shared';
+import type { ReactNode } from 'react';
 import { SelectField, TextField, type Option } from '../../components/formControls';
 import { LoadError } from '../../components/parts';
 import { accountLabel } from '../../lib/format';
 import type { useFormErrors } from '../../lib/useFormErrors';
-import { useAccounts } from '../money/public';
+import { parseAmountInput } from '../../lib/moneyInput';
+import { useAccounts, useAllCategories } from '../money/public';
 
 export type BillFieldValues = {
   name: string;
@@ -22,6 +24,44 @@ type BillFieldsProps = {
   /** The bill being edited, whose own category stays on offer after it was archived; null for a new bill. */
   bill: Pick<BillView, 'categoryId'> | null;
 };
+
+/** What is wrong with the fields a bill and a one-off bill share, by field; empty when they are fine. */
+export function billFieldErrors(values: BillFieldValues): Record<string, string> {
+  const found: Record<string, string> = {};
+  const name = values.name.trim();
+  if (name === '') found.name = 'Enter a name.';
+  else if (name.length > 60) found.name = 'Use 60 characters or fewer.';
+  if (parseAmountInput(values.amount) === null) found.amount = 'Enter an amount like 100.00.';
+  if (values.categoryId === '') found.categoryId = 'Pick a category.';
+  return found;
+}
+
+/** What the server's answers to saving a bill or a one-off bill mean for the fields they share. */
+export const BILL_FIELD_FAILURES = {
+  unknown_category: { message: 'Pick an expense category.', field: 'categoryId' },
+  category_kind_mismatch: { message: 'Pick an expense category.', field: 'categoryId' },
+  account_archived: { message: 'This account is archived.', field: 'accountId' },
+  not_found: { message: 'That account no longer exists.' },
+  id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
+};
+
+/** A bill's form needs the categories to pick from, so it waits for them. */
+export function WithCategories({ children }: { children: (categories: CategoryView[]) => ReactNode }) {
+  const categories = useAllCategories();
+
+  if (categories.data === undefined) {
+    return categories.isError ? (
+      <LoadError
+        message="Couldn’t load your categories."
+        onRetry={() => void categories.refetch()}
+        retrying={categories.isFetching}
+      />
+    ) : (
+      <p className="text-base text-ink/72">Loading your categories…</p>
+    );
+  }
+  return children(categories.data);
+}
 
 const CURRENCY_OPTIONS = CURRENCIES.map((code) => ({ value: code, label: code }));
 

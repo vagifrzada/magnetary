@@ -398,6 +398,31 @@ describe('AnalyticsTab', () => {
       expect(tile.querySelectorAll('[data-bar="projection"] *')).toHaveLength(1);
     });
 
+    it('keeps this month’s figure on one line, and above the outline when little is left to climb', async () => {
+      const months = analyticsView().months.map((month) =>
+        month.month === '2026-12' ? { ...month, spentMinor: 360000 } : month,
+      );
+      const view = analyticsView({ months });
+      view.pace = { ...view.pace, spentMinor: 360000, projectedMinor: 362000 };
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await sixMonths();
+
+      const outline = tile.querySelector<HTMLElement>('[data-bar="projection"]')!;
+      expect(outline.textContent).toBe('');
+      const figure = within(tile.querySelector<HTMLElement>('[data-chart="months"]')!).getByText('3.6k');
+      expect(figure).toHaveClass('whitespace-nowrap');
+      expect(outline).not.toContainElement(figure);
+    });
+
+    it('keeps the figure of a month inside its outline on one line', async () => {
+      renderAnalytics();
+      const tile = await sixMonths();
+
+      expect(within(tile.querySelector<HTMLElement>('[data-bar="projection"]')!).getByText('1.3k')).toHaveClass(
+        'whitespace-nowrap',
+      );
+    });
+
     it('draws no projection for a past month', async () => {
       renderAnalytics('/expenses?tab=analytics&month=2026-11', {
         [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
@@ -536,6 +561,29 @@ describe('AnalyticsTab', () => {
       expect(tile).toHaveTextContent('Everything else $1,284.00');
     });
 
+    it('leaves the label off a segment under 8 %, and keeps it in the chart’s description', async () => {
+      const view = analyticsView({ bills: { billsMinor: 5, otherMinor: 95 } });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await billsSplit();
+
+      expect(segments(tile)).toEqual([
+        ['bills', ''],
+        ['other', '95%'],
+      ]);
+      expect(within(tile).getByRole('img')).toHaveAttribute('aria-label', 'Monthly bills 5%, everything else 95%');
+      expect(within(tile).getByRole('img')).toHaveClass('overflow-hidden');
+    });
+
+    it('draws no segment for a side that rounds to 0 % without being zero, and still lists its amount', async () => {
+      const view = analyticsView({ bills: { billsMinor: 1, otherMinor: 999 } });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await billsSplit();
+
+      expect(segments(tile)).toEqual([['other', '100%']]);
+      expect(within(tile).getByRole('img')).toHaveAttribute('aria-label', 'Monthly bills 0%, everything else 100%');
+      expect(tile).toHaveTextContent('Monthly bills $0.01');
+    });
+
     it('is all bills when nothing else was spent', async () => {
       const view = analyticsView({ bills: { billsMinor: 10750, otherMinor: 0 } });
       renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
@@ -623,6 +671,16 @@ describe('AnalyticsTab', () => {
       expect(within(rows[0]!).getByText('$390.00')).toHaveClass('num');
     });
 
+    it('keeps the account’s own amount on the line when the rest of it is cut short', async () => {
+      renderAnalytics();
+      const tile = await biggest();
+
+      const native = within(tile).getByText('340.00 ₼');
+      expect(native.parentElement).toHaveClass('shrink-0');
+      expect(native.parentElement).toHaveTextContent(', 340.00 ₼');
+      expect(native.parentElement!.previousElementSibling).toHaveClass('truncate');
+    });
+
     it('leaves the category out of an expense that has none', async () => {
       const [first] = analyticsView().biggest;
       const view = analyticsView({ biggest: [{ ...first!, categoryName: null }] });
@@ -674,7 +732,7 @@ describe('AnalyticsTab', () => {
     const amount = within(tile).getByText('1,234,567.89 ₼');
     expect(amount).toHaveClass('num', 'shrink-0');
     expect(tile).toHaveTextContent('72,345.67 EUR');
-    expect(tile.querySelector('li > div:first-child > p:nth-child(2)')).toHaveClass('truncate');
+    expect(tile.querySelector('li > div:first-child > p:nth-child(2) > span:first-child')).toHaveClass('truncate');
 
     const split = await billsSplit();
     expect(split).toHaveTextContent('Monthly bills 1,234,567.89 ₼');

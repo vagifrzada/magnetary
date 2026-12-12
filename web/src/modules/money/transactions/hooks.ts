@@ -1,5 +1,4 @@
 import type {
-  AccountView,
   DisplayCurrency,
   TransactionCreate,
   TransactionPatch,
@@ -8,7 +7,7 @@ import type {
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
-import { invalidateMoney, queryKeys } from '../../../lib/queries';
+import { invalidateMoney } from '../../../lib/queries';
 
 export type TransactionFilters = {
   month: string;
@@ -50,14 +49,6 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
     },
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey[2] === currency ? previous : undefined,
-  });
-}
-
-/** Every account, archived ones too: old transactions still belong to them. */
-export function useAllAccounts() {
-  return useQuery({
-    queryKey: [...queryKeys.accounts, 'all'],
-    queryFn: () => api<AccountView[]>('/api/money/accounts?all=1'),
   });
 }
 

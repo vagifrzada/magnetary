@@ -94,6 +94,12 @@ describe('keptSentence', () => {
     );
   });
 
+  it('says up from a negative share when the earlier month spent more than it earned', () => {
+    expect(keptSentence([month('09', 100000, 105000), month('10', 100000, 50000), month('11', 100000, 68000)])).toBe(
+      'You kept 32% of November’s income, up from -5% in September.',
+    );
+  });
+
   it('says the same as when the shares are equal', () => {
     expect(keptSentence([month('09', 100000, 68000), month('10', 100000, 50000), month('11', 200000, 136000)])).toBe(
       'You kept 32% of November’s income, the same as in September.',

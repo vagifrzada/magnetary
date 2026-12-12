@@ -667,6 +667,14 @@ describe('the bills tile', () => {
     expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 1, hasBills: true });
   });
 
+  it('still knows a bill exists when the only bill was archived after its row was stored', async () => {
+    const { ctx, add } = await setupBills();
+    const rent = await add('Rent', { schedule: { kind: 'monthly', day: 10 } });
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 1, hasBills: true });
+    await ctx.agent.patch(`/api/expenses/bills/${rent.id}`).send({ archived: true }).expect(200);
+    expect(await billsTile(ctx, 'AZN')).toMatchObject({ total: 1, hasBills: true });
+  });
+
   it('leaves a bill dropped from this month out of the counts, what is due and next', async () => {
     const { ctx, add } = await setupBills();
     await add('Rent', { amount: '40.00', schedule: { kind: 'monthly', day: 2 } });

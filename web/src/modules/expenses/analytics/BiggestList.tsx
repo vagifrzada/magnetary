@@ -23,7 +23,7 @@ export function BiggestList({ data }: { data: AnalyticsView }) {
             >
               <div className="min-w-0">
                 <p className="truncate text-sm">{expense.title}</p>
-                <p className="truncate text-xs text-ink/72">{detail(expense, currency)}</p>
+                <p className="flex text-xs text-ink/72">{detail(expense, currency)}</p>
               </div>
               <span className="num shrink-0 text-sm font-semibold">{formatMoney(expense.amountMinor, currency)}</span>
             </li>
@@ -34,16 +34,19 @@ export function BiggestList({ data }: { data: AnalyticsView }) {
   );
 }
 
-/** 'Shopping, Dec 4, Kapital Bank', and the account's own amount after it when it is not in the display currency. */
+/**
+ * 'Shopping, Dec 4, Kapital Bank', and the account's own amount after it when it is not in the display currency. A line
+ * too long for the row is cut short in its words, never in that amount.
+ */
 function detail(expense: AnalyticsExpense, currency: AnalyticsView['currency']) {
   const parts = [expense.categoryName, formatDay(expense.date), expense.accountName].filter(Boolean);
   return (
     <>
-      {parts.join(', ')}
+      <span className="truncate">{parts.join(', ')}</span>
       {expense.nativeCurrency !== currency && (
-        <>
+        <span className="shrink-0 whitespace-pre">
           , <span className="num">{formatMoney(expense.nativeMinor, expense.nativeCurrency)}</span>
-        </>
+        </span>
       )}
     </>
   );

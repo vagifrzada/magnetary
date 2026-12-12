@@ -304,7 +304,19 @@ describe('removing a bill from a month', () => {
 });
 
 describe('a drop and a payment of the same row', () => {
-  const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  /** Waits until some other backend of this database is blocked on a lock: the request has reached the row we hold. */
+  async function waitForLockWait(db: Ctx['deps']['db']) {
+    const deadline = Date.now() + 10_000;
+    while (Date.now() < deadline) {
+      const { rows } = await db.execute(sql`
+        select 1 from pg_stat_activity
+        where datname = current_database() and pid <> pg_backend_pid() and wait_event_type = 'Lock'
+      `);
+      if (rows.length > 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    throw new Error('No request ever waited on the row lock.');
+  }
 
   it('answers 404 for a payment that was waiting on a drop, and records no expense', async () => {
     const ctx = await setup();
@@ -318,7 +330,7 @@ describe('a drop and a payment of the same row', () => {
         .where(eq(monthBills.id, claude.id));
       paying = payRow(ctx.agent, claude, '2026-12', account.id);
       void paying.then(() => undefined);
-      await wait(250);
+      await waitForLockWait(ctx.deps.db);
     });
     const res = await paying!;
     expect([res.status, res.body]).toEqual([404, { error: 'not_found' }]);
@@ -344,7 +356,7 @@ describe('a drop and a payment of the same row', () => {
       });
       dropping = ctx.agent.delete(`/api/expenses/month-bills/${claude.id}`);
       void dropping.then(() => undefined);
-      await wait(250);
+      await waitForLockWait(ctx.deps.db);
     });
     const res = await dropping!;
     expect([res.status, res.body]).toEqual([409, { error: 'bill_paid' }]);

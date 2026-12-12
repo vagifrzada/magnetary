@@ -258,7 +258,7 @@ describe('BillsPage', () => {
     expect(keys).toContainEqual(['bills']);
     expect(keys).toContainEqual(['bills-month']);
     expect(keys).not.toContainEqual(['checklist']);
-    expect(keys).toContainEqual(['bill', expect.any(String)]);
+    expect(keys).not.toContainEqual(['bill', expect.any(String)]);
   });
 
   it('adds a bill with its schedule', async () => {

@@ -2,6 +2,9 @@ import { formatMoney, roundHalfAwayFromZero, type AnalyticsView } from '@board/s
 import { TileFrame } from '../../../components/Tile';
 import { nothingSpent } from './text';
 
+/** A segment narrower than this, in percent, has no room for its label; the chart's description and the amounts below say it. */
+const MIN_LABELLED_SHARE = 8;
+
 /** What the month's bills cost against everything else, as one bar of two shares that add up to 100. */
 export function BillsSplit({ data }: { data: AnalyticsView }) {
   const { month, currency, state, bills } = data;
@@ -27,10 +30,10 @@ export function BillsSplit({ data }: { data: AnalyticsView }) {
               <span
                 key={id}
                 data-segment={id}
-                className={`num grid place-items-center text-[11px] font-semibold ${style}`}
+                className={`num grid place-items-center overflow-hidden text-[11px] font-semibold ${style}`}
                 style={{ width: `${share}%` }}
               >
-                {share}%
+                {share >= MIN_LABELLED_SHARE && `${share}%`}
               </span>
             ))}
           </div>

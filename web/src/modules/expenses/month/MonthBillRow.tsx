@@ -1,11 +1,9 @@
 import { formatMoney, type MonthBillView } from '@board/shared';
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useRef, type RefObject } from 'react';
 import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';
+import { useAsked } from '../../../lib/useAsked';
 import { useRemoveMonthBill, useUnpayBill } from '../hooks';
-
-/** How long the second tap on Remove has to come after the first. */
-const CONFIRM_MS = 3000;
 
 type MonthBillRowProps = {
   bill: MonthBillView;
@@ -90,14 +88,8 @@ function RemoveBill({
   addButton: RefObject<HTMLElement | null>;
 }) {
   const remove = useRemoveMonthBill(month);
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useAsked();
   const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!asked) return;
-    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
 
   function press() {
     if (!asked) {

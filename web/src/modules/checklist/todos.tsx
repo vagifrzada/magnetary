@@ -1,12 +1,10 @@
 import type { DayItemView } from '@board/shared';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
+import { useAsked } from '../../lib/useAsked';
 import { useAddDayItem, useDeleteDayItem, useToggleDayItem } from './hooks';
-
-/** How long the second tap on Delete has to come after the first. */
-const CONFIRM_MS = 3000;
 
 export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
   const toggle = useToggleDayItem(date);
@@ -47,16 +45,10 @@ function focusNeighbour(deleteButton: HTMLElement | null) {
 function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
   const remove = useDeleteDayItem(date);
   const toast = useToast();
-  const [asked, setAsked] = useState(false);
+  const [asked, setAsked] = useAsked();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!asked) return;
-    const timer = setTimeout(() => setAsked(false), CONFIRM_MS);
-    return () => clearTimeout(timer);
-  }, [asked]);
 
   function press() {
     if (sending.current) return;

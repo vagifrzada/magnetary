@@ -11,12 +11,12 @@ import { useSearchParams } from 'react-router';
 import { Select, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useCurrency } from '../../../lib/currency';
 import { formatDayHeading, formatMonthName, formatMonthYear } from '../../../lib/format';
-import { useAllCategories } from '../hooks';
+import { useAllAccounts, useAllCategories } from '../hooks';
 import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets } from '../../crypto/public';
 import { KIND_OPTIONS, transactionLabel, walletAsAccount, type Lookups } from './describe';
-import { useAllAccounts, useTransactions, type TransactionFilters } from './hooks';
+import { useTransactions, type TransactionFilters } from './hooks';
 import { TransactionForm } from './TransactionForm';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
