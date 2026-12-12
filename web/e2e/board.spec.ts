@@ -235,13 +235,16 @@ test('a first day on a phone', async ({ page }, testInfo) => {
 
   await test.step('open a bill on Expenses', async () => {
     await goTo(page, 'Expenses');
-    await page.getByRole('button', { name: 'Edit Claude' }).click();
+    await page.getByRole('link', { name: 'All bills' }).click();
+    await page.getByRole('listitem', { name: 'Claude' }).getByRole('link').click();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
     const sheet = page.getByRole('dialog', { name: 'Edit bill' });
     await whenStill(sheet);
     await shot('15-bill-sheet');
     await expectPhoneLayout(page);
     await page.keyboard.press('Escape');
     await expect(sheet).toBeHidden();
+    await page.getByRole('link', { name: 'Bills', exact: true }).click();
     await expectLastRowInClear(page, page.getByRole('listitem', { name: 'Spotify' }));
     await shot('16-settings-end');
     await expectPhoneLayout(page);

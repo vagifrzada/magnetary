@@ -1,34 +1,17 @@
-import {
-  CURRENCIES,
-  fromMinor,
-  type AccountView,
-  type BillPatch,
-  type BillView,
-  type CategoryView,
-  type Currency,
-  type MonthSchedule,
-} from '@board/shared';
+import { fromMinor, type BillPatch, type BillView, type CategoryView, type MonthSchedule } from '@board/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
-import {
-  SaveAlert,
-  Segmented,
-  SelectField,
-  SubmitButton,
-  TextField,
-  type Option,
-} from '../../components/formControls';
-import { Switch } from '../../components/Switch';
+import { SaveAlert, Segmented, SelectField, SubmitButton, TextField, type Option } from '../../components/formControls';
+import { LoadError } from '../../components/parts';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
-import { accountLabel } from '../../lib/format';
 import { parseAmountInput } from '../../lib/moneyInput';
 import { newId } from '../../lib/newId';
-import { useAccounts, useAllCategories } from '../money/public';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { LoadError } from '../../components/parts';
-import { useCreateBill, useUpdateBill } from './hooks';
+import { useAllCategories } from '../money/public';
+import { BillFields, type BillFieldValues } from './BillFields';
+import { useCreateBill, usePatchBill } from './hooks';
 
 type BillSheetProps = {
   open: boolean;
@@ -40,7 +23,7 @@ type BillSheetProps = {
 /** Adds a recurring bill or edits one: what it costs, where it is filed and when it falls due. */
 export function BillSheet({ open, bill, onClose }: BillSheetProps) {
   return (
-    <BottomSheet open={open} onClose={onClose} title={bill === null ? 'New bill' : 'Edit bill'}>
+    <BottomSheet open={open} onClose={onClose} title={bill === null ? 'Add bill' : 'Edit bill'}>
       <BillBody bill={bill} onDone={onClose} />
     </BottomSheet>
   );
@@ -68,7 +51,6 @@ const CADENCES = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'yearly', label: 'Yearly' },
 ];
-const CURRENCY_OPTIONS = CURRENCIES.map((code) => ({ value: code, label: code }));
 const MONTH_OPTIONS: Option[] = [
   { value: '', label: 'Pick a month' },
   ...[
@@ -88,11 +70,13 @@ const MONTH_OPTIONS: Option[] = [
 ];
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDay', 'dueMonth'];
 const SCHEDULE_FIELDS: Record<string, string> = { day: 'dueDay', month: 'dueMonth' };
+export const BILL_ARCHIVED = 'This bill is archived. Restore it to change it.';
 const KNOWN = {
   unknown_category: { message: 'Pick an expense category.', field: 'categoryId' },
   category_kind_mismatch: { message: 'Pick an expense category.', field: 'categoryId' },
   account_archived: { message: 'This account is archived.', field: 'accountId' },
   not_found: { message: 'That account no longer exists.' },
+  bill_archived: { message: BILL_ARCHIVED },
   id_conflict: { message: 'An earlier try may have been saved. Check the list, then save again.' },
 };
 
@@ -109,28 +93,6 @@ function renameScheduleIssues(error: unknown): unknown {
 const sameSchedule = (a: MonthSchedule, b: MonthSchedule): boolean =>
   a.kind === b.kind && a.day === b.day && (a.kind === 'monthly' || (b.kind === 'yearly' && a.month === b.month));
 
-/** Active expense categories, plus the bill's own when it has since been archived. */
-function categoryOptions(categories: CategoryView[], bill: BillView | null): Option[] {
-  const options = categories
-    .filter((category) => category.kind === 'expense' && !category.archived)
-    .map((category) => ({ value: category.id, label: category.name }));
-  const own = categories.find((category) => category.id === bill?.categoryId);
-  if (own && own.archived) options.push({ value: own.id, label: `${own.name} (archived)` });
-  return bill === null ? [{ value: '', label: 'Pick a category' }, ...options] : options;
-}
-
-/** No default account, the active accounts, and the bill's own when it is no longer among them. */
-function accountOptions(accounts: AccountView[], current: string): Option[] {
-  const options = [
-    { value: '', label: 'No default account' },
-    ...accounts.map((account) => ({ value: account.id, label: accountLabel(account) })),
-  ];
-  if (current !== '' && !accounts.some((account) => account.id === current)) {
-    options.push({ value: current, label: 'Archived account' });
-  }
-  return options;
-}
-
 type BillFormProps = {
   bill: BillView | null;
   categories: CategoryView[];
@@ -139,20 +101,21 @@ type BillFormProps = {
 
 function BillForm({ bill, categories, onDone }: BillFormProps) {
   const { currency: displayCurrency } = useCurrency();
-  const [name, setName] = useState(bill?.name ?? '');
-  const [amount, setAmount] = useState(bill ? fromMinor(bill.amountMinor) : '');
-  const [currency, setCurrency] = useState<Currency>(bill?.currency ?? displayCurrency);
-  const [categoryId, setCategoryId] = useState(bill?.categoryId ?? '');
-  const [accountId, setAccountId] = useState(bill?.accountId ?? '');
+  const [values, setValues] = useState<BillFieldValues>({
+    name: bill?.name ?? '',
+    amount: bill ? fromMinor(bill.amountMinor) : '',
+    currency: bill?.currency ?? displayCurrency,
+    categoryId: bill?.categoryId ?? '',
+    accountId: bill?.accountId ?? '',
+  });
   const [cadence, setCadence] = useState<MonthSchedule['kind']>(bill?.schedule.kind ?? 'monthly');
   const [dueDay, setDueDay] = useState(bill ? String(bill.schedule.day) : '');
   const [dueMonth, setDueMonth] = useState(bill?.schedule.kind === 'yearly' ? String(bill.schedule.month) : '');
-  const [on, setOn] = useState(bill?.on ?? true);
   // The id belongs to this bill, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
-  const accounts = useAccounts();
   const create = useCreateBill();
-  const update = useUpdateBill();
+  // Only edits send it, so adding has no bill to name.
+  const update = usePatchBill(bill?.id ?? '');
   const save = bill ? update : create;
   const errors = useFormErrors(
     { isError: save.isError, error: renameScheduleIssues(save.error), reset: save.reset },
@@ -166,8 +129,9 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current) return;
-    const trimmed = name.trim();
-    const parsedAmount = parseAmountInput(amount);
+    const { currency, categoryId, accountId } = values;
+    const trimmed = values.name.trim();
+    const parsedAmount = parseAmountInput(values.amount);
     const day = /^\d{1,2}$/.test(dueDay.trim()) ? Number(dueDay.trim()) : 0;
     const found: Record<string, string> = {};
     if (trimmed === '') found.name = 'Enter a name.';
@@ -211,14 +175,13 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     if (categoryId !== bill.categoryId) change.categoryId = categoryId;
     if ((accountId || null) !== bill.accountId) change.accountId = accountId || null;
     if (!sameSchedule(schedule, bill.schedule)) change.schedule = schedule;
-    if (on !== bill.on) change.on = on;
 
     if (Object.keys(change).length === 0) {
       sending.current = false;
       onDone();
       return;
     }
-    update.mutate({ id: bill.id, patch: change }, callbacks);
+    update.mutate(change, callbacks);
   }
 
   /** Clears the field's message, and the old failure, when its value changes. */
@@ -231,54 +194,13 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <TextField
-        label="Name"
-        value={name}
-        onChange={edit('name', setName)}
-        error={errors.fieldError('name')}
+      <BillFields
+        values={values}
+        onChange={(field, value) => setValues((current) => ({ ...current, [field]: value }))}
+        errors={errors}
+        categories={categories}
+        bill={bill}
       />
-      <div className="grid grid-cols-[1fr_7rem] gap-3">
-        <TextField
-          label="Amount"
-          value={amount}
-          onChange={edit('amount', setAmount)}
-          error={errors.fieldError('amount')}
-          inputMode="decimal"
-          numeric
-        />
-        <SelectField
-          label="Currency"
-          value={currency}
-          onChange={(value) => setCurrency(value as Currency)}
-          options={CURRENCY_OPTIONS}
-        />
-      </div>
-      <SelectField
-        label="Category"
-        value={categoryId}
-        onChange={edit('categoryId', setCategoryId)}
-        options={categoryOptions(categories, bill)}
-        error={errors.fieldError('categoryId')}
-      />
-      {accounts.data === undefined && accounts.isError ? (
-        <LoadError
-          message="Couldn’t load your accounts."
-          onRetry={() => void accounts.refetch()}
-          retrying={accounts.isFetching}
-        />
-      ) : (
-        <SelectField
-          label="Default account"
-          value={accountId}
-          onChange={edit('accountId', setAccountId)}
-          options={
-            accounts.data === undefined
-              ? [{ value: accountId, label: 'Loading…' }]
-              : accountOptions(accounts.data, accountId)
-          }
-          error={errors.fieldError('accountId')}
-        />
-      )}
       <Segmented
         legend="Repeats"
         value={cadence}
@@ -307,14 +229,6 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
           />
         )}
       </div>
-      {bill !== null && (
-        <Switch
-          label="Active"
-          hint="Bills that are off stay out of the monthly checklist."
-          checked={on}
-          onChange={setOn}
-        />
-      )}
       <SubmitButton
         pending={save.isPending}
         label={bill === null ? 'Add bill' : 'Save'}

@@ -1,9 +1,9 @@
 import { monthOf } from '@board/shared';
 import { useId, useRef, type KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
+import { SECONDARY_BUTTON_CLASS } from '../../components/formControls';
 import { useToday } from '../../lib/useToday';
 import { BillsChecklist } from './BillsChecklist';
-import { BillsList } from './BillsList';
 import { SpendingPage } from './spending/SpendingPage';
 
 const TABS = [
@@ -82,7 +82,9 @@ export function ExpensesPage() {
         {selected === 'bills' ? (
           <div className="flex flex-col gap-2.5">
             <BillsChecklist month={monthOf(today)} today={today} />
-            <BillsList />
+            <Link to="/expenses/bills" className={`inline-flex items-center self-start ${SECONDARY_BUTTON_CLASS}`}>
+              All bills
+            </Link>
           </div>
         ) : (
           <SpendingPage />

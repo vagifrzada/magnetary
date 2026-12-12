@@ -1,14 +1,16 @@
-import type { BillView } from '@board/shared';
+import type { BillDetailView, BillView } from '@board/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { render } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, type Route } from '../../test-utils';
+import { jsonResponse, type Route as ApiRoute } from '../../test-utils';
 import { useAllCategories } from '../money/public';
 import { CATEGORIES } from '../money/settings/settingsFixtures';
-import { BillsList } from './BillsList';
+import { BillPage } from './bills/BillPage';
+import { BillsPage } from './bills/BillsPage';
 
 export const CLAUDE_BILL: BillView = {
   id: 'bill-claude',
@@ -50,20 +52,69 @@ export const GYM_BILL: BillView = {
   archived: false,
 };
 
+/** Archived, so it sits in the Archived group and its page is read-only. */
+export const OLD_BILL: BillView = {
+  id: 'bill-old',
+  name: 'Old gym',
+  amountMinor: 5000,
+  currency: 'AZN',
+  categoryId: 'cat-subscriptions',
+  accountId: null,
+  schedule: { kind: 'monthly', day: 5 },
+  on: false,
+  activeFrom: null,
+  archived: true,
+};
+
 export const BILLS = [CLAUDE_BILL, INSURANCE_BILL, GYM_BILL];
+
+/** A bill with the months it was paid, newest first, as the bill's page gets it. */
+export function detailOf(bill: BillView, payments: BillDetailView['payments'] = []): BillDetailView {
+  return { ...bill, payments };
+}
+
+export const PAID_DECEMBER: BillDetailView['payments'][number] = {
+  month: '2026-12',
+  transactionId: 'tx-dec',
+  accountId: 'acc-usd',
+  amountMinor: -10000,
+  currency: 'USD',
+  date: '2026-12-01',
+};
+export const PAID_NOVEMBER: BillDetailView['payments'][number] = {
+  month: '2026-11',
+  transactionId: 'tx-nov',
+  accountId: 'acc-azn',
+  amountMinor: -9500,
+  currency: 'AZN',
+  date: '2026-11-03',
+};
+
+/** A detail route that answers with what the test last set, as the server would. */
+export function detailServer(initial: BillDetailView) {
+  let current = initial;
+  return {
+    route: (() => jsonResponse(200, current)) as ApiRoute,
+    set(change: Partial<BillDetailView>) {
+      current = { ...current, ...change };
+    },
+  };
+}
+
 export const URLS = {
   categories: 'GET /api/money/categories?all=1',
-  bills: 'GET /api/expenses/bills',
+  bills: 'GET /api/expenses/bills?all=1',
+  bill: (id: string) => `GET /api/expenses/bills/${id}`,
   createBill: 'POST /api/expenses/bills',
   patchBill: (id: string) => `PATCH /api/expenses/bills/${id}`,
   accounts: 'GET /api/money/accounts',
 } as const;
 
-/** Every request the bills list and its sheet make on load. */
-export function billsRoutes(overrides: Record<string, Route> = {}): Record<string, Route> {
+/** Every request the bills pages and their sheet make on load. */
+export function billsRoutes(overrides: Record<string, ApiRoute> = {}): Record<string, ApiRoute> {
   return {
     [URLS.categories]: jsonResponse(200, CATEGORIES),
-    [URLS.bills]: jsonResponse(200, BILLS),
+    [URLS.bills]: jsonResponse(200, [...BILLS, OLD_BILL]),
     [URLS.accounts]: jsonResponse(200, [
       {
         id: 'acc-usd',
@@ -91,8 +142,15 @@ function CategoriesReady() {
   return useAllCategories().data === undefined ? null : <span data-testid="categories-ready" hidden />;
 }
 
-/** The bills list with the providers the app shell gives it. */
-export function renderBills() {
+function Where() {
+  const { pathname } = useLocation();
+  return <output data-testid="location">{pathname}</output>;
+}
+
+export const location = () => screen.getByTestId('location').textContent;
+
+/** The bills pages under their real addresses, with a stand-in for the Expenses page they link back to. */
+export function renderBills(entry = '/expenses/bills') {
   const client = createQueryClient();
   // Retries would only slow the error tests down; the retry rule itself is tested with the query client.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
@@ -101,7 +159,14 @@ export function renderBills() {
       <CurrencyProvider>
         <MotionConfig reducedMotion="user">
           <ToastProvider>
-            <BillsList />
+            <MemoryRouter initialEntries={[entry]}>
+              <Routes>
+                <Route path="/expenses" element={<h1>Expenses</h1>} />
+                <Route path="/expenses/bills" element={<BillsPage />} />
+                <Route path="/expenses/bills/:id" element={<BillPage />} />
+              </Routes>
+              <Where />
+            </MemoryRouter>
             <CategoriesReady />
           </ToastProvider>
         </MotionConfig>

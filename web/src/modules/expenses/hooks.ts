@@ -1,4 +1,4 @@
-import type { BillCreate, BillMonthPay, BillPatch, BillView, ChecklistItem } from '@board/shared';
+import type { BillCreate, BillDetailView, BillMonthPay, BillPatch, BillView, ChecklistItem } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient, type QueryKey } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
@@ -12,37 +12,59 @@ export function useChecklist(month: string) {
   });
 }
 
-export function useBills() {
+export const expensesKeys = {
+  bills: (all: boolean) => ['bills', all ? 'all' : 'active'] as const,
+  bill: (id: string) => ['bill', id] as const,
+};
+
+/** The active bills, or with `all` the archived ones too. */
+export function useBills(all = false) {
   return useQuery({
-    queryKey: ['bills'],
-    queryFn: () => api<BillView[]>('/api/expenses/bills'),
+    queryKey: expensesKeys.bills(all),
+    queryFn: () => api<BillView[]>(`/api/expenses/bills${all ? '?all=1' : ''}`),
   });
 }
 
-/** Bills feed Home's tiles and the checklist. */
-function useRefreshBills() {
-  const client = useQueryClient();
-  return () => {
-    for (const queryKey of [['bills'], ['checklist'], ['home']]) {
-      void client.invalidateQueries({ queryKey });
-    }
-  };
+/** One bill with every month it was paid. */
+export function useBill(id: string) {
+  return useQuery({
+    queryKey: expensesKeys.bill(id),
+    queryFn: () => api<BillDetailView>(`/api/expenses/bills/${id}`),
+    // Another bill's page must never stand in for this one while it loads.
+    placeholderData: undefined,
+  });
+}
+
+/** A bill's change reaches the lists, its page, the months it joins and Home's tiles (a new bill joins this month). */
+function refreshBills(client: QueryClient, id?: string): void {
+  const keys = [
+    ['bills'],
+    ...(id === undefined ? [] : [expensesKeys.bill(id)]),
+    ['bills-month'],
+    ['checklist'],
+    ['home'],
+  ];
+  for (const queryKey of keys) {
+    void client.invalidateQueries({ queryKey });
+  }
 }
 
 export function useCreateBill() {
-  const refreshBills = useRefreshBills();
+  const client = useQueryClient();
   return useMutation({
     mutationFn: (body: BillCreate) => api<BillView>('/api/expenses/bills', { method: 'POST', body }),
-    onSuccess: refreshBills,
+    onSettled: (_view, _error, body) => refreshBills(client, body.id),
   });
 }
 
-export function useUpdateBill() {
-  const refreshBills = useRefreshBills();
+/** Edits, switches on or off, archives or restores the bill. Its page shows the answer at once. */
+export function usePatchBill(id: string) {
+  const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: BillPatch }) =>
-      api<BillView>(`/api/expenses/bills/${id}`, { method: 'PATCH', body: patch }),
-    onSuccess: refreshBills,
+    mutationFn: (patch: BillPatch) => api<BillView>(`/api/expenses/bills/${id}`, { method: 'PATCH', body: patch }),
+    onSuccess: (view) =>
+      client.setQueryData<BillDetailView>(expensesKeys.bill(id), (detail) => detail && { ...detail, ...view }),
+    onSettled: () => refreshBills(client, id),
   });
 }
 
