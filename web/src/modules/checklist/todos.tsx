@@ -205,8 +205,8 @@ export function NoteField({
   }
 
   return (
-    <div className="mt-4 px-2">
-      <label htmlFor={fieldId} className="text-sm font-medium text-ink/72">
+    <div className="rounded-[26px] bg-white p-3.5">
+      <label htmlFor={fieldId} className="text-xs font-semibold text-ink/72">
         Note
       </label>
       <textarea
@@ -216,7 +216,7 @@ export function NoteField({
         placeholder={placeholder}
         maxLength={5000}
         rows={2}
-        className="mt-1.5 block min-h-[4.5rem] w-full resize-none rounded-xl border border-teal/60 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
+        className="mt-2 block min-h-[4.5rem] w-full resize-none rounded-[14px] border border-teal/55 bg-white px-3.5 py-3 text-base text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
       />
     </div>
   );

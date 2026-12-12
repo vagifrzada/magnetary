@@ -79,7 +79,7 @@ describe('BillsChecklist', () => {
 
     const claude = await screen.findByRole('checkbox', { name: 'Claude' });
     expect(claude).toHaveAccessibleDescription('$100.00 Overdue');
-    expect(within(claude).getByText('Overdue')).toHaveClass('text-pomegranate');
+    expect(within(claude).getByText('Overdue')).toHaveClass('bg-white', 'text-pomegranate');
     expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription(
       '900.00 ₼ Due Dec 15',
     );
