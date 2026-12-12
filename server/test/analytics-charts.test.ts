@@ -120,6 +120,11 @@ describe('paceChart', () => {
     });
     expect(paceChart([], '2026-03', '2026-03-31', 'current').comparedTo).toBe('2026-02-28');
   });
+
+  it('refuses an asOf that is outside the month, so two months can never be mixed', () => {
+    expect(() => paceChart([], '2026-12', '2026-11-30', 'current')).toThrow(/2026-12/);
+    expect(() => paceChart([], '2026-11', '2026-12-01', 'past')).toThrow(/2026-11/);
+  });
 });
 
 describe('categoryChart', () => {

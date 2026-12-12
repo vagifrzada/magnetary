@@ -246,4 +246,26 @@ describe('computeLimits', () => {
     expect([run(0).ratio, run(0).state]).toEqual([0, 'ok']);
     expect([run(500).ratio, run(500).state]).toEqual([1, 'over']);
   });
+
+  it('lets planned expenses lower what is left, converted at their date, without counting as spent', () => {
+    const [view] = computeLimits({
+      categories: [limited('a', { limitMinor: 10000 })],
+      expenses: [{ categoryId: 'a', amountMinor: 3000, currency: 'AZN', date: '2026-12-03' }],
+      planned: [
+        { categoryId: 'a', amountMinor: 2000, currency: 'AZN', date: '2026-12-20' },
+        { categoryId: 'a', amountMinor: 1000, currency: 'USD', date: '2026-12-21' },
+        { categoryId: 'x', amountMinor: 9999, currency: 'AZN', date: '2026-12-22' },
+      ],
+      unpaidBills: [{ categoryId: 'a', amountMinor: 500, currency: 'AZN' }],
+      rates: book,
+      today: TODAY,
+    });
+    expect(view).toMatchObject({
+      spentMinor: 3000,
+      unpaidBillsMinor: 500,
+      remainingMinor: 10000 - 3000 - 500 - 2000 - 1700,
+      ratio: 0.3,
+      state: 'ok',
+    });
+  });
 });

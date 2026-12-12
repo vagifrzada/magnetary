@@ -659,8 +659,35 @@ describe('the spent tile', () => {
 
     const tile = await spentTile(ctx, 'AZN');
     expect(tile.totalMinor).toBe(6000);
-    // A limit is a budget for the whole month, so it still counts what is already dated later in it.
-    expect(tile.limits[0]!.spentMinor).toBe(30000);
+    // Like the total, a limit's spent counts through today; what is dated later only lowers what is left.
+    expect(tile.limits[0]!.spentMinor).toBe(6000);
+    expect(tile.limits[0]!.spentMinor).toBe(tile.totalMinor);
+    expect(tile.limits[0]).toMatchObject({ remainingMinor: 100000 - 6000 - 24000, state: 'ok' });
+  });
+
+  it('keeps a limit under when only a future-dated expense would push it over, as Analytics does', async () => {
+    const { ctx, account, food } = await setupSpent();
+    await spend(ctx, account, food, '40.00', '2026-12-08');
+    await spend(ctx, account, food, '990.00', '2026-12-20');
+
+    const tile = await spentTile(ctx, 'AZN');
+    expect(tile.limits[0]).toMatchObject({ spentMinor: 4000, remainingMinor: -3000, ratio: 0.04, state: 'ok' });
+
+    const analytics = await ctx.agent.get('/api/expenses/analytics?month=2026-12&currency=AZN');
+    expect(analytics.body.categories).toEqual([{ categoryId: food, name: 'Food', spentMinor: 4000, over: false }]);
+  });
+
+  it('converts a future-dated expense into the limit currency at its own date when lowering what is left', async () => {
+    const ctx = await setup();
+    await addRates(ctx, [
+      { date: '2026-12-01', aznPerUnit: 1.7 },
+      { date: '2026-12-15', aznPerUnit: 1.8 },
+    ]);
+    const usd = await createAccount(ctx, { name: 'Wise', currency: 'USD', openingBalance: '500.00' });
+    const food = await createCategory(ctx, 'Food', 'expense', { limitMinor: 100000, limitCurrency: 'AZN' });
+    await spend(ctx, usd, food, '100.00', '2026-12-16');
+
+    expect((await spentTile(ctx, 'AZN')).limits[0]).toMatchObject({ spentMinor: 0, remainingMinor: 100000 - 18000 });
   });
 
   it('adds last month up to the same day, the day itself included, and nothing after it', async () => {

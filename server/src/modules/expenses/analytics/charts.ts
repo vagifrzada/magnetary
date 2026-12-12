@@ -35,8 +35,21 @@ export function paceChart(
   points: readonly SpendPoint[],
   month: string,
   asOf: string,
+  state: 'current',
+): AnalyticsPace & { projectedMinor: number };
+export function paceChart(
+  points: readonly SpendPoint[],
+  month: string,
+  asOf: string,
+  state: 'past' | 'current',
+): AnalyticsPace;
+export function paceChart(
+  points: readonly SpendPoint[],
+  month: string,
+  asOf: string,
   state: 'past' | 'current',
 ): AnalyticsPace {
+  if (monthOf(asOf) !== month) throw new Error(`paceChart: ${asOf} is not in ${month}`);
   const { spentMinor, thisMonth, lastMonth, projectedMinor } = spendingPace(points, asOf);
   const previous = monthsBack(month, 2)[0]!;
   const comparedTo = state === 'current' ? sameDayLastMonth(asOf) : `${previous}-${lastDayOfMonth(previous)}`;

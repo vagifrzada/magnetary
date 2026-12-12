@@ -26,7 +26,7 @@ function currentPace(
   rates: RateBook,
   currency: DisplayCurrency,
   today: string,
-): AnalyticsPace {
+): AnalyticsPace & { projectedMinor: number } {
   const upToToday = rows.filter((row) => row.date <= today);
   return paceChart(toSpendPoints(upToToday, rates, currency), monthOf(today), today, 'current');
 }
@@ -59,7 +59,7 @@ const paceTile: TileProvider<PaceTile> = {
     const rates = await loadRateBook(db);
     const expenses = await expensesBetween(db, `${monthsBack(monthOf(today), 2)[0]}-01`, today);
     const { spentMinor, projectedMinor, thisMonth, lastMonth } = currentPace(expenses, rates, currency, today);
-    return { month: monthOf(today), spentMinor, projectedMinor: projectedMinor!, thisMonth, lastMonth };
+    return { month: monthOf(today), spentMinor, projectedMinor, thisMonth, lastMonth };
   },
 };
 
@@ -72,18 +72,20 @@ const spentTile: TileProvider<SpentTile> = {
     // One read covers last month, for the pace, and the whole of this one, for the limits.
     const rows = await expensesBetween(db, `${monthsBack(month, 2)[0]}-01`, `${month}-${lastDayOfMonth(month)}`);
     const { spentMinor, comparedTo, lastMonthToDateMinor } = currentPace(rows, rates, currency, today);
-    const expenses = rows.filter((row) => monthOf(row.date) === month);
+    const limitRows = rows.flatMap(({ categoryId, amountMinor, currency, date }) =>
+      categoryId === null || monthOf(date) !== month ? [] : [{ categoryId, amountMinor, currency, date }],
+    );
 
     return {
       month,
       totalMinor: spentMinor,
       comparedTo,
       lastMonthToDateMinor,
+      // Like the total, a limit counts spending through today; what is dated later only lowers what is left.
       limits: computeLimits({
         categories: await listCategoryViews(db),
-        expenses: expenses.flatMap(({ categoryId, amountMinor, currency, date }) =>
-          categoryId === null ? [] : [{ categoryId, amountMinor, currency, date }],
-        ),
+        expenses: limitRows.filter((row) => row.date <= today),
+        planned: limitRows.filter((row) => row.date > today),
         unpaidBills: unpaid(await checklistFor(db, month, today)),
         rates,
         today,
