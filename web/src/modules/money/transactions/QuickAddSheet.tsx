@@ -294,7 +294,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
             type="button"
             aria-pressed={kind === option}
             onClick={() => changeKind(option)}
-            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal aria-pressed:bg-teal aria-pressed:text-white"
+            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal aria-pressed:bg-ink aria-pressed:text-white"
           >
             {option === 'expense' ? 'Expense' : 'Income'}
           </button>

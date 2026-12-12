@@ -16,7 +16,9 @@ import {
   SECONDARY_BUTTON_CLASS,
   SubmitButton,
   TextField,
+  TILE_PILL_CLASS,
 } from '../../../components/formControls';
+import { LimitBar } from '../../../components/LimitBar';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
@@ -24,7 +26,7 @@ import { parseAmountInput } from '../../../lib/moneyInput';
 import { useAllCategories } from '../hooks';
 import { OFFLINE_ERROR } from '../../../lib/sheetErrors';
 import { useFormErrors } from '../../../lib/useFormErrors';
-import { LoadError, Section, SkeletonRows } from '../../../components/parts';
+import { LoadError, SkeletonRows } from '../../../components/parts';
 import { useCreateCategory, useUpdateCategory } from './hooks';
 
 /** What to change in the category sheet: a category to edit, or 'new'. */
@@ -37,6 +39,7 @@ export function CategoryLimitsList() {
   const toast = useToast();
   const [target, setTarget] = useState<Target>('new');
   const [open, setOpen] = useState(false);
+  const titleId = useId();
 
   // The system category (Unrecorded) belongs to the app and is never edited here.
   const editable = categories.data?.filter((category) => category.kind !== 'system') ?? [];
@@ -59,7 +62,14 @@ export function CategoryLimitsList() {
     update.isError && update.variables?.id === category.id ? unarchiveError(update.error) : null;
 
   return (
-    <Section title="Categories & limits" busy={categories.isPending}>
+    <section
+      aria-labelledby={titleId}
+      aria-busy={categories.isPending || undefined}
+      className="rounded-[26px] bg-white p-3.5"
+    >
+      <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
+        Categories & limits
+      </h2>
       {categories.data === undefined ? (
         categories.isError ? (
           <LoadError
@@ -72,18 +82,12 @@ export function CategoryLimitsList() {
         )
       ) : (
         <>
-          <div className="px-2 py-2">
-            <button
-              type="button"
-              onClick={() => openSheet('new')}
-              className={SECONDARY_BUTTON_CLASS}
-            >
+          <div className="mt-2.5">
+            <button type="button" onClick={() => openSheet('new')} className={TILE_PILL_CLASS}>
               New category
             </button>
           </div>
-          {active.length === 0 && (
-            <p className="px-2 py-3 text-base text-ink/72">No categories yet.</p>
-          )}
+          {active.length === 0 && <p className="py-3 text-base text-ink/72">No categories yet.</p>}
           <CategoryGroup
             title="Expenses"
             categories={active.filter((category) => category.kind === 'expense')}
@@ -95,12 +99,12 @@ export function CategoryLimitsList() {
             onEdit={openSheet}
           />
           {archived.length > 0 && (
-            <ArchivedGroup count={archived.length}>
+            <ArchivedGroup count={archived.length} listClassName="divide-y divide-ink/10">
               {archived.map((category) => (
                 <li
                   key={category.id}
                   aria-label={category.name}
-                  className="border-b border-ink/10 px-2 py-2 last:border-b-0"
+                  className="py-2"
                 >
                   <div className="flex min-h-12 items-center justify-between gap-4">
                     <span className="min-w-0 truncate text-base text-ink/72">{category.name}</span>
@@ -109,7 +113,7 @@ export function CategoryLimitsList() {
                       aria-label={`Unarchive ${category.name}`}
                       disabled={update.isPending && update.variables?.id === category.id}
                       onClick={() => unarchive(category)}
-                      className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
+                      className={TILE_PILL_CLASS}
                     >
                       Unarchive
                     </button>
@@ -132,7 +136,7 @@ export function CategoryLimitsList() {
       >
         <CategoryForm category={target === 'new' ? null : target} onDone={() => setOpen(false)} />
       </BottomSheet>
-    </Section>
+    </section>
   );
 }
 
@@ -154,28 +158,32 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
 
   return (
     <div className="mt-3">
-      <h3 id={titleId} className="px-2 text-sm font-medium text-ink/72">
+      <h3 id={titleId} className="text-xs font-semibold text-ink/72">
         {title}
       </h3>
-      <ul aria-labelledby={titleId}>
+      <ul aria-labelledby={titleId} className="divide-y divide-ink/10">
         {categories.map((category) => (
-          <li
-            key={category.id}
-            aria-label={category.name}
-            className="border-b border-ink/10 last:border-b-0"
-          >
+          <li key={category.id} aria-label={category.name}>
             <button
               type="button"
               aria-label={`Edit ${category.name}`}
               onClick={() => onEdit(category)}
-              className="flex min-h-12 w-full items-center justify-between gap-4 px-2 py-2 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/5"
+              className="block min-h-12 w-full rounded-[16px] px-1 py-2 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
             >
-              <span className="min-w-0 truncate text-base text-ink">{category.name}</span>
-              {category.kind === 'expense' && (
-                <span className="num shrink-0 text-sm text-ink/72">
-                  {category.limitMinor === null || category.limitCurrency === null
-                    ? 'No limit'
-                    : `Limit ${formatMoney(category.limitMinor, category.limitCurrency)}`}
+              <span className="flex items-center justify-between gap-4">
+                <span className="min-w-0 truncate text-base font-semibold text-ink">{category.name}</span>
+                {category.kind === 'expense' && (
+                  <span className="num shrink-0 text-xs font-semibold text-ink/72">
+                    {category.limitMinor === null || category.limitCurrency === null
+                      ? 'No limit'
+                      : `Limit ${formatMoney(category.limitMinor, category.limitCurrency)}`}
+                  </span>
+                )}
+              </span>
+              {category.kind === 'expense' && category.limitMinor !== null && (
+                // The settings page knows no spending, so the bar shows the limit's track only; Home has the live one.
+                <span aria-hidden="true" className="mt-1.5 block">
+                  <LimitBar spentMinor={0} limitMinor={category.limitMinor} label={category.name} />
                 </span>
               )}
             </button>

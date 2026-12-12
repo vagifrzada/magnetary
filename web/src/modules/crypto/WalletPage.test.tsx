@@ -56,7 +56,7 @@ describe('WalletPage', () => {
     });
   });
 
-  it('writes a loss in pomegranate and a dash for a return that is nothing', async () => {
+  it('writes a loss in the loss colour on the ink tile and a dash for a return that is nothing', async () => {
     const losing: WalletView = {
       ...SOL_WALLET,
       roi: { inMinor: 0, netInMinor: -500, roiMinor: -2000, roiPct: null },
@@ -66,8 +66,10 @@ describe('WalletPage', () => {
     renderCrypto(PAGE);
 
     const gain = (await screen.findByText('Gain')).closest('div')!;
-    expect(within(gain).getByText('-$20.00')).toHaveClass('text-pomegranate');
-    expect(within(screen.getByText('Return').closest('div')!).getByText('—')).not.toHaveClass('text-pomegranate');
+    expect(within(gain).getByText('-$20.00')).toHaveClass('text-loss');
+    const noReturn = within(screen.getByText('Return').closest('div')!).getByText('—');
+    expect(noReturn).not.toHaveClass('text-loss');
+    expect(noReturn).not.toHaveClass('text-gain');
   });
 
   it('does not colour a negative Net in as a loss, since money taken out is not one', async () => {
@@ -79,8 +81,8 @@ describe('WalletPage', () => {
     renderCrypto(PAGE);
 
     const netIn = (await screen.findByText('Net in')).closest('div')!;
-    expect(within(netIn).getByText('-$5.00')).not.toHaveClass('text-pomegranate');
-    expect(within(screen.getByText('Gain').closest('div')!).getByText('+$20.00')).not.toHaveClass('text-pomegranate');
+    expect(within(netIn).getByText('-$5.00')).not.toHaveClass('text-loss');
+    expect(within(screen.getByText('Gain').closest('div')!).getByText('+$20.00')).toHaveClass('text-gain');
   });
 
   it('shows the money in AZN after a switch', async () => {

@@ -2,7 +2,7 @@ import { CHAIN_NAMES, FAMILY_NAMES, formatMoney, type WalletChainView, type Wall
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { BottomSheet } from '../../components/BottomSheet';
-import { SaveAlert, SubmitButton, TextField } from '../../components/formControls';
+import { SaveAlert, SubmitButton, TextField, TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
@@ -17,6 +17,13 @@ import { TokenList } from './TokenList';
 const LINK_CLASS =
   'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
 
+/** A pill on the ink hero tile: white text on a lighter ink. */
+const HERO_PILL =
+  'inline-flex min-h-11 items-center rounded-full bg-white/15 px-4 text-sm font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-white active:bg-white/25';
+
+/** The total steps down a size past this many characters, so a long value still fits a 390 px phone. */
+const LONG_VALUE = 11;
+
 /** One wallet: what it holds and returned, how each chain is syncing, and its tokens. */
 export function WalletPage() {
   const { id = '' } = useParams();
@@ -24,8 +31,8 @@ export function WalletPage() {
   const detail = query.data;
 
   return (
-    <div aria-busy={query.isPending || undefined} className="flex flex-col gap-6">
-      <Link to="/accounts" className={`-mb-2 -ml-3 self-start ${LINK_CLASS}`}>
+    <div aria-busy={query.isPending || undefined} className="flex flex-col gap-3">
+      <Link to="/accounts" className={`-ml-3 self-start ${LINK_CLASS}`}>
         Accounts
       </Link>
       {detail === undefined ? (
@@ -43,11 +50,16 @@ export function WalletPage() {
 
 function LoadFailure({ error, onRetry, retrying }: { error: unknown; onRetry: () => void; retrying: boolean }) {
   if (error instanceof ApiError && error.status === 404) {
-    return <p className="px-2 text-base text-ink">That wallet isn’t on the board.</p>;
+    return <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">That wallet isn’t on the board.</p>;
   }
   const message =
     error instanceof ApiError && error.code === 'rates_missing' ? RATES_MISSING_ERROR : 'Couldn’t load this wallet.';
   return <LoadError message={message} onRetry={onRetry} retrying={retrying} />;
+}
+
+/** On the ink tile a gain is mint and a loss is rose; pomegranate would not read on ink. A zero stays white. */
+function resultTone(value: number): string {
+  return value > 0 ? 'text-gain' : value < 0 ? 'text-loss' : 'text-white';
 }
 
 function WalletBody({ detail }: { detail: WalletDetail }) {
@@ -56,16 +68,17 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
   const [renameOpen, setRenameOpen] = useState(false);
   const roi = wallet.roi;
   const rows = [
-    { name: 'Money in', value: formatMoney(roi.inMinor, currency), negative: false },
+    { name: 'Money in', value: formatMoney(roi.inMinor, currency), tone: 'text-white' },
     // Net in is money in less money out, not a result, so a negative one is not a loss.
-    { name: 'Net in', value: formatMoney(roi.netInMinor, currency), negative: false },
-    { name: 'Gain', value: formatGain(roi.roiMinor, currency), negative: roi.roiMinor < 0 },
+    { name: 'Net in', value: formatMoney(roi.netInMinor, currency), tone: 'text-white' },
+    { name: 'Gain', value: formatGain(roi.roiMinor, currency), tone: resultTone(roi.roiMinor) },
     {
       name: 'Return',
       value: roi.roiPct === null ? '—' : formatPercent(roi.roiPct),
-      negative: roi.roiPct !== null && roi.roiPct < 0,
+      tone: roi.roiPct === null ? 'text-white' : resultTone(roi.roiPct),
     },
   ];
+  const big = formatMoney(wallet.valueMinor, currency).length <= LONG_VALUE;
 
   async function copyAddress() {
     try {
@@ -78,49 +91,48 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
 
   return (
     <>
-      <header className="flex flex-col gap-1 px-2">
+      <header className="rounded-[30px] bg-ink px-[18px] py-4 text-white">
         <div className="flex items-start justify-between gap-3">
-          <h1 className="min-w-0 text-2xl font-semibold break-words text-ink">{wallet.label}</h1>
-          <button type="button" onClick={() => setRenameOpen(true)} className={`-mr-3 shrink-0 ${LINK_CLASS}`}>
+          <h1 className="min-w-0 text-xl leading-tight font-extrabold break-words">{wallet.label}</h1>
+          <button type="button" onClick={() => setRenameOpen(true)} className={`-mt-1 shrink-0 ${HERO_PILL}`}>
             Rename
           </button>
         </div>
-        <div className="-ml-3 flex flex-wrap items-center gap-x-1">
-          <span className="pl-3 text-sm text-ink/72">{FAMILY_NAMES[wallet.family]}</span>
-          <span className="num text-sm text-ink/72">{shortAddress(wallet.address)}</span>
-          <button type="button" onClick={() => void copyAddress()} className={LINK_CLASS}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-white/75">
+          <span>{FAMILY_NAMES[wallet.family]}</span>
+          <span className="num">{shortAddress(wallet.address)}</span>
+          <button type="button" onClick={() => void copyAddress()} className={HERO_PILL}>
             Copy address
           </button>
         </div>
-        <RollingNumber minor={wallet.valueMinor} currency={currency} className="mt-2 text-3xl font-semibold wrap-anywhere text-ink" />
-      </header>
-
-      <div className="px-2">
-        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+        <RollingNumber
+          minor={wallet.valueMinor}
+          currency={currency}
+          className={`mt-2 block leading-none font-extrabold tracking-[-0.03em] wrap-anywhere text-white ${big ? 'text-[44px]' : 'text-[34px]'}`}
+        />
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3">
           {rows.map((row) => (
             <div key={row.name} className="min-w-0">
-              <dt className="text-sm text-ink/72">{row.name}</dt>
-              <dd className={`num truncate text-base font-medium ${row.negative ? 'text-pomegranate' : 'text-ink'}`}>
-                {row.value}
-              </dd>
+              <dt className="text-xs font-semibold text-white/75">{row.name}</dt>
+              <dd className={`num truncate text-base font-bold ${row.tone}`}>{row.value}</dd>
             </div>
           ))}
         </dl>
-      </div>
+      </header>
 
-      <section aria-labelledby="wallet-networks" className="flex flex-col">
-        <h2 id="wallet-networks" className="mb-1 px-2 text-lg font-semibold text-ink">
+      <section aria-labelledby="wallet-networks" className="rounded-[26px] bg-white p-3.5">
+        <h2 id="wallet-networks" className="text-xs font-semibold text-ink/72">
           Networks
         </h2>
-        <ul>
+        <ul className="divide-y divide-ink/10">
           {wallet.chains.map((chain) => (
             <ChainRow key={chain.chain} wallet={wallet} chain={chain} />
           ))}
         </ul>
       </section>
 
-      <section aria-labelledby="wallet-tokens" className="flex flex-col">
-        <h2 id="wallet-tokens" className="mb-1 px-2 text-lg font-semibold text-ink">
+      <section aria-labelledby="wallet-tokens" className="rounded-[26px] bg-white p-3.5">
+        <h2 id="wallet-tokens" className="text-xs font-semibold text-ink/72">
           Tokens
         </h2>
         <TokenList tokens={detail.tokens} currency={currency} />
@@ -138,11 +150,11 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
   const refresh = useRefreshWallet();
   const working = chain.status === 'queued' || chain.status === 'syncing';
   return (
-    <li aria-label={CHAIN_NAMES[chain.chain]} className="border-b border-ink/10 px-2 py-2 last:border-b-0">
+    <li aria-label={CHAIN_NAMES[chain.chain]} className="py-2">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-base font-medium text-ink">{CHAIN_NAMES[chain.chain]}</p>
-          <p className={`text-sm break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/72'}`}>
+          <p className="truncate text-base font-semibold text-ink">{CHAIN_NAMES[chain.chain]}</p>
+          <p className={`text-xs font-semibold break-words ${chain.status === 'error' ? 'text-pomegranate' : 'text-ink/72'}`}>
             {chainStatusLine(chain, Date.now())}
           </p>
         </div>
@@ -150,7 +162,7 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
           type="button"
           disabled={wallet.archived || working || refresh.isPending}
           onClick={() => refresh.mutate(wallet.id)}
-          className={`shrink-0 ${LINK_CLASS}`}
+          className={`shrink-0 ${TILE_PILL_CLASS}`}
         >
           Refresh
         </button>
@@ -208,18 +220,18 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
   }
 
   const idle = wallet.archived
-    ? 'border-teal/60 text-teal active:bg-teal/10 focus-visible:outline-teal'
-    : 'border-pomegranate/60 text-pomegranate active:bg-pomegranate/10 focus-visible:outline-pomegranate';
+    ? 'bg-white text-ink ring-1 ring-ink/20 active:bg-mist focus-visible:outline-teal'
+    : 'bg-white text-pomegranate ring-1 ring-pomegranate/60 active:bg-pomegranate/10 focus-visible:outline-pomegranate';
   const label = wallet.archived ? 'Unarchive wallet' : asked ? 'Tap again to archive' : 'Archive wallet';
 
   return (
-    <div className="flex flex-col gap-3 px-2">
+    <div className="flex flex-col gap-3">
       <button
         type="button"
         onClick={press}
         disabled={patch.isPending}
-        className={`h-12 w-full rounded-full border text-base font-semibold outline-offset-2 focus-visible:outline-2 disabled:opacity-60 ${
-          asked ? 'border-pomegranate bg-pomegranate text-white focus-visible:outline-pomegranate' : idle
+        className={`h-12 w-full rounded-full text-base font-semibold outline-offset-2 focus-visible:outline-2 disabled:opacity-60 ${
+          asked ? 'bg-pomegranate text-white focus-visible:outline-pomegranate' : idle
         }`}
       >
         {label}

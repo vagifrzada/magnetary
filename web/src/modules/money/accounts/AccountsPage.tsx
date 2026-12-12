@@ -1,7 +1,7 @@
 import { formatMoney, type AccountView, type DisplayCurrency } from '@board/shared';
 import { useState } from 'react';
 import { ArchivedGroup } from '../../../components/ArchivedGroup';
-import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../components/formControls';
+import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
@@ -12,6 +12,8 @@ import { AccountSheet } from './AccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
 import { MoveMoneySheet } from './MoveMoneySheet';
 import { SetBalanceSheet } from './SetBalanceSheet';
+
+const TILE_LIST = 'flex flex-col gap-2.5';
 
 const TYPE_LABEL: Record<AccountView['type'], string> = { bank: 'Bank account', cash: 'Cash', wallet: 'Crypto wallet' };
 
@@ -56,8 +58,8 @@ export function AccountsPage() {
   );
 
   return (
-    <div aria-busy={list.isPending || undefined} className="flex flex-col gap-6">
-      <h1 className="px-2 text-2xl font-semibold text-ink">Accounts</h1>
+    <div aria-busy={list.isPending || undefined} className="flex flex-col gap-5">
+      <h1 className="px-1 text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">Accounts</h1>
 
       {accounts === undefined ? (
         list.isError ? (
@@ -71,7 +73,7 @@ export function AccountsPage() {
         )
       ) : (
         <>
-          <div className="flex flex-wrap gap-3 px-2">
+          <div className="flex flex-wrap gap-2.5">
             <button type="button" onClick={() => setNewOpen(true)} className={PRIMARY_BUTTON_CLASS}>
               New account
             </button>
@@ -87,15 +89,17 @@ export function AccountsPage() {
           </div>
 
           {active.length > 0 ? (
-            <ul>{active.map(row)}</ul>
+            <ul className={TILE_LIST}>{active.map(row)}</ul>
           ) : (
-            <p className="px-2 text-base text-ink">
+            <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">
               No accounts yet. Add your first bank account or cash.
             </p>
           )}
 
           {archived.length > 0 && (
-            <ArchivedGroup count={archived.length}>{archived.map(row)}</ArchivedGroup>
+            <ArchivedGroup count={archived.length} listClassName={TILE_LIST}>
+              {archived.map(row)}
+            </ArchivedGroup>
           )}
         </>
       )}
@@ -128,9 +132,6 @@ type AccountRowProps = {
   onUnarchive: () => void;
 };
 
-const ROW_BUTTON =
-  'min-h-11 rounded-full px-3 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60';
-
 function AccountRow({
   account,
   displayCurrency,
@@ -146,27 +147,27 @@ function AccountRow({
       : null;
 
   return (
-    <li aria-label={account.name} className="border-b border-ink/10 px-2 py-3 last:border-b-0">
-      <div className="flex items-start justify-between gap-4">
-        <div className="min-w-0">
-          <p className="truncate text-base font-medium text-ink">{account.name}</p>
-          <p className="text-sm text-ink/72">{TYPE_LABEL[account.type]}</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="num text-base font-semibold text-ink">
-            {formatMoney(account.balanceMinor, account.currency)}
-          </p>
-          {converted && <p className="num text-sm text-ink/72">{converted}</p>}
-        </div>
-      </div>
-      <div className="-mx-3 mt-1 flex gap-1">
+    <li aria-label={account.name} className="rounded-[26px] bg-white p-3.5">
+      <p className="truncate text-base font-semibold text-ink">{account.name}</p>
+      <p className="text-xs font-semibold text-ink/72">
+        <span>{TYPE_LABEL[account.type]}</span> · <span>{account.currency}</span>
+      </p>
+      <p
+        className={`num mt-2 text-[26px] leading-none font-extrabold wrap-anywhere ${
+          account.balanceMinor < 0 ? 'text-pomegranate' : 'text-ink'
+        }`}
+      >
+        {formatMoney(account.balanceMinor, account.currency)}
+      </p>
+      {converted && <p className="num mt-1 text-xs font-semibold text-ink/72">{converted}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
         {account.archived ? (
           <button
             type="button"
             aria-label={`Unarchive ${account.name}`}
             disabled={busy}
             onClick={onUnarchive}
-            className={ROW_BUTTON}
+            className={TILE_PILL_CLASS}
           >
             Unarchive
           </button>
@@ -176,7 +177,7 @@ function AccountRow({
               type="button"
               aria-label={`Set balance for ${account.name}`}
               onClick={onSetBalance}
-              className={ROW_BUTTON}
+              className={TILE_PILL_CLASS}
             >
               Set balance
             </button>
@@ -186,7 +187,7 @@ function AccountRow({
                 aria-label={`Archive ${account.name}`}
                 disabled={busy}
                 onClick={onArchive}
-                className={ROW_BUTTON}
+                className={TILE_PILL_CLASS}
               >
                 Archive
               </button>

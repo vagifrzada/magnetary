@@ -8,7 +8,7 @@ import {
 } from '@board/shared';
 import { useId, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { Select } from '../../../components/formControls';
+import { Select, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useCurrency } from '../../../lib/currency';
 import { formatDayHeading, formatMonthName, formatMonthYear } from '../../../lib/format';
 import { useAllCategories } from '../hooks';
@@ -93,15 +93,15 @@ export function TransactionsPage() {
     <section
       aria-labelledby={headingId}
       aria-busy={(lookups === null && failed.length === 0) || list.isPlaceholderData || undefined}
-      className="flex flex-col gap-5"
+      className="flex flex-col gap-4"
     >
-      <h1 id={headingId} className="sr-only">
+      <h1 id={headingId} className="px-1 text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">
         Transactions
       </h1>
 
       <MonthBar month={filters.month} onChange={(month) => setFilters({ month })} />
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2.5">
         <FilterSelect
           label="Account"
           value={filters.accountId ?? ''}
@@ -165,7 +165,7 @@ export function TransactionsPage() {
 }
 
 const ARROW_BUTTON =
-  'grid size-11 place-items-center rounded-full text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10';
+  'grid size-11 place-items-center rounded-full bg-white text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track';
 
 function MonthBar({ month, onChange }: { month: string; onChange: (month: string) => void }) {
   return (
@@ -178,7 +178,7 @@ function MonthBar({ month, onChange }: { month: string; onChange: (month: string
       >
         <Arrow direction="left" />
       </button>
-      <span className="text-xl font-semibold">{formatMonthYear(month)}</span>
+      <span className="text-base font-semibold">{formatMonthYear(month)}</span>
       <button
         type="button"
         aria-label="Next month"
@@ -222,7 +222,7 @@ function FilterSelect({ label, value, onChange, allLabel, options }: FilterSelec
       <label htmlFor={id} className="sr-only">
         {label}
       </label>
-      <Select compact id={id} value={value} onChange={(event) => onChange(event.target.value)}>
+      <Select pill id={id} value={value} onChange={(event) => onChange(event.target.value)}>
         <option value="">{allLabel}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -236,9 +236,9 @@ function FilterSelect({ label, value, onChange, allLabel, options }: FilterSelec
 
 function ListSkeleton() {
   return (
-    <div aria-hidden="true" className="flex flex-col gap-1">
+    <div aria-hidden="true" className="flex flex-col rounded-[26px] bg-white p-1.5">
       {['60%', '45%', '52%', '38%'].map((width) => (
-        <div key={width} className="flex min-h-16 items-center justify-between gap-6 px-2">
+        <div key={width} className="flex min-h-16 items-center justify-between gap-6 px-2.5">
           <span className="h-3 rounded-full bg-ink/8" style={{ width }} />
           <span className="h-3 w-16 rounded-full bg-ink/8" />
         </div>
@@ -257,12 +257,12 @@ type EmptyListProps = {
 function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
   if (filtered) {
     return (
-      <div className="flex flex-col items-start gap-3 px-2 py-3">
+      <div className="flex flex-col items-start gap-3 rounded-[26px] bg-white p-3.5">
         <p className="text-base text-ink">No transactions match these filters.</p>
         <button
           type="button"
           onClick={onClear}
-          className="min-h-11 rounded-full border border-teal/60 px-4 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
+          className={TILE_PILL_CLASS}
         >
           Clear filters
         </button>
@@ -270,7 +270,7 @@ function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
     );
   }
   return (
-    <p className="px-2 py-3 text-base text-ink">
+    <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">
       No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add one
       with the button below.
     </p>
@@ -293,7 +293,7 @@ function DayGroups({ rows, lookups, currency, onOpen }: DayGroupsProps) {
   }, [rows]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4">
       {days.map(([date, dayRows]) => (
         <Day
           key={date}
@@ -312,10 +312,10 @@ function Day({ date, rows, lookups, currency, onOpen }: DayGroupsProps & { date:
   const headingId = useId();
   return (
     <div>
-      <h2 id={headingId} className="mb-1 px-2 text-sm font-semibold text-ink/72">
+      <h2 id={headingId} className="mb-1.5 px-1 text-xs font-semibold text-ink/72">
         {formatDayHeading(date)}
       </h2>
-      <ul aria-labelledby={headingId} className="divide-y divide-teal/15">
+      <ul aria-labelledby={headingId} className="divide-y divide-ink/10 rounded-[26px] bg-white p-1.5">
         {rows.map((row) => (
           <li key={row.id}>
             <Row row={row} lookups={lookups} currency={currency} onOpen={onOpen} />
@@ -341,10 +341,10 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
     <button
       type="button"
       onClick={() => onOpen(row)}
-      className="flex min-h-16 w-full items-center justify-between gap-4 rounded-xl px-2 py-2.5 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
+      className="flex min-h-16 w-full items-center justify-between gap-4 rounded-[20px] px-2.5 py-2.5 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
     >
       <span className="flex min-w-0 flex-col">
-        <span className="truncate text-base font-medium text-ink">
+        <span className="truncate text-base font-semibold text-ink">
           {transactionLabel(row, lookups)}
         </span>
         <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
@@ -359,7 +359,7 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
       </span>
       <span className="num flex shrink-0 flex-col items-end">
         <span
-          className={`text-base font-semibold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}
+          className={`text-base font-bold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}
         >
           {formatMoney(row.amountMinor, row.currency)}
         </span>
