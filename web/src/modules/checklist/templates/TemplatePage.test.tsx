@@ -251,6 +251,33 @@ describe('TemplatePage', () => {
       expect(screen.getAllByText(ORDER_FAILED)).toHaveLength(1);
     });
 
+    it('puts back the order from before the first save when two overlapping saves both fail', async () => {
+      const user = userEvent.setup();
+      let loads = 0;
+      const first = deferred();
+      const second = deferred();
+      mockApi({
+        [URLS.one(ID)]: () =>
+          ++loads === 1
+            ? jsonResponse(200, detailOf(MORNING, [STRETCH, WATER, READ]))
+            : new Promise<Response>(() => {}),
+        [URLS.reorder(ID)]: vi.fn().mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise),
+      });
+      open();
+
+      await user.click(await down('Stretch'));
+      await user.click(await down('Stretch'));
+      expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']);
+
+      first.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+      await pause();
+      expect(rowTexts()).toEqual(['Water the plants', 'Read', 'Stretch']);
+      second.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+
+      await waitFor(() => expect(loads).toBe(2));
+      expect(rowTexts()).toEqual(['Stretch', 'Water the plants', 'Read']);
+    });
+
     it('still says so when the save fails after the page was left', async () => {
       const user = userEvent.setup();
       const failing = deferred();
@@ -308,6 +335,45 @@ describe('TemplatePage', () => {
     open();
 
     expect(await screen.findByRole('heading', { level: 1 })).toHaveClass('[overflow-wrap:anywhere]');
+  });
+
+  it('says so and puts the old order back while the reload is still on its way', async () => {
+    const user = userEvent.setup();
+    let loads = 0;
+    mockApi({
+      [URLS.one(ID)]: () =>
+        ++loads === 1 ? jsonResponse(200, detailOf(MORNING, [STRETCH, WATER])) : new Promise<Response>(() => {}),
+      [URLS.reorder(ID)]: jsonResponse(400, { error: 'invalid_reorder' }),
+    });
+    open();
+
+    await user.click(
+      within(await screen.findByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }),
+    );
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBe(2));
+    expect(itemTexts()).toEqual(['Stretch', 'Water the plants']);
+  });
+
+  it('puts the old order back when saving fails and the reload fails too', async () => {
+    const user = userEvent.setup();
+    let loads = 0;
+    mockApi({
+      [URLS.one(ID)]: () =>
+        ++loads === 1 ? jsonResponse(200, detailOf(MORNING, [STRETCH, WATER])) : Promise.reject(new Error('offline')),
+      [URLS.reorder(ID)]: jsonResponse(400, { error: 'invalid_reorder' }),
+    });
+    open();
+
+    await user.click(
+      within(await screen.findByRole('group', { name: 'Stretch' })).getByRole('button', { name: 'Move down' }),
+    );
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(itemTexts()).toEqual(['Stretch', 'Water the plants']);
   });
 
   it('says so and keeps the order when saving it fails', async () => {

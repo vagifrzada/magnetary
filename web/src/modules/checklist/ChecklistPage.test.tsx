@@ -714,12 +714,34 @@ describe('ChecklistPage: order', () => {
 
     expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
     await waitFor(() => expect(loads).toBe(2));
+    // The refused order is gone while the reload is still on its way.
+    expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
     reload(jsonResponse(200, day('2026-12-07', OWN)));
     await waitFor(() => expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']));
   });
 
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it('puts the old order back when saving fails and the reload fails too', async () => {
+    const user = userEvent.setup();
+    let loads = 0;
+    mockApi({
+      [dayUrl('2026-12-07')]: () =>
+        ++loads === 1 ? jsonResponse(200, day('2026-12-07', OWN)) : Promise.reject(new Error('offline')),
+      [reorderUrl]: jsonResponse(400, { error: 'invalid_reorder' }),
+    });
+    renderChecklist('/checklist?date=2026-12-07');
+    const group = await screen.findByRole('group', { name: 'Call supplier' });
+
+    await user.click(within(group).getByRole('button', { name: 'Move down' }));
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(loads).toBeGreaterThanOrEqual(2));
+    await pause();
+    expect(order()).toEqual(['Call supplier', 'Gym', 'Pack parcels']);
+  });
+
   describe('overlapping saves', () => {
-    const pause = () => new Promise((resolve) => setTimeout(resolve, 30));
     const down = async (name: string) =>
       within(await screen.findByRole('group', { name })).getByRole('button', { name: 'Move down' });
 

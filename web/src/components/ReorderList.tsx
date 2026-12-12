@@ -33,7 +33,7 @@ export function ReorderList<T>({ items, idOf, labelOf, onReorder, renderRow }: R
     }
     setPending(next);
     saving.current += 1;
-    // A failure is the caller's to report; either way the list goes back to what `items` says.
+    // A failure is the caller's to report. The list goes back to what `items` says once the last save has settled; the caller puts `items` right.
     void onReorder(next)
       .catch(() => undefined)
       .finally(() => {

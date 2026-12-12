@@ -8,6 +8,7 @@ import type {
   TemplateView,
 } from '@board/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useToast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
 import { changeCache } from '../../../lib/queries';
@@ -82,29 +83,42 @@ export function usePatchTemplateItem(templateId: string) {
 
 /**
  * Saves the order of the template's active items (`ids` is exactly those items, in the new order). The page shows
- * the new order at once. A failure is reported here, so it outlives the page, and nothing is put back by hand:
- * the template loads again once the last save is over, so moves that overlap never undo each other.
+ * the new order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is
+ * waiting, the order from before the first of the overlapping saves comes back; while another is waiting, the cache
+ * is left to it. The template loads again once the last save is over.
  */
 export function useReorderTemplate(id: string) {
   const client = useQueryClient();
   const toast = useToast();
   const mutationKey = ['templates', 'reorder', id];
+  // The template as it was before the first of the saves that overlap.
+  const before = useRef<TemplateDetailView | undefined>(undefined);
   return useMutation({
     mutationKey,
     mutationFn: (ids: string[]) =>
       api<void>(`/api/checklist/templates/${id}/reorder`, { method: 'POST', body: { ids } }),
-    onMutate: (ids) =>
-      changeCache<TemplateDetailView>(client, checklistKeys.template(id), (template) => {
+    onMutate: async (ids) => {
+      const { previous } = await changeCache<TemplateDetailView>(client, checklistKeys.template(id), (template) => {
         const active = new Map(template.items.filter((item) => !item.archived).map((item) => [item.id, item]));
         const archived = template.items.filter((item) => item.archived);
         return { ...template, items: [...ids.flatMap((itemId) => active.get(itemId) ?? []), ...archived] };
-      }),
-    onError: () => toast('Couldn’t save the order. Try again.'),
+      });
+      before.current ??= previous;
+    },
+    onError: async () => {
+      toast('Couldn’t save the order. Try again.');
+      // This save still counts as pending here, so 1 means no other save is waiting for its answer.
+      await Promise.resolve();
+      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
+        client.setQueryData(checklistKeys.template(id), before.current);
+      }
+    },
     onSettled: () => {
-      // Not returned, so this save can finish while the check waits a beat. It still counts as pending when the
-      // check runs, so 1 means no other save is waiting for its answer.
+      // Not returned, so this save can finish while the check waits a beat.
       void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) <= 1) refreshTemplates(client, id);
+        if (client.isMutating({ mutationKey }) > 1) return;
+        before.current = undefined;
+        refreshTemplates(client, id);
       });
     },
   });
