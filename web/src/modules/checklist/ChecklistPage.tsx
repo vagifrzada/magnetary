@@ -1,8 +1,7 @@
 import { addDays, type DayItemView } from '@board/shared';
-import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from 'motion/react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
-import { useToast } from '../../components/Toast';
+import { Link, useSearchParams } from 'react-router';
+import { ReorderList } from '../../components/ReorderList';
 import { formatDayHeading } from '../../lib/format';
 import { useDay, useReorderDay, useSaveNote } from './hooks';
 import { useToday } from '../../lib/useToday';
@@ -53,7 +52,15 @@ export function ChecklistPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Checklist</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink">Checklist</h1>
+        <Link
+          to="/checklist/templates"
+          className="inline-flex min-h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-ink ring-1 ring-ink/20 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
+        >
+          Templates
+        </Link>
+      </div>
       <div>
         <PeriodSwitcher
           previousLabel="Previous day"
@@ -157,169 +164,14 @@ function DayContent({ date, today, items }: { date: string; today: string; items
 /** The day's own items, which can be dragged by their handle or moved with the Move up and Move down buttons. */
 function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
   const reorder = useReorderDay(date);
-  const toast = useToast();
-  const reduceMotion = useReducedMotion();
-  // The order while it is being changed, until the server has answered.
-  const [pending, setPending] = useState<string[] | null>(null);
-
-  const shown = pending
-    ? [
-        ...pending.flatMap((id) => items.find((item) => item.id === id) ?? []),
-        ...items.filter((item) => !pending.includes(item.id)),
-      ]
-    : items;
-  const ids = shown.map((item) => item.id);
-
-  function save(next: string[]) {
-    if (next.join() === items.map((item) => item.id).join()) {
-      setPending(null);
-      return;
-    }
-    setPending(next);
-    reorder.mutate(next, {
-      onError: () => toast('Couldn’t save the order. Try again.'),
-      onSettled: () => setPending(null),
-    });
-  }
-
-  function move(index: number, by: -1 | 1) {
-    const next = [...ids];
-    [next[index], next[index + by]] = [next[index + by], next[index]];
-    save(next);
-  }
-
-  if (shown.length === 0) return null;
-  if (shown.length === 1) {
-    return (
-      <ul>
-        <li>
-          <TodoRow item={shown[0]} date={date} />
-        </li>
-      </ul>
-    );
-  }
 
   return (
-    <Reorder.Group as="ul" axis="y" values={ids} onReorder={setPending}>
-      <AnimatePresence initial={false}>
-        {shown.map((item, index) => (
-          <OwnRow
-            key={item.id}
-            item={item}
-            date={date}
-            canMoveUp={index > 0}
-            canMoveDown={index < shown.length - 1}
-            onMove={(by) => move(index, by)}
-            onDrop={() => pending && save(pending)}
-            reduceMotion={reduceMotion ?? false}
-          />
-        ))}
-      </AnimatePresence>
-    </Reorder.Group>
-  );
-}
-
-type OwnRowProps = {
-  item: DayItemView;
-  date: string;
-  canMoveUp: boolean;
-  canMoveDown: boolean;
-  onMove: (by: -1 | 1) => void;
-  onDrop: () => void;
-  reduceMotion: boolean;
-};
-
-function OwnRow({ item, date, canMoveUp, canMoveDown, onMove, onDrop, reduceMotion }: OwnRowProps) {
-  const controls = useDragControls();
-
-  return (
-    <Reorder.Item
-      as="li"
-      value={item.id}
-      dragListener={false}
-      dragControls={controls}
-      onDragEnd={onDrop}
-      initial={{ opacity: 0, y: -6 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0 }}
-      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#FFFFFF' }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-      className="relative flex items-center rounded-xl"
-    >
-      <div className="min-w-0 flex-1">
-        <TodoRow item={item} date={date} />
-      </div>
-      {/*
-        The Move buttons are for the keyboard and screen readers; a finger or a mouse drags the handle.
-        Until focus reaches them they are visually hidden but still read, and nothing invisible sits
-        over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath. Shown,
-        they sit left of the row's Delete button (44 px) and the drag handle (44 px), not over them.
-      */}
-      <div
-        role="group"
-        aria-label={item.text}
-        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
-      >
-        <MoveButton
-          label="Move up"
-          direction="up"
-          disabled={!canMoveUp}
-          onClick={() => onMove(-1)}
-        />
-        <MoveButton
-          label="Move down"
-          direction="down"
-          disabled={!canMoveDown}
-          onClick={() => onMove(1)}
-        />
-      </div>
-      <span
-        aria-hidden="true"
-        onPointerDown={(event) => controls.start(event)}
-        className="grid size-11 shrink-0 cursor-grab touch-none place-items-center text-teal/60 active:cursor-grabbing"
-      >
-        <svg viewBox="0 0 20 20" className="size-5" fill="currentColor">
-          {[5, 10, 15].map((y) => (
-            <g key={y}>
-              <circle cx={7.5} cy={y} r={1.4} />
-              <circle cx={12.5} cy={y} r={1.4} />
-            </g>
-          ))}
-        </svg>
-      </span>
-    </Reorder.Item>
-  );
-}
-
-function MoveButton({
-  label,
-  direction,
-  disabled,
-  onClick,
-}: {
-  label: string;
-  direction: 'up' | 'down';
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="grid size-9 place-items-center rounded-full text-teal outline-offset-1 focus-visible:outline-2 focus-visible:outline-teal enabled:active:bg-teal/10 disabled:text-teal/30"
-    >
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
-        <path
-          d={direction === 'up' ? 'M5 12.5l5-5 5 5' : 'M5 7.5l5 5 5-5'}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.25}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
+    <ReorderList
+      items={items}
+      idOf={(item) => item.id}
+      labelOf={(item) => item.text}
+      onReorder={(ids) => reorder.mutateAsync(ids)}
+      renderRow={(item) => <TodoRow item={item} date={date} />}
+    />
   );
 }

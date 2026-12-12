@@ -8,7 +8,7 @@ import {
   type Currency,
   type MonthSchedule,
 } from '@board/shared';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import {
   SaveAlert,
@@ -18,6 +18,7 @@ import {
   TextField,
   type Option,
 } from '../../components/formControls';
+import { Switch } from '../../components/Switch';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
@@ -161,8 +162,6 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
-  const activeLabelId = useId();
-  const activeHintId = useId();
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -309,31 +308,12 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
         )}
       </div>
       {bill !== null && (
-        <label className="group flex min-h-12 items-center justify-between gap-4">
-          <span>
-            <span id={activeLabelId} className="block text-base font-medium text-ink">
-              Active
-            </span>
-            <span id={activeHintId} className="block text-sm text-ink/72">
-              Bills that are off stay out of the monthly checklist.
-            </span>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={on}
-            onChange={(event) => setOn(event.target.checked)}
-            aria-labelledby={activeLabelId}
-            aria-describedby={activeHintId}
-            className="sr-only"
-          />
-          <span
-            aria-hidden="true"
-            className="relative h-8 w-14 shrink-0 rounded-full border border-teal/55 bg-white transition-colors group-has-[:checked]:border-teal group-has-[:checked]:bg-teal group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-teal"
-          >
-            <span className="absolute top-0.5 left-0.5 size-6 rounded-full bg-teal transition-transform group-has-[:checked]:translate-x-6 group-has-[:checked]:bg-white" />
-          </span>
-        </label>
+        <Switch
+          label="Active"
+          hint="Bills that are off stay out of the monthly checklist."
+          checked={on}
+          onChange={setOn}
+        />
       )}
       <SubmitButton
         pending={save.isPending}
