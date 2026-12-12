@@ -5,7 +5,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this is
 
 "Board": a private, single-user, phone-first web app for money (manual bank/cash accounts, expenses, transfers,
-monthly bills, category limits, net worth in USD or AZN) and days (a to-do list and a note per day). It is an
+monthly bills, category limits, net worth in USD or AZN), days (a to-do list and a note per day) and goals (for the
+week, the month and the year). It is an
 npm-workspaces monorepo:
 
 - `shared/`: zod schemas, API types, money and date helpers. It ships TypeScript source (no build step); the server
@@ -53,7 +54,8 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   `HELIUS_RPC_URL`, `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
   shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
 - **Migrations**: Postgres cannot use a new enum value in the transaction that adds it. `0002` adds `'wallet'` to
-  `account_type`, so no migration that can run in the same batch as `0002` may use that value.
+  `account_type`, so no migration that can run in the same batch as `0002` may use that value. The latest migration is
+  `0008_expenses_month_notes`; the goals table is `0004_goals_table`.
 - **Anything that empties tables** goes through `server/test/db-guard.ts`, which only allows a database whose name
   starts with `board_test` on localhost.
 
@@ -91,6 +93,15 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   keys in `.env` that makes live calls.
 - **Bills** have no job: the monthly checklist is computed when requested. Paying a bill inserts an expense that is
   unique on `(bill_id, bill_month)`. Unpaying deletes that expense.
+- **Goals** live in the `goals` module (`server/src/modules/goals`, `/api/goals`), one row per goal, keyed by its kind
+  (`week`, `month` or `year`) and period key (`2026-W50`, `2026-12`, `2026`, from `shared/src/periods.ts`). Target and
+  progress are decimals kept as integer hundredths, and go over the API as decimal strings. A progress update that
+  takes the goal from below its target to the target or past it ticks it. Move copies an unfinished goal into the next
+  period once, as `moved_from` is unique, and answers the existing copy if there is one. Archiving sets `archived_at`;
+  lists leave archived goals out unless asked with `all=1`. The Home tile `goals-week`
+  (`server/src/modules/goals/tiles.ts`) gives this week's ticked count and the unfinished goal with a target that is
+  furthest along this week, this month or this year; a tie goes to the week, then the month, then the year, then the
+  goal's position.
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
@@ -132,6 +143,12 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   test fixtures. A module file imports another module only through that module's `public.ts` (`money/public`,
   `crypto/public`); `modules/contract.test.tsx` enforces it. The display currency is a context
   (`web/src/lib/currency.tsx`) saved in localStorage.
+- **Goals** (`web/src/modules/goals/`) are the fourth place in the bottom nav, which reads Home, Expenses, Checklist,
+  Goals, More. The page has a tab for the week, the month and the year (`?tab=`, `?period=`), each period's goals in a
+  lilac tile that can be reordered, and a sheet to add, edit, move to the next period or archive a goal. Its Home tile
+  (`tiles/GoalsTile.tsx`, half width, lilac) shows this week's ticked count with a bar and the furthest goal with its
+  percent, and opens the page. A tick follows `useToggleTileItem`'s rules: only the failed goal flips back, the toast
+  comes from the hook, and the list and Home reload once no tick of that period is waiting.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations.
 

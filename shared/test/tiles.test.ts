@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKLIST_TILES, CRYPTO_TILES, EXPENSES_TILES, MONEY_TILES, TILE_IDS } from '../src/modules';
+import { CHECKLIST_TILES, CRYPTO_TILES, EXPENSES_TILES, GOALS_TILES, MONEY_TILES, TILE_IDS } from '../src/modules';
 
 describe('tile ids', () => {
   it('lists every module’s tile ids once, kebab-case', () => {
@@ -9,6 +9,7 @@ describe('tile ids', () => {
         ...Object.values(CRYPTO_TILES),
         ...Object.values(CHECKLIST_TILES),
         ...Object.values(EXPENSES_TILES),
+        ...Object.values(GOALS_TILES),
       ].sort(),
     );
     expect(new Set(TILE_IDS).size).toBe(TILE_IDS.length);
@@ -30,5 +31,9 @@ describe('tile ids', () => {
 
   it('names the expenses tiles', () => {
     expect(EXPENSES_TILES).toEqual({ bills: 'expenses-bills', pace: 'expenses-pace', spent: 'expenses-spent' });
+  });
+
+  it('names the goals tile', () => {
+    expect(GOALS_TILES).toEqual({ week: 'goals-week' });
   });
 });

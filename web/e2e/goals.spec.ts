@@ -185,3 +185,31 @@ test('reorders, moves, archives and restores goals', async ({ page }, testInfo) 
 
   await shot('goals-moved');
 });
+
+test('shows this week on the Home tile', async ({ page }, testInfo) => {
+  const shot = screenshots(page, testInfo);
+  await logIn(page);
+  await goTo(page, 'Goals');
+
+  await page.getByRole('tab', { name: 'This month' }).click();
+  await page.getByRole('button', { name: 'Add goal', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Add goal for this month' });
+  await sheet.getByLabel('Title').fill('Save $10k');
+  await sheet.getByLabel('Target (optional)').fill('10000');
+  await sheet.getByLabel('Unit (optional)').fill('$');
+  await sheet.getByLabel('So far').fill('6200');
+  await sheet.getByRole('button', { name: 'Add goal' }).click();
+  await expect(page.getByText('Goal added')).toBeVisible();
+
+  await goTo(page, 'Home');
+  const tile = page.getByRole('region', { name: 'Goals' });
+  await expect(tile).toContainText('2 of 3');
+  await expect(tile).toContainText('Save $10k');
+  await expect(tile).toContainText('62%');
+  await expectPhoneLayout(page);
+  await shot('goals-home-tile');
+
+  await tile.click();
+  await expect(page).toHaveURL(/\/goals$/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Goals' })).toBeVisible();
+});

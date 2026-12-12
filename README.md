@@ -8,6 +8,8 @@ where does it go, how much can I still spend this month, and what am I doing tod
 - Every amount in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 - Category limits in USD or AZN, the month's bills as a checklist, and what is left to spend.
 - A to-do list and a note for each day; unfinished to-dos carry over.
+- Goals for the week, the month and the year: tick them off or give them a number to reach, move an unfinished one to
+  the next period, and see this week's progress on Home.
 - Spending by category, month by month, and net worth over time.
 
 It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/`

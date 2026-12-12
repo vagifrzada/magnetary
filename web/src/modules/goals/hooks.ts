@@ -22,21 +22,24 @@ export function useGoals(kind: GoalKind, period: string) {
   });
 }
 
-const TICK_KEY = ['goals', 'tick'];
+/** The ticks of one period share a key, so a tick in one period never holds back another period's reload. */
+const tickKey = (kind: GoalKind, period: string) => ['goals', 'tick', kind, period];
 
 const withDone = (goals: GoalView[], id: string, done: boolean) =>
   goals.map((goal) => (goal.id === id ? { ...goal, done } : goal));
 
 /**
- * Ticks or unticks a goal. The row flips at once. If saving fails only that goal flips back, so ticks that overlap never
- * undo each other, and the toast is shown here so it outlives the row. The list and Home reload once the last tick is over.
+ * Ticks or unticks a goal. The row flips at once. If saving fails only that goal flips back, so ticks that overlap
+ * never undo each other, and the toast is shown here so it outlives the row. The list and Home reload once the last
+ * tick is over.
  */
 export function useTickGoal(kind: GoalKind, period: string) {
   const client = useQueryClient();
   const toast = useToast();
   const key = goalKeys.period(kind, period);
+  const mutationKey = tickKey(kind, period);
   return useMutation({
-    mutationKey: TICK_KEY,
+    mutationKey,
     mutationFn: ({ id, done }: { id: string; done: boolean }) =>
       api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: { done } }),
     onMutate: ({ id, done }) => changeCache<GoalView[]>(client, key, (goals) => withDone(goals, id, done)),
@@ -49,7 +52,7 @@ export function useTickGoal(kind: GoalKind, period: string) {
       // drain are then all done but the last one. This tick still counts as pending when the check runs, so 1 means
       // no other tick is waiting for its answer.
       void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey: TICK_KEY }) > 1) return;
+        if (client.isMutating({ mutationKey }) > 1) return;
         refresh(client, key);
         refresh(client, ['home']);
       });
@@ -59,14 +62,15 @@ export function useTickGoal(kind: GoalKind, period: string) {
 
 /**
  * Adding or editing a goal reloads its period and Home, whether or not it worked, so both show what the server holds.
- * While a tick is waiting for its answer the reload would show the row un-ticked, so it is left to that tick's last
- * settle, which reloads the same period and Home.
+ * While a tick on this period is waiting for its answer the reload would show the row un-ticked, so it is left to that
+ * tick's last settle, which reloads the same period and Home. A tick on another period does not matter here: it only
+ * touches its own list, and its settle reloads Home again.
  */
 function useRefreshGoals(kind: GoalKind, period: string) {
   const client = useQueryClient();
   return async () => {
     await Promise.resolve();
-    if (client.isMutating({ mutationKey: TICK_KEY }) > 0) return;
+    if (client.isMutating({ mutationKey: tickKey(kind, period) }) > 0) return;
     refresh(client, goalKeys.period(kind, period));
     refresh(client, ['home']);
   };
@@ -89,11 +93,20 @@ export function useUpdateGoal(kind: GoalKind, period: string) {
   });
 }
 
+/** The goals with the active ones in the order of `ids` (any the list does not name after them), archived ones last. */
+function inOrder(goals: GoalView[], ids: string[]): GoalView[] {
+  const active = goals.filter((goal) => !goal.archived);
+  const byId = new Map(active.map((goal) => [goal.id, goal]));
+  const named = ids.flatMap((id) => byId.get(id) ?? []);
+  return [...named, ...active.filter((goal) => !ids.includes(goal.id)), ...goals.filter((goal) => goal.archived)];
+}
+
 /**
  * Saves the order of a period's active goals (`ids` is exactly those goals, in the new order). The list shows the new
  * order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is waiting,
- * the order from before the first of the overlapping saves comes back; while another is waiting, the cache is left to
- * it. The list loads again once the last save is over.
+ * the order from before the first of the overlapping saves comes back, and only the order: whatever else changed in
+ * the list meanwhile, such as a tick, stays. While another save is waiting, the cache is left to it. The list loads
+ * again once the last save is over.
  */
 export function useReorderGoals(kind: GoalKind, period: string) {
   const client = useQueryClient();
@@ -101,24 +114,22 @@ export function useReorderGoals(kind: GoalKind, period: string) {
   const refreshGoals = useRefreshGoals(kind, period);
   const key = goalKeys.period(kind, period);
   const mutationKey = ['goals', 'reorder', kind, period];
-  // The goals as they were before the first of the saves that overlap.
-  const before = useRef<GoalView[] | undefined>(undefined);
+  // The order of the active goals before the first of the saves that overlap.
+  const before = useRef<string[] | undefined>(undefined);
   return useMutation({
     mutationKey,
     mutationFn: (ids: string[]) => api<void>('/api/goals/reorder', { method: 'POST', body: { kind, period, ids } }),
     onMutate: async (ids) => {
-      const { previous } = await changeCache<GoalView[]>(client, key, (goals) => {
-        const active = new Map(goals.filter((goal) => !goal.archived).map((goal) => [goal.id, goal]));
-        return [...ids.flatMap((id) => active.get(id) ?? []), ...goals.filter((goal) => goal.archived)];
-      });
-      before.current ??= previous;
+      const { previous } = await changeCache<GoalView[]>(client, key, (goals) => inOrder(goals, ids));
+      before.current ??= previous?.filter((goal) => !goal.archived).map((goal) => goal.id);
     },
     onError: async () => {
       toast('Couldn’t save the order. Try again.');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
-      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
-        client.setQueryData(key, before.current);
+      const order = before.current;
+      if (client.isMutating({ mutationKey }) <= 1 && order !== undefined) {
+        client.setQueryData<GoalView[]>(key, (goals) => goals && inOrder(goals, order));
       }
     },
     onSettled: () => {
@@ -132,13 +143,20 @@ export function useReorderGoals(kind: GoalKind, period: string) {
   });
 }
 
-/** Copies an unfinished goal to the next period. The list and Home reload, whether or not it worked, and so does the next period once it has the copy. */
+/**
+ * Copies an unfinished goal to the next period. The list and Home reload, whether or not it worked. Once the copy
+ * exists the next period reloads, and so does Home: a goal moved from a past period into the current one shows on its
+ * tile.
+ */
 export function useMoveGoal(kind: GoalKind, period: string) {
   const client = useQueryClient();
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
     mutationFn: (id: string) => api<GoalView>(`/api/goals/${id}/move`, { method: 'POST' }),
-    onSuccess: () => refresh(client, goalKeys.period(kind, nextPeriod(kind, period))),
+    onSuccess: () => {
+      refresh(client, goalKeys.period(kind, nextPeriod(kind, period)));
+      refresh(client, ['home']);
+    },
     onSettled: refreshGoals,
   });
 }

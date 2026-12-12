@@ -53,3 +53,9 @@ export function relativePeriod(kind: GoalKind, key: string, today: string): stri
   if (key === nextPeriod(kind, current)) return `Next ${kind}`;
   return null;
 }
+
+/** 'Add goal for this week', 'Add goal for next month'; a period further away is named by its dates. */
+export function addGoalHeading(kind: GoalKind, key: string, today: string): string {
+  const relative = relativePeriod(kind, key, today);
+  return `Add goal for ${relative === null ? formatPeriod(kind, key) : relative.toLowerCase()}`;
+}

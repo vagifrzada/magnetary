@@ -6,6 +6,7 @@ import { LoadError, SkeletonRows } from '../../components/parts';
 import { ReorderList } from '../../components/ReorderList';
 import { TileFrame } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
+import { addGoalHeading } from './format';
 import { GoalRow } from './GoalRow';
 import { GoalSheet } from './GoalSheet';
 import { useGoals, useReorderGoals, useUpdateGoal } from './hooks';
@@ -75,7 +76,14 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
           <button type="button" onClick={() => setAdding(true)} className={`mt-3 ${PRIMARY_BUTTON_CLASS}`}>
             Add goal
           </button>
-          <GoalSheet open={adding} kind={kind} period={period} goal={null} onClose={() => setAdding(false)} />
+          <GoalSheet
+            open={adding}
+            title={addGoalHeading(kind, period, today)}
+            kind={kind}
+            period={period}
+            goal={null}
+            onClose={() => setAdding(false)}
+          />
           {archived.length > 0 && (
             <div className="mt-1">
               <ArchivedGroup count={archived.length}>

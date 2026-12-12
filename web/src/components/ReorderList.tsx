@@ -112,12 +112,13 @@ function ReorderRow({ id, label, canMoveUp, canMoveDown, onMove, onDrop, reduceM
         The Move buttons are for the keyboard and screen readers; a finger or a mouse drags the handle.
         Until focus reaches them they are visually hidden but still read, and nothing invisible sits
         over the row, so a VoiceOver double tap on them cannot land on the checkbox underneath. Shown,
-        they sit left of the row's own 44 px button and the drag handle (44 px), not over them.
+        they sit left of the row's own 44 px button and the drag handle (44 px), not over them, level with the
+        row's first 44 px line so a tall row's second line (a goal's progress) is not covered.
       */}
       <div
         role="group"
         aria-label={label}
-        className="absolute top-1/2 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
+        className="absolute top-5.5 right-[5.75rem] flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
       >
         <MoveButton label="Move up" direction="up" disabled={!canMoveUp} onClick={() => onMove(-1)} />
         <MoveButton label="Move down" direction="down" disabled={!canMoveDown} onClick={() => onMove(1)} />

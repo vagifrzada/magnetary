@@ -23,7 +23,14 @@ function renderSheet(goalToEdit: GoalView | null, routes: Record<string, Route>)
     <QueryClientProvider client={createQueryClient()}>
       <MotionConfig reducedMotion="user">
         <ToastProvider>
-          <GoalSheet open kind="week" period="2026-W50" goal={goalToEdit} onClose={onClose} />
+          <GoalSheet
+            open
+            title={goalToEdit ? 'Edit goal' : 'Add goal'}
+            kind="week"
+            period="2026-W50"
+            goal={goalToEdit}
+            onClose={onClose}
+          />
         </ToastProvider>
       </MotionConfig>
     </QueryClientProvider>,

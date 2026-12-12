@@ -10,6 +10,25 @@ import { ProgressSheet } from './ProgressSheet';
 /** The progress sits under the label: 8 px in, then the box (22 px) and its gap (12 px). */
 const UNDER_LABEL = 'pl-[42px]';
 
+function ChevronIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      className="shrink-0 text-ink/72"
+    >
+      <path d="m7.5 5 5 5-5 5" />
+    </svg>
+  );
+}
+
 function PencilIcon() {
   return (
     <svg
@@ -30,8 +49,8 @@ function PencilIcon() {
 }
 
 /**
- * One goal, for a list item that holds it: its box to tick, a pencil to edit it, a tag if it was copied or moved, and for a numeric goal its progress
- * (a button that updates it) and bar.
+ * One goal, for a list item that holds it: its box to tick, a pencil to edit it, a tag if it was copied or moved, and
+ * for a numeric goal its progress (a button that updates it) and bar.
  */
 export function GoalRow({ goal }: { goal: GoalView }) {
   const tick = useTickGoal(goal.kind, goal.period);
@@ -68,13 +87,17 @@ export function GoalRow({ goal }: { goal: GoalView }) {
           >
             <span className="sr-only">Update progress for {goal.title}: </span>
             <span>{formatGoalProgress(goal)}</span>
-            <span className="shrink-0 font-semibold">{percent}%</span>
+            <span className="flex shrink-0 items-center gap-1">
+              <span className="font-semibold">{percent}%</span>
+              <ChevronIcon />
+            </span>
           </button>
           <ProgressBar percent={percent} label={`${goal.title} progress`} />
         </div>
       )}
       <GoalSheet
         open={sheet === 'edit'}
+        title="Edit goal"
         kind={goal.kind}
         period={goal.period}
         goal={goal}

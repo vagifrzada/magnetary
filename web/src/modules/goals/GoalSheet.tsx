@@ -18,6 +18,8 @@ import { goalNumberError, goalNumberInput, readGoalNumber, TARGET_FIRST_ERROR, Z
 
 type GoalSheetProps = {
   open: boolean;
+  /** 'Add goal for this week' or 'Edit goal': the sheet says which period it adds to. */
+  title: string;
   kind: GoalKind;
   period: string;
   /** The goal to edit, or null to add one to the period on screen. */
@@ -26,9 +28,9 @@ type GoalSheetProps = {
 };
 
 /** Adds a goal to a period or edits one: a title, and optionally a number to reach with its unit and progress. */
-export function GoalSheet({ open, kind, period, goal, onClose }: GoalSheetProps) {
+export function GoalSheet({ open, title, kind, period, goal, onClose }: GoalSheetProps) {
   return (
-    <BottomSheet open={open} onClose={onClose} title={goal === null ? 'Add goal' : 'Edit goal'}>
+    <BottomSheet open={open} onClose={onClose} title={title}>
       <GoalForm kind={kind} period={period} goal={goal} onDone={onClose} />
     </BottomSheet>
   );
@@ -61,10 +63,12 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
   const hasTarget = target.trim() !== '';
+  // Save, Move and Archive all change this goal, so while one is waiting none of the others can start.
+  const busy = save.isPending || archive.isPending || moveOn.isPending;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (sending.current) return;
+    if (sending.current || busy) return;
     const trimmed = title.trim();
     const found: Record<string, string> = {};
     if (trimmed === '') found.title = 'Give the goal a title.';
@@ -104,7 +108,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
     }
   }
 
-  /** Moves the goal to the next period, or archives it: a toast says how it went, and the sheet closes when it worked. */
+  /** Moves the goal to the next period or archives it: a toast says how it went, and the sheet closes if it worked. */
   async function act(run: () => Promise<unknown>, done: string, failed: string) {
     try {
       await run();
@@ -184,12 +188,13 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         pending={save.isPending}
         label={goal === null ? 'Add goal' : 'Save goal'}
         pendingLabel={goal === null ? 'Adding goal…' : 'Saving goal…'}
+        disabled={busy}
       />
       <SaveAlert message={errors.general} />
       {goal !== null && !goal.done && !goal.moved && (
         <button
           type="button"
-          disabled={moveOn.isPending}
+          disabled={busy}
           onClick={() =>
             void act(() => moveOn.mutateAsync(goal.id), `Moved to next ${kind}`, 'Couldn’t move the goal. Try again.')
           }
@@ -201,7 +206,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       {goal !== null && (
         <button
           type="button"
-          disabled={archive.isPending}
+          disabled={busy}
           onClick={() =>
             void act(
               () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),

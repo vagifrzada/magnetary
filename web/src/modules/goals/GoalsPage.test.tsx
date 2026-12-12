@@ -232,7 +232,7 @@ describe('GoalsPage', () => {
       expect(add).toHaveClass('rounded-full');
       await user.click(add);
 
-      expect(await screen.findByRole('dialog', { name: 'Add goal' })).toBeInTheDocument();
+      expect(await screen.findByRole('dialog', { name: 'Add goal for this week' })).toBeInTheDocument();
     });
 
     it('gives each row a 44 px pencil named Edit and the title, which opens that goal’s sheet', async () => {
@@ -268,6 +268,8 @@ describe('GoalsPage', () => {
       const progress = await screen.findByRole('button', { name: /^Update progress for Save/ });
       expect(progress).toHaveAccessibleName(expect.stringContaining('$1,240.50 of $2,500'));
       expect(screen.getAllByRole('button', { name: /^Update progress for/ })).toHaveLength(1);
+      // A chevron after the percent shows that the line can be tapped.
+      expect(progress.querySelector('svg[aria-hidden="true"]')).toBeInTheDocument();
       await user.click(progress);
 
       const dialog = await screen.findByRole('dialog', { name: 'Update progress' });
@@ -442,6 +444,60 @@ describe('GoalsPage', () => {
         tick.resolve(jsonResponse(200, { ...row, done: true }));
 
         await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+      });
+
+      it('keeps a goal ticked while another is moved, and reloads once the tick has settled', async () => {
+        const user = userEvent.setup();
+        const client = createQueryClient();
+        const invalidate = vi.spyOn(client, 'invalidateQueries');
+        const [read, walk] = [goal({ title: 'Read' }), goal({ title: 'Walk' })];
+        const tick = deferred();
+        const fetchMock = renderGoals(
+          '/goals',
+          {
+            ...goalsRoutes('week', '2026-W50', [read, walk]),
+            [patch(read)]: () => tick.promise,
+            [`POST /api/goals/${walk.id}/move`]: jsonResponse(201, goal({ title: 'Walk', period: '2026-W51' })),
+          },
+          client,
+        );
+        const invalidated = (key: unknown[]) =>
+          invalidate.mock.calls.filter(([filters]) => JSON.stringify(filters?.queryKey) === JSON.stringify(key));
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Walk' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+        await user.click(within(dialog).getByRole('button', { name: 'Move to next week' }));
+        await screen.findByText('Moved to next week');
+        await new Promise((done) => setTimeout(done, 20));
+
+        expect(box('Read')).toHaveAttribute('aria-checked', 'true');
+        expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
+        expect(invalidated(['goals', 'week', '2026-W51'])).toHaveLength(1);
+        expect(invalidated(['home'])).toHaveLength(1);
+
+        tick.resolve(jsonResponse(200, { ...read, done: true }));
+
+        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+        expect(invalidated(['home'])).toHaveLength(2);
+      });
+
+      it('reloads another period after an add while a tick on this one is waiting', async () => {
+        const user = userEvent.setup();
+        const row = goal({ title: 'Read' });
+        const fetchMock = renderGoals('/goals', {
+          ...goalsRoutes('week', '2026-W50', [row]),
+          ...goalsRoutes('week', '2026-W51', []),
+          [patch(row)]: () => deferred().promise,
+          'POST /api/goals': jsonResponse(201, goal({ title: 'Plan', period: '2026-W51' })),
+        });
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Next week' }));
+        await user.click(await screen.findByRole('button', { name: 'Add goal' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Add goal for next week' });
+        await user.type(within(dialog).getByLabelText('Title'), 'Plan');
+        await user.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+
+        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W51'))).toHaveLength(2));
       });
 
       it('reloads once when two ticks settle together', async () => {

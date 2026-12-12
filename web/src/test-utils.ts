@@ -2,7 +2,9 @@ import {
   CHECKLIST_TILES,
   CRYPTO_TILES,
   EXPENSES_TILES,
+  GOALS_TILES,
   MONEY_TILES,
+  periodKey,
   TILE_IDS,
   type DisplayCurrency,
   type HomeView,
@@ -64,6 +66,7 @@ const emptyTileData = (date: string) =>
       lastMonthToDateMinor: 0,
       limits: [],
     },
+    [GOALS_TILES.week]: { week: periodKey('week', date), done: 0, total: 0, furthest: null },
   }) satisfies Record<TileId, unknown>;
 
 /** Home as an empty install sees it: every tile ok and empty. */

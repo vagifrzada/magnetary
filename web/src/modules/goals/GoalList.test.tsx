@@ -59,6 +59,22 @@ const READ = goal({ title: 'Oxu' });
 const SAVE = goal({ title: 'Şəki səfərinə qənaət', target: '2500.00', current: '1240.50', unit: '$' });
 const RUN = goal({ title: 'Ağrısız qaçış' });
 
+describe('GoalList: the add sheet', () => {
+  it.each([
+    ['week', 'Add goal for this week'],
+    ['month', 'Add goal for this month'],
+    ['year', 'Add goal for this year'],
+  ] as const)('names the period it adds to on the %s tab', async (kind, heading) => {
+    const user = userEvent.setup();
+    renderList({ [`GET ${goalsUrl(kind, PERIODS[kind])}`]: serve(kind, []).route }, kind);
+
+    await user.click(await screen.findByRole('button', { name: 'Add goal' }));
+
+    const dialog = await screen.findByRole('dialog', { name: heading });
+    expect(within(dialog).getByRole('button', { name: 'Add goal' })).toBeInTheDocument();
+  });
+});
+
 describe('GoalList: reordering', () => {
   it('saves a new order with Move down, sending only the active goals', async () => {
     const user = userEvent.setup();
@@ -121,6 +137,28 @@ describe('GoalList: reordering', () => {
   });
 });
 
+describe('GoalList: reordering over a tick', () => {
+  it('puts back only the order when saving it fails, and keeps a tick that landed meanwhile', async () => {
+    const user = userEvent.setup();
+    const reorder = deferred();
+    const tick = deferred();
+    const server = serve('week', [SAVE, READ, RUN]);
+    renderList({ [LIST]: server.route, [REORDER]: () => reorder.promise, [patch(READ)]: () => tick.promise });
+
+    const group = await screen.findByRole('group', { name: 'Şəki səfərinə qənaət' });
+    await user.click(within(group).getByRole('button', { name: 'Move down' }));
+    expect(titles()).toEqual(['Oxu', 'Şəki səfərinə qənaət', 'Ağrısız qaçış']);
+    await user.click(screen.getByRole('checkbox', { name: 'Oxu' }));
+    expect(screen.getByRole('checkbox', { name: 'Oxu' })).toHaveAttribute('aria-checked', 'true');
+
+    reorder.resolve(jsonResponse(400, { error: 'invalid_reorder' }));
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() => expect(titles()).toEqual(['Şəki səfərinə qənaət', 'Oxu', 'Ağrısız qaçış']));
+    expect(screen.getByRole('checkbox', { name: 'Oxu' })).toHaveAttribute('aria-checked', 'true');
+  });
+});
+
 describe('GoalList: moving to the next period', () => {
   it('moves an unfinished goal to next week from its sheet', async () => {
     const user = userEvent.setup();
@@ -141,6 +179,24 @@ describe('GoalList: moving to the next period', () => {
     expect(requestsTo(fetchMock, move(SAVE))).toEqual([undefined]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(within(rowOf(SAVE.title)).getByText('Moved to next week')).toBeInTheDocument());
+  });
+
+  it('turns Save, Move and Archive off while the move is waiting', async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    renderList({ [LIST]: serve('week', [READ]).route, [move(READ)]: () => answer.promise });
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Oxu' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.click(within(dialog).getByRole('button', { name: 'Move to next week' }));
+
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Archive goal' })).toBeDisabled());
+    expect(within(dialog).getByRole('button', { name: 'Move to next week' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Save goal' })).toBeDisabled();
+    answer.resolve(jsonResponse(500, { error: 'unknown' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Archive goal' })).toBeEnabled());
+    expect(within(dialog).getByRole('button', { name: 'Move to next week' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Save goal' })).toBeEnabled();
   });
 
   it('says so, and keeps the sheet open, when the move fails', async () => {
@@ -192,6 +248,24 @@ describe('GoalList: moving to the next period', () => {
 });
 
 describe('GoalList: archiving', () => {
+  it('turns Save, Move and Archive off while archiving is waiting', async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    renderList({ [LIST]: serve('week', [READ]).route, [patch(READ)]: () => answer.promise });
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Oxu' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.click(within(dialog).getByRole('button', { name: 'Archive goal' }));
+
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Archive goal' })).toBeDisabled());
+    expect(within(dialog).getByRole('button', { name: 'Move to next week' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Save goal' })).toBeDisabled();
+    answer.resolve(jsonResponse(500, { error: 'unknown' }));
+    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Archive goal' })).toBeEnabled());
+    expect(within(dialog).getByRole('button', { name: 'Move to next week' })).toBeEnabled();
+    expect(within(dialog).getByRole('button', { name: 'Save goal' })).toBeEnabled();
+  });
+
   it('archives a goal from its sheet and restores it from Archived (1)', async () => {
     const user = userEvent.setup();
     const server = serve('week', [SAVE, READ]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatGoalNumber, formatGoalProgress, formatPeriod, relativePeriod } from './format';
+import { addGoalHeading, formatGoalNumber, formatGoalProgress, formatPeriod, relativePeriod } from './format';
 
 describe('formatGoalNumber', () => {
   it.each([
@@ -60,5 +60,25 @@ describe('relativePeriod', () => {
   it('counts New Year’s Day 2027 as week 53 of 2026', () => {
     expect(relativePeriod('week', '2026-W53', '2027-01-01')).toBe('This week');
     expect(relativePeriod('week', '2027-W01', '2027-01-01')).toBe('Next week');
+  });
+});
+
+describe('addGoalHeading', () => {
+  it.each([
+    ['week', '2026-W50', 'Add goal for this week'],
+    ['week', '2026-W49', 'Add goal for last week'],
+    ['week', '2026-W51', 'Add goal for next week'],
+    ['month', '2026-12', 'Add goal for this month'],
+    ['year', '2027', 'Add goal for next year'],
+  ] as const)('names the %s %s as “%s” on Dec 8, 2026', (kind, key, heading) => {
+    expect(addGoalHeading(kind, key, '2026-12-08')).toBe(heading);
+  });
+
+  it.each([
+    ['week', '2026-W48', 'Add goal for Nov 23 – 29, 2026'],
+    ['month', '2027-03', 'Add goal for March 2027'],
+    ['year', '2030', 'Add goal for 2030'],
+  ] as const)('names the further %s %s by its dates: “%s”', (kind, key, heading) => {
+    expect(addGoalHeading(kind, key, '2026-12-08')).toBe(heading);
   });
 });
