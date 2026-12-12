@@ -281,7 +281,7 @@ describe('AppShell', () => {
         [`GET ${analytics}`]: () => jsonResponse(200, emptyAnalyticsView(month)),
       });
       const requests = () => fetchMock.mock.calls.filter(([input]) => String(input) === analytics);
-      await screen.findByText(`Nothing spent in ${formatMonthName(month)} yet.`);
+      await screen.findAllByText(`Nothing spent in ${formatMonthName(month)} yet.`);
       expect(requests()).toHaveLength(1);
 
       await user.click(screen.getByRole('button', { name: 'Add expense' }));

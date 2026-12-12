@@ -1,4 +1,4 @@
-import type { AnalyticsCategory } from '@board/shared';
+import { isoWeekday, lastDayOfMonth, type AnalyticsCategory } from '@board/shared';
 
 type PaceSeries = { thisMonth: number[]; lastMonth: number[]; daysInMonth: number; projectedMinor: number | null };
 
@@ -81,4 +81,23 @@ export function compactAmount(minor: number): string {
   const thousands = Math.round(minor / 10_000);
   if (thousands < 10_000) return `${fromTenths(thousands)}k`;
   return `${fromTenths(Math.round(minor / 10_000_000))}M`;
+}
+
+export type CalendarLevel = 0 | 1 | 2 | 3 | 4 | 'future';
+
+/**
+ * The month as a calendar: `blanks` cells before the 1st (Monday first), then a cell per day. A day past `days.length`
+ * is 'future', 0 spent is level 0, and anything else is ceil(4 × spent / the dearest day), so any spending shows.
+ */
+export function calendarCells(
+  month: string,
+  days: readonly number[],
+): { blanks: number; cells: { day: number; minor: number | null; level: CalendarLevel }[] } {
+  const high = Math.max(0, ...days);
+  const cells = Array.from({ length: lastDayOfMonth(month) }, (_, i) => {
+    const minor = days[i] ?? null;
+    if (minor === null) return { day: i + 1, minor, level: 'future' as const };
+    return { day: i + 1, minor, level: minor === 0 ? (0 as const) : (Math.ceil((4 * minor) / high) as 1 | 2 | 3 | 4) };
+  });
+  return { blanks: isoWeekday(`${month}-01`) - 1, cells };
 }

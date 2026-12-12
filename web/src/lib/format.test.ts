@@ -6,6 +6,7 @@ import {
   formatDayHeading,
   formatMonthName,
   formatMonthYear,
+  formatShortMonth,
   formatSignedMoney,
   formatSignedPercent,
   formatSpentOfLimit,
@@ -38,6 +39,14 @@ describe('formatMonthName', () => {
   it('writes a month by its full name', () => {
     expect(formatMonthName('2026-12')).toBe('December');
     expect(formatMonthName('2027-01')).toBe('January');
+  });
+});
+
+describe('formatShortMonth', () => {
+  it('writes a month by its three-letter name', () => {
+    expect(formatShortMonth('2026-12')).toBe('Dec');
+    expect(formatShortMonth('2027-01')).toBe('Jan');
+    expect(formatShortMonth('2026-09')).toBe('Sep');
   });
 });
 

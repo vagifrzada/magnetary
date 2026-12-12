@@ -85,7 +85,7 @@ describe('ExpensesPage', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
-    await screen.findByText('Nothing spent in December yet.');
+    await screen.findAllByText('Nothing spent in December yet.');
     expect(screen.queryByRole('region', { name: 'Bills' })).not.toBeInTheDocument();
   });
 
@@ -172,7 +172,7 @@ describe('ExpensesPage', () => {
 
     expect(router.state.location.search).toBe('?tab=analytics');
     expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Nothing spent in December yet.')).toBeInTheDocument();
+    expect(await screen.findAllByText('Nothing spent in December yet.')).not.toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'December bills' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
@@ -182,14 +182,14 @@ describe('ExpensesPage', () => {
     renderExpenses('/expenses?tab=analytics');
 
     expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByText('Nothing spent in December yet.')).toBeInTheDocument();
+    expect(await screen.findAllByText('Nothing spent in December yet.')).not.toHaveLength(0);
   });
 
   it('goes back to Monthly bills with the browser’s Back', async () => {
     const user = userEvent.setup();
     const { router } = renderExpenses();
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-    await screen.findByText('Nothing spent in December yet.');
+    await screen.findAllByText('Nothing spent in December yet.');
 
     await act(() => router.navigate(-1));
 
@@ -202,7 +202,7 @@ describe('ExpensesPage', () => {
     const user = userEvent.setup();
     const { router } = renderExpenses('/expenses?tab=analytics');
     const key = router.state.location.key;
-    await screen.findByText('Nothing spent in December yet.');
+    await screen.findAllByText('Nothing spent in December yet.');
 
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
@@ -221,7 +221,7 @@ describe('ExpensesPage', () => {
     await user.click(screen.getByRole('tab', { name: 'Analytics' }));
 
     expect(router.state.location.search).toBe('?month=2026-11&tab=analytics');
-    await screen.findByText('Nothing was spent in November.');
+    await screen.findAllByText('Nothing was spent in November.');
 
     await user.click(screen.getByRole('tab', { name: 'Monthly bills' }));
 

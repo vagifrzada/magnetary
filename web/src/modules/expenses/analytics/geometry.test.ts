@@ -1,6 +1,6 @@
 import type { AnalyticsCategory } from '@board/shared';
 import { describe, expect, it } from 'vitest';
-import { barHeights, compactAmount, donutSlices, foldCategories, paceGeometry } from './geometry';
+import { barHeights, calendarCells, compactAmount, donutSlices, foldCategories, paceGeometry } from './geometry';
 
 describe('paceGeometry', () => {
   const size = { width: 300, height: 100 };
@@ -156,5 +156,45 @@ describe('compactAmount', () => {
     [1000000000, '10M'],
   ])('writes %i minor units as %s', (minor, text) => {
     expect(compactAmount(minor)).toBe(text);
+  });
+});
+
+describe('calendarCells', () => {
+  const levels = (month: string, days: number[]) => calendarCells(month, days).cells.map((cell) => cell.level);
+
+  it('leaves the cells before the 1st blank, Monday first, and shades each day by its share of the dearest', () => {
+    const { blanks, cells } = calendarCells('2026-12', [0, 100, 400, 50]);
+
+    expect(blanks).toBe(1);
+    expect(cells).toHaveLength(31);
+    expect(cells.slice(0, 4)).toEqual([
+      { day: 1, minor: 0, level: 0 },
+      { day: 2, minor: 100, level: 1 },
+      { day: 3, minor: 400, level: 4 },
+      { day: 4, minor: 50, level: 1 },
+    ]);
+    expect(cells.slice(4).every((cell) => cell.level === 'future' && cell.minor === null)).toBe(true);
+    expect(cells.slice(4)).toHaveLength(27);
+    expect(cells.at(-1)!.day).toBe(31);
+  });
+
+  it('rounds each level up, so any spending shows', () => {
+    expect(levels('2026-12', [1, 100, 200, 300, 400])).toEqual([1, 1, 2, 3, 4, ...Array(26).fill('future')]);
+  });
+
+  it('shows a month that has not begun as all days to come', () => {
+    const { blanks, cells } = calendarCells('2027-02', []);
+
+    expect(blanks).toBe(0);
+    expect(cells).toHaveLength(28);
+    expect(cells.every((cell) => cell.level === 'future')).toBe(true);
+  });
+
+  it('shades a month of nothing as level 0 with no division by zero', () => {
+    const { blanks, cells } = calendarCells('2026-11', Array(30).fill(0));
+
+    expect(blanks).toBe(6);
+    expect(cells).toHaveLength(30);
+    expect(cells.every((cell) => cell.level === 0)).toBe(true);
   });
 });

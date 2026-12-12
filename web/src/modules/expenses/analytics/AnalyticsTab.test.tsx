@@ -77,6 +77,13 @@ const switcher = () => screen.getByRole('button', { name: 'Previous month' }).pa
 const pace = () => loaded('Spent so far');
 const donut = () => loaded('Where it went');
 const sixMonths = () => loaded('Last six months');
+const dayByDay = () => loaded('Day by day');
+const billsSplit = () => loaded('Bills against everyday spending');
+const income = () => loaded('Income against spending');
+const biggest = (name = 'Biggest this month') => loaded(name);
+
+/** The text of each cell of a row-less list: `th` and `td` in the order they appear. */
+const cellsOf = (row: HTMLElement) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent);
 
 /** A past November: $5,475.00 against $4,200.00 for the whole of October. */
 const NOVEMBER = analyticsView({
@@ -262,6 +269,16 @@ describe('AnalyticsTab', () => {
       expect(within(tile).getByRole('table', { name: 'Spending pace, November 2026' })).toBeInTheDocument();
     });
 
+    it('draws no projection line when nothing has been spent yet', async () => {
+      renderAnalytics('/expenses?tab=analytics', {
+        [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
+      });
+      const tile = await pace();
+
+      expect(tile.querySelectorAll('svg[data-pace] polyline')).toHaveLength(2);
+      expect(tile).not.toHaveTextContent('At this pace');
+    });
+
     it('shows no comparison pill when last month had spent nothing by then', async () => {
       const view = analyticsView();
       renderAnalytics('/expenses?tab=analytics', {
@@ -368,6 +385,19 @@ describe('AnalyticsTab', () => {
       ]);
     });
 
+    it('puts this month’s figure just above its filled part, inside the dashed outline, and the others above their bars', async () => {
+      renderAnalytics();
+      const tile = await sixMonths();
+
+      const outline = tile.querySelector<HTMLElement>('[data-bar="projection"]')!;
+      expect(outline.textContent).toBe('1.3k');
+      const filled = tile.querySelectorAll<HTMLElement>('[data-bar="spent"]')[5]!;
+      const figure = within(outline).getByText('1.3k');
+      expect(parseFloat(figure.style.bottom)).toBeCloseTo(parseFloat(filled.style.height) + 4);
+      // The five whole months keep theirs above the bar, outside any outline.
+      expect(tile.querySelectorAll('[data-bar="projection"] *')).toHaveLength(1);
+    });
+
     it('draws no projection for a past month', async () => {
       renderAnalytics('/expenses?tab=analytics&month=2026-11', {
         [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
@@ -379,14 +409,291 @@ describe('AnalyticsTab', () => {
     });
   });
 
-  it('says what is missing in a month with nothing spent, with no NaN anywhere', async () => {
+  describe('day by day', () => {
+    const grid = (tile: HTMLElement) => tile.querySelector('[data-chart="calendar"]')!;
+    const cells = (tile: HTMLElement) => [...grid(tile).querySelectorAll<HTMLElement>('[data-level]')];
+
+    it('shades each day by spending, outlines today, dashes the days to come and names the costliest weekday', async () => {
+      renderAnalytics();
+      const tile = await dayByDay();
+
+      expect(tile).toHaveClass('bg-butter');
+      expect(tile).toHaveTextContent('Fridays cost you the most, about $187.00 each.');
+      expect(grid(tile)).toHaveAttribute('aria-hidden', 'true');
+      // Seven weekday letters, one blank (Dec 1 is a Tuesday), then the 31 days.
+      expect(grid(tile).textContent).toBe(`MTWTFSS${Array.from({ length: 31 }, (_, i) => i + 1).join('')}`);
+      expect(grid(tile).children).toHaveLength(7 + 1 + 31);
+      expect(cells(tile)).toHaveLength(31);
+      expect(cells(tile).map((cell) => cell.dataset.level)).toEqual([
+        '0',
+        '1',
+        '0',
+        '2',
+        '0',
+        '4',
+        '4',
+        '4',
+        ...Array(23).fill('future'),
+      ]);
+
+      const [empty, faint, , , , , heavy, today, tomorrow] = cells(tile);
+      expect(empty).toHaveClass('bg-ink/6', 'text-ink');
+      expect(faint).toHaveClass('bg-ink/12');
+      expect(cells(tile)[3]).toHaveClass('bg-ink/28', 'text-ink');
+      expect(heavy).toHaveClass('bg-ink', 'text-white');
+      expect(today).toHaveClass('outline-2', 'outline-ink');
+      expect(cells(tile).filter((cell) => cell.classList.contains('outline-2'))).toEqual([today]);
+      expect(tomorrow).toHaveClass('border-dashed', 'border-ink/25', 'text-ink/72');
+    });
+
+    it('shades the middle levels ink at 55 % with white numbers', async () => {
+      const view = analyticsView();
+      renderAnalytics('/expenses?tab=analytics', {
+        [analyticsUrl('2026-12')]: jsonResponse(200, {
+          ...view,
+          calendar: { days: [100, 300, 400], costliest: null },
+        }),
+      });
+      const [one, three] = cells(await dayByDay());
+
+      expect(three).toHaveClass('bg-ink/55', 'text-white');
+      expect(one).toHaveAttribute('data-level', '1');
+    });
+
+    it('has a table of the days so far', async () => {
+      renderAnalytics();
+      const tile = await dayByDay();
+
+      const table = within(tile).getByRole('table', { name: 'Spending by day, December 2026' });
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Day', 'Spent']);
+      const rows = within(table).getAllByRole('row');
+      expect(rows).toHaveLength(1 + 8);
+      expect(cellsOf(rows[1]!)).toEqual(['1', '$0.00']);
+      expect(cellsOf(rows[6]!)).toEqual(['6', '$390.00']);
+    });
+
+    it('draws a past month in full, with no outline for today', async () => {
+      const view = { ...NOVEMBER, calendar: { days: Array(30).fill(500), costliest: null } };
+      renderAnalytics('/expenses?tab=analytics&month=2026-11', { [analyticsUrl('2026-11')]: jsonResponse(200, view) });
+      const tile = await dayByDay();
+
+      expect(grid(tile).children).toHaveLength(7 + 6 + 30);
+      expect(cells(tile).every((cell) => cell.dataset.level === '4')).toBe(true);
+      expect(tile.querySelector('.outline-2')).toBeNull();
+      expect(within(tile).getAllByRole('row')).toHaveLength(1 + 30);
+    });
+  });
+
+  describe('bills against everyday spending', () => {
+    const segments = (tile: HTMLElement) =>
+      [...tile.querySelectorAll<HTMLElement>('[data-segment]')].map((segment) => [
+        segment.dataset.segment,
+        segment.textContent,
+      ]);
+
+    it('splits bills from everything else in shares that add up to 100', async () => {
+      renderAnalytics();
+      const tile = await billsSplit();
+
+      expect(tile).toHaveClass('bg-blush');
+      expect(segments(tile)).toEqual([
+        ['bills', '26%'],
+        ['other', '74%'],
+      ]);
+      const [bills, other] = tile.querySelectorAll<HTMLElement>('[data-segment]');
+      expect(bills).toHaveClass('bg-ink', 'text-white');
+      expect(bills!.style.width).toBe('26%');
+      expect(other).toHaveClass('bg-white/65', 'text-ink');
+      expect(other!.style.width).toBe('74%');
+      expect(tile).toHaveTextContent('Monthly bills $340.00');
+      expect(tile).toHaveTextContent('Everything else $944.00');
+      expect(within(tile).getByText('$340.00')).toHaveClass('num');
+      expect(within(tile).getByText('$944.00')).toHaveClass('num');
+    });
+
+    it('gives the other side the rest, so rounded halves still add up', async () => {
+      const view = analyticsView({ bills: { billsMinor: 1, otherMinor: 7 } });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+
+      expect(segments(await billsSplit())).toEqual([
+        ['bills', '13%'],
+        ['other', '87%'],
+      ]);
+    });
+
+    it('leaves out a side that is zero, and one segment fills the bar', async () => {
+      const view = analyticsView({ bills: { billsMinor: 0, otherMinor: 128400 } });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await billsSplit();
+
+      expect(segments(tile)).toEqual([['other', '100%']]);
+      expect(tile.querySelector<HTMLElement>('[data-segment]')!.style.width).toBe('100%');
+      expect(tile).toHaveTextContent('Monthly bills $0.00');
+      expect(tile).toHaveTextContent('Everything else $1,284.00');
+    });
+
+    it('is all bills when nothing else was spent', async () => {
+      const view = analyticsView({ bills: { billsMinor: 10750, otherMinor: 0 } });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+
+      expect(segments(await billsSplit())).toEqual([['bills', '100%']]);
+    });
+  });
+
+  describe('income against spending', () => {
+    it('shows income against spending with the share kept', async () => {
+      renderAnalytics();
+      const tile = await income();
+
+      expect(tile).toHaveClass('bg-lilac');
+      expect(tile).toHaveTextContent('You kept 32% of November’s income, down from 45% in September.');
+      const chart = tile.querySelector('[data-chart="income"]')!;
+      expect(chart).toHaveAttribute('aria-hidden', 'true');
+      expect(chart.textContent).toBe('SepOctNov');
+      const incomeBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="income"]')];
+      const spentBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="spent"]')];
+      expect(incomeBars).toHaveLength(3);
+      expect(spentBars).toHaveLength(3);
+      expect(incomeBars[0]).toHaveClass('bg-ink/18');
+      expect(spentBars[0]).toHaveClass('bg-ink');
+      // Both are scaled together: the largest figure, November's income of $8,000.00, fills 80 px.
+      const heights = (bars: HTMLElement[]) => bars.map((bar) => parseFloat(bar.style.height));
+      expect(heights(incomeBars)).toEqual([60, 70, 80]);
+      heights(spentBars).forEach((height, i) => expect(height).toBeCloseTo([33, 42, 54.75][i]!));
+
+      const legend = within(tile).getByRole('list', { name: 'Legend' });
+      expect(
+        within(legend)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['Income', 'Spent']);
+
+      const table = within(tile).getByRole('table', { name: 'Income and spending by month' });
+      expect(
+        within(table)
+          .getAllByRole('columnheader')
+          .map((cell) => cell.textContent),
+      ).toEqual(['Month', 'Income', 'Spent', 'Kept']);
+      const rows = within(table).getAllByRole('row');
+      expect(rows).toHaveLength(1 + 3);
+      expect(cellsOf(rows[3]!)).toEqual(['November 2026', '$8,000.00', '$5,475.00', '$2,525.00']);
+    });
+
+    it('writes a month that spent more than it earned as a negative amount kept', async () => {
+      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 100000, spentMinor: 112000 }] });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await income();
+
+      expect(tile).toHaveTextContent('You spent 12% more than November’s income.');
+      expect(cellsOf(within(tile).getAllByRole('row')[1]!)).toEqual([
+        'November 2026',
+        '$1,000.00',
+        '$1,120.00',
+        '-$120.00',
+      ]);
+    });
+
+    it('says when the last month has no income, and still draws the bars', async () => {
+      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 0, spentMinor: 30000 }] });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await income();
+
+      expect(tile).toHaveTextContent('No income recorded in November.');
+      expect(tile.querySelectorAll('[data-bar="spent"]')).toHaveLength(1);
+    });
+  });
+
+  describe('biggest expenses', () => {
+    it('lists the biggest expenses with category, date and account, and the account’s own amount in another currency', async () => {
+      renderAnalytics();
+      const tile = await biggest();
+
+      expect(tile).toHaveClass('bg-white');
+      const rows = within(within(tile).getByRole('list')).getAllByRole('listitem');
+      expect(rows.map((row) => row.textContent)).toEqual([
+        'Weekly shopGroceries, Dec 6, Kapital USD$390.00',
+        'HeadphonesShopping, Dec 4, Kapital Bank, 340.00 ₼$200.00',
+        'ClaudeSubscriptions, Dec 1, Kapital USD$100.00',
+      ]);
+      expect(within(rows[1]!).getByText('340.00 ₼')).toHaveClass('num');
+      expect(within(rows[0]!).getByText('$390.00')).toHaveClass('num');
+    });
+
+    it('leaves the category out of an expense that has none', async () => {
+      const [first] = analyticsView().biggest;
+      const view = analyticsView({ biggest: [{ ...first!, categoryName: null }] });
+      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const tile = await biggest();
+
+      expect(tile).toHaveTextContent('Dec 6, Kapital USD');
+      expect(tile).not.toHaveTextContent('null');
+    });
+
+    it('is named for the month when it is a past one', async () => {
+      renderAnalytics('/expenses?tab=analytics&month=2026-11', {
+        [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
+      });
+
+      expect(await biggest('Biggest in November')).toBeInTheDocument();
+      expect(screen.queryByRole('region', { name: 'Biggest this month' })).not.toBeInTheDocument();
+    });
+  });
+
+  it('truncates a 60-character expense title and fits 1,234,567.89 ₼', async () => {
+    const user = userEvent.setup();
+    const long = 'An expense titled with sixty characters, which goes on and o';
+    expect(long).toHaveLength(60);
+    const view = analyticsView({
+      currency: 'AZN',
+      bills: { billsMinor: 123456789, otherMinor: 123456789 },
+      biggest: [
+        {
+          transactionId: 'tx-long',
+          title: long,
+          categoryName: 'A category named with sixty characters, which goes on and on',
+          date: '2026-12-06',
+          accountName: 'An account named with sixty characters, which goes on and on',
+          amountMinor: 123456789,
+          nativeMinor: 7234567,
+          nativeCurrency: 'EUR',
+        },
+      ],
+    });
+    renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12', 'AZN')]: jsonResponse(200, view) });
+    await pace();
+    await user.click(screen.getByRole('button', { name: 'Show in AZN' }));
+
+    const tile = await biggest();
+    const title = within(tile).getByText(long);
+    expect(title).toHaveClass('truncate');
+    expect(title.parentElement).toHaveClass('min-w-0');
+    const amount = within(tile).getByText('1,234,567.89 ₼');
+    expect(amount).toHaveClass('num', 'shrink-0');
+    expect(tile).toHaveTextContent('72,345.67 EUR');
+    expect(tile.querySelector('li > div:first-child > p:nth-child(2)')).toHaveClass('truncate');
+
+    const split = await billsSplit();
+    expect(split).toHaveTextContent('Monthly bills 1,234,567.89 ₼');
+    expect(split).toHaveTextContent('Everything else 1,234,567.89 ₼');
+    expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
+  });
+
+  it('says what is missing in each chart for an empty month, with no NaN anywhere', async () => {
     const { container } = renderAnalytics('/expenses?tab=analytics', {
       [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
     });
 
-    expect(await screen.findByText('Nothing spent in December yet.')).toBeInTheDocument();
-    expect(await screen.findByText('No spending in these six months.')).toBeInTheDocument();
+    for (const tile of [donut, dayByDay, billsSplit, biggest]) {
+      expect(within(await tile()).getByText('Nothing spent in December yet.')).toBeInTheDocument();
+    }
+    expect(within(await sixMonths()).getByText('No spending in these six months.')).toBeInTheDocument();
+    expect(within(await income()).getByText('No income or spending in these months.')).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Spending by category' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Income and spending by month' })).not.toBeInTheDocument();
     expect(within(await pace()).getByLabelText('$0.00')).toBeInTheDocument();
     expect(container.innerHTML).not.toMatch(/NaN|Infinity/);
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
@@ -397,7 +704,10 @@ describe('AnalyticsTab', () => {
       [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView('2026-11', 'past')),
     });
 
-    expect(await screen.findByText('Nothing was spent in November.')).toBeInTheDocument();
+    expect(within(await donut()).getByText('Nothing was spent in November.')).toBeInTheDocument();
+    expect(
+      within(await biggest('Biggest in November')).getByText('Nothing was spent in November.'),
+    ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/NaN|Infinity/);
   });
 });

@@ -32,13 +32,23 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
               const outline = current && projected !== null ? heights[months.length]! : null;
               return (
                 <div key={month.month} className="flex min-w-0 flex-col items-center justify-end gap-1">
-                  <span className="num text-xs font-semibold">{compactAmount(month.spentMinor)}</span>
+                  {outline === null && (
+                    <span className="num text-xs font-semibold">{compactAmount(month.spentMinor)}</span>
+                  )}
                   <div className="relative w-8" style={{ height: Math.max(heights[index]!, outline ?? 0) }}>
                     {outline !== null && (
                       <div
                         data-bar="projection"
                         className="absolute inset-0 rounded-t-lg border-2 border-b-0 border-dashed border-teal"
-                      />
+                      >
+                        {/* Just above what has been spent, inside the outline of where the month is heading. */}
+                        <span
+                          className="num absolute left-1/2 -translate-x-1/2 text-xs font-semibold"
+                          style={{ bottom: heights[index]! + 4 }}
+                        >
+                          {compactAmount(month.spentMinor)}
+                        </span>
+                      </div>
                     )}
                     <div
                       data-bar="spent"

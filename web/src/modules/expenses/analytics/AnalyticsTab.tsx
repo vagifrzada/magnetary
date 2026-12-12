@@ -6,7 +6,11 @@ import { useCurrency } from '../../../lib/currency';
 import { formatMonthName, formatMonthYear } from '../../../lib/format';
 import { RATES_MISSING_ERROR } from '../../../lib/sheetErrors';
 import { useAnalytics } from '../hooks';
+import { BiggestList } from './BiggestList';
+import { BillsSplit } from './BillsSplit';
 import { CategoryDonut } from './CategoryDonut';
+import { DayByDay } from './DayByDay';
+import { IncomeChart } from './IncomeChart';
 import { PaceChart } from './PaceChart';
 import { SixMonths } from './SixMonths';
 
@@ -15,7 +19,7 @@ type AnalyticsTabProps = {
   state: PeriodState;
 };
 
-/** Where the month went: its pace against last month's, its categories and the last six months. */
+/** Where the month went: its pace, categories, six months, each day, bills, income and the biggest expenses. */
 export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
   const { currency } = useCurrency();
   const analytics = useAnalytics(month, currency, state !== 'future');
@@ -34,6 +38,10 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
         <PaceChart data={analytics.data} />
         <CategoryDonut data={analytics.data} />
         <SixMonths data={analytics.data} />
+        <DayByDay data={analytics.data} />
+        <BillsSplit data={analytics.data} />
+        <IncomeChart data={analytics.data} />
+        <BiggestList data={analytics.data} />
       </div>
     );
   }
@@ -58,6 +66,15 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
       <LoadingTile title={paceTitle} tone="teal" height="h-72" />
       <LoadingTile title="Where it went" tone="white" height="h-44" heading />
       <LoadingTile title="Last six months" tone="mint" height="h-48" heading />
+      <LoadingTile title="Day by day" tone="butter" height="h-72" heading />
+      <LoadingTile title="Bills against everyday spending" tone="blush" height="h-14" heading />
+      <LoadingTile title="Income against spending" tone="lilac" height="h-36" heading />
+      <LoadingTile
+        title={state === 'current' ? 'Biggest this month' : `Biggest in ${formatMonthName(month)}`}
+        tone="white"
+        height="h-48"
+        heading
+      />
     </div>
   );
 }

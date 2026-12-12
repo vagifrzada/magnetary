@@ -35,12 +35,12 @@ export function analyticsView(overrides: Partial<AnalyticsView> = {}): Analytics
       { month: '2026-11', spentMinor: 547500 },
       { month: '2026-12', spentMinor: 128400 },
     ],
-    calendar: { days: [0, 4500, 0, 16500, 0, 39000, 38000, 30400], costliest: { weekday: 6, averageMinor: 39000 } },
-    bills: { billsMinor: 10750, otherMinor: 117650 },
+    calendar: { days: [0, 4500, 0, 16500, 0, 39000, 38000, 30400], costliest: { weekday: 5, averageMinor: 18700 } },
+    bills: { billsMinor: 34000, otherMinor: 94400 },
     income: [
-      { month: '2026-09', incomeMinor: 500000, spentMinor: 330000 },
-      { month: '2026-10', incomeMinor: 500000, spentMinor: 420000 },
-      { month: '2026-11', incomeMinor: 520000, spentMinor: 547500 },
+      { month: '2026-09', incomeMinor: 600000, spentMinor: 330000 },
+      { month: '2026-10', incomeMinor: 700000, spentMinor: 420000 },
+      { month: '2026-11', incomeMinor: 800000, spentMinor: 547500 },
     ],
     biggest: [
       {
@@ -53,14 +53,36 @@ export function analyticsView(overrides: Partial<AnalyticsView> = {}): Analytics
         nativeMinor: 39000,
         nativeCurrency: 'USD',
       },
+      {
+        transactionId: 'tx-2',
+        title: 'Headphones',
+        categoryName: 'Shopping',
+        date: '2026-12-04',
+        accountName: 'Kapital Bank',
+        amountMinor: 20000,
+        nativeMinor: 34000,
+        nativeCurrency: 'AZN',
+      },
+      {
+        transactionId: 'tx-3',
+        title: 'Claude',
+        categoryName: 'Subscriptions',
+        date: '2026-12-01',
+        accountName: 'Kapital USD',
+        amountMinor: 10000,
+        nativeMinor: 10000,
+        nativeCurrency: 'USD',
+      },
     ],
     ...overrides,
   };
 }
 
-/** A month with nothing in it: every figure 0 and every list empty. */
+/** A month with nothing in it: every figure 0 and every list empty. The current one is on its 8th day. */
 export function emptyAnalyticsView(month = '2026-12', state: 'past' | 'current' = 'current'): AnalyticsView {
-  const asOf = state === 'current' ? '2026-12-08' : `${month}-${lastDayOfMonth(month)}`;
+  const before = monthsBack(month, 2)[0]!;
+  const asOf = `${month}-${state === 'current' ? '08' : lastDayOfMonth(month)}`;
+  const comparedTo = `${before}-${state === 'current' ? '08' : lastDayOfMonth(before)}`;
   const days = Number(asOf.slice(8));
   return analyticsView({
     month,
@@ -69,8 +91,8 @@ export function emptyAnalyticsView(month = '2026-12', state: 'past' | 'current' 
     pace: {
       spentMinor: 0,
       thisMonth: Array(days).fill(0),
-      lastMonth: Array(30).fill(0),
-      comparedTo: '2026-11-08',
+      lastMonth: Array(lastDayOfMonth(before)).fill(0),
+      comparedTo,
       lastMonthToDateMinor: 0,
       projectedMinor: state === 'current' ? 0 : null,
     },

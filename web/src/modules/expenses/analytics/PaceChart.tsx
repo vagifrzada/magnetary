@@ -41,7 +41,7 @@ export function PaceChart({ data }: { data: AnalyticsView }) {
         thisMonth={pace.thisMonth}
         lastMonth={pace.lastMonth}
         daysInMonth={daysInMonth}
-        projectedMinor={pace.projectedMinor}
+        projectedMinor={pace.spentMinor > 0 ? pace.projectedMinor : null}
         tone="dark"
       />
       <ul aria-label="Legend" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/75">
