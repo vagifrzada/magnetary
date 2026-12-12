@@ -1,12 +1,19 @@
 import type { GoalKind, GoalView } from '@board/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
-import { Field, SaveAlert, SubmitButton, TextField, TextInput } from '../../components/formControls';
+import {
+  Field,
+  SaveAlert,
+  SECONDARY_BUTTON_CLASS,
+  SubmitButton,
+  TextField,
+  TextInput,
+} from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { useAddGoal, useUpdateGoal } from './hooks';
+import { useAddGoal, useMoveGoal, useUpdateGoal } from './hooks';
 import { goalNumberError, goalNumberInput, readGoalNumber, TARGET_FIRST_ERROR, ZERO_TARGET_ERROR } from './numberInput';
 
 type GoalSheetProps = {
@@ -46,6 +53,9 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
   const add = useAddGoal(kind, period);
   const update = useUpdateGoal(kind, period);
   const save = goal ? update : add;
+  // Archiving has its own mutation, so its failure is a toast and not the form's message.
+  const archive = useUpdateGoal(kind, period);
+  const moveOn = useMoveGoal(kind, period);
   const errors = useFormErrors(save, FIELDS, KNOWN);
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -92,6 +102,18 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
     } else {
       update.mutate({ id: goal.id, patch: { title: trimmed, ...(numbers ?? { target: null }) } }, callbacks);
     }
+  }
+
+  /** Moves the goal to the next period, or archives it: a toast says how it went, and the sheet closes when it worked. */
+  async function act(run: () => Promise<unknown>, done: string, failed: string) {
+    try {
+      await run();
+    } catch {
+      toast(failed);
+      return;
+    }
+    toast(done);
+    onDone();
   }
 
   /** Clears the field's message, and the old failure, when its value changes. */
@@ -164,6 +186,34 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         pendingLabel={goal === null ? 'Adding goal…' : 'Saving goal…'}
       />
       <SaveAlert message={errors.general} />
+      {goal !== null && !goal.done && !goal.moved && (
+        <button
+          type="button"
+          disabled={moveOn.isPending}
+          onClick={() =>
+            void act(() => moveOn.mutateAsync(goal.id), `Moved to next ${kind}`, 'Couldn’t move the goal. Try again.')
+          }
+          className={SECONDARY_BUTTON_CLASS}
+        >
+          {`Move to next ${kind}`}
+        </button>
+      )}
+      {goal !== null && (
+        <button
+          type="button"
+          disabled={archive.isPending}
+          onClick={() =>
+            void act(
+              () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),
+              'Goal archived',
+              'Couldn’t archive the goal. Try again.',
+            )
+          }
+          className={SECONDARY_BUTTON_CLASS}
+        >
+          Archive goal
+        </button>
+      )}
     </form>
   );
 }

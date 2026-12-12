@@ -1,5 +1,6 @@
-import type { GoalCreate, GoalKind, GoalPatch, GoalView } from '@board/shared';
+import { nextPeriod, type GoalCreate, type GoalKind, type GoalPatch, type GoalView } from '@board/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { changeCache, refresh } from '../../lib/queries';
@@ -84,6 +85,60 @@ export function useUpdateGoal(kind: GoalKind, period: string) {
   return useMutation({
     mutationFn: ({ id, patch }: { id: string; patch: GoalPatch }) =>
       api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: patch }),
+    onSettled: refreshGoals,
+  });
+}
+
+/**
+ * Saves the order of a period's active goals (`ids` is exactly those goals, in the new order). The list shows the new
+ * order at once. A failure is reported here, so it outlives the page. When a save fails and no other one is waiting,
+ * the order from before the first of the overlapping saves comes back; while another is waiting, the cache is left to
+ * it. The list loads again once the last save is over.
+ */
+export function useReorderGoals(kind: GoalKind, period: string) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const refreshGoals = useRefreshGoals(kind, period);
+  const key = goalKeys.period(kind, period);
+  const mutationKey = ['goals', 'reorder', kind, period];
+  // The goals as they were before the first of the saves that overlap.
+  const before = useRef<GoalView[] | undefined>(undefined);
+  return useMutation({
+    mutationKey,
+    mutationFn: (ids: string[]) => api<void>('/api/goals/reorder', { method: 'POST', body: { kind, period, ids } }),
+    onMutate: async (ids) => {
+      const { previous } = await changeCache<GoalView[]>(client, key, (goals) => {
+        const active = new Map(goals.filter((goal) => !goal.archived).map((goal) => [goal.id, goal]));
+        return [...ids.flatMap((id) => active.get(id) ?? []), ...goals.filter((goal) => goal.archived)];
+      });
+      before.current ??= previous;
+    },
+    onError: async () => {
+      toast('Couldn’t save the order. Try again.');
+      // This save still counts as pending here, so 1 means no other save is waiting for its answer.
+      await Promise.resolve();
+      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
+        client.setQueryData(key, before.current);
+      }
+    },
+    onSettled: () => {
+      // Not returned, so this save can finish while the check waits a beat.
+      void Promise.resolve().then(() => {
+        if (client.isMutating({ mutationKey }) > 1) return;
+        before.current = undefined;
+        void refreshGoals();
+      });
+    },
+  });
+}
+
+/** Copies an unfinished goal to the next period. The list and Home reload, whether or not it worked, and so does the next period once it has the copy. */
+export function useMoveGoal(kind: GoalKind, period: string) {
+  const client = useQueryClient();
+  const refreshGoals = useRefreshGoals(kind, period);
+  return useMutation({
+    mutationFn: (id: string) => api<GoalView>(`/api/goals/${id}/move`, { method: 'POST' }),
+    onSuccess: () => refresh(client, goalKeys.period(kind, nextPeriod(kind, period))),
     onSettled: refreshGoals,
   });
 }

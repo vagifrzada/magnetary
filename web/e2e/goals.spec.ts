@@ -137,3 +137,51 @@ test('a long goal fits on a phone', async ({ page }) => {
   await expectPhoneLayout(page);
   await page.getByRole('button', { name: 'Previous week' }).click();
 });
+
+test('reorders, moves, archives and restores goals', async ({ page }, testInfo) => {
+  const shot = screenshots(page, testInfo);
+  await logIn(page);
+  await goTo(page, 'Goals');
+  const row = (title: string) => page.getByRole('listitem').filter({ hasText: title });
+  const toast = (text: string) => page.getByRole('status').filter({ hasText: text });
+  const boxes = page.getByRole('checkbox');
+  const RUN_5 = `${RUN}, 5 km`;
+  await expect(boxes).toContainText([SAVE, BOOKS, RUN_5]);
+
+  // 1. The Move buttons are for the keyboard: focus shows them, and a reload keeps the order.
+  const moveDown = page.getByRole('group', { name: SAVE }).getByRole('button', { name: 'Move down' });
+  await moveDown.focus();
+  await moveDown.press('Enter');
+  await expect(boxes).toContainText([BOOKS, SAVE, RUN_5]);
+  await page.reload();
+  await expect(boxes).toContainText([BOOKS, SAVE, RUN_5]);
+
+  // 2. An unfinished goal moves to next week and says so.
+  await page.getByRole('button', { name: `Edit ${SAVE}` }).click();
+  await page.getByRole('dialog', { name: 'Edit goal' }).getByRole('button', { name: 'Move to next week' }).click();
+  await expect(toast('Moved to next week')).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Edit goal' })).toBeHidden();
+  await expect(row(SAVE).getByText('Moved to next week')).toBeVisible();
+
+  // 3. Next week holds the copy, with the progress it had.
+  await page.getByRole('button', { name: 'Next week' }).click();
+  await expect(row(SAVE).getByText('From last week')).toBeVisible();
+  await expect(row(SAVE).getByText('$1,240.50 of $2,500')).toBeVisible();
+  await page.getByRole('button', { name: 'Previous week' }).click();
+
+  // 4. Archiving the first goal takes it out of the list.
+  await page.getByRole('button', { name: `Edit ${BOOKS}` }).click();
+  await page.getByRole('dialog', { name: 'Edit goal' }).getByRole('button', { name: 'Archive goal' }).click();
+  await expect(toast('Goal archived')).toBeVisible();
+  await expect(boxes).toContainText([SAVE, RUN_5]);
+  await expect(page.getByRole('checkbox', { name: BOOKS })).toBeHidden();
+
+  // 5. Restoring puts it last.
+  await page.getByRole('button', { name: 'Archived (1)' }).click();
+  await page.getByRole('button', { name: `Restore ${BOOKS}` }).click();
+  await expect(toast('Goal restored')).toBeVisible();
+  await expect(boxes).toContainText([SAVE, RUN_5, BOOKS]);
+  await expect(page.getByRole('button', { name: 'Archived (1)' })).toBeHidden();
+
+  await shot('goals-moved');
+});

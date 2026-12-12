@@ -30,7 +30,7 @@ function PencilIcon() {
 }
 
 /**
- * One goal: its box to tick, a pencil to edit it, a tag if it was copied or moved, and for a numeric goal its progress
+ * One goal, for a list item that holds it: its box to tick, a pencil to edit it, a tag if it was copied or moved, and for a numeric goal its progress
  * (a button that updates it) and bar.
  */
 export function GoalRow({ goal }: { goal: GoalView }) {
@@ -42,7 +42,7 @@ export function GoalRow({ goal }: { goal: GoalView }) {
   const percent = goal.target === null ? null : goalPercent(goal.current, goal.target);
 
   return (
-    <li className="flex flex-wrap items-center [overflow-wrap:anywhere]">
+    <div className="flex flex-wrap items-center [overflow-wrap:anywhere]">
       <div className="min-w-0 flex-1">
         <CheckRow
           checked={goal.done}
@@ -89,6 +89,6 @@ export function GoalRow({ goal }: { goal: GoalView }) {
           onClose={() => setSheet(null)}
         />
       )}
-    </li>
+    </div>
   );
 }
