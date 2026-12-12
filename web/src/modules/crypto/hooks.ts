@@ -4,6 +4,7 @@ import type {
   WalletCreate,
   WalletDetailView,
   WalletPatch,
+  WalletsView,
   WalletView,
 } from '@board/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -15,8 +16,8 @@ import { queryKeys } from '../../lib/queries';
 /** How often a wallet that is still syncing is asked about again. */
 const POLL_MS = 2000;
 
-/** The wallets with the currency their money is in, so an old list never wears a new symbol. */
-export type WalletsList = { currency: DisplayCurrency; wallets: WalletView[] };
+/** The wallets and their total with the currency their money is in, so an old list never wears a new symbol. */
+export type WalletsList = WalletsView & { currency: DisplayCurrency };
 export type WalletDetail = WalletDetailView & { currency: DisplayCurrency };
 
 /** An archived wallet is never synced, so it never counts as waiting, whatever its chains say. */
@@ -44,7 +45,7 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
     queryKey: [...queryKeys.wallets, currency],
     queryFn: async (): Promise<WalletsList> => ({
       currency,
-      wallets: await api<WalletView[]>(`/api/crypto/wallets?currency=${currency}`),
+      ...(await api<WalletsView>(`/api/crypto/wallets?currency=${currency}`)),
     }),
     enabled,
     // The values roll over to the other currency instead of blanking.

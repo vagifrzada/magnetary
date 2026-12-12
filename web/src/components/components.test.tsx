@@ -881,3 +881,40 @@ describe('TileFrame title style', () => {
     expect(heading).not.toHaveClass('text-xs');
   });
 });
+
+describe('TileFrame title', () => {
+  it('is no link when it is hidden, even with a page to open', () => {
+    render(
+      <MemoryRouter>
+        <TileFrame title="Your bills" to="/expenses/bills" hideTitle>
+          Body
+        </TileFrame>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Your bills' })).toHaveClass('sr-only');
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('keeps clear of the note on its right', () => {
+    render(
+      <MemoryRouter>
+        <TileFrame title="A long title for the bills of this month" to="/expenses" aside="12 of 12 paid">
+          Body
+        </TileFrame>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'A long title for the bills of this month' })).toHaveClass('pr-24');
+  });
+
+  it('leaves the full width to a title with no note', () => {
+    render(
+      <MemoryRouter>
+        <TileFrame title="Spent this month">Body</TileFrame>
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Spent this month' })).not.toHaveClass('pr-24');
+  });
+});

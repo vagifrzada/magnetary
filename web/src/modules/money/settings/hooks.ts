@@ -3,11 +3,11 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../lib/api';
 import { queryKeys } from '../../../lib/queries';
 
-/** Names and limits show on Home (the limit bars), so it reloads too. */
+/** Names and limits show on Home (the limit bars) and in the analytics, so those reload too. */
 function useRefreshCategories() {
   const client = useQueryClient();
   return () => {
-    for (const queryKey of [queryKeys.categories, ['home']]) {
+    for (const queryKey of [queryKeys.categories, ['home'], queryKeys.analytics]) {
       void client.invalidateQueries({ queryKey });
     }
   };

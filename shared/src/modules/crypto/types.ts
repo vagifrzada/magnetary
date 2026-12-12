@@ -47,3 +47,9 @@ export type TokenView = {
 };
 
 export type WalletDetailView = { wallet: WalletView; tokens: TokenView[] };
+
+/**
+ * Every wallet, and the active ones' total: their summed USD converted once, as on Home, so the two agree to the cent
+ * where adding each wallet's converted value could be off by one.
+ */
+export type WalletsView = { wallets: WalletView[]; totalMinor: number };

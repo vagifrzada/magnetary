@@ -32,10 +32,10 @@ export function CryptoSection() {
         <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
           Crypto
         </h2>
-        {currency !== undefined && active.length > 0 && (
+        {list.data !== undefined && active.length > 0 && (
           <RollingNumber
-            minor={active.reduce((sum, wallet) => sum + wallet.valueMinor, 0)}
-            currency={currency}
+            minor={list.data.totalMinor}
+            currency={list.data.currency}
             className="min-w-0 truncate text-base font-bold text-ink"
           />
         )}

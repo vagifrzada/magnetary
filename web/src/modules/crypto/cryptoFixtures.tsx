@@ -14,7 +14,7 @@ import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, type Route } from '../../test-utils';
+import { jsonResponse, walletsList, type Route } from '../../test-utils';
 import { AccountsPage } from '../money/accounts/AccountsPage';
 import { WalletPage } from './WalletPage';
 
@@ -145,11 +145,7 @@ function withMode(token: TokenView, mode: TokenModePut['mode']): TokenView {
 export function walletsServer(initial: WalletView[] = [SOL_WALLET, ETH_WALLET], tokens: TokenView[] = TOKENS) {
   let wallets = initial;
   let held = tokens;
-  const list = (currency: DisplayCurrency) => () =>
-    jsonResponse(
-      200,
-      wallets.map((wallet) => inCurrency(wallet, currency)),
-    );
+  const list = (currency: DisplayCurrency) => () => walletsList(wallets.map((wallet) => inCurrency(wallet, currency)));
   const detail =
     (id: string, currency: DisplayCurrency): Route =>
     () => {

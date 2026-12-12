@@ -11,6 +11,8 @@ import {
   type DisplayCurrency,
   type HomeView,
   type TileId,
+  type WalletsView,
+  type WalletView,
 } from '@board/shared';
 import { vi } from 'vitest';
 import { bakuDate } from './lib/today';
@@ -27,6 +29,16 @@ export function jsonResponse(status: number, body?: unknown): Response {
 }
 
 export type Route = Response | Error | (() => Response | Promise<Response>);
+
+/**
+ * `/api/crypto/wallets` as the server answers it. The total is the active wallets' values added up unless a test
+ * gives the server's own, which converts their summed USD once.
+ */
+export function walletsList(wallets: WalletView[], totalMinor?: number): Response {
+  const total = totalMinor ?? wallets.reduce((sum, wallet) => sum + (wallet.archived ? 0 : wallet.valueMinor), 0);
+  const body: WalletsView = { wallets, totalMinor: total };
+  return jsonResponse(200, body);
+}
 
 /**
  * Replaces the global fetch with a mock that answers by `METHOD /path`.

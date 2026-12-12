@@ -204,10 +204,9 @@ test('two wallets sync from the providers and move the net worth', async ({ page
   await test.step('Refresh syncs again and counts nothing twice', async () => {
     const solanaChain = () =>
       page.evaluate(async () => {
-        const wallets = (await (await fetch('/api/crypto/wallets')).json()) as {
-          label: string;
-          chains: { status: string; lastSyncedAt: string }[];
-        }[];
+        const { wallets } = (await (await fetch('/api/crypto/wallets')).json()) as {
+          wallets: { label: string; chains: { status: string; lastSyncedAt: string }[] }[];
+        };
         const [chain] = wallets.find((wallet) => wallet.label === 'Main Solana')!.chains;
         return chain!;
       });
@@ -354,7 +353,9 @@ test('long labels and token names are cut off, not pushed off the screen', async
 
   await logIn(page);
   // The wallets come from the page's own answers here, because the providers never send a name this long.
-  await page.route('**/api/crypto/wallets?*', (route) => route.fulfill({ json: [wallet] }));
+  await page.route('**/api/crypto/wallets?*', (route) =>
+    route.fulfill({ json: { wallets: [wallet], totalMinor: wallet.valueMinor } }),
+  );
   await page.route(`**/api/crypto/wallets/${wallet.id}?*`, (route) => route.fulfill({ json: { wallet, tokens } }));
 
   await goTo(page, 'Accounts');

@@ -159,14 +159,14 @@ describe('Categories and limits list', () => {
     expect(within(await findRow('Salary')).queryByText(/limit/i)).not.toBeInTheDocument();
   });
 
-  it('puts the list in one white tile and draws a limit bar only under a category with a limit', async () => {
+  it('puts the list in one white tile and draws no limit bar, since it knows no spending', async () => {
     mockApi(server().routes);
     renderSettings();
 
     const tile = (await screen.findByRole('heading', { name: 'Categories & limits' })).closest('section')!;
     expect(tile).toHaveClass('bg-white', 'rounded-[26px]');
-    expect(within(await findRow('Groceries')).getByRole('progressbar', { hidden: true })).toBeInTheDocument();
-    expect(within(await findRow('Eating out')).queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
+    expect(within(await findRow('Groceries')).getByText('Limit 500.00 ₼')).toBeInTheDocument();
+    expect(within(tile).queryByRole('progressbar', { hidden: true })).not.toBeInTheDocument();
   });
 
   it('keeps archived categories in a collapsed group that opens with Unarchive', async () => {
@@ -253,7 +253,7 @@ describe('Categories and limits list', () => {
     );
   });
 
-  it('refreshes Home and the categories after a change', async () => {
+  it('refreshes Home, the categories and the analytics after a change', async () => {
     const user = userEvent.setup();
     mockApi({
       ...server().routes,
@@ -270,6 +270,8 @@ describe('Categories and limits list', () => {
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['categories']);
+    // The analytics name the categories and draw the limits.
+    expect(keys).toContainEqual(['analytics']);
   });
 });
 

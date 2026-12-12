@@ -351,6 +351,31 @@ describe('the checklist tiles', () => {
       expect(requestsTo(fetchMock, HOME)).toHaveLength(2);
     });
 
+    it('reloads Home once when two saves end together', async () => {
+      const user = userEvent.setup();
+      const saves = [deferred(), deferred()];
+      const server = homeServer(threeItems());
+      const fetchMock = mockApi({
+        [HOME]: server.route,
+        [patchOf('gym')]: () => saves[0]!.promise,
+        [patchOf('call')]: () => saves[1]!.promise,
+      });
+      renderHome();
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
+      await user.click(within(await today()).getByRole('checkbox', { name: 'Call' }));
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
+
+      // Answers with no body settle both ticks in the same microtask drain.
+      server.tick('gym', true);
+      server.tick('call', true);
+      saves[0]!.resolve(jsonResponse(204));
+      saves[1]!.resolve(jsonResponse(204));
+
+      await waitFor(() => expect(requestsTo(fetchMock, HOME)).toHaveLength(2));
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      expect(requestsTo(fetchMock, HOME)).toHaveLength(2);
+    });
+
     it('says so while another tick is still saving', async () => {
       const user = userEvent.setup();
       const saves = [deferred(), deferred()];

@@ -175,3 +175,10 @@ export async function walletDetail(
 export async function cryptoUsdMinor(db: Db): Promise<number> {
   return (await load(db)).reduce((sum, { wallet, tokens }) => sum + (wallet.archived ? 0 : valueUsdOf(tokens)), 0);
 }
+
+/** The non-archived wallets' value in the display currency: their summed USD converted once, as net worth does. */
+export async function cryptoTotalMinor(db: Db, rates: RateBook, display: DisplayCurrency, today: string) {
+  const usdMinor = await cryptoUsdMinor(db);
+  // Nothing to convert needs no rate, so a new wallet shows in AZN before the first rates arrive.
+  return usdMinor === 0 ? 0 : rates.convert(usdMinor, 'USD', display, today);
+}

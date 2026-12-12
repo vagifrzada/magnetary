@@ -8,7 +8,7 @@ import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
 import { bakuDate } from '../../../lib/today';
-import { jsonResponse, type Route } from '../../../test-utils';
+import { jsonResponse, walletsList, type Route } from '../../../test-utils';
 
 // Shared fixtures for the quick add and transactions tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
 
@@ -136,8 +136,8 @@ export const URLS = {
 /** The wallets the transactions page names its rows with, in both currencies. */
 export function walletRoutes(wallets: WalletView[]): Record<string, Route> {
   return {
-    'GET /api/crypto/wallets?currency=USD': jsonResponse(200, wallets),
-    'GET /api/crypto/wallets?currency=AZN': jsonResponse(200, wallets),
+    'GET /api/crypto/wallets?currency=USD': walletsList(wallets),
+    'GET /api/crypto/wallets?currency=AZN': walletsList(wallets),
   };
 }
 
@@ -146,7 +146,7 @@ export function quickAddRoutes(overrides: Record<string, Route> = {}): Record<st
   return {
     [URLS.accounts]: jsonResponse(200, ACCOUNTS),
     [URLS.categories]: jsonResponse(200, CATEGORIES),
-    'GET /api/crypto/wallets?currency=USD': jsonResponse(200, []),
+    'GET /api/crypto/wallets?currency=USD': walletsList([]),
     ...overrides,
   };
 }

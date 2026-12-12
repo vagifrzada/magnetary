@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import { changeCache, refresh } from '../../lib/queries';
+import { afterLastMutation, changeCache, refresh } from '../../lib/queries';
 
 export const goalKeys = {
   all: ['goals'] as const,
@@ -47,16 +47,11 @@ export function useTickGoal(kind: GoalKind, period: string) {
       client.setQueryData<GoalView[]>(key, (goals) => goals && withDone(goals, id, !done));
       toast('Couldn’t update the goal. Try again.');
     },
-    onSettled: () => {
-      // Not returned, so this tick can finish while the check waits a beat: ticks that settle in the same microtask
-      // drain are then all done but the last one. This tick still counts as pending when the check runs, so 1 means
-      // no other tick is waiting for its answer.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) > 1) return;
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
         refresh(client, key);
         refresh(client, ['home']);
-      });
-    },
+      }),
   });
 }
 
@@ -132,14 +127,11 @@ export function useReorderGoals(kind: GoalKind, period: string) {
         client.setQueryData<GoalView[]>(key, (goals) => goals && inOrder(goals, order));
       }
     },
-    onSettled: () => {
-      // Not returned, so this save can finish while the check waits a beat.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) > 1) return;
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
         before.current = undefined;
         void refreshGoals();
-      });
-    },
+      }),
   });
 }
 

@@ -7,8 +7,9 @@ import { moneyModule } from './money';
 import type { ServerModule } from './types';
 
 /**
- * Every module of the app, in the order Home shows its tiles. Money comes before expenses: the bill seed needs its
- * categories. Home comes last: it reads every other module's tiles.
+ * Every module of the app, in seed, boot and job order; Home's tiles are laid out by each tile's `order` on the web, not
+ * by this order. Money comes before expenses: the bill seed needs its categories. Home comes last: it reads every
+ * other module's tiles.
  */
 export const serverModules: readonly ServerModule[] = [
   moneyModule,

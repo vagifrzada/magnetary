@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT, walletsList } from '../../../test-utils';
 import {
   accountsServer,
   CASH_AZN,
@@ -76,7 +76,7 @@ describe('AccountsPage states', () => {
     let failing = true;
     mockApi({
       [URLS.listUsd]: () => (failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [KAPITAL_USD])),
-      [URLS.walletsUsd]: jsonResponse(200, []),
+      [URLS.walletsUsd]: walletsList([]),
     });
     renderAccounts();
 
@@ -89,7 +89,7 @@ describe('AccountsPage states', () => {
   });
 
   it('says the same when the network fails', async () => {
-    mockApi({ [URLS.listUsd]: new Error('offline'), [URLS.walletsUsd]: jsonResponse(200, []) });
+    mockApi({ [URLS.listUsd]: new Error('offline'), [URLS.walletsUsd]: walletsList([]) });
     renderAccounts();
 
     expect(await screen.findByText('Couldn’t load your accounts.')).toBeInTheDocument();
@@ -100,7 +100,7 @@ describe('AccountsPage states', () => {
     const fetchMock = mockApi({
       [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
       'GET /api/money/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
-      [URLS.walletsUsd]: jsonResponse(200, []),
+      [URLS.walletsUsd]: walletsList([]),
     });
     renderAccounts();
 
@@ -114,7 +114,7 @@ describe('AccountsPage states', () => {
   });
 
   it('tells a new owner what to do, for accounts and for wallets, when there are none', async () => {
-    mockApi({ [URLS.listUsd]: jsonResponse(200, []), [URLS.walletsUsd]: jsonResponse(200, []) });
+    mockApi({ [URLS.listUsd]: jsonResponse(200, []), [URLS.walletsUsd]: walletsList([]) });
     renderAccounts();
 
     expect(await screen.findByText('No accounts yet. Add your first bank account or cash.')).toBeInTheDocument();
@@ -1003,7 +1003,6 @@ describe('Move money', () => {
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['accounts']);
     expect(keys).toContainEqual(['analytics']);
-    expect(keys).toContainEqual(['networth']);
   });
 
   it('asks for the missing amounts next to their fields before sending anything', async () => {

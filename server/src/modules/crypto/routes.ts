@@ -8,6 +8,7 @@ import {
   containsSecret,
   type Chain,
   type DisplayCurrency,
+  type WalletsView,
 } from '@board/shared';
 import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
@@ -18,7 +19,7 @@ import { accounts } from '../money/schema';
 import type { ModuleDeps } from '../types';
 import type { SyncQueueLike } from './runtime';
 import { tokenModes, walletChains, wallets } from './schema';
-import { walletDetail, walletViews } from './service';
+import { cryptoTotalMinor, walletDetail, walletViews } from './service';
 
 const IdParam = z.uuid();
 const CurrencyQuery = z.object({ currency: z.enum(DISPLAY_CURRENCIES).default('USD') });
@@ -54,7 +55,13 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
 
   router.get('/wallets', async (req, res) => {
     const { currency } = CurrencyQuery.parse(req.query);
-    res.json(await walletViews(db, await loadRateBook(db), currency, clock.today(), { includeArchived: true }));
+    const rates = await loadRateBook(db);
+    const today = clock.today();
+    const view: WalletsView = {
+      wallets: await walletViews(db, rates, currency, today, { includeArchived: true }),
+      totalMinor: await cryptoTotalMinor(db, rates, currency, today),
+    };
+    res.json(view);
   });
 
   router.post('/wallets', async (req, res) => {

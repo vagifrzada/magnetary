@@ -18,7 +18,6 @@ import {
   TextField,
   TILE_PILL_CLASS,
 } from '../../../components/formControls';
-import { LimitBar } from '../../../components/LimitBar';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
@@ -171,12 +170,6 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
                   </span>
                 )}
               </span>
-              {category.kind === 'expense' && category.limitMinor !== null && (
-                // The settings page knows no spending, so the bar shows the limit's track only; Home has the live one.
-                <span aria-hidden="true" className="mt-1.5 block">
-                  <LimitBar spentMinor={0} limitMinor={category.limitMinor} label={category.name} />
-                </span>
-              )}
             </button>
           </li>
         ))}

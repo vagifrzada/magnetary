@@ -11,7 +11,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useRef } from 'react';
 import { useToast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
-import { changeCache } from '../../../lib/queries';
+import { afterLastMutation, changeCache } from '../../../lib/queries';
 
 export const checklistKeys = {
   templates: (all: boolean) => ['templates', all ? 'all' : 'active'] as const,
@@ -113,13 +113,10 @@ export function useReorderTemplate(id: string) {
         client.setQueryData(checklistKeys.template(id), before.current);
       }
     },
-    onSettled: () => {
-      // Not returned, so this save can finish while the check waits a beat.
-      void Promise.resolve().then(() => {
-        if (client.isMutating({ mutationKey }) > 1) return;
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
         before.current = undefined;
         refreshTemplates(client, id);
-      });
-    },
+      }),
   });
 }

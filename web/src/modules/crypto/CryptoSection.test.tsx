@@ -2,7 +2,7 @@ import type { WalletView } from '@board/shared';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo, walletsList } from '../../test-utils';
 import {
   ETH_WALLET,
   noAccountsRoutes,
@@ -30,7 +30,7 @@ const findRow = (label: string) => screen.findByRole('listitem', { name: label }
 
 describe('CryptoSection', () => {
   it('says what to do when there are no wallets', async () => {
-    mockApi({ ...noAccountsRoutes(), [URLS.list()]: jsonResponse(200, []) });
+    mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([]) });
     renderCrypto();
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Crypto' })).toBeInTheDocument();
@@ -48,7 +48,7 @@ describe('CryptoSection', () => {
     expect(section).toHaveAttribute('aria-busy', 'true');
     expect(screen.queryByText(/No wallets yet/)).not.toBeInTheDocument();
 
-    pending.resolve(jsonResponse(200, [SOL_WALLET]));
+    pending.resolve(walletsList([SOL_WALLET]));
     await findRow('Main Solana');
     expect(section).not.toHaveAttribute('aria-busy');
   });
@@ -76,6 +76,16 @@ describe('CryptoSection', () => {
 
     const section = (await screen.findByRole('heading', { name: 'Crypto' })).closest('section')!;
     expect(await within(section).findByLabelText('$1,650.00')).toBeInTheDocument();
+  });
+
+  it('shows the server’s total, converted once, rather than adding up each wallet’s rounded value', async () => {
+    const half = (id: string, label: string): WalletView => ({ ...SOL_WALLET, id, label, valueMinor: 9 });
+    mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([half('a', 'A'), half('b', 'B')], 17) });
+    renderCrypto();
+
+    const section = (await screen.findByRole('heading', { name: 'Crypto' })).closest('section')!;
+    expect(await within(section).findByLabelText('$0.17')).toBeInTheDocument();
+    expect(within(section).queryByLabelText('$0.18')).not.toBeInTheDocument();
   });
 
   it('shows the money in AZN after a switch to AZN', async () => {
@@ -127,7 +137,7 @@ describe('CryptoSection', () => {
       label: 'Failing',
       chains: [{ ...SOLANA_OK, status: 'error', error: 'Helius is not set up.' }],
     };
-    mockApi({ ...noAccountsRoutes(), [URLS.list()]: jsonResponse(200, [waiting, loading, failing]) });
+    mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([waiting, loading, failing]) });
     renderCrypto();
 
     expect(within(await findRow('Waiting')).getByText('Waiting to sync')).toBeInTheDocument();
@@ -137,7 +147,7 @@ describe('CryptoSection', () => {
 
   it('keeps archived wallets in a closed group', async () => {
     const user = userEvent.setup();
-    mockApi({ ...noAccountsRoutes(), [URLS.list()]: jsonResponse(200, [SOL_WALLET, OLD_WALLET]) });
+    mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([SOL_WALLET, OLD_WALLET]) });
     renderCrypto();
     await findRow('Main Solana');
 
@@ -161,7 +171,7 @@ describe('CryptoSection', () => {
     let failing = true;
     mockApi({
       ...noAccountsRoutes(),
-      [URLS.list()]: () => (failing ? jsonResponse(500, { error: 'boom' }) : jsonResponse(200, [SOL_WALLET])),
+      [URLS.list()]: () => (failing ? jsonResponse(500, { error: 'boom' }) : walletsList([SOL_WALLET])),
     });
     renderCrypto();
 
@@ -213,7 +223,7 @@ describe('CryptoSection polling', () => {
     const answers = [syncing, further, SOL_WALLET];
     const fetchMock = mockApi({
       ...noAccountsRoutes(),
-      [URLS.list()]: () => jsonResponse(200, [answers.length > 1 ? answers.shift() : answers[0]]),
+      [URLS.list()]: () => walletsList([answers.length > 1 ? answers.shift()! : answers[0]!]),
     });
     const { client } = renderCrypto();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
@@ -256,7 +266,7 @@ describe('CryptoSection polling', () => {
   it('stops asking for the wallets once the only waiting wallet is archived', async () => {
     useFakeClock();
     const waiting: WalletView = { ...OLD_WALLET, chains: [{ ...SOLANA_OK, status: 'queued', lastSyncedAt: null }] };
-    const fetchMock = mockApi({ ...noAccountsRoutes(), [URLS.list()]: jsonResponse(200, [waiting]) });
+    const fetchMock = mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([waiting]) });
     renderCrypto();
 
     expect(await screen.findByRole('button', { name: 'Archived (1)' })).toBeInTheDocument();

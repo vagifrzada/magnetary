@@ -256,10 +256,34 @@ describe('GET /api/crypto/wallets', () => {
 
     const usd = await ctx.agent.get('/api/crypto/wallets');
     expect(usd.status).toBe(200);
-    expect(usd.body.map((w: { label: string }) => w.label)).toEqual(['Alpha', 'Zed', 'Old']);
-    expect(usd.body.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 10000, 0]);
+    expect(usd.body.wallets.map((w: { label: string }) => w.label)).toEqual(['Alpha', 'Zed', 'Old']);
+    expect(usd.body.wallets.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 10000, 0]);
     const azn = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
-    expect(azn.body.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 17000, 0]);
+    expect(azn.body.wallets.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([0, 17000, 0]);
+  });
+
+  it('gives the active wallets’ total as their summed USD converted once, as Home does', async () => {
+    const ctx = await setup();
+    const { db } = ctx.deps;
+    // Each 0.05 USD is 0.085 AZN, which rounds to 0.09; together they are 0.10 USD, which is 0.17 AZN.
+    await seedWallet(db, { label: 'A', tokens: [{ token: 'native', symbol: 'SOL', valueUsdMinor: 5 }] });
+    await seedWallet(db, {
+      label: 'B',
+      family: 'evm',
+      address: ETH_ADDRESS,
+      tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 5 }],
+    });
+    await seedWallet(db, {
+      label: 'Old',
+      address: 'So11111111111111111111111111111111111111112',
+      archived: true,
+      tokens: [{ token: 'native', symbol: 'SOL', valueUsdMinor: 500 }],
+    });
+
+    const azn = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
+    expect(azn.body.wallets.map((w: { valueMinor: number }) => w.valueMinor)).toEqual([9, 9, 850]);
+    expect(azn.body.totalMinor).toBe(17);
+    expect((await ctx.agent.get('/api/crypto/wallets')).body.totalMinor).toBe(10);
   });
 
   it('needs a rate for AZN only once a wallet holds something', async () => {
@@ -268,7 +292,7 @@ describe('GET /api/crypto/wallets', () => {
     const id = await seedWallet(ctx.deps.db);
     const empty = await ctx.agent.get('/api/crypto/wallets?currency=AZN');
     expect(empty.status).toBe(200);
-    expect(empty.body[0].valueMinor).toBe(0);
+    expect(empty.body).toMatchObject({ wallets: [{ valueMinor: 0 }], totalMinor: 0 });
 
     await seedWallet(ctx.deps.db, {
       label: 'Funded',

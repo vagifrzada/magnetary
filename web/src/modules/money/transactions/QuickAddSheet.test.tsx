@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LAST_ACCOUNT_KEY } from '../../../lib/storage';
-import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT, walletsList } from '../../../test-utils';
 import { OLD_WALLET, SOL_WALLET } from '../../crypto/cryptoFixtures';
 import {
   ACCOUNTS,
@@ -189,7 +189,7 @@ describe('QuickAddSheet', () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(
         quickAddRoutes({
-          [WALLETS]: jsonResponse(200, [SOL_WALLET, OLD_WALLET]),
+          [WALLETS]: walletsList([SOL_WALLET, OLD_WALLET]),
           [URLS.create]: CREATED,
         }),
       );
@@ -218,7 +218,7 @@ describe('QuickAddSheet', () => {
     });
 
     it('does not ask for the wallets or list them on Expense', async () => {
-      const fetchMock = mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(200, [SOL_WALLET]) }));
+      const fetchMock = mockApi(quickAddRoutes({ [WALLETS]: walletsList([SOL_WALLET]) }));
       renderQuickAdd();
       await findAmount();
 
@@ -228,7 +228,7 @@ describe('QuickAddSheet', () => {
 
     it('falls back to the first account when a chosen wallet is left behind for Expense', async () => {
       const user = userEvent.setup();
-      mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(200, [SOL_WALLET]) }));
+      mockApi(quickAddRoutes({ [WALLETS]: walletsList([SOL_WALLET]) }));
       renderQuickAdd();
       await findAmount();
       await user.click(screen.getByRole('button', { name: 'Income' }));
@@ -673,7 +673,7 @@ describe('QuickAddSheet', () => {
       });
     });
 
-    it('refreshes the board, accounts, transactions, spending and net worth after a save', async () => {
+    it('refreshes the board, accounts, transactions and analytics after a save', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       const { client } = renderQuickAdd();
@@ -684,9 +684,7 @@ describe('QuickAddSheet', () => {
 
       await screen.findByText('Expense added');
       const keys = invalidate.mock.calls.map(([filters]) => filters?.queryKey);
-      expect(keys).toEqual(
-        expect.arrayContaining([['home'], ['accounts'], ['transactions'], ['analytics'], ['networth']]),
-      );
+      expect(keys).toEqual(expect.arrayContaining([['home'], ['accounts'], ['transactions'], ['analytics']]));
     });
 
     describe('when the save fails', () => {

@@ -17,7 +17,10 @@ const TONE: Record<TileTone, { surface: string; label: string }> = {
 
 type TileFrameProps = {
   title: string;
-  /** Where the tile opens. The whole tile is the tap target; anything interactive inside it needs `relative z-10`. */
+  /**
+   * Where the tile opens. The whole tile is the tap target; anything interactive inside it needs `relative z-10`.
+   * Ignored with `hideTitle`, which would leave a link that cannot be seen.
+   */
   to?: string;
   tone?: TileTone;
   /** Names the tile for a screen reader only, for a tile whose content speaks for itself. */
@@ -48,6 +51,8 @@ export function TileFrame({
   const titleId = useId();
   const { surface, label } = TONE[tone];
   const titleClass = titleStyle === 'heading' ? 'text-base font-extrabold' : `text-xs font-semibold ${label}`;
+  // A long title wraps before it reaches the note on its right.
+  const titleRoom = aside === undefined ? '' : ' pr-24';
 
   return (
     <section
@@ -55,8 +60,8 @@ export function TileFrame({
       aria-busy={busy || undefined}
       className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${className ?? ''}`}
     >
-      <h2 id={titleId} className={hideTitle ? 'sr-only' : titleClass}>
-        {to === undefined ? (
+      <h2 id={titleId} className={hideTitle ? 'sr-only' : titleClass + titleRoom}>
+        {to === undefined || hideTitle ? (
           title
         ) : (
           // The link's own box is 44 px tall, as a thumb needs; its stretched ::after makes the whole tile tappable.
