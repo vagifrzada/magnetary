@@ -14,7 +14,7 @@ import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots, walletTransfers } from '../src/db/schema';
 import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
-import { addTemplate } from './checklist-helpers';
+import { addTemplate, forgetStoredDays, MORNING } from './checklist-helpers';
 import { seedWallet } from './wallet-fixtures';
 
 async function setup(today = TEST_TODAY) {
@@ -242,18 +242,38 @@ describe('the checklist tiles', () => {
     });
   });
 
-  it('fill today from a switched-on template without the Checklist page being opened', async () => {
+  it('shows a switched-on template’s items on the Today tile and counts them in the greeting without Checklist being opened', async () => {
     const ctx = await setup();
-    await addTemplate(ctx.agent);
+    await addTemplate(ctx.agent, MORNING);
+    await forgetStoredDays(ctx.deps.db);
 
     const { tiles } = await home(ctx);
 
-    expect((tiles['checklist-greeting'] as { ok: true; data: GreetingTile }).data).toMatchObject({ open: 2, total: 2 });
-    expect((tiles['checklist-today'] as { ok: true; data: TodayTile }).data.items.map((i) => i.text)).toEqual([
-      'Stretch',
-      'Water the plants',
+    expect((tiles['checklist-greeting'] as { ok: true; data: GreetingTile }).data).toEqual({
+      date: TEST_TODAY,
+      open: 2,
+      total: 2,
+    });
+    const today = (tiles['checklist-today'] as { ok: true; data: TodayTile }).data;
+    expect(today.items.map((i) => i.text)).toEqual(['Stretch', 'Water the plants']);
+    expect(today.items.map((i) => [i.templateItemId === null, i.preview])).toEqual([
+      [false, false],
+      [false, false],
     ]);
     expect((tiles['checklist-note'] as { ok: true; data: NoteTile }).data.excerpt).toBe('');
+  });
+
+  it('gives today’s note on its tile as plain text', async () => {
+    const ctx = await setup();
+    const note = '**Buy** milk\n- Call [Elvin](https://x.az)';
+    expect((await ctx.agent.put(`/api/checklist/days/${TEST_TODAY}/note`).send({ body: note })).status).toBe(204);
+
+    const { tiles } = await home(ctx);
+
+    expect(tiles['checklist-note']).toEqual({
+      ok: true,
+      data: { date: TEST_TODAY, excerpt: 'Buy milk\nCall Elvin', more: false },
+    });
   });
 });
 

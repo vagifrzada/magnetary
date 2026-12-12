@@ -253,9 +253,10 @@ describe('a day’s list from the templates', () => {
         agent.get(`/api/checklist/days/${TEST_TODAY}`),
         agent.get(`/api/checklist/days/${TEST_TODAY}`),
         agent.get(`/api/checklist/days/${TEST_TODAY}`),
+        agent.get('/api/home?currency=USD'),
         runJob(),
       ]);
-      expect(answers.slice(0, 3).map((res) => (res as { status: number }).status)).toEqual([200, 200, 200]);
+      expect(answers.slice(0, 4).map((res) => (res as { status: number }).status)).toEqual([200, 200, 200, 200]);
       const rows = await storedRows(deps.db, TEST_TODAY);
       expect(rows.map((row) => [row.text, row.position])).toEqual([
         ['Stretch', 0],
