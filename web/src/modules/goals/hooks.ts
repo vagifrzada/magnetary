@@ -56,10 +56,16 @@ export function useTickGoal(kind: GoalKind, period: string) {
   });
 }
 
-/** Adding or editing a goal reloads its period and Home, whether or not it worked, so both show what the server holds. */
+/**
+ * Adding or editing a goal reloads its period and Home, whether or not it worked, so both show what the server holds.
+ * While a tick is waiting for its answer the reload would show the row un-ticked, so it is left to that tick's last
+ * settle, which reloads the same period and Home.
+ */
 function useRefreshGoals(kind: GoalKind, period: string) {
   const client = useQueryClient();
-  return () => {
+  return async () => {
+    await Promise.resolve();
+    if (client.isMutating({ mutationKey: TICK_KEY }) > 0) return;
     refresh(client, goalKeys.period(kind, period));
     refresh(client, ['home']);
   };

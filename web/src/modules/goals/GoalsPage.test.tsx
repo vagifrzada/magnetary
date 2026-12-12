@@ -419,6 +419,31 @@ describe('GoalsPage', () => {
         expect(reloads('home')).toHaveLength(1);
       });
 
+      it('does not reload the list when an edit settles while a tick is still waiting', async () => {
+        const user = userEvent.setup();
+        const row = goal({ title: 'Read' });
+        const tick = deferred();
+        let patches = 0;
+        const fetchMock = renderGoals('/goals', {
+          ...goalsRoutes('week', '2026-W50', [row]),
+          [patch(row)]: () => (++patches === 1 ? tick.promise : Promise.resolve(jsonResponse(200, row))),
+        });
+        await user.click(await screen.findByRole('checkbox', { name: 'Read' }));
+        await user.click(screen.getByRole('button', { name: 'Edit Read' }));
+        const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+        await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
+        await screen.findByText('Goal saved');
+        await new Promise((done) => setTimeout(done, 20));
+
+        expect(requestsTo(fetchMock, patch(row))).toHaveLength(2);
+        expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
+        expect(box('Read')).toHaveAttribute('aria-checked', 'true');
+
+        tick.resolve(jsonResponse(200, { ...row, done: true }));
+
+        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+      });
+
       it('reloads once when two ticks settle together', async () => {
         const user = userEvent.setup();
         const client = createQueryClient();

@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextField, TextInput } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
+import { ApiError } from '../../lib/api';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useAddGoal, useUpdateGoal } from './hooks';
@@ -28,7 +29,8 @@ export function GoalSheet({ open, kind, period, goal, onClose }: GoalSheetProps)
 
 const FIELDS = ['title', 'target', 'unit', 'current'];
 const KNOWN = {
-  goal_has_no_target: { message: TARGET_FIRST_ERROR, field: 'current' },
+  goal_has_no_target: { message: TARGET_FIRST_ERROR },
+  id_conflict: { message: 'An earlier try may have been saved. Check the list, then add the goal again.' },
   goal_archived: { message: 'This goal is archived. Restore it first.' },
 };
 
@@ -40,7 +42,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
   const [unit, setUnit] = useState(goal?.target ? goal.unit : '');
   const [current, setCurrent] = useState(goal?.target ? goalNumberInput(goal.current) : '');
   // The id belongs to this opening of the sheet, not to one request, so a retry cannot add the goal twice.
-  const [id] = useState(newId);
+  const [id, setId] = useState(newId);
   const add = useAddGoal(kind, period);
   const update = useUpdateGoal(kind, period);
   const save = goal ? update : add;
@@ -79,6 +81,10 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       onSuccess: () => {
         toast(goal ? 'Goal saved' : 'Goal added');
         onDone();
+      },
+      onError: (error: Error) => {
+        // The server knows this id with other contents: the next add is a new goal.
+        if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
       },
     };
     if (goal === null) {

@@ -6,7 +6,7 @@ import { MotionConfig } from 'motion/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, mockApi, requestsTo, type Route } from '../../test-utils';
+import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../test-utils';
 import { goal } from './goalFixtures';
 import { GoalSheet } from './GoalSheet';
 
@@ -160,6 +160,43 @@ describe('GoalSheet', () => {
     expect(second!.id).toBe(first!.id);
   });
 
+  it('sends a new id after id_conflict and says an earlier try may have been saved', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    const { fetchMock } = renderSheet(null, {
+      [ADD]: () => (++calls === 1 ? jsonResponse(409, { error: 'id_conflict' }) : created()),
+      ...REFRESH_ROUTES,
+    });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add goal' });
+    await user.type(within(dialog).getByLabelText('Title'), 'Ağrısız qaçış');
+    await user.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
+      'An earlier try may have been saved. Check the list, then add the goal again.',
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Add goal' }));
+
+    await screen.findByText('Goal added');
+    const [first, second] = requestsTo(fetchMock, ADD) as { id: string }[];
+    expect(first!.id).toMatch(UUID);
+    expect(second!.id).toMatch(UUID);
+    expect(second!.id).not.toBe(first!.id);
+  });
+
+  it('sends one request when Add goal is pressed twice before the answer', async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    const { fetchMock } = renderSheet(null, { [ADD]: () => answer.promise, ...REFRESH_ROUTES });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Add goal' });
+    await user.type(within(dialog).getByLabelText('Title'), 'Oxu');
+    await user.dblClick(within(dialog).getByRole('button', { name: /^Add/ }));
+    answer.resolve(created());
+
+    await screen.findByText('Goal added');
+    expect(requestsTo(fetchMock, ADD)).toHaveLength(1);
+  });
+
   it('saves an edit, and sends target null once the target is emptied', async () => {
     const user = userEvent.setup();
     const saved = goal({ title: 'Şəki', target: '2500.00', current: '1240.50', unit: '$' });
@@ -208,6 +245,18 @@ describe('GoalSheet', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('This goal is archived. Restore it first.');
+  });
+
+  it('shows goal_has_no_target as the general line, as no visible field holds it', async () => {
+    const user = userEvent.setup();
+    const saved = goal({ title: 'Old' });
+    const route = `PATCH /api/goals/${saved.id}`;
+    renderSheet(saved, { [route]: jsonResponse(409, { error: 'goal_has_no_target' }) });
+
+    const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
+
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Add a target first.');
   });
 
   it('shows the server’s message next to its field for a validation answer', async () => {
