@@ -12,25 +12,33 @@ import { SaveAlert, Segmented, SelectField, SubmitButton, TextField, type Option
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
-import { parseAmountInput } from '../../lib/moneyInput';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
-import { BILL_FIELD_FAILURES, BillFields, billFieldErrors, WithCategories, type BillFieldValues } from './BillFields';
+import {
+  BILL_FIELD_FAILURES,
+  BillFields,
+  billFieldErrors,
+  parseBillAmount,
+  WithCategories,
+  type BillFieldValues,
+} from './BillFields';
 import { useCreateBill, usePatchBill } from './hooks';
 
 type BillSheetProps = {
   open: boolean;
   /** The bill to edit, or null to add a new one. */
   bill: BillView | null;
+  /** The category a new bill starts in, when it is added from that category's card. */
+  categoryId?: string;
   onClose: () => void;
 };
 
 /** Adds a recurring bill or edits one: what it costs, where it is filed and when it falls due. */
-export function BillSheet({ open, bill, onClose }: BillSheetProps) {
+export function BillSheet({ open, bill, categoryId, onClose }: BillSheetProps) {
   return (
     <BottomSheet open={open} onClose={onClose} title={bill === null ? 'Add bill' : 'Edit bill'}>
       <WithCategories>
-        {(categories) => <BillForm bill={bill} categories={categories} onDone={onClose} />}
+        {(categories) => <BillForm bill={bill} categoryId={categoryId} categories={categories} onDone={onClose} />}
       </WithCategories>
     </BottomSheet>
   );
@@ -74,17 +82,18 @@ function renameScheduleIssues(error: unknown): unknown {
 
 type BillFormProps = {
   bill: BillView | null;
+  categoryId?: string;
   categories: CategoryView[];
   onDone: () => void;
 };
 
-function BillForm({ bill, categories, onDone }: BillFormProps) {
+function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillFormProps) {
   const { currency: displayCurrency } = useCurrency();
   const [values, setValues] = useState<BillFieldValues>({
     name: bill?.name ?? '',
-    amount: bill ? fromMinor(bill.amountMinor) : '',
+    amount: bill && bill.amountMinor !== null ? fromMinor(bill.amountMinor) : '',
     currency: bill?.currency ?? displayCurrency,
-    categoryId: bill?.categoryId ?? '',
+    categoryId: bill?.categoryId ?? startCategory ?? '',
     accountId: bill?.accountId ?? '',
   });
   const [cadence, setCadence] = useState<MonthSchedule['kind']>(bill?.schedule.kind ?? 'monthly');
@@ -109,12 +118,12 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     if (sending.current) return;
     const { currency, categoryId, accountId } = values;
     const trimmed = values.name.trim();
-    const parsedAmount = parseAmountInput(values.amount);
+    const parsedAmount = parseBillAmount(values.amount);
     const day = /^\d{1,2}$/.test(dueDay.trim()) ? Number(dueDay.trim()) : 0;
     const found = billFieldErrors(values);
     if (day < 1 || day > 31) found.dueDay = 'Enter a day from 1 to 31.';
     if (cadence === 'yearly' && dueMonth === '') found.dueMonth = 'Pick the month it’s due.';
-    if (!errors.check(found) || parsedAmount === null) return;
+    if (!errors.check(found) || parsedAmount === undefined) return;
     const schedule: MonthSchedule =
       cadence === 'yearly' ? { kind: 'yearly', month: Number(dueMonth), day } : { kind: 'monthly', day };
 
@@ -144,7 +153,7 @@ function BillForm({ bill, categories, onDone }: BillFormProps) {
     // Only what changed goes to the server; the schedule travels whole.
     const change: BillPatch = {};
     if (trimmed !== bill.name) change.name = trimmed;
-    if (parsedAmount !== fromMinor(bill.amountMinor)) change.amount = parsedAmount;
+    if (parsedAmount !== (bill.amountMinor === null ? null : fromMinor(bill.amountMinor))) change.amount = parsedAmount;
     if (currency !== bill.currency) change.currency = currency;
     if (categoryId !== bill.categoryId) change.categoryId = categoryId;
     if ((accountId || null) !== bill.accountId) change.accountId = accountId || null;

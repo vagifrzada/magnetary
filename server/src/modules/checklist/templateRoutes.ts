@@ -12,6 +12,8 @@ import type { ModuleDeps } from '../types';
 import {
   addTemplateItem,
   createTemplate,
+  deleteTemplate,
+  deleteTemplateItem,
   getTemplate,
   listTemplates,
   patchTemplate,
@@ -46,6 +48,11 @@ export function templateRoutes(deps: ModuleDeps): Router {
     res.json(await patchTemplate(db, clock.today(), id, patch));
   });
 
+  router.delete('/templates/:id', async (req, res) => {
+    await deleteTemplate(db, clock.today(), IdParam.parse(req.params.id));
+    res.status(204).end();
+  });
+
   router.post('/templates/:id/items', async (req, res) => {
     const id = IdParam.parse(req.params.id);
     const body = TemplateItemCreate.parse(req.body);
@@ -64,6 +71,11 @@ export function templateRoutes(deps: ModuleDeps): Router {
     const id = IdParam.parse(req.params.id);
     const patch = TemplateItemPatch.parse(req.body);
     res.json(await patchTemplateItem(db, clock.today(), id, patch));
+  });
+
+  router.delete('/template-items/:id', async (req, res) => {
+    await deleteTemplateItem(db, clock.today(), IdParam.parse(req.params.id));
+    res.status(204).end();
   });
 
   return router;

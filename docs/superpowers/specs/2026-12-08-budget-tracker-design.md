@@ -162,7 +162,7 @@ The owner asked for it to be beautiful and animated. The direction is rooted in 
   like an odometer. Ticking a to-do or bill draws the check and the row settles. Adding or removing list items
   animates in and out (AnimatePresence). Reordering to-dos animates into place (layout animation). Quick add slides up as a
   bottom sheet. Fully disabled under `prefers-reduced-motion`.
-- **Restraint**: no fade-up on every section, no identical card grid with grey shadows, no all-caps labels.
+- **Restraint**: no fade-up on every section, no identical card grid with gray shadows, no all-caps labels.
   The net worth band and the woven bars carry the identity, and everything else stays quiet.
 - **Copy**: sentence case and plain verbs that keep the same name through each flow ("Add expense" → "Expense added",
   "Set balance", "Mark paid"). Empty states tell you what to do ("No to-dos yet. Add the first one for today.").

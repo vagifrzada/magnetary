@@ -14,7 +14,7 @@ import { bills, monthBills } from '../schema';
 /** `templateItemId` is the bill's id and `activeFrom` the bill's. */
 export type BillCandidate = ListCandidate & {
   name: string;
-  amountMinor: number;
+  amountMinor: number | null;
   currency: Currency;
   categoryId: string;
   accountId: string | null;

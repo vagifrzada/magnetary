@@ -1,5 +1,6 @@
 import { eq, max, ne } from 'drizzle-orm';
 import type { Db } from '../../db/client';
+import type { DbExecutor } from './accounts/service';
 import type { ModuleDeps } from '../types';
 import { categories } from './schema';
 
@@ -9,7 +10,7 @@ const DEFAULT_CATEGORIES: { kind: 'expense' | 'income'; names: string[] }[] = [
     names: [
       'Groceries',
       'Eating out',
-      'Transport',
+      'Transportation',
       'Housing & utilities',
       'Subscriptions',
       'Health',
@@ -52,8 +53,8 @@ export async function seedCategories({ db }: ModuleDeps): Promise<void> {
   });
 }
 
-/** The id of the system category that holds amounts nobody categorised. */
-export async function getUnrecordedId(db: Db): Promise<string> {
+/** The id of the system category that holds amounts nobody categorized. */
+export async function getUnrecordedId(db: DbExecutor): Promise<string> {
   const [row] = await db.select({ id: categories.id }).from(categories).where(eq(categories.kind, 'system'));
   if (!row) throw new Error('The Unrecorded category is missing. Run npm run seed -w server.');
   return row.id;

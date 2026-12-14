@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKLIST_TILES, CRYPTO_TILES, EXPENSES_TILES, GOALS_TILES, MONEY_TILES, TILE_IDS } from '../src/modules';
+import {
+  CHECKLIST_TILES,
+  CRYPTO_TILES,
+  EXPENSES_TILES,
+  GOALS_TILES,
+  HOME_TILES,
+  MONEY_TILES,
+  QUOTES_TILES,
+  TILE_IDS,
+  WEATHER_TILES,
+} from '../src/modules';
 
 describe('tile ids', () => {
   it('lists every module’s tile ids once, kebab-case', () => {
@@ -10,6 +20,9 @@ describe('tile ids', () => {
         ...Object.values(CHECKLIST_TILES),
         ...Object.values(EXPENSES_TILES),
         ...Object.values(GOALS_TILES),
+        ...Object.values(QUOTES_TILES),
+        ...Object.values(HOME_TILES),
+        ...Object.values(WEATHER_TILES),
       ].sort(),
     );
     expect(new Set(TILE_IDS).size).toBe(TILE_IDS.length);
@@ -35,5 +48,11 @@ describe('tile ids', () => {
 
   it('names the goals tile', () => {
     expect(GOALS_TILES).toEqual({ week: 'goals-week' });
+  });
+});
+
+describe('quotes', () => {
+  it('names the quote tile', () => {
+    expect(QUOTES_TILES).toEqual({ today: 'quotes-today' });
   });
 });

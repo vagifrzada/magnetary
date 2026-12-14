@@ -20,6 +20,8 @@ export const URLS = {
   patch: (id: string) => `PATCH /api/checklist/templates/${id}`,
   addItem: (id: string) => `POST /api/checklist/templates/${id}/items`,
   patchItem: (id: string) => `PATCH /api/checklist/template-items/${id}`,
+  removeItem: (id: string) => `DELETE /api/checklist/template-items/${id}`,
+  remove: (id: string) => `DELETE /api/checklist/templates/${id}`,
   reorder: (id: string) => `POST /api/checklist/templates/${id}/reorder`,
 };
 

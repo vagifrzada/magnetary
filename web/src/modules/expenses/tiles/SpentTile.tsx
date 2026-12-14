@@ -8,7 +8,7 @@ import { defineTile, type TileProps } from '../../types';
 import { comparisonLabel } from '../analytics/text';
 
 /*
- * The spent and limit amounts are written out beside each bar, so the state never rests on colour alone. The bar
+ * The spent and limit amounts are written out beside each bar, so the state never rests on color alone. The bar
  * carries the same words for a screen reader, so the visible line is hidden from it.
  */
 function LimitRows({ limits }: { limits: SpentTile['limits'] }) {
@@ -36,7 +36,7 @@ function SpentTileView({ data, currency }: TileProps<SpentTile>) {
   const compared = comparisonLabel(data.totalMinor, data.lastMonthToDateMinor, data.comparedTo);
 
   return (
-    <TileFrame title={`Spent in ${formatMonthName(data.month)}`} to="/expenses?tab=analytics" tone="mint">
+    <TileFrame title={`Spent in ${formatMonthName(data.month)}`} to="/expenses" tone="mint">
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <RollingNumber
           minor={data.totalMinor}
@@ -51,7 +51,7 @@ function SpentTileView({ data, currency }: TileProps<SpentTile>) {
         <p className="mt-3 text-sm">
           No limits set. Add one in{' '}
           <Link
-            to="/settings"
+            to="/settings/categories"
             // 44 px tall as a thumb needs, with the extra height folded into the line by the negative margin.
             className="relative z-10 -my-3 inline-flex min-h-11 items-center font-semibold underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-current"
           >

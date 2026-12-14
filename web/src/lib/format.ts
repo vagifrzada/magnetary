@@ -1,4 +1,4 @@
-import { formatMoney, type AccountView, type DisplayCurrency } from '@magnetary/shared';
+import { formatMoney, type AccountView, type Currency, type DisplayCurrency } from '@magnetary/shared';
 
 // Calendar dates are 'YYYY-MM-DD' strings and months 'YYYY-MM', so they are read and written in UTC to
 // keep the day as stored.
@@ -76,7 +76,7 @@ export function formatSignedPercent(fraction: number): string {
 }
 
 /** An amount with its sign, and a typographic minus: '+$374.00', '−374.00 ₼'. Zero has none. */
-export function formatSignedMoney(minor: number, currency: DisplayCurrency): string {
+export function formatSignedMoney(minor: number, currency: Currency): string {
   if (minor === 0) return formatMoney(0, currency);
   return `${minor > 0 ? '+' : '−'}${formatMoney(Math.abs(minor), currency)}`;
 }

@@ -134,6 +134,43 @@ describe('a to-do with sub-items', () => {
     await act(async () => patched.resolve(jsonResponse(200, { ...NEWS, done: true })));
   });
 
+  it('lists a sub-item’s own sub-items under it, and ticks one by its path', async () => {
+    const user = userEvent.setup();
+    const patched = deferred();
+    const WORK = dayItem('item-work', 'Work', {
+      subItems: [
+        {
+          text: 'Cihazone',
+          done: false,
+          subItems: [
+            { text: 'Orders', done: true },
+            { text: 'Stock', done: false },
+          ],
+        },
+        { text: 'Magnetary', done: true },
+      ],
+    });
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: jsonResponse(200, { date: TODAY, items: [WORK], note: '' }),
+        'PATCH /api/checklist/day-items/item-work': () => patched.promise,
+      }),
+    );
+    renderToday();
+
+    const nested = await screen.findByRole('list', { name: 'Cihazone: sub-items' });
+    expect(screen.getByRole('checkbox', { name: 'Cihazone' })).toHaveAccessibleDescription('1/2');
+    await user.click(within(nested).getByRole('checkbox', { name: 'Stock' }));
+
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-work')).toEqual([
+      { done: true, on: TODAY, sub: [0, 1] },
+    ]);
+    // The last open one ticks its parent, and that ticks the to-do.
+    expect(screen.getByRole('checkbox', { name: 'Cihazone' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('checkbox', { name: 'Work' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => patched.resolve(jsonResponse(200, { ...WORK, done: true })));
+  });
+
   it('ticks the to-do and every sub-item with one click on the to-do', async () => {
     const user = userEvent.setup();
     const patched = deferred();
@@ -152,6 +189,99 @@ describe('a to-do with sub-items', () => {
       expect(screen.getByRole('checkbox', { name })).toHaveAttribute('aria-checked', 'true');
     }
     await act(async () => patched.resolve(jsonResponse(200, { ...NEWS, done: true })));
+  });
+});
+
+describe('reordering a to-do’s sub-items', () => {
+  const WORK = dayItem('item-work', 'Work', {
+    subItems: [
+      {
+        text: 'Cihazone',
+        done: false,
+        subItems: [
+          { text: 'Orders', done: true },
+          { text: 'Stock', done: false },
+        ],
+      },
+      { text: 'Onetarz', done: true },
+      { text: 'Magnetary', done: false },
+    ],
+  });
+  const WORK_DAY: DayView = { date: TODAY, items: [WORK], note: '' };
+  const PATCH_WORK = 'PATCH /api/checklist/day-items/item-work';
+  // Each box's label, without the done count beside it.
+  const texts = (name: string) =>
+    within(screen.getByRole('list', { name }))
+      .getAllByRole('checkbox')
+      .map((box) => document.getElementById(box.getAttribute('aria-labelledby')!)!.textContent);
+
+  it('moves a sub-item with its own sub-items, keeping every tick, and saves the whole list', async () => {
+    const user = userEvent.setup();
+    const saved = deferred();
+    const fetchMock = mockApi(
+      todayRoutes({ [URLS.day]: jsonResponse(200, WORK_DAY), [PATCH_WORK]: () => saved.promise }),
+    );
+    renderToday();
+
+    const cihazone = await screen.findByRole('group', { name: 'Cihazone' });
+    await user.click(within(cihazone).getByRole('button', { name: 'Move down' }));
+
+    expect(requestsTo(fetchMock, PATCH_WORK)).toEqual([
+      {
+        subItems: [
+          { text: 'Onetarz' },
+          { text: 'Cihazone', subItems: [{ text: 'Orders' }, { text: 'Stock' }] },
+          { text: 'Magnetary' },
+        ],
+        on: TODAY,
+      },
+    ]);
+    expect(texts('Work: sub-items')).toEqual(['Onetarz', 'Cihazone', 'Orders', 'Stock', 'Magnetary']);
+    expect(screen.getByRole('checkbox', { name: 'Onetarz' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('checkbox', { name: 'Orders' })).toHaveAttribute('aria-checked', 'true');
+    await act(async () => saved.resolve(jsonResponse(200, WORK)));
+  });
+
+  it('moves a nested sub-item among its own siblings only', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      todayRoutes({ [URLS.day]: jsonResponse(200, WORK_DAY), [PATCH_WORK]: jsonResponse(200, WORK) }),
+    );
+    renderToday();
+
+    const stock = await screen.findByRole('group', { name: 'Stock' });
+    expect(within(stock).getByRole('button', { name: 'Move down' })).toBeDisabled();
+    await user.click(within(stock).getByRole('button', { name: 'Move up' }));
+
+    expect(requestsTo(fetchMock, PATCH_WORK)).toEqual([
+      {
+        subItems: [
+          { text: 'Cihazone', subItems: [{ text: 'Stock' }, { text: 'Orders' }] },
+          { text: 'Onetarz' },
+          { text: 'Magnetary' },
+        ],
+        on: TODAY,
+      },
+    ]);
+  });
+
+  it('puts the order back and says so when the save fails', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      todayRoutes({
+        [URLS.day]: jsonResponse(200, WORK_DAY),
+        [PATCH_WORK]: jsonResponse(500, { error: 'internal' }),
+      }),
+    );
+    renderToday();
+
+    const magnetary = await screen.findByRole('group', { name: 'Magnetary' });
+    await user.click(within(magnetary).getByRole('button', { name: 'Move up' }));
+
+    expect(await screen.findByText('Couldn’t save the order. Try again.')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(texts('Work: sub-items')).toEqual(['Cihazone', 'Orders', 'Stock', 'Onetarz', 'Magnetary']),
+    );
   });
 });
 
@@ -175,13 +305,89 @@ describe('editing a to-do of the day', () => {
 
     expect(await screen.findByText('To-do saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
-      { text: 'Gym: legs', subItems: ['Squats', 'Lunges'], on: TODAY },
+      { text: 'Gym: legs', subItems: [{ text: 'Squats' }, { text: 'Lunges' }], on: TODAY },
+    ]);
+  });
+
+  it('reorders sub-items in the sheet, a sub-item’s own going along, by Move buttons and Alt+arrows', async () => {
+    const user = userEvent.setup();
+    const WORK = dayItem('item-work', 'Work', {
+      subItems: [
+        { text: 'Cihazone', done: false, subItems: [{ text: 'Orders', done: false }] },
+        { text: 'Onetarz', done: false },
+        { text: 'Magnetary', done: false },
+      ],
+    });
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: jsonResponse(200, { date: TODAY, items: [WORK], note: '' }),
+        'PATCH /api/checklist/day-items/item-work': jsonResponse(200, WORK),
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Work' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Edit to-do' });
+    await user.click(
+      within(within(sheet).getByRole('group', { name: 'Cihazone' })).getByRole('button', { name: 'Move down' }),
+    );
+    // The moved row keeps the keyboard on its Move buttons.
+    expect(
+      within(within(sheet).getByRole('group', { name: 'Cihazone' })).getByRole('button', { name: 'Move down' }),
+    ).toHaveFocus();
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 1 of sub-item 2' })).toHaveValue('Orders');
+    await user.click(within(sheet).getByRole('textbox', { name: 'Sub-item 3' }));
+    await user.keyboard('{Alt>}{ArrowUp}{/Alt}');
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 2' })).toHaveValue('Magnetary');
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 2' })).toHaveFocus();
+    // The empty box that adds the next sub-item stays last and has no Move buttons.
+    expect(
+      within(sheet)
+        .getAllByRole('group')
+        .map((group) => group.getAttribute('aria-label')),
+    ).toEqual(['Onetarz', 'Magnetary', 'Cihazone', 'Orders']);
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('To-do saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-work')).toEqual([
+      {
+        subItems: [{ text: 'Onetarz' }, { text: 'Magnetary' }, { text: 'Cihazone', subItems: [{ text: 'Orders' }] }],
+        on: TODAY,
+      },
+    ]);
+  });
+
+  it('nests a sub-item under the one above it with Tab, or with its indent button', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi(
+      todayRoutes({
+        'PATCH /api/checklist/day-items/item-gym': jsonResponse(200, dayItem('item-gym', 'Gym')),
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('button', { name: 'Edit Gym' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Edit to-do' });
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'New sub-item' }),
+      'Legs{Enter}{Tab}Squats{Enter}Lunges',
+    );
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 2 of sub-item 1' })).toHaveValue('Lunges');
+    // Only two levels of sub-items: a nested one can't go further in.
+    expect(within(sheet).queryByRole('button', { name: 'Indent Lunges' })).not.toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Outdent Lunges' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Indent Lunges' }));
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('To-do saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, 'PATCH /api/checklist/day-items/item-gym')).toEqual([
+      { subItems: [{ text: 'Legs', subItems: [{ text: 'Squats' }, { text: 'Lunges' }] }], on: TODAY },
     ]);
   });
 });
 
 describe('the to-dos of the day', () => {
-  it('keeps the checklist when the confirmation box is cancelled', async () => {
+  it('keeps the checklist when the confirmation box is canceled', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(todayRoutes());
     renderToday();

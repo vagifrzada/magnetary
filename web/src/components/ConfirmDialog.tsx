@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 type ConfirmDialogProps = {
@@ -12,6 +12,10 @@ type ConfirmDialogProps = {
   /** What the button says while the action runs. */
   pendingLabel?: string;
   pending?: boolean;
+  /** Holds the action back, for when something in `children` still has to be chosen. */
+  confirmDisabled?: boolean;
+  /** Anything to fill in before confirming, under the message. */
+  children?: ReactNode;
   /** Why the last try failed, shown above the buttons. */
   error?: string | null;
   onConfirm: () => void;
@@ -40,7 +44,18 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   return createPortal(<AnimatePresence>{props.open && <Box {...props} />}</AnimatePresence>, document.body);
 }
 
-function Box({ title, message, confirmLabel, pendingLabel, pending, error, onConfirm, onCancel }: ConfirmDialogProps) {
+function Box({
+  title,
+  message,
+  confirmLabel,
+  pendingLabel,
+  pending,
+  confirmDisabled,
+  children,
+  error,
+  onConfirm,
+  onCancel,
+}: ConfirmDialogProps) {
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -70,7 +85,7 @@ function Box({ title, message, confirmLabel, pendingLabel, pending, error, onCon
 
   function keepTabInside(event: KeyboardEvent) {
     if (event.key !== 'Tab' || !panel.current) return;
-    const buttons = [...panel.current.querySelectorAll<HTMLElement>('button:not([disabled])')];
+    const buttons = [...panel.current.querySelectorAll<HTMLElement>('button:not([disabled]), select:not([disabled])')];
     const first = buttons[0];
     const last = buttons[buttons.length - 1];
     if (!first || !last) {
@@ -88,7 +103,7 @@ function Box({ title, message, confirmLabel, pendingLabel, pending, error, onCon
     <div className="fixed inset-0 z-50 flex items-center justify-center p-6">
       <motion.div
         aria-hidden="true"
-        className="absolute inset-0 bg-ink/40"
+        className="absolute inset-0 bg-scrim/40"
         onClick={pending ? undefined : onCancel}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -114,6 +129,7 @@ function Box({ title, message, confirmLabel, pendingLabel, pending, error, onCon
         <p id={messageId} className="mt-2 text-base text-ink/80">
           {message}
         </p>
+        {children && <div className="mt-4">{children}</div>}
         {error && (
           <p role="alert" className="mt-3 text-sm text-pomegranate">
             {error}
@@ -132,7 +148,7 @@ function Box({ title, message, confirmLabel, pendingLabel, pending, error, onCon
           <button
             type="button"
             onClick={onConfirm}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
             className="h-12 rounded-full bg-pomegranate px-6 text-base font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-pomegranate active:bg-pomegranate/90 disabled:opacity-60"
           >
             {pending ? (pendingLabel ?? confirmLabel) : confirmLabel}

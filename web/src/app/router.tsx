@@ -5,6 +5,8 @@ import { ModulesProvider } from '../modules/context';
 import { webModules } from '../modules';
 import type { WebModule } from '../modules/types';
 import { AppShell } from './AppShell';
+import { AppearancePage } from './settings/AppearancePage';
+import { SettingsPage } from './settings/SettingsPage';
 import { NotFoundPage } from './NotFoundPage';
 import { RootError } from './RootError';
 import { SessionError } from './SessionError';
@@ -32,7 +34,10 @@ function SessionGate({ modules }: { modules: readonly WebModule[] }) {
   );
 }
 
-/** The login page, then every module's routes inside the session gate, and the not-found page for the rest. */
+/**
+ * The login page, then every module's routes and the Settings hub with its shell pages inside the session gate, and
+ * the not-found page for the rest.
+ */
 export function createRoutes(modules: readonly WebModule[] = webModules): RouteObject[] {
   return [
     {
@@ -48,7 +53,12 @@ export function createRoutes(modules: readonly WebModule[] = webModules): RouteO
               Loading…
             </p>
           ),
-          children: [...modules.flatMap((module) => module.routes), { path: '*', element: <NotFoundPage /> }],
+          children: [
+            ...modules.flatMap((module) => module.routes),
+            { path: '/settings', element: <SettingsPage /> },
+            { path: '/settings/appearance', element: <AppearancePage /> },
+            { path: '*', element: <NotFoundPage /> },
+          ],
         },
       ],
     },

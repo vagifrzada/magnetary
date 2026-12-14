@@ -1,20 +1,18 @@
 import { CHAIN_NAMES, FAMILY_NAMES, formatMoney, type WalletChainView, type WalletView } from '@magnetary/shared';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { BottomSheet } from '../../components/BottomSheet';
-import { SaveAlert, SubmitButton, TextField, TILE_PILL_CLASS } from '../../components/formControls';
+import { DANGER_PILL_CLASS, SaveAlert, TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { describeSaveError, RATES_MISSING_ERROR, type KnownErrors } from '../../lib/sheetErrors';
 import { useAsked } from '../../lib/useAsked';
-import { useFormErrors } from '../../lib/useFormErrors';
 import { BackLink, LoadError, SkeletonRows } from '../../components/parts';
 import { chainStatusLine, formatGain, formatPercent, shortAddress } from './format';
 import { usePatchWallet, useRefreshWallet, useWallet, type WalletDetail } from './hooks';
-import { SECRET_ERROR, useWalletLabel } from './labelGuard';
 import { WalletInsights } from './insights/WalletInsights';
 import { TokenList } from './TokenList';
+import { DeleteWalletDialog, RenameSheet } from './WalletActions';
 
 /** A pill on the ink hero tile: white text on a lighter ink. */
 const HERO_PILL =
@@ -82,13 +80,13 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
       await navigator.clipboard.writeText(wallet.address);
       toast('Address copied');
     } catch {
-      toast('Couldn’t copy the address');
+      toast('Couldn’t copy the address', 'error');
     }
   }
 
   return (
     <>
-      <header className="rounded-[30px] bg-ink px-[18px] py-4 text-white">
+      <header className="rounded-[30px] bg-night tile-dark px-[18px] py-4 text-white">
         <div className="flex items-start justify-between gap-3">
           <h1 className="min-w-0 text-xl leading-tight font-extrabold break-words">{wallet.label}</h1>
           <button type="button" onClick={() => setRenameOpen(true)} className={`-mt-1 shrink-0 ${HERO_PILL}`}>
@@ -138,6 +136,7 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
       </section>
 
       <ArchiveAction wallet={wallet} />
+      <DeleteAction wallet={wallet} />
       <RenameSheet wallet={wallet} open={renameOpen} onClose={() => setRenameOpen(false)} />
     </>
   );
@@ -233,62 +232,22 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
   );
 }
 
-function RenameSheet({ wallet, open, onClose }: { wallet: WalletView; open: boolean; onClose: () => void }) {
-  return (
-    <BottomSheet open={open} onClose={onClose} title="Rename wallet">
-      <RenameForm wallet={wallet} onRenamed={onClose} />
-    </BottomSheet>
-  );
-}
-
-function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () => void }) {
-  const { label, refused, change: changeLabel } = useWalletLabel(wallet.label);
-  const patch = usePatchWallet();
-  const errors = useFormErrors(patch, ['label']);
-  const toast = useToast();
-  const sending = useRef(false);
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (sending.current || refused) return;
-    const trimmed = label.trim();
-    const found: Record<string, string> = {};
-    if (trimmed === '') found.label = 'Enter a name.';
-    else if (trimmed.length > 60) found.label = 'Use 60 characters or fewer.';
-    if (!errors.check(found)) return;
-    if (trimmed === wallet.label) {
-      onRenamed();
-      return;
-    }
-
-    sending.current = true;
-    patch.mutate(
-      { id: wallet.id, patch: { label: trimmed } },
-      {
-        onSettled: () => {
-          sending.current = false;
-        },
-        onSuccess: () => {
-          toast('Wallet renamed');
-          onRenamed();
-        },
-      },
-    );
-  }
+/** Deletes the wallet after a confirmation, then leaves for Accounts. */
+function DeleteAction({ wallet }: { wallet: WalletView }) {
+  const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <TextField
-        label="Label"
-        value={label}
-        onChange={(value) => {
-          changeLabel(value);
-          errors.changed('label');
-        }}
-        error={refused ? SECRET_ERROR : errors.fieldError('label')}
+    <>
+      <button type="button" onClick={() => setOpen(true)} className={`${DANGER_PILL_CLASS} self-center`}>
+        Delete wallet
+      </button>
+      <DeleteWalletDialog
+        wallet={wallet}
+        open={open}
+        onClose={() => setOpen(false)}
+        onDeleted={() => void navigate('/accounts')}
       />
-      <SubmitButton pending={patch.isPending} disabled={refused} label="Save" pendingLabel="Saving…" />
-      <SaveAlert message={errors.general} />
-    </form>
+    </>
   );
 }

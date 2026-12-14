@@ -1,9 +1,9 @@
-import { MAX_SUB_ITEMS, type TemplateItemInput } from '@magnetary/shared';
+import { MAX_SUB_DEPTH, type TemplateItemInput } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { nodesOfRows, settleLevels, shiftRow, type OutlineRow } from '../outline';
+import { IndentIcon, ROW_BUTTON_CLASS } from '../SubItemsField';
 
 const MAX_ITEM_LENGTH = 200;
-
-type Row = { key: number; text: string; sub: boolean };
 
 type ItemsEditorProps = {
   /** Called with the typed items after every change: trimmed, without blanks, sub-items under their item. */
@@ -12,32 +12,36 @@ type ItemsEditorProps = {
 };
 
 /**
- * The items a row list stands for. Spaces around each go and blank rows are no item. A sub-item row belongs to the
- * item above it; one with no item above it is an item itself. An item without sub-items is sent as its text alone.
+ * The items a row list stands for. Spaces around each go and blank rows are no item. A row indented under the row
+ * above it is its sub-item, down to MAX_SUB_DEPTH levels under an item. An item without sub-items is sent as its text
+ * alone.
  */
-export function itemsOf(rows: readonly Row[]): TemplateItemInput[] {
-  const items: { text: string; subItems: string[] }[] = [];
-  for (const row of rows) {
-    const text = row.text.trim();
-    if (text === '') continue;
-    const parent = items.at(-1);
-    if (row.sub && parent && parent.subItems.length < MAX_SUB_ITEMS) parent.subItems.push(text);
-    else items.push({ text, subItems: [] });
-  }
-  return items.map((item) => (item.subItems.length === 0 ? item.text : item));
+export function itemsOf(rows: readonly OutlineRow[]): TemplateItemInput[] {
+  return nodesOfRows(rows).map((node) =>
+    node.subItems?.length ? { text: node.text, subItems: node.subItems } : node.text,
+  );
+}
+
+/** How far a pasted line is indented: by its leading spaces (two a level, a tab two spaces), a bullet one more. */
+function pastedLevel(line: string): number {
+  const lead = /^[ \t]*/.exec(line)![0].replace(/\t/g, '  ').length;
+  const bullet = /^\s*[-*•]\s/.test(line);
+  if (bullet) return 1 + Math.floor(lead / 2);
+  return lead === 0 ? 0 : Math.max(1, Math.floor(lead / 2));
 }
 
 /**
  * A template's first items as a list of rows, one box each. The last row is always empty and adds the next item as
- * soon as something is typed in it. Enter moves to the next row, Tab makes a row a sub-item of the item above it and
- * Shift+Tab makes it an item again, Backspace in an empty row removes it, and pasting several lines adds a row per line.
+ * soon as something is typed in it. Enter moves to the next row, Tab moves a row under the row above it (a sub-item,
+ * then a sub-item of a sub-item) and Shift+Tab moves it back out, taking its own sub-items along. Backspace in an
+ * empty row moves it out, then removes it, and pasting several lines adds a row per line, indented lines as sub-items.
  */
 export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
   const labelId = useId();
   const hintId = useId();
   const errorId = useId();
   const nextKey = useRef(1);
-  const [rows, setRows] = useState<Row[]>([{ key: 0, text: '', sub: false }]);
+  const [rows, setRows] = useState<OutlineRow[]>([{ key: 0, text: '', level: 0 }]);
   const [focusKey, setFocusKey] = useState<number | null>(null);
   const inputs = useRef(new Map<number, HTMLInputElement>());
 
@@ -47,17 +51,18 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
     setFocusKey(null);
   }, [focusKey]);
 
-  const newRow = (text = '', sub = false): Row => ({ key: nextKey.current++, text, sub });
+  const newRow = (text = '', level = 0): OutlineRow => ({ key: nextKey.current++, text, level });
 
-  /** Keeps one empty row at the end, keeps the first row an item, and reports the items. */
-  function update(next: Row[]) {
-    let settled = next.length > 0 && next.at(-1)!.text === '' ? next : [...next, newRow('', next.at(-1)?.sub ?? false)];
-    if (settled[0]!.sub) settled = [{ ...settled[0]!, sub: false }, ...settled.slice(1)];
+  /** Keeps one empty row at the end, keeps every row at most one level under the row above it, and reports the items. */
+  function update(next: OutlineRow[]) {
+    const settled = settleLevels(
+      next.length > 0 && next.at(-1)!.text === '' ? next : [...next, newRow('', next.at(-1)?.level ?? 0)],
+    );
     setRows(settled);
     onChange(itemsOf(settled));
   }
 
-  const change = (index: number, patch: Partial<Row>) =>
+  const change = (index: number, patch: Partial<OutlineRow>) =>
     update(rows.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
   function remove(index: number) {
@@ -66,35 +71,38 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
     setFocusKey(next[Math.max(0, index - 1)]?.key ?? null);
   }
 
+  function shift(index: number, delta: number): boolean {
+    const next = shiftRow(rows, index, delta, MAX_SUB_DEPTH);
+    if (next) update(next);
+    return next !== null;
+  }
+
   function keyDown(event: KeyboardEvent<HTMLInputElement>, index: number) {
     const row = rows[index]!;
     const last = index === rows.length - 1;
-    if (event.key === 'Tab' && !event.shiftKey && !row.sub && index > 0) {
-      event.preventDefault();
-      change(index, { sub: true });
-    } else if (event.key === 'Tab' && event.shiftKey && row.sub) {
-      event.preventDefault();
-      change(index, { sub: false });
+    if (event.key === 'Tab') {
+      // Tab leaves the list as usual when the row can't move.
+      if (shift(index, event.shiftKey ? -1 : 1)) event.preventDefault();
     } else if (event.key === 'Enter') {
       // Enter never sends the form from here: it moves on to the next row, at the same level.
       event.preventDefault();
       if (row.text.trim() === '') {
-        // An empty sub-item row becomes an item row, as in a notes app.
-        if (row.sub) change(index, { sub: false });
+        // An empty sub-item row moves out a level, as in a notes app.
+        if (row.level > 0) shift(index, -1);
         return;
       }
       const following = rows[index + 1];
       if (following && following.text === '') {
-        if (following.sub !== row.sub) change(index + 1, { sub: row.sub });
+        if (following.level !== row.level) change(index + 1, { level: row.level });
         setFocusKey(following.key);
       } else {
-        const added = newRow('', row.sub);
+        const added = newRow('', row.level);
         update([...rows.slice(0, index + 1), added, ...rows.slice(index + 1)]);
         setFocusKey(added.key);
       }
     } else if (event.key === 'Backspace' && row.text === '' && index > 0) {
       event.preventDefault();
-      if (row.sub) change(index, { sub: false });
+      if (row.level > 0) shift(index, -1);
       else if (last) setFocusKey(rows[index - 1]!.key);
       else remove(index);
     }
@@ -108,22 +116,35 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
     if (lines.length < 2) return;
     event.preventDefault();
     const current = rows[index]!;
-    // An indented line, or one starting with a dash or a bullet, is a sub-item.
     const pasted = lines.map((line) => {
-      const sub = /^(\s+|\s*[-*•]\s)/.test(line);
       const text = line
         .trim()
         .replace(/^[-*•]\s*/, '')
         .slice(0, MAX_ITEM_LENGTH);
-      return newRow(text, sub);
+      return newRow(text, Math.min(MAX_SUB_DEPTH, pastedLevel(line)));
     });
     const kept = current.text.trim() === '' ? [] : [current];
     update([...rows.slice(0, index), ...kept, ...pasted, ...rows.slice(index + 1)]);
     setFocusKey(pasted.at(-1)!.key);
   }
 
-  let itemNumber = 0;
-  let subNumber = 0;
+  // Names that say where each row is: "Item 2", "Sub-item 1 of item 2", "Sub-item 3 of sub-item 1 of item 2".
+  const counts: number[] = [];
+  const names = rows.map((row, index) => {
+    counts.length = row.level + 1;
+    counts[row.level] = (counts[row.level] ?? 0) + 1;
+    if (index === rows.length - 1 && row.text === '') {
+      return row.level === 0 ? 'New item' : row.level === 1 ? 'New sub-item' : 'New nested sub-item';
+    }
+    return counts
+      .slice(0, row.level + 1)
+      .reverse()
+      .map((n, i) => {
+        const kind = i === row.level ? 'item' : 'sub-item';
+        return i === 0 ? `${kind === 'item' ? 'Item' : 'Sub-item'} ${n}` : `of ${kind} ${n}`;
+      })
+      .join(' ');
+  });
 
   return (
     <div>
@@ -144,23 +165,14 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
       >
         {rows.map((row, index) => {
           const isNew = index === rows.length - 1 && row.text === '';
-          if (row.sub) subNumber += 1;
-          else {
-            itemNumber += 1;
-            subNumber = 0;
-          }
-          const name = isNew
-            ? row.sub
-              ? 'New sub-item'
-              : 'New item'
-            : row.sub
-              ? `Sub-item ${subNumber} of item ${itemNumber}`
-              : `Item ${itemNumber}`;
+          const name = names[index]!;
+          const label = row.text.trim() || 'this row';
+          const canIndent = shiftRow(rows, index, 1, MAX_SUB_DEPTH) !== null;
           return (
             <li
               key={row.key}
               className={`group flex items-center gap-3 pr-1.5 first:rounded-t-[14px] last:rounded-b-[14px] focus-within:bg-mist/60 ${
-                row.sub ? 'pl-10' : 'pl-3.5'
+                row.level === 0 ? 'pl-3.5' : row.level === 1 ? 'pl-10' : 'pl-16'
               }`}
             >
               {isNew ? (
@@ -170,7 +182,7 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
               ) : (
                 <span
                   aria-hidden="true"
-                  className={`shrink-0 rounded-full border-2 border-ink/25 ${row.sub ? 'size-4' : 'size-5'}`}
+                  className={`shrink-0 rounded-full border-2 border-ink/25 ${row.level > 0 ? 'size-4' : 'size-5'}`}
                 />
               )}
               <input
@@ -187,7 +199,7 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
                   isNew
                     ? index === 0
                       ? 'Add the first item'
-                      : row.sub
+                      : row.level > 0
                         ? 'Add a sub-item'
                         : 'Add another item'
                     : undefined
@@ -197,28 +209,26 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
                 onPaste={(event) => paste(event, index)}
                 className="h-12 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/55"
               />
-              {index > 0 && (
+              {canIndent && (
                 <button
                   type="button"
-                  aria-label={
-                    row.sub
-                      ? `Make ${row.text.trim() || 'this row'} an item`
-                      : `Make ${row.text.trim() || 'this row'} a sub-item`
-                  }
-                  title={row.sub ? 'Make it an item (Shift+Tab)' : 'Make it a sub-item (Tab)'}
-                  onClick={() => change(index, { sub: !row.sub })}
+                  aria-label={`Indent ${label}`}
+                  title="Make it a sub-item (Tab)"
+                  onClick={() => shift(index, 1)}
                   className={ROW_BUTTON_CLASS}
                 >
-                  <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
-                    <path
-                      d={row.sub ? 'M12 6l-4 4 4 4M8 10h8M4 4v12' : 'M8 6l4 4-4 4M12 10H4M16 4v12'}
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  <IndentIcon out={false} />
+                </button>
+              )}
+              {row.level > 0 && (
+                <button
+                  type="button"
+                  aria-label={`Outdent ${label}`}
+                  title="Move it out a level (Shift+Tab)"
+                  onClick={() => shift(index, -1)}
+                  className={ROW_BUTTON_CLASS}
+                >
+                  <IndentIcon out />
                 </button>
               )}
               {!isNew && (
@@ -245,6 +255,3 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
     </div>
   );
 }
-
-const ROW_BUTTON_CLASS =
-  'grid size-9 shrink-0 place-items-center rounded-full text-ink/55 opacity-0 outline-offset-[-2px] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-white hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-teal';

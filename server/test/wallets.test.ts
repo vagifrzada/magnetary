@@ -144,7 +144,7 @@ describe('POST /api/crypto/wallets', () => {
     /** Fails when `secret` shows up in the answer, the headers or anything logged. */
     const expectNothingSeen = (secret: string, ...seenParts: unknown[]) => {
       const seen = JSON.stringify(seenParts);
-      // Pairs of neighbouring words, because a short word alone turns up in plain text such as "application".
+      // Pairs of neighboring words, because a short word alone turns up in plain text such as "application".
       const words = secret.split(' ');
       for (const part of [secret, ...words.slice(1).map((word, i) => `${words[i]} ${word}`)])
         expect(seen).not.toContain(part);
@@ -596,6 +596,45 @@ describe('POST /api/crypto/wallets/:id/refresh', () => {
   });
 });
 
+describe('POST /api/crypto/wallets/refresh', () => {
+  it('queues every active wallet, leaves archived ones and syncing chains alone, and answers the list', async () => {
+    const ctx = await setup();
+    const { db } = ctx.deps;
+    const first = await seedWallet(db);
+    const second = await seedWallet(db, { label: 'Ledger', address: ETH_ADDRESS, family: 'evm' });
+    const gone = await seedWallet(db, {
+      label: 'Gone',
+      address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+      archived: true,
+    });
+    await db.update(walletChains).set({ status: 'error', error: 'refused' }).where(eq(walletChains.walletId, first));
+    await db.update(walletChains).set({ status: 'syncing' }).where(eq(walletChains.walletId, second));
+
+    const res = await ctx.agent.post('/api/crypto/wallets/refresh');
+
+    expect(res.status).toBe(202);
+    expect(ctx.enqueueSync.mock.calls.map(([id]) => id).sort()).toEqual([first, second].sort());
+    const statuses = Object.fromEntries(
+      res.body.wallets.map((wallet: { id: string; chains: { status: string }[] }) => [
+        wallet.id,
+        wallet.chains.map((chain) => chain.status),
+      ]),
+    );
+    expect(statuses[first]).toEqual(['queued']);
+    expect(statuses[second].every((status: string) => status === 'syncing')).toBe(true);
+    expect(statuses[gone]).not.toContain('queued');
+    expect(typeof res.body.totalMinor).toBe('number');
+  });
+
+  it('answers 202 with nothing queued when there are no wallets', async () => {
+    const ctx = await setup();
+    const res = await ctx.agent.post('/api/crypto/wallets/refresh');
+    expect(res.status).toBe(202);
+    expect(res.body.wallets).toEqual([]);
+    expect(ctx.enqueueSync).not.toHaveBeenCalled();
+  });
+});
+
 describe('cryptoUsdMinor', () => {
   it('adds up the visible tokens of every active wallet', async () => {
     const { db } = await testDeps();
@@ -636,5 +675,29 @@ describe('the old wallet paths', () => {
       const res = await ctx.agent[method](path).send({});
       expect([method, path, res.status, res.body]).toEqual([method, path, 404, { error: 'not_found' }]);
     }
+  });
+});
+
+describe('DELETE /api/crypto/wallets/:id', () => {
+  it('deletes the wallet with its chains, tokens, transfers and account', async () => {
+    const ctx = await setup();
+    const id = await seedWallet(ctx.deps.db, { tokens: [{ token: 'SOL', symbol: 'SOL' }] });
+    await transfer(ctx, id, { txId: 'tx1', token: 'SOL', direction: 'in', usdMinor: 100 });
+    expect((await ctx.agent.delete(`/api/crypto/wallets/${id}`)).status).toBe(204);
+    expect(await ctx.deps.db.select().from(wallets)).toEqual([]);
+    expect(await ctx.deps.db.select().from(walletChains)).toEqual([]);
+    expect(await ctx.deps.db.select().from(walletTransfers)).toEqual([]);
+    expect(await ctx.deps.db.select().from(accounts).where(eq(accounts.id, id))).toEqual([]);
+    expect((await ctx.agent.get(`/api/crypto/wallets/${id}`)).status).toBe(404);
+  });
+
+  it('answers 404 for a missing wallet and for a bank account', async () => {
+    const ctx = await setup();
+    expect((await ctx.agent.delete(`/api/crypto/wallets/${MISSING_ID}`)).status).toBe(404);
+    const [bank] = await ctx.deps.db
+      .insert(accounts)
+      .values({ name: 'Bank', type: 'bank', currency: 'AZN', openingBalanceMinor: 0, openedOn: TEST_TODAY })
+      .returning({ id: accounts.id });
+    expect((await ctx.agent.delete(`/api/crypto/wallets/${bank!.id}`)).status).toBe(404);
   });
 });

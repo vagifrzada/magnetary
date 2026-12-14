@@ -1,4 +1,4 @@
-import { formatMoney, fromMinor, type AccountView, type MonthBillView } from '@magnetary/shared';
+import { formatMoney, fromMinor, monthOf, type AccountView, type MonthBillView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SelectField, SubmitButton, TextField } from '../../components/formControls';
@@ -36,7 +36,8 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
   return (
     <>
       <p className="num text-base text-ink/72">
-        {formatMoney(bill.amountMinor, bill.currency)}, due {formatDay(bill.dueDate)}
+        {bill.amountMinor === null ? 'The amount varies' : formatMoney(bill.amountMinor, bill.currency)}, due{' '}
+        {formatDay(bill.dueDate)}
       </p>
       <div className="mt-5">
         {accounts.data === undefined ? (
@@ -69,13 +70,17 @@ function startingAccount(bill: MonthBillView, accounts: AccountView[]): AccountV
   return accounts[0]!;
 }
 
-/** The bill amount when the account is in the bill's currency; blank otherwise, so the server converts it. */
+/**
+ * The bill amount when the account is in the bill's currency; blank otherwise, so the server converts it. Blank too
+ * when the bill has no amount: it is typed here.
+ */
 function amountFor(bill: MonthBillView, account: AccountView): string {
-  return account.currency === bill.currency ? fromMinor(bill.amountMinor) : '';
+  return account.currency === bill.currency && bill.amountMinor !== null ? fromMinor(bill.amountMinor) : '';
 }
 
 const PAY_ERRORS: Record<string, string> = {
   already_paid: 'This bill is already marked paid.',
+  amount_required: 'Enter the amount paid.',
   rates_missing: 'Exchange rates aren’t loaded yet. Enter the amount yourself.',
   not_found: 'This bill isn’t on this month’s list any more.',
   account_archived: 'That account is archived. Pick another.',
@@ -85,9 +90,11 @@ function payErrorMessage(error: Error): string {
   return (error instanceof ApiError && PAY_ERRORS[error.code]) || 'Couldn’t mark it paid. Try again.';
 }
 
-/** The expense is dated the due day when that has passed, else today, and converted at that day's rate. */
+/** The expense is dated today, or on the due day once the bill's month has ended, and converted at that day's rate. */
 function convertedAt(bill: MonthBillView, today: string): string {
-  return bill.dueDate < today ? `Converted at the rate on ${formatDay(bill.dueDate)}` : 'Converted at today’s rate';
+  return monthOf(bill.dueDate) < monthOf(today)
+    ? `Converted at the rate on ${formatDay(bill.dueDate)}`
+    : 'Converted at today’s rate';
 }
 
 type PayFormProps = {
@@ -126,6 +133,10 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     event.preventDefault();
     if (sending.current) return;
     let typed: string | undefined;
+    if (amount.trim() === '' && bill.amountMinor === null) {
+      setAmountError('Enter the amount paid.');
+      return;
+    }
     if (amount.trim() !== '') {
       const parsed = parseAmountInput(amount);
       if (parsed === null) {
@@ -164,7 +175,9 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
         onChange={typeAmount}
         error={amountError}
         inputMode="decimal"
-        placeholder={account.currency === bill.currency ? undefined : convertedAt(bill, today)}
+        placeholder={
+          account.currency === bill.currency || bill.amountMinor === null ? undefined : convertedAt(bill, today)
+        }
         numeric
       />
       <SubmitButton pending={pay.isPending} label="Mark paid" pendingLabel="Marking paid…" />

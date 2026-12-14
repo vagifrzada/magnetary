@@ -4,6 +4,7 @@ import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';
 import { useAsked } from '../../../lib/useAsked';
 import { useRemoveMonthBill, useUnpayBill } from '../hooks';
+import { formatBillAmount } from '../BillFields';
 
 type MonthBillRowProps = {
   bill: MonthBillView;
@@ -26,7 +27,7 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
   // The stored payment is an expense, so its amount is negative; the row shows what left the account.
   const amount = paid
     ? formatMoney(Math.abs(paid.amountMinor), paid.currency)
-    : formatMoney(bill.amountMinor, bill.currency);
+    : formatBillAmount(bill.amountMinor, bill.currency);
   const detail = paid
     ? paidFrom === undefined
       ? `Paid ${formatDay(paid.date)}`
@@ -43,21 +44,26 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
           truncate
           tag={bill.preview ? 'Preview' : bill.billId === null ? 'One-off' : undefined}
           meta={
-            // A long account name is cut here, so it can't squeeze the bill's name or push past the screen.
-            <span className="flex max-w-40 flex-col items-end">
-              <span>{amount}</span>{' '}
+            // One line, like a to-do's count: the detail is cut when it is long, so a row is never taller than a to-do.
+            <span className="flex items-center gap-3">
               {overdue ? (
-                <span className="rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-pomegranate">
+                <span className="rounded-full bg-pomegranate/10 px-2 py-0.5 text-xs font-semibold text-pomegranate">
                   Overdue
                 </span>
               ) : (
-                <span className="max-w-full truncate text-ink/72">{detail}</span>
+                <span className="max-w-28 truncate text-ink/72 sm:max-w-44">{detail}</span>
               )}
+              <span>{amount}</span>
             </span>
           }
         />
       </div>
-      {paid === null && <RemoveBill bill={bill} month={month} addButton={addButton} />}
+      {paid === null ? (
+        <RemoveBill bill={bill} month={month} addButton={addButton} />
+      ) : (
+        // Keeps a paid row's amount in line with the unpaid rows' above and below it.
+        <span aria-hidden="true" className="size-11 shrink-0" />
+      )}
     </div>
   );
 }
@@ -66,7 +72,7 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
  * Keeps the keyboard where it was when a bill goes: the next row's checkbox, else the previous row's, else the Add a
  * bill button. Focus that has meanwhile moved somewhere else is left alone.
  */
-function focusNeighbour(removeButton: HTMLElement | null, fallback: HTMLElement | null) {
+function focusNeighbor(removeButton: HTMLElement | null, fallback: HTMLElement | null) {
   const row = removeButton?.parentElement;
   const list = removeButton?.closest('ul');
   if (!row || !list) return;
@@ -98,7 +104,7 @@ function RemoveBill({
     }
     setAsked(false);
     // The row goes at once, taking this button with it, so focus moves first.
-    focusNeighbour(button.current, addButton.current);
+    focusNeighbor(button.current, addButton.current);
     // The hook reports a failure, so nothing here outlives the row.
     remove.mutate(bill);
   }

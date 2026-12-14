@@ -325,7 +325,7 @@ describe('Archive and Unarchive', () => {
     const archived = await findRow('Revolut EUR');
     expect(within(archived).getByText('0.00 EUR')).toBeInTheDocument();
     expect(within(archived).getByRole('button', { name: 'Unarchive Revolut EUR' })).toBeInTheDocument();
-    expect(within(archived).queryByRole('button', { name: /^Set balance/ })).not.toBeInTheDocument();
+    expect(within(archived).queryByRole('button', { name: 'Edit Revolut EUR' })).not.toBeInTheDocument();
 
     await user.click(toggle);
     expect(screen.queryByRole('listitem', { name: 'Revolut EUR' })).not.toBeInTheDocument();
@@ -387,6 +387,103 @@ describe('Archive and Unarchive', () => {
     await user.click(await screen.findByRole('button', { name: 'Unarchive Revolut EUR' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Couldn’t unarchive. Try again.');
+  });
+});
+
+describe('Edit and delete', () => {
+  it('edits the name, type and currency, sending only what changed', async () => {
+    const user = userEvent.setup();
+    const server = accountsServer();
+    const fetchMock = mockApi({
+      ...server.routes,
+      [URLS.patch('acc-usd')]: () => {
+        server.update('acc-usd', { name: 'Kapital main', currency: 'AZN' });
+        return jsonResponse(200, { ...KAPITAL_USD, name: 'Kapital main', currency: 'AZN' });
+      },
+    });
+    renderAccounts();
+    await findRow('Kapital USD');
+
+    const sheet = await openSheet(user, 'Edit Kapital USD', 'Edit account');
+    const name = within(sheet).getByLabelText('Name');
+    expect(name).toHaveValue('Kapital USD');
+    await user.clear(name);
+    await user.type(name, 'Kapital main');
+    await user.selectOptions(within(sheet).getByLabelText('Currency'), 'AZN');
+    expect(within(sheet).getByText(/keeps its number and becomes AZN/)).toBeInTheDocument();
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Account saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.patch('acc-usd'))).toEqual([{ name: 'Kapital main', currency: 'AZN' }]);
+    expect(await findRow('Kapital main')).toBeInTheDocument();
+  });
+
+  it('saves a new name and a new balance together, the name first', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...accountsServer().routes,
+      [URLS.patch('acc-azn')]: jsonResponse(200, { ...CASH_AZN, name: 'Jar' }),
+      [URLS.setBalance('acc-azn')]: jsonResponse(200, { account: CASH_AZN, correction: null }),
+    });
+    renderAccounts();
+    await findRow('Pocket cash');
+
+    const sheet = await openSheet(user, 'Edit Pocket cash', 'Edit account');
+    await user.clear(within(sheet).getByLabelText('Name'));
+    await user.type(within(sheet).getByLabelText('Name'), 'Jar');
+    await user.clear(within(sheet).getByLabelText('Balance'));
+    await user.type(within(sheet).getByLabelText('Balance'), '1450');
+    await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+    expect(await screen.findByText('Account saved')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.patch('acc-azn'))).toEqual([{ name: 'Jar' }]);
+    expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toEqual([{ balance: '1450.00', date: TODAY }]);
+  });
+
+  it('deletes an account from the trash icon after the confirmation', async () => {
+    const user = userEvent.setup();
+    const server = accountsServer();
+    const fetchMock = mockApi({
+      ...server.routes,
+      [URLS.remove('acc-usd')]: () => {
+        server.remove('acc-usd');
+        return jsonResponse(204);
+      },
+    });
+    renderAccounts();
+    await findRow('Kapital USD');
+
+    await user.click(screen.getByRole('button', { name: 'Delete Kapital USD' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete Kapital USD?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Delete account' }));
+
+    expect(await screen.findByText('Account deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.remove('acc-usd'))).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Kapital USD' })).not.toBeInTheDocument());
+  });
+
+  it('deletes an archived account, and Cancel sends nothing', async () => {
+    const user = userEvent.setup();
+    const server = accountsServer();
+    const fetchMock = mockApi({
+      ...server.routes,
+      [URLS.remove('acc-eur')]: () => {
+        server.remove('acc-eur');
+        return jsonResponse(204);
+      },
+    });
+    renderAccounts();
+    await findRow('Kapital USD');
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Revolut EUR' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Cancel' }));
+    expect(requestsTo(fetchMock, URLS.remove('acc-eur'))).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Delete Revolut EUR' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete account' }));
+    expect(await screen.findByText('Account deleted')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
   });
 });
 
@@ -618,23 +715,29 @@ describe('New account', () => {
   });
 });
 
-describe('Set balance', () => {
+describe('Balance in the edit sheet', () => {
   async function openSetBalance(user: User, name: string) {
     await findRow(name);
-    return openSheet(user, `Set balance for ${name}`, 'Set balance');
+    return openSheet(user, `Edit ${name}`, 'Edit account');
   }
 
-  it('shows the current balance and previews a decrease as Unrecorded', async () => {
+  /** Replaces the prefilled balance with `text`. */
+  async function typeBalance(user: User, dialog: HTMLElement, text: string) {
+    const field = within(dialog).getByLabelText('Balance');
+    await user.clear(field);
+    if (text !== '') await user.type(field, text);
+  }
+
+  it('starts with the current balance and previews a decrease as Unrecorded', async () => {
     const user = userEvent.setup();
     mockApi(accountsServer().routes);
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    expect(within(dialog).getByText('Pocket cash')).toBeInTheDocument();
-    expect(within(dialog).getByText('1,500.00 ₼')).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Balance')).toHaveValue('1500.00');
     expect(within(dialog).queryByText(/^Records/)).not.toBeInTheDocument();
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450');
+    await typeBalance(user, dialog, '1450');
 
     expect(within(dialog).getByText('Records −50.00 ₼ as Unrecorded')).toBeInTheDocument();
   });
@@ -645,20 +748,20 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Kapital USD');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '4220');
+    await typeBalance(user, dialog, '4220');
 
     expect(within(dialog).getByText('Records +$20.00 as Unrecorded')).toBeInTheDocument();
   });
 
-  it('says the balance already matches when the numbers are equal', async () => {
+  it('shows no preview when the balance is typed back unchanged', async () => {
     const user = userEvent.setup();
     mockApi(accountsServer().routes);
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1500');
+    await typeBalance(user, dialog, '1500');
 
-    expect(within(dialog).getByText('Balance already matches')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/^Records/)).not.toBeInTheDocument();
   });
 
   it('allows a negative target balance and previews the drop from the current one', async () => {
@@ -667,7 +770,7 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '-100');
+    await typeBalance(user, dialog, '-100');
 
     expect(within(dialog).getByText('Records −1,600.00 ₼ as Unrecorded')).toBeInTheDocument();
   });
@@ -681,9 +784,9 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450,5');
+    await typeBalance(user, dialog, '1450,5');
     expect(within(dialog).getByText('Records −49.50 ₼ as Unrecorded')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))[0]).toEqual({
@@ -698,10 +801,9 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), 'abc');
+    await typeBalance(user, dialog, 'abc');
 
     expect(within(dialog).queryByText(/^Records/)).not.toBeInTheDocument();
-    expect(within(dialog).queryByText('Balance already matches')).not.toBeInTheDocument();
   });
 
   it('saves the real balance for today, says so, closes and shows the new balance', async () => {
@@ -720,10 +822,10 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450');
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await typeBalance(user, dialog, '1450');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(await screen.findByText('Balance set')).toBeInTheDocument();
+    expect(await screen.findByText('Account saved')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toEqual([{ balance: '1450.00', date: TODAY }]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await within(await findRow('Pocket cash')).findByText('1,450.00 ₼')).toBeInTheDocument();
@@ -739,10 +841,10 @@ describe('Set balance', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1500');
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await typeBalance(user, dialog, '1450');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    await screen.findByText('Balance set');
+    await screen.findByText('Account saved');
     const keys = invalidate.mock.calls.map(([filter]) => filter?.queryKey);
     expect(keys).toContainEqual(['home']);
     expect(keys).toContainEqual(['accounts']);
@@ -753,11 +855,12 @@ describe('Set balance', () => {
     const fetchMock = mockApi(accountsServer().routes);
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
+    await typeBalance(user, dialog, '');
 
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
-    expect(within(dialog).getByLabelText('Real balance')).toBeInvalid();
+    expect(within(dialog).getByLabelText('Balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
+    expect(within(dialog).getByLabelText('Balance')).toBeInvalid();
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
 
@@ -766,12 +869,12 @@ describe('Set balance', () => {
     const fetchMock = mockApi(accountsServer().routes);
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
-    await user.click(within(dialog).getByLabelText('Real balance'));
+    await typeBalance(user, dialog, '');
     await user.paste(TOO_LARGE_AMOUNT);
 
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
-    expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
+    expect(within(dialog).getByLabelText('Balance')).toHaveAccessibleDescription('Enter an amount like 1450.00.');
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(0);
   });
 
@@ -786,12 +889,12 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450');
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await typeBalance(user, dialog, '1450');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(message);
-    expect(screen.getByRole('dialog', { name: 'Set balance' })).toBeInTheDocument();
-    expect(within(dialog).getByLabelText('Real balance')).toHaveValue('1450');
+    expect(screen.getByRole('dialog', { name: 'Edit account' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Balance')).toHaveValue('1450');
   });
 
   it('shows a server validation message next to the balance field', async () => {
@@ -806,11 +909,11 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450');
-    await user.click(within(dialog).getByRole('button', { name: 'Set balance' }));
+    await typeBalance(user, dialog, '1450');
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
     await waitFor(() =>
-      expect(within(dialog).getByLabelText('Real balance')).toHaveAccessibleDescription(
+      expect(within(dialog).getByLabelText('Balance')).toHaveAccessibleDescription(
         'Use a number with up to 2 decimals.',
       ),
     );
@@ -825,11 +928,11 @@ describe('Set balance', () => {
     });
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
-    await user.type(within(dialog).getByLabelText('Real balance'), '1450');
+    await typeBalance(user, dialog, '1450');
 
-    submitTwice(within(dialog).getByRole('button', { name: 'Set balance' }).closest('form')!);
+    submitTwice(within(dialog).getByRole('button', { name: 'Save' }).closest('form')!);
 
-    expect(await within(dialog).findByRole('button', { name: 'Setting balance…' })).toBeDisabled();
+    expect(await within(dialog).findByRole('button', { name: 'Saving…' })).toBeDisabled();
     expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(1);
     pending.resolve(jsonResponse(200, { account: CASH_AZN, correction: null }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
@@ -844,8 +947,7 @@ describe('Set balance', () => {
     renderAccounts();
     const dialog = await openSetBalance(user, 'Pocket cash');
 
-    expect(within(dialog).getByLabelText('Real balance')).toHaveFocus();
-    await user.keyboard('1450{Enter}');
+    await typeBalance(user, dialog, '1450{Enter}');
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.setBalance('acc-azn'))).toHaveLength(1));
   });
@@ -1382,16 +1484,17 @@ describe('Typing while a save is in flight', () => {
     },
     {
       name: 'a set balance',
-      open: (user) => findRow('Pocket cash').then(() => openSheet(user, 'Set balance for Pocket cash', 'Set balance')),
+      open: (user) => findRow('Pocket cash').then(() => openSheet(user, 'Edit Pocket cash', 'Edit account')),
       fill: async (user, dialog) => {
-        await user.type(within(dialog).getByLabelText('Real balance'), '1450');
-        return within(dialog).getByLabelText('Real balance');
+        await user.clear(within(dialog).getByLabelText('Balance'));
+        await user.type(within(dialog).getByLabelText('Balance'), '1450');
+        return within(dialog).getByLabelText('Balance');
       },
-      button: 'Set balance',
+      button: 'Save',
       route: URLS.setBalance('acc-azn'),
       done: { account: CASH_AZN, correction: null },
-      toast: 'Balance set',
-      dialogName: 'Set balance',
+      toast: 'Account saved',
+      dialogName: 'Edit account',
     },
     {
       name: 'a transfer',

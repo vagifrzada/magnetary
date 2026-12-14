@@ -4,7 +4,9 @@ import { expensesModule } from './expenses';
 import { goalsModule } from './goals';
 import { homeModule } from './home';
 import { moneyModule } from './money';
+import { quotesModule } from './quotes';
 import type { ServerModule } from './types';
+import { weatherModule } from './weather';
 
 /**
  * Every module of the app, in seed, boot and job order; Home's tiles are laid out by each tile's `order` on the web, not
@@ -17,5 +19,7 @@ export const serverModules: readonly ServerModule[] = [
   expensesModule,
   cryptoModule,
   goalsModule,
+  quotesModule,
+  weatherModule,
   homeModule,
 ];

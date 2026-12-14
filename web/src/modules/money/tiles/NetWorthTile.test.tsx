@@ -29,8 +29,8 @@ function renderTile(data: Partial<NetWorthTile> = {}, currency: 'USD' | 'AZN' = 
 const tile = () => screen.getByRole('region', { name: 'Net worth' });
 
 describe('NetWorthTile', () => {
-  it('is the wide Net worth tile in the money slot of Home', () => {
-    expect(netWorthTile).toMatchObject({ id: MONEY_TILES.netWorth, title: 'Net worth', order: 20, size: 'wide' });
+  it('is the hero Net worth tile in the money slot of Home', () => {
+    expect(netWorthTile).toMatchObject({ id: MONEY_TILES.netWorth, title: 'Net worth', order: 20, size: 'hero' });
   });
 
   it('shows the total, then Banks and Crypto, and links to Accounts', () => {

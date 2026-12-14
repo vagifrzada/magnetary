@@ -35,7 +35,7 @@ Method: Context7 (Helius, Alchemy, DefiLlama, Solana) plus the official docs' ra
 | Enhanced Transactions (legacy) | 100 |
 | Parsed Events | 10 |
 
-- Behaviour when credits run out on Free: **UNVERIFIED** (the plans page only says Autoscaling is on by default for Business and Professional). Plan the app to survive HTTP 429.
+- Behavior when credits run out on Free: **UNVERIFIED** (the plans page only says Autoscaling is on by default for Business and Professional). Plan the app to survive HTTP 429.
 - Batch limits: `getTransaction` 100 items per batch; `getTransactionsForAddress` no batching (one address per request). https://www.helius.dev/docs/billing/rate-limits.md
 
 ### 1a. Current holdings (SOL + SPL + Token-2022)
@@ -81,7 +81,7 @@ Recommended request (POST `https://mainnet.helius-rpc.com/?api-key=<KEY>`):
 
 - Pagination: `page` until `items.length < limit` (or compare with `total`). Cost 10 credits per page.
 - Gotchas:
-  - **Option key is inconsistent in the docs**: the API reference uses `options.showNativeBalance`; the portfolio-tracker quickstart sample uses `displayOptions: { showFungible, showNativeBalance }` (https://www.helius.dev/docs/quickstart/portfolio-tracker.md). **UNVERIFIED which one the server honours**; the first integration test must assert `nativeBalance` is present, and fall back to `getBalance` (1 credit) when it is missing.
+  - **Option key is inconsistent in the docs**: the API reference uses `options.showNativeBalance`; the portfolio-tracker quickstart sample uses `displayOptions: { showFungible, showNativeBalance }` (https://www.helius.dev/docs/quickstart/portfolio-tracker.md). **UNVERIFIED which one the server honors**; the first integration test must assert `nativeBalance` is present, and fall back to `getBalance` (1 credit) when it is missing.
   - `price_info` only exists for the top 10k tokens by 24h volume; others come back without it (https://www.helius.dev/docs/das/fungible-token-extension.md). We price with DefiLlama anyway and treat DAS price as a hint.
   - Token-2022 tokens are included; mints with the transfer-fee extension carry `mint_extensions.transfer_fee_config`.
   - Wrapped SOL (mint `So11111111111111111111111111111111111111112`) shows as a token separate from `nativeBalance`.
@@ -203,7 +203,7 @@ Source: https://www.alchemy.com/docs/data/transfers-api/transfers-endpoints/alch
 ```
 
 - Params: `category` (required): `external | internal | erc20 | erc721 | erc1155 | specialnft`; `fromAddress` / `toAddress` (one per call; defaults mean "unset"); `fromBlock` / `toBlock` hex or `latest` / `indexed`; `contractAddresses[]`; `excludeZeroValue` (default true); `order` (`asc` default per the quickstart, `desc`); `withMetadata` (default false); `maxCount` hex string, default `0x3e8` = 1000; `pageKey`.
-- **In and out = two queries**: one with `fromAddress: wallet`, one with `toAddress: wallet`; merge and dedupe on `uniqueId` (format `{hash}:external`, `{hash}:log:{logIndex}`, `{hash}:internal:{traceId}`). Supplying both addresses in one call is an AND filter (long-standing behaviour; the current page does not spell it out, **UNVERIFIED**). A self-transfer appears in both streams.
+- **In and out = two queries**: one with `fromAddress: wallet`, one with `toAddress: wallet`; merge and dedupe on `uniqueId` (format `{hash}:external`, `{hash}:log:{logIndex}`, `{hash}:internal:{traceId}`). Supplying both addresses in one call is an AND filter (long-standing behavior; the current page does not spell it out, **UNVERIFIED**). A self-transfer appears in both streams.
 - Pagination: response `pageKey` (empty or absent when done); pass it back with identical params; **page keys expire after 10 minutes**, so persist the last `blockNum` and restart with `fromBlock` instead of persisting the key. Page = up to 1000 transfers. Whether `internal` lowers the page cap: **UNVERIFIED**.
 - Response item (trimmed from docs; `value` is a JS number, use `rawContract.value` for exactness):
 
@@ -293,7 +293,7 @@ Historical (`/prices/historical/1733788800/coingecko:ethereum`):
 
 ### 3.4 `searchWidth`, `confidence`, unknown tokens, limits
 
-- `searchWidth`: not in the official docs any more; behaviour measured live: it is the maximum distance between the requested timestamp and the data point, **default 6 hours** (a point 21,500 s away was returned, 22,000 s away was not), accepts **seconds (`18000`) or duration strings (`5h`, `24h`)**; `searchWidth=3600` made the same lookup return `{}`. Works on `/prices/historical` and `/chart`. Third-party wrappers report the same 6h default. For ROI use `searchWidth=1h` or tighter when you want a fresh quote and accept a null; the default 6h can silently give a stale price.
+- `searchWidth`: not in the official docs any more; behavior measured live: it is the maximum distance between the requested timestamp and the data point, **default 6 hours** (a point 21,500 s away was returned, 22,000 s away was not), accepts **seconds (`18000`) or duration strings (`5h`, `24h`)**; `searchWidth=3600` made the same lookup return `{}`. Works on `/prices/historical` and `/chart`. Third-party wrappers report the same 6h default. For ROI use `searchWidth=1h` or tighter when you want a fresh quote and accept a null; the default 6h can silently give a stale price.
 - `confidence`: 0.99 / 0.999 in all samples (0.99 for a lower-liquidity or BSC USDC quote). Treat `< 0.9` as "low confidence" in the UI (threshold is our choice, not documented). Very old points can come without `confidence` (BTC at 2014-12-19).
 - **Unknown token / malformed id / future timestamp / lowercased Solana mint**: HTTP 200 with the key simply **absent** from `coins` (empty `{"coins":{}}` when nothing is found). Never a 404. Code must diff requested ids against returned keys.
 - Max size: free host rejects URLs longer than **9,000 chars** with HTTP 414 and `{"error":"URL too long: 9895 chars (max 9000 on this tier)..."}` (15,000 on paid). An EVM id is about 52 chars, so about 170 coins per request; Solana ids about 50; chunk at 100.
@@ -349,7 +349,7 @@ DefiLlama: one `/prices/current` call per sync for all assets of all wallets (ab
 1. Helius Free access to `getTransactionsForAddress` (docs silent; pricing marketing says archival methods are on every plan; `getTransfersByAddress` is explicitly Developer+). Test with a real free key, keep the `getSignaturesForAddress` + `getTransaction` fallback.
 2. Helius DAS option key: `options` (API reference) vs `displayOptions` (portfolio quickstart); and exact `searchAssets` `limit` max.
 3. Helius `getTransactionsForAddress` rate-limit bucket and real `limit` max in `full` mode (100 vs 1000).
-4. Helius behaviour when 1M credits are exhausted on Free.
+4. Helius behavior when 1M credits are exhausted on Free.
 5. Alchemy per-chain Free enablement (all 7 chains), Token API / Transfers API support on Avalanche, Portfolio API on Free.
 6. Whether `alchemy_getAssetTransfers` returns reverted txs; whether `internal` lowers `maxCount`; both-address AND semantics.
 7. Arbitrum total fee = `gasUsed * effectiveGasPrice` (inferred); OP-stack operator fee exposure and value.

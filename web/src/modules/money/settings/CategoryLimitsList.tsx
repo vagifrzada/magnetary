@@ -16,6 +16,8 @@ import {
   SECONDARY_BUTTON_CLASS,
   SubmitButton,
   TextField,
+  DANGER_PILL_CLASS,
+  PlusIcon,
   TILE_PILL_CLASS,
 } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
@@ -26,6 +28,7 @@ import { useAllCategories } from '../hooks';
 import { OFFLINE_ERROR } from '../../../lib/sheetErrors';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { LoadError, SkeletonRows } from '../../../components/parts';
+import { DeleteCategoryDialog } from './DeleteCategoryDialog';
 import { useCreateCategory, useUpdateCategory } from './hooks';
 
 /** What to change in the category sheet: a category to edit, or 'new'. */
@@ -38,6 +41,7 @@ export function CategoryLimitsList() {
   const toast = useToast();
   const [target, setTarget] = useState<Target>('new');
   const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState<CategoryView | null>(null);
   const titleId = useId();
 
   // The system category (Unrecorded) belongs to the app and is never edited here.
@@ -63,9 +67,17 @@ export function CategoryLimitsList() {
       aria-busy={categories.isPending || undefined}
       className="rounded-[26px] bg-white p-3.5"
     >
-      <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
-        Categories & limits
-      </h2>
+      <div className="flex min-h-10 items-center justify-between gap-3">
+        <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
+          Categories & limits
+        </h2>
+        {categories.data !== undefined && (
+          <button type="button" onClick={() => openSheet('new')} className={TILE_PILL_CLASS}>
+            <PlusIcon />
+            New category
+          </button>
+        )}
+      </div>
       {categories.data === undefined ? (
         categories.isError ? (
           <LoadError
@@ -78,11 +90,6 @@ export function CategoryLimitsList() {
         )
       ) : (
         <>
-          <div className="mt-2.5">
-            <button type="button" onClick={() => openSheet('new')} className={TILE_PILL_CLASS}>
-              New category
-            </button>
-          </div>
           {active.length === 0 && <p className="py-3 text-base text-ink/72">No categories yet.</p>}
           <CategoryGroup
             title="Expenses"
@@ -100,15 +107,25 @@ export function CategoryLimitsList() {
                 <li key={category.id} aria-label={category.name} className="py-2">
                   <div className="flex min-h-12 items-center justify-between gap-4">
                     <span className="min-w-0 truncate text-base text-ink/72">{category.name}</span>
-                    <button
-                      type="button"
-                      aria-label={`Unarchive ${category.name}`}
-                      disabled={update.isPending && update.variables?.id === category.id}
-                      onClick={() => unarchive(category)}
-                      className={TILE_PILL_CLASS}
-                    >
-                      Unarchive
-                    </button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        aria-label={`Unarchive ${category.name}`}
+                        disabled={update.isPending && update.variables?.id === category.id}
+                        onClick={() => unarchive(category)}
+                        className={TILE_PILL_CLASS}
+                      >
+                        Unarchive
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Delete ${category.name}`}
+                        onClick={() => setDeleting(category)}
+                        className={DANGER_PILL_CLASS}
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </div>
                   {failureOf(category) && (
                     <p role="alert" className="pb-1 text-sm text-pomegranate">
@@ -128,6 +145,7 @@ export function CategoryLimitsList() {
       >
         <CategoryForm category={target === 'new' ? null : target} onDone={() => setOpen(false)} />
       </BottomSheet>
+      <DeleteCategoryDialog category={deleting} categories={categories.data ?? []} onClose={() => setDeleting(null)} />
     </section>
   );
 }

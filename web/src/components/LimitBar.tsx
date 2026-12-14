@@ -12,7 +12,7 @@ const FILL: Record<LimitState, string> = {
   over: 'bg-pomegranate',
 };
 
-/* Colour alone must not carry the state, so the screen reader text says it in words. */
+/* Color alone must not carry the state, so the screen reader text says it in words. */
 const STATE_NOTE: Record<LimitState, string> = {
   ok: '',
   warn: ', close to the limit',
@@ -20,7 +20,7 @@ const STATE_NOTE: Record<LimitState, string> = {
 };
 
 /**
- * A category limit as a plain bar: the spent part is filled in the state's colour, full once over the limit. Made of
+ * A category limit as a plain bar: the spent part is filled in the state's color, full once over the limit. Made of
  * spans, so it is valid phrasing content inside a button.
  */
 export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {

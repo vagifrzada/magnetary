@@ -1,14 +1,15 @@
 import { Link, NavLink, useLocation, type Location } from 'react-router';
 import { moreEntries, navEntries, useModules } from '../modules/context';
 import type { NavChild } from '../modules/types';
+import { Logo } from './Logo';
 
 const linkClass =
   'flex items-center gap-3 rounded-2xl px-3 py-2.5 text-base font-semibold outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal';
 
 /**
  * How well a sub-page link matches where the app is, or -1 when it doesn't: its path must be the page or one above
- * it, and every query value it names must be there. The closest match wins, so Analytics beats Monthly bills on
- * `/expenses?tab=analytics` and All bills beats both on a bill's page.
+ * it, and every query value it names must be there. The closest match wins, so All bills is the one lit on a bill's
+ * page.
  */
 function matchScore(child: NavChild, location: Location): number {
   const url = new URL(child.to, 'http://app');
@@ -33,8 +34,9 @@ export function SideNav({ onAddExpense }: { onAddExpense: () => void }) {
     >
       <Link
         to="/"
-        className="self-start rounded-2xl px-3 text-2xl font-extrabold tracking-tight text-ink outline-offset-2 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-teal"
+        className="flex items-center gap-2 self-start rounded-2xl px-3 text-2xl font-extrabold tracking-tight text-ink outline-offset-2 transition-opacity hover:opacity-80 focus-visible:outline-2 focus-visible:outline-teal"
       >
+        <Logo className="size-8" />
         Magnetary
       </Link>
       <button

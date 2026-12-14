@@ -117,9 +117,9 @@ describe('POST /api/checklist/days/:date/fill', () => {
     expect(texts((res.body.day as DayView).items)).toEqual(['Stretch', 'Water the plants', 'Read']);
   });
 
-  it('leaves out archived items', async () => {
+  it('leaves out deleted items', async () => {
     const extras = await addTemplate(agent, { name: 'Extras', schedule: { kind: 'weekends' }, items: ['A', 'B', 'C'] });
-    await agent.patch(`/api/checklist/template-items/${extras.items[1]!.id}`).send({ archived: true });
+    await agent.delete(`/api/checklist/template-items/${extras.items[1]!.id}`);
     const res = await fill(TEST_TODAY, extras.id);
     expect(res.body.added).toBe(2);
     expect(texts((res.body.day as DayView).items)).toEqual(['A', 'C']);

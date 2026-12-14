@@ -12,7 +12,7 @@ function PaceTileView({ data, currency, today }: TileProps<PaceTile>) {
   const lastMonthByNow = data.lastMonth[Math.min(Number(today.slice(8)), data.lastMonth.length) - 1] ?? 0;
 
   return (
-    <TileFrame title="Spending pace" to="/expenses?tab=analytics" tone="white">
+    <TileFrame title="Spending pace" to="/expenses/analytics" tone="white">
       <RollingNumber
         minor={data.spentMinor}
         currency={currency}

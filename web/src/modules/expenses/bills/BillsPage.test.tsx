@@ -25,6 +25,8 @@ import {
   URLS,
 } from '../billFixtures';
 
+const AMOUNT_HINT = 'Leave empty if it changes every month.';
+
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
@@ -97,8 +99,8 @@ describe('BillsPage', () => {
     mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [rent, domain, gym]) }));
     renderBills();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Bills' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Expenses' })).toHaveAttribute('href', '/expenses');
+    expect(screen.getByRole('heading', { level: 1, name: 'All bills' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Monthly bills' })).toHaveAttribute('href', '/expenses/monthly-bills');
 
     const rentRow = await findRow('Rent');
     expect(within(rentRow).getByText('Monthly on the 1st')).toBeInTheDocument();
@@ -131,7 +133,7 @@ describe('BillsPage', () => {
     renderBills();
 
     await findRow('on-a');
-    const names = within(screen.getByRole('region', { name: 'Your bills' }))
+    const names = within(screen.getByRole('region', { name: 'Subscriptions' }))
       .getAllByRole('listitem')
       .map((row) => row.getAttribute('aria-label'));
     expect(names).toEqual(['on-a', 'on-b', 'off-a', 'off-b']);
@@ -278,6 +280,63 @@ describe('BillsPage', () => {
     expect(keys).toContainEqual(['bills-month']);
     expect(keys).not.toContainEqual(['checklist']);
     expect(keys).not.toContainEqual(['bill', expect.any(String)]);
+  });
+
+  it('shows each spending category on its own card, with what it costs a month, and adds a bill straight into one', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      billsRoutes({
+        [URLS.bills]: jsonResponse(200, [
+          CLAUDE_BILL,
+          { ...CLAUDE_BILL, id: 'bill-spotify', name: 'Spotify', amountMinor: 750 },
+          { ...INSURANCE_BILL, categoryId: 'cat-groceries' },
+        ]),
+      }),
+    );
+    renderBills();
+    await findRow('Claude');
+
+    expect(
+      within(screen.getByRole('region', { name: 'Bills by category' }))
+        .getAllByRole('heading', { level: 2 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Groceries', 'Subscriptions']);
+    const subscriptions = screen.getByRole('region', { name: 'Subscriptions' });
+    expect(
+      within(subscriptions)
+        .getAllByRole('listitem')
+        .map((row) => row.getAttribute('aria-label')),
+    ).toEqual(['Claude', 'Spotify']);
+    expect(subscriptions).toHaveTextContent('2 bills');
+    expect(subscriptions).toHaveTextContent('$107.50a month');
+
+    const dialog = await openBillSheet(user, 'Add a bill to Subscriptions', 'Add bill');
+    expect(within(dialog).getByLabelText('Category')).toHaveValue('cat-subscriptions');
+  });
+
+  it('adds a bill whose amount varies, with no amount, and lists it as Varies', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    const fetchMock = mockApi({
+      ...state.routes,
+      [URLS.createBill]: () => {
+        const created: BillView = { ...CLAUDE_BILL, id: 'bill-power', name: 'Electricity', amountMinor: null };
+        state.bills.add(created);
+        return jsonResponse(201, created);
+      },
+    });
+    renderBills();
+    await findRow('Claude');
+
+    const dialog = await openBillSheet(user, 'Add bill', 'Add bill');
+    await user.type(within(dialog).getByLabelText('Name'), 'Electricity');
+    await user.selectOptions(within(dialog).getByLabelText('Category'), 'Subscriptions');
+    await user.type(within(dialog).getByLabelText('Due day'), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
+
+    expect(await screen.findByText('Bill added')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.createBill)).toEqual([expect.objectContaining({ amount: null })]);
+    expect(await within(await findRow('Electricity')).findByText('Varies')).toBeInTheDocument();
   });
 
   it('adds a bill with its schedule', async () => {
@@ -487,7 +546,8 @@ describe('Add bill', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
     expect(within(dialog).getByLabelText('Name')).toHaveAccessibleDescription('Enter a name.');
-    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription('Enter an amount like 100.00.');
+    // An empty amount is allowed: the bill's amount varies.
+    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription(AMOUNT_HINT);
     expect(within(dialog).getByLabelText('Category')).toHaveAccessibleDescription('Pick a category.');
     expect(within(dialog).getByLabelText('Due day')).toHaveAccessibleDescription('Enter a day from 1 to 31.');
     expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
@@ -504,7 +564,9 @@ describe('Add bill', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
-    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription('Enter an amount like 100.00.');
+    expect(within(dialog).getByLabelText('Amount')).toHaveAccessibleDescription(
+      `${AMOUNT_HINT} Enter an amount like 100.00.`,
+    );
     expect(requestsTo(fetchMock, URLS.createBill)).toHaveLength(0);
   });
 

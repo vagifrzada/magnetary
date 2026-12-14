@@ -1,4 +1,4 @@
-import type { TemplateItemPatch, TemplateItemView } from '@magnetary/shared';
+import { sameSubItems, type SubItemNode, type TemplateItemPatch, type TemplateItemView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';
@@ -30,12 +30,9 @@ const KNOWN = {
   not_found: { message: 'That item no longer exists.' },
 };
 
-const sameTexts = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((text, i) => text === b[i]);
-
 function EditForm({ templateId, item, onDone }: { templateId: string; item: TemplateItemView; onDone: () => void }) {
   const [text, setText] = useState(item.text);
-  const [subItems, setSubItems] = useState<string[]>(item.subItems ?? []);
+  const [subItems, setSubItems] = useState<SubItemNode[]>(item.subItems ?? []);
   const patch = usePatchTemplateItem(templateId);
   const errors = useFormErrors(patch, FIELDS, KNOWN);
   const toast = useToast();
@@ -49,7 +46,7 @@ function EditForm({ templateId, item, onDone }: { templateId: string; item: Temp
     if (!errors.check(trimmed === '' ? { text: 'Write what the item is.' } : {})) return;
     const change: TemplateItemPatch = {};
     if (trimmed !== item.text) change.text = trimmed;
-    if (!sameTexts(subItems, item.subItems ?? [])) change.subItems = subItems;
+    if (!sameSubItems(subItems, item.subItems ?? [])) change.subItems = subItems;
     if (Object.keys(change).length === 0) {
       onDone();
       return;

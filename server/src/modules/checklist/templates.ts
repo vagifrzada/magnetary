@@ -11,6 +11,8 @@ import {
   templateItemParts,
   type TemplatePatch,
   type TemplateView,
+  sameSubItems,
+  toSubItemNodes,
 } from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
@@ -29,11 +31,8 @@ const toItemView = (row: ItemRow): TemplateItemView => ({
   text: row.text,
   activeFrom: row.activeFrom,
   archived: row.archivedAt !== null,
-  ...(row.subItems.length > 0 ? { subItems: row.subItems } : {}),
+  ...(row.subItems.length > 0 ? { subItems: toSubItemNodes(row.subItems) } : {}),
 });
-
-const sameTexts = (a: readonly string[], b: readonly string[]): boolean =>
-  a.length === b.length && a.every((text, i) => text === b[i]);
 
 const toTemplateView = (row: TemplateRow, itemCount: number): TemplateView => ({
   id: row.id,
@@ -57,7 +56,7 @@ const sameSchedule = (a: DaySchedule, b: DaySchedule): boolean =>
 /** Locks the template row so item positions and starts change one request at a time. */
 async function lockTemplate(tx: Executor, id: string): Promise<TemplateRow> {
   const [row] = await tx.select().from(checklistTemplates).where(eq(checklistTemplates.id, id)).for('update');
-  if (!row) throw new HttpError(404, 'not_found');
+  if (!row || row.deletedAt !== null) throw new HttpError(404, 'not_found');
   return row;
 }
 
@@ -78,7 +77,7 @@ async function detailOf(tx: Executor, row: TemplateRow): Promise<TemplateDetailV
   const items = await tx
     .select()
     .from(checklistTemplateItems)
-    .where(eq(checklistTemplateItems.templateId, row.id))
+    .where(and(eq(checklistTemplateItems.templateId, row.id), isNull(checklistTemplateItems.deletedAt)))
     .orderBy(
       asc(sql`(${checklistTemplateItems.archivedAt} is not null)`),
       asc(checklistTemplateItems.position),
@@ -95,12 +94,12 @@ export async function listTemplates(db: Db, all: boolean): Promise<TemplateView[
   const rows = await db
     .select()
     .from(checklistTemplates)
-    .where(all ? undefined : isNull(checklistTemplates.archivedAt))
+    .where(and(isNull(checklistTemplates.deletedAt), all ? undefined : isNull(checklistTemplates.archivedAt)))
     .orderBy(asc(checklistTemplates.createdAt), asc(checklistTemplates.id));
   const counts = await db
     .select({ templateId: checklistTemplateItems.templateId, count: sql<number>`count(*)::int` })
     .from(checklistTemplateItems)
-    .where(isNull(checklistTemplateItems.archivedAt))
+    .where(and(isNull(checklistTemplateItems.archivedAt), isNull(checklistTemplateItems.deletedAt)))
     .groupBy(checklistTemplateItems.templateId);
   const countOf = new Map(counts.map((row) => [row.templateId, row.count]));
   return rows.map((row) => toTemplateView(row, countOf.get(row.id) ?? 0));
@@ -108,7 +107,7 @@ export async function listTemplates(db: Db, all: boolean): Promise<TemplateView[
 
 export async function getTemplate(db: Db, id: string): Promise<TemplateDetailView> {
   const [row] = await db.select().from(checklistTemplates).where(eq(checklistTemplates.id, id));
-  if (!row) throw new HttpError(404, 'not_found');
+  if (!row || row.deletedAt !== null) throw new HttpError(404, 'not_found');
   return detailOf(db, row);
 }
 
@@ -120,12 +119,13 @@ async function replayTemplate(db: Db, body: TemplateCreate): Promise<TemplateDet
   if (!body.id) return null;
   const [row] = await db.select().from(checklistTemplates).where(eq(checklistTemplates.id, body.id));
   if (!row) return null;
+  if (row.deletedAt !== null) throw new HttpError(409, 'id_conflict');
   const view = await detailOf(db, row);
   const sameItems =
     view.items.length === body.items.length &&
     view.items.every((item, i) => {
       const sent = templateItemParts(body.items[i]!);
-      return item.text === sent.text && sameTexts(item.subItems ?? [], sent.subItems);
+      return item.text === sent.text && sameSubItems(item.subItems ?? [], sent.subItems);
     });
   if (row.name !== body.name || !sameSchedule(row.schedule, body.schedule) || !sameItems) {
     throw new HttpError(409, 'id_conflict');
@@ -223,7 +223,12 @@ async function replayItem(db: Db, templateId: string, body: TemplateItemCreate):
   if (!body.id) return null;
   const [row] = await db.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, body.id));
   if (!row) return null;
-  if (row.templateId !== templateId || row.text !== body.text || !sameTexts(row.subItems, body.subItems ?? [])) {
+  if (
+    row.deletedAt !== null ||
+    row.templateId !== templateId ||
+    row.text !== body.text ||
+    !sameSubItems(toSubItemNodes(row.subItems), body.subItems ?? [])
+  ) {
     throw new HttpError(409, 'id_conflict');
   }
   return toItemView(row);
@@ -269,10 +274,7 @@ export async function addTemplateItem(
   }
 }
 
-/**
- * Restoring an archived item moves it last and starts it tomorrow at the earliest; a text or sub-item change moves
- * nothing, and like a new item it only reaches days that are not stored yet.
- */
+/** A text or sub-item change moves nothing, and like a new item it only reaches days that are not stored yet. */
 export async function patchTemplateItem(
   db: Db,
   today: string,
@@ -289,16 +291,12 @@ export async function patchTemplateItem(
     const template = await lockTemplate(tx, found.templateId);
     if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
     const [item] = await tx.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, id));
-    if (!item) throw new HttpError(404, 'not_found');
+    if (!item || item.deletedAt !== null) throw new HttpError(404, 'not_found');
 
     const set: PgUpdateSetSource<typeof checklistTemplateItems> = {};
     if (patch.text !== undefined) set.text = patch.text;
-    if (patch.subItems !== undefined && !sameTexts(patch.subItems, item.subItems)) set.subItems = patch.subItems;
-    if (patch.archived === true && item.archivedAt === null) set.archivedAt = sql`now()`;
-    if (patch.archived === false && item.archivedAt !== null) {
-      set.archivedAt = null;
-      set.position = (await lastPosition(tx, template.id, id)) + 1;
-      set.activeFrom = later(item.activeFrom, addDays(today, 1));
+    if (patch.subItems !== undefined && !sameSubItems(patch.subItems, toSubItemNodes(item.subItems))) {
+      set.subItems = patch.subItems;
     }
     if (Object.keys(set).length === 0) return toItemView(item);
     const [updated] = await tx
@@ -307,6 +305,39 @@ export async function patchTemplateItem(
       .where(eq(checklistTemplateItems.id, id))
       .returning();
     return toItemView(updated!);
+  });
+}
+
+/**
+ * Deletes one item: it leaves the template and fills no day from now on. Today is stored first, so today's list keeps
+ * it, as do the days already stored; the row stays behind `deleted_at` so those copies keep their link.
+ */
+export async function deleteTemplateItem(db: Db, today: string, id: string): Promise<void> {
+  await keepToday(db, today);
+  await db.transaction(async (tx) => {
+    const [found] = await tx
+      .select({ templateId: checklistTemplateItems.templateId, deletedAt: checklistTemplateItems.deletedAt })
+      .from(checklistTemplateItems)
+      .where(eq(checklistTemplateItems.id, id));
+    if (!found || found.deletedAt !== null) throw new HttpError(404, 'not_found');
+    const template = await lockTemplate(tx, found.templateId);
+    if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
+    await tx
+      .update(checklistTemplateItems)
+      .set({ deletedAt: sql`now()` })
+      .where(eq(checklistTemplateItems.id, id));
+  });
+}
+
+/** Deletes a template, archived or not, and so its items; like deleting an item, stored days keep their to-dos. */
+export async function deleteTemplate(db: Db, today: string, id: string): Promise<void> {
+  await keepToday(db, today);
+  await db.transaction(async (tx) => {
+    await lockTemplate(tx, id);
+    await tx
+      .update(checklistTemplates)
+      .set({ deletedAt: sql`now()` })
+      .where(eq(checklistTemplates.id, id));
   });
 }
 
@@ -319,7 +350,13 @@ export async function reorderTemplateItems(db: Db, today: string, templateId: st
     const own = await tx
       .select({ id: checklistTemplateItems.id })
       .from(checklistTemplateItems)
-      .where(and(eq(checklistTemplateItems.templateId, templateId), isNull(checklistTemplateItems.archivedAt)));
+      .where(
+        and(
+          eq(checklistTemplateItems.templateId, templateId),
+          isNull(checklistTemplateItems.archivedAt),
+          isNull(checklistTemplateItems.deletedAt),
+        ),
+      );
     const ownIds = new Set(own.map((item) => item.id));
     if (ids.length !== ownIds.size || new Set(ids).size !== ids.length || ids.some((id) => !ownIds.has(id))) {
       throw new HttpError(400, 'invalid_reorder');

@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-13. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-14. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -9,10 +9,10 @@ built; this file covers what state the work is in, what must not be broken and h
   `docker compose down -v` and never delete that volume. `npm run down` is safe because it keeps the volume.
 - **Tests that empty tables** must go through `server/test/db-guard.ts`. It only allows `magnetary_test*` databases on
   localhost.
-- **Never change the owner's real data while checking something.** Look at it, and take screenshots, but don't press
+- **Never change the owner's real data while checking something.** Look at it, but don't press
   delete, archive or clear buttons on it. To try a destructive action, use a test database or ask first.
 - **Git**
-  - Branch `develop`. Everything below is committed, in the commit that added this file.
+  - Branch `develop`. Items 1–6 are committed (c102ae1 and before); items 7–19 are not committed yet.
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - There is no remote, so never push.
@@ -24,14 +24,11 @@ built; this file covers what state the work is in, what must not be broken and h
 ## How the owner likes to work
 
 - Keep answers short.
-- Build what is asked without check-ins. Don't write Playwright suites and don't run review or fix-loop marathons.
-- The loop: implement, run the unit tests (`npm test -w server`, `npm test -w web`, `npm test -w shared`), run
-  `npm run typecheck`, rebuild with `npm run up`, then tell the owner it is live at http://localhost:8080.
-- **Quick visual checks**
-  - Write a throwaway headless-Chromium script outside the repo, such as `/tmp/<name>/look.cjs`, loading
-    `@playwright/test` from `web/package.json` through `createRequire`.
-  - Log in through `POST /api/auth/login` with the owner's password, take a screenshot and look at it.
-  - Use these only for looking, never for clicking destructive buttons.
+- Build what is asked without check-ins. There are no browser tests (Playwright and the e2e suite were removed on
+  2026-12-14); don't add any, and don't run review or fix-loop marathons.
+- Keep tests minimal: don't write new tests for each change. Only fix the existing tests a change breaks.
+- The loop: implement, run typecheck and the test files the change touches, rebuild with `npm run up`, then tell the
+  owner it is live at http://localhost:8080.
 - Deployment to the VPS is on hold until the owner asks; features come first.
 
 ## Work committed after 51e94fb
@@ -44,7 +41,7 @@ Grouped by feature, oldest first.
    - `npm run up` builds the app, migrates on boot and serves it on :8080.
 2. **Desktop first.**
    - `SideNav` with sub-pages.
-   - Sheets open as centred dialogs (`useDesktop`).
+   - Sheets open as centered dialogs (`useDesktop`).
    - Privacy mode (`PrivacyToggle`, `web/src/lib/privacy.ts`).
 3. **Crypto on Alchemy.**
    - Solana now goes through Alchemy (the Helius fixtures were renamed or removed).
@@ -53,7 +50,9 @@ Grouped by feature, oldest first.
    - **No repeat:** a template with schedule kind `'none'` (migration `0010`) never fills a day by itself; only Fill
      from template uses it.
    - **Sub-items:** migration `0011` adds `sub_items` as jsonb on template items and day items, up to 30 per item.
-     Ticking a to-do ticks all of its sub-items; a sub-item can be ticked on its own.
+     Ticking a to-do ticks all of its sub-items; a sub-item can be ticked on its own. Since 2026-12-14 a sub-item can
+     have sub-items of its own, two levels under the to-do (three with it, as the owner chose; `MAX_SUB_DEPTH`). No
+     migration: old template items' plain-string sub-items are read as nodes.
    - **Editing:** the pencil on a row opens `EditTodoSheet` (that day's text and sub-items). Templates use
      `EditItemSheet` (once `RenameItemSheet`) and `ItemsEditor`.
    - **Deleting one to-do:** the trash on a row deletes it with one tap, with no confirmation. A template's to-do is
@@ -91,7 +90,104 @@ Grouped by feature, oldest first.
    - `ConfirmDialog` (`web/src/components/ConfirmDialog.tsx`) is the confirmation box to reuse for any delete that
      can't be undone. Today only Delete checklist uses it; the other confirmations still use the two-tap `useAsked`.
 
-Last full run: server 1205, web 1317 and shared 191 tests pass, and typecheck is clean. The app was rebuilt
+7. **After the Caddy switch.**
+   - The category chips in Add expense tint on hover.
+   - **Refresh all** beside the Crypto heading on Accounts calls `POST /api/crypto/wallets/refresh`. It queues every
+     wallet that isn't archived, as each one's Refresh would, and answers the wallet list.
+
+8. **Expenses redesign.**
+   - `/expenses` is now the month's spending: a total card, category filter chips and every expense by day.
+   - Monthly bills has its own page, `/expenses/monthly-bills`. Bills are listed under their spending category and
+     filter by status and category.
+   - Analytics moved to `/expenses/analytics`. The old `?tab=` addresses redirect.
+   - All bills (`/expenses/bills`) shows one white card per spending category, with a monthly total per currency and
+     "+ Add a bill" that opens the sheet with that category filled in.
+   - A separate bill "group" field was built and then dropped at the owner's request: group by category, never a
+     second field. Migrations `0013_bill_groups` (add) and `0014_drop_bill_groups` (drop) both stay.
+   - The owner finds the pink (blush) bill tiles unprofessional: bill views are white now, the Bill tag is mist.
+   - The owner's Claude Max and Spotify bills were removed from December's list before this, so December shows none;
+     January lists them again.
+
+9. **Delete archived categories and one button style.**
+   - Archived categories in Settings have Delete next to Unarchive. If transactions or bills still use one, the
+     dialog makes the owner pick an active category of the same kind to move them to; the server moves them and
+     deletes in one database transaction. Money's category routes import `expenses/schema` (allowed in the module
+     contract test).
+   - All secondary buttons share one style (see CLAUDE.md, Shapes); New category sits right of its heading.
+
+10. **Edit and delete accounts** (2026-12-14).
+    - A bank or cash card has a pencil and a trash icon at its top right (an archived card only the trash). The
+      pencil opens the edit sheet: name, type, currency (a change relabels, never converts) and balance. Set balance
+      lives there now (no separate button or sheet): a new balance books the difference in Unrecorded.
+    - The trash deletes the account and its transactions after a `ConfirmDialog`. A transfer's other side becomes a correction in Unrecorded, so the other balance stays.
+      Bills that named the account keep none (migration `0015_expenses_account_set_null`).
+    - Delete wallet on the wallet page removes the wallet, its tokens and history; Rename stays, nothing else is
+      editable.
+11. **Browser tests removed** (2026-12-14) at the owner's request: Playwright, `web/e2e`, `npm run e2e`, the e2e
+    reset script and the crypto stub server are gone. The old plans in `docs/superpowers/` still describe them as
+    history.
+
+12. **Ticking a bill keeps its pay sheet** (2026-12-14): one-tap paying was tried and reverted, because the owner
+    sometimes pays a different amount. Don't remove `PayBillSheet`.
+
+13. **Bills whose amount varies** (2026-12-14): Amount can be left empty when adding or editing a bill or a one-off
+    (utilities). It shows as "Varies", and Mark paid asks for the amount paid. Migration
+    `0016_expenses_bill_amount_optional`.
+
+14. **Toasts** (2026-12-14): a success shows a green check, a failure ("Couldn’t …") a rose exclamation mark,
+    instead of the old butter dot.
+
+15. **Nested sub-items** (2026-12-14): see Checklist above. Typed as an outline with Tab/Shift+Tab or the indent and
+    outdent buttons; the day shows each level indented with its own done count.
+
+16. **Quote of the day** (2026-12-14): a new `quotes` module puts a quote under the greeting on Home (the owner wants
+    no shuffle button). The first version shipped 126 hard-coded quotes; the owner disliked that, so it now takes
+    ZenQuotes' free `/api/today` (no key; only `q` and `a` kept; the owner removed the attribution link their free tier asks for), stored per day in
+    `daily_quotes` (migration `0018_quotes_daily`). Quotable was considered and is dead. On a desktop net worth is now the `hero` tile, top right and two
+    rows tall, beside the greeting and the quote.
+
+17. **Reordering sub-items** (2026-12-14): in the day list (nested `ReorderList`, saved as the whole `subItems`
+    list through the existing PATCH, so ticks follow by text) and in the edit sheets (`SubItemsField`: six-dot grip,
+    Alt+↑/↓, hidden Move up/down). Not in the new-template editor or the template page's item list. Known small race:
+    a sub-item tick goes by position, so ticking during an unfinished reorder save of the same to-do can tick the
+    wrong one until the day reloads.
+    `ReorderList` wraps its rows in Motion's `LayoutGroup`: without it, rows after a to-do whose sub-items changed kept
+    a stale offset (measured while a leaving sub-item still took room) and overlapped Add a to-do.
+
+18. **Delete templates and items** (2026-12-14): an item has a trash (one tap) instead of Archive; a template has
+    Delete template (asks first) beside Archive template, which stays. Soft delete: `deleted_at` on both tables
+    (migration `0017_checklist_soft_delete`), so the days' stored copies keep their link and never start carrying
+    over. Item archiving is gone from the API (`archived` in an item patch is a 400).
+
+19. **Eight changes in parallel lanes** (2026-12-14, uncommitted; built without tests at the owner's request, so
+    the test files they touch are stale and must be rewritten later):
+    - **Logo**: the owner chose the coin puller (a magnet lifting a coin); the other five concepts were deleted.
+      Favicon, iOS icon and the sidebar mark are wired in (see CLAUDE.md, Logo).
+    - **Bank and cash total** on Accounts (client sum of `displayMinor`, no API change).
+    - **Clickable analytics**: every mark opens the filtered Spending page in a new tab; Spending gained `?day=`,
+      `?type=bill|everyday`, `?tx=` and `?category=none`.
+    - **Monthly bills rows** now match checklist rows (one meta line, `min-h-12`, same gaps).
+    - **Settings hub** at `/settings` (Appearance, Categories and limits at `/settings/categories`, Log out);
+      `WebModule.settings`. Stale test: `money/settings/SettingsPage.test.tsx` (its page was deleted).
+    - **Checklist templates as cards**, template page with a header card. Stale: `TemplatesPage` tests (a new
+      `GET /api/checklist/templates/:id` per card, two "Add template" buttons).
+    - **All bills redesign**: summary row, category cards, a quick on/off switch per bill. Totals stay per currency
+      (no client-side rates). `BillPage.tsx` not restyled yet.
+    - **Cards** react as a whole on hover and carry pencil and trash (or archive) icons (see CLAUDE.md, Cards):
+      account, wallet and template cards, All bills rows, Settings and Home. All bills is now full-width category
+      sections with aligned columns. Stale tests: `BillsPage` (Restore is an icon, new summary labels), templates.
+    - **Dark mode** (see CLAUDE.md, Visual design). Not checked on the real pages in a browser yet.
+    - **Bill payments are dated the day they are paid** (2026-12-14 fix): before, a bill paid after its due day was
+      dated on the due day, so the owner's bills paid on Dec 14 showed on Dec 1, 2 and 10. A row of a month that has
+      ended still keeps its due date. `server/test/month-pay.test.ts` expects the old rule.
+    - **Account pages**: a bank or cash card opens `/accounts/:id` with its month, balance line and rows.
+    - **Dashboard Home**: a live clock tile (24-hour, the owner's choice; sunrise and sunset too) and a weather tile from
+      Open-Meteo (Baku by default, °C and km/h; `WEATHER_*` in `.env`), migration `0019_weather_reports`, a new
+      `panel` tile size and a dense grid.
+    - `check-contrast.ts` still flags five `text-ink/40`–`/60` uses that predate this work (`SubItemsField.tsx`,
+      `templates/ItemsEditor.tsx`, `crypto/insights/WorthChart.tsx`).
+
+Last full run (before item 19): server 1231, web 1345 and shared 194 tests pass, and typecheck is clean. The app was rebuilt
 with `npm run up` after the last change.
 
 ## Things worth knowing
@@ -100,7 +196,6 @@ with `npm run up` after the last change.
   probably while the owner tried the first version of the clear button. Dec 13 only has "Test".
   Fill from template restores them if the owner asks.
 - **Follow-ups the last full review parked.** None of them block anything.
-  - The webkit e2e flake in `magnetary.spec.ts` (`expectFocusInClear` on the note field).
   - Goals `reorderGoals` locks rows without `ORDER BY id`.
   - Overlapping day-note saves can show an older note.
   - Storing a future month during a bill edit can copy the old bill.

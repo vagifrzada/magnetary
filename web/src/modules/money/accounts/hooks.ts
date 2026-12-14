@@ -1,5 +1,6 @@
 import type {
   AccountCreate,
+  AccountPatch,
   AccountView,
   CryptoMoveCreate,
   DisplayCurrency,
@@ -9,6 +10,7 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
+import { bakuDate } from '../../../lib/today';
 
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
@@ -60,12 +62,38 @@ export function useArchiveAccount() {
   });
 }
 
-export function useSetBalance(accountId: string) {
+/**
+ * Saves the edit sheet: the changed fields first, then a new balance, which the server books as the difference in
+ * Unrecorded today. Everything that shows money reloads even after a failure, since the first step may have landed.
+ */
+export function useSaveAccount() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: SetBalance) =>
-      api<unknown>(`/api/money/accounts/${accountId}/set-balance`, { method: 'POST', body }),
-    onSuccess: () => invalidateMoney(client),
+    mutationFn: async ({ id, patch, balance }: { id: string; patch: AccountPatch; balance: string | null }) => {
+      if (Object.keys(patch).length > 0) {
+        await api<AccountView>(`/api/money/accounts/${id}`, { method: 'PATCH', body: patch });
+      }
+      if (balance !== null) {
+        const body: SetBalance = { balance, date: bakuDate() };
+        await api<unknown>(`/api/money/accounts/${id}/set-balance`, { method: 'POST', body });
+      }
+    },
+    onSettled: () => invalidateMoney(client),
+  });
+}
+
+/**
+ * Deletes an account with its transactions. A bill paid from it becomes unpaid and a bill that named it names none,
+ * so the bill lists reload with the money.
+ */
+export function useDeleteAccount() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/money/accounts/${id}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      invalidateMoney(client);
+      for (const queryKey of [queryKeys.billsMonth, queryKeys.bill]) void client.invalidateQueries({ queryKey });
+    },
   });
 }
 

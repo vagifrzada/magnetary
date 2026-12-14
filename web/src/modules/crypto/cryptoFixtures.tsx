@@ -114,6 +114,7 @@ export const URLS = {
   create: 'POST /api/crypto/wallets',
   patch: (id: string) => `PATCH /api/crypto/wallets/${id}`,
   refresh: (id: string) => `POST /api/crypto/wallets/${id}/refresh`,
+  refreshAll: (currency: DisplayCurrency = 'USD') => `POST /api/crypto/wallets/refresh?currency=${currency}`,
   tokenModes: 'PUT /api/crypto/token-modes',
 } as const;
 

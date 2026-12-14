@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react';
-import type { MoreEntry, NavEntry, TileSpec, WebModule } from './types';
+import type { MoreEntry, NavEntry, SettingsSection, TileSpec, WebModule } from './types';
 
 const ModulesContext = createContext<readonly WebModule[] | null>(null);
 
@@ -21,6 +21,10 @@ export function navEntries(modules: readonly WebModule[]): NavEntry[] {
 
 export function moreEntries(modules: readonly WebModule[]): MoreEntry[] {
   return modules.flatMap((module) => module.more ?? []).sort(byOrder);
+}
+
+export function settingsSections(modules: readonly WebModule[]): SettingsSection[] {
+  return modules.flatMap((module) => module.settings ?? []).sort(byOrder);
 }
 
 export function tileSpecs(modules: readonly WebModule[]): TileSpec[] {

@@ -14,7 +14,7 @@ import { and, eq, ne } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, isUniqueViolation } from '../../errors';
-import { loadRateBook } from '../money/public';
+import { deleteAccountRow, loadRateBook } from '../money/public';
 import { accounts } from '../money/schema';
 import type { ModuleDeps } from '../types';
 import { walletInsights } from './insights';
@@ -130,6 +130,43 @@ export function cryptoRouter(deps: ModuleDeps, queue: Pick<SyncQueueLike, 'enque
     // A wallet that comes back syncs again, as if it had been refreshed.
     if (wallet.archived && body.archived === false) await queueSync(id);
     res.json(await viewOf(id, currency));
+  });
+
+  /**
+   * Deletes a wallet: its chains, tokens and transfers, its account row and any income recorded against it. A sync
+   * still running for it finds no wallet and its writes fail harmlessly.
+   */
+  router.delete('/wallets/:id', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    await db.transaction(async (tx) => {
+      const [account] = await tx
+        .select()
+        .from(accounts)
+        .where(and(eq(accounts.id, id), eq(accounts.type, 'wallet')))
+        .for('update');
+      if (!account) throw new HttpError(404, 'not_found');
+      await tx.delete(wallets).where(eq(wallets.accountId, id));
+      await deleteAccountRow(tx, account);
+    });
+    res.status(204).end();
+  });
+
+  /** Refreshes every wallet that is not archived at once, as each one's Refresh would, and answers the new list. */
+  router.post('/wallets/refresh', async (req, res) => {
+    const { currency } = CurrencyQuery.parse(req.query);
+    const active = await db
+      .select({ id: wallets.accountId })
+      .from(wallets)
+      .innerJoin(accounts, eq(accounts.id, wallets.accountId))
+      .where(eq(accounts.archived, false));
+    for (const { id } of active) await queueSync(id);
+    const rates = await loadRateBook(db);
+    const today = clock.today();
+    const view: WalletsView = {
+      wallets: await walletViews(db, rates, currency, today, { includeArchived: true }),
+      totalMinor: await cryptoTotalMinor(db, rates, currency, today),
+    };
+    res.status(202).json(view);
   });
 
   router.post('/wallets/:id/refresh', async (req, res) => {

@@ -348,3 +348,42 @@ describe('DELETE /api/expenses/month-bills/:id/pay', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('a bill whose amount varies', () => {
+  it('is created without an amount and lists with none', async () => {
+    const ctx = await setup();
+    const bill = await newBill(ctx, { name: 'Electricity', amount: undefined });
+    expect(bill.amountMinor).toBeNull();
+    expect((await rowOf(ctx, 'Electricity')).amountMinor).toBeNull();
+  });
+
+  it('asks for the amount when it is paid without one', async () => {
+    const ctx = await setup();
+    await newBill(ctx, { name: 'Electricity', amount: null });
+    const account = await addAccount(ctx.agent, 'AZN');
+    const res = await payRow(ctx.agent, await rowOf(ctx, 'Electricity'), MONTH, account.id);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('amount_required');
+  });
+
+  it('is paid with the amount typed, in any account currency', async () => {
+    const ctx = await setup();
+    await addRates(ctx);
+    await newBill(ctx, { name: 'Electricity', amount: null });
+    const account = await addAccount(ctx.agent, 'USD');
+    const res = await payRow(ctx.agent, await rowOf(ctx, 'Electricity'), MONTH, account.id, { amount: '31.40' });
+    expect(res.status).toBe(201);
+    expect(res.body.paid).toMatchObject({ amountMinor: -3140, currency: 'USD' });
+    const [expense] = await ctx.deps.db.select().from(transactions).where(eq(transactions.accountId, account.id));
+    expect(expense).toMatchObject({ originalAmountMinor: null, originalCurrency: null });
+  });
+
+  it('gets an amount through an edit, and loses it again with null', async () => {
+    const ctx = await setup();
+    const bill = await newBill(ctx, { name: 'Electricity', amount: null });
+    const set = await ctx.agent.patch(`/api/expenses/bills/${bill.id}`).send({ amount: '40.00' });
+    expect(set.body.amountMinor).toBe(4000);
+    const cleared = await ctx.agent.patch(`/api/expenses/bills/${bill.id}`).send({ amount: null });
+    expect(cleared.body.amountMinor).toBeNull();
+  });
+});

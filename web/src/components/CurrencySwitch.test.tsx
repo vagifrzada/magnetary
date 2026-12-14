@@ -22,7 +22,7 @@ describe('CurrencySwitch', () => {
     expect(screen.getByRole('button', { name: 'AZN' })).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('is a labelled group', () => {
+  it('is a labeled group', () => {
     renderSwitch();
 
     expect(screen.getByRole('group', { name: 'Display currency' })).toBeInTheDocument();

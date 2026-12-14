@@ -13,7 +13,7 @@ import { asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
 import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
-import { amountToMinor } from '../../../money';
+import { optionalAmountToMinor } from '../../../money';
 import {
   billPaymentHistory,
   requireCategoryOfKind,
@@ -86,7 +86,7 @@ async function replayBill(db: Db, input: BillCreate): Promise<BillView | null> {
   if (!row) return null;
   const same =
     row.name === input.name &&
-    row.amountMinor === amountToMinor(input.amount, 'amount') &&
+    row.amountMinor === optionalAmountToMinor(input.amount, 'amount') &&
     row.currency === input.currency &&
     row.categoryId === input.categoryId &&
     row.accountId === (input.accountId ?? null) &&
@@ -114,7 +114,7 @@ export async function createBill(
     .values({
       id: input.id,
       name: input.name,
-      amountMinor: amountToMinor(input.amount, 'amount'),
+      amountMinor: optionalAmountToMinor(input.amount, 'amount'),
       currency: input.currency,
       categoryId: input.categoryId,
       accountId: input.accountId ?? null,
@@ -152,7 +152,7 @@ export async function patchBill(db: Db, today: string, id: string, patch: BillPa
 
     const set: PgUpdateSetSource<typeof bills> = {};
     if (patch.name !== undefined) set.name = patch.name;
-    if (patch.amount !== undefined) set.amountMinor = amountToMinor(patch.amount, 'amount');
+    if (patch.amount !== undefined) set.amountMinor = optionalAmountToMinor(patch.amount, 'amount');
     if (patch.currency !== undefined) set.currency = patch.currency;
     if (patch.categoryId !== undefined) set.categoryId = patch.categoryId;
     if (patch.accountId !== undefined) set.accountId = patch.accountId;

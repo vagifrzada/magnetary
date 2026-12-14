@@ -92,6 +92,55 @@
       "when": 1797106112958,
       "tag": "0012_crypto_day_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797187337948,
+      "tag": "0013_bill_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797189482593,
+      "tag": "0014_drop_bill_groups",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797192669014,
+      "tag": "0015_expenses_account_set_null",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797194680360,
+      "tag": "0016_expenses_bill_amount_optional",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797198248909,
+      "tag": "0017_checklist_soft_delete",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797273394585,
+      "tag": "0018_quotes_daily",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797275198100,
+      "tag": "0019_weather_reports",
+      "breakpoints": true
     }
   ]
 }

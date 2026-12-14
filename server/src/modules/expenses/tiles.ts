@@ -68,7 +68,12 @@ const billsTile: TileProvider<BillsTile> = {
       paid: items.length - due.length,
       total: items.length,
       hasBills: await anyBill(db),
-      dueMinor: due.reduce((sum, bill) => sum + rates.convert(bill.amountMinor, bill.currency, currency, today), 0),
+      // A bill without an amount adds nothing until it is paid.
+      dueMinor: due.reduce(
+        (sum, bill) =>
+          sum + (bill.amountMinor === null ? 0 : rates.convert(bill.amountMinor, bill.currency, currency, today)),
+        0,
+      ),
       next: upcoming ? { name: upcoming.name, dueDate: upcoming.dueDate, overdue: upcoming.dueDate < today } : null,
     };
   },

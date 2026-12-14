@@ -8,7 +8,7 @@ import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
 import { jsonResponse, type Route } from '../../../test-utils';
-import { SettingsPage } from './SettingsPage';
+import { CategoriesPage } from './CategoriesPage';
 
 export const GROCERIES: CategoryView = {
   id: 'cat-groceries',
@@ -76,6 +76,9 @@ export const URLS = {
   categories: 'GET /api/money/categories?all=1',
   createCategory: 'POST /api/money/categories',
   patchCategory: (id: string) => `PATCH /api/money/categories/${id}`,
+  usage: (id: string) => `GET /api/money/categories/${id}/usage`,
+  deleteCategory: (id: string, moveTo?: string) =>
+    `DELETE /api/money/categories/${id}${moveTo ? `?moveTo=${moveTo}` : ''}`,
 } as const;
 
 /** Every request the settings page makes on load. */
@@ -97,17 +100,17 @@ export function renderSettings() {
   const router = createMemoryRouter(
     [
       {
-        path: '/settings',
+        path: '/settings/categories',
         element: (
           <>
             <CurrencySwitch />
-            <SettingsPage />
+            <CategoriesPage />
           </>
         ),
       },
       { path: '/login', element: <p>Login page</p> },
     ],
-    { initialEntries: ['/settings'] },
+    { initialEntries: ['/settings/categories'] },
   );
   const view = render(
     <QueryClientProvider client={client}>

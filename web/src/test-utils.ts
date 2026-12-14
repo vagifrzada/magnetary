@@ -3,11 +3,14 @@ import {
   CRYPTO_TILES,
   EXPENSES_TILES,
   GOALS_TILES,
+  HOME_TILES,
   lastDayOfMonth,
   MONEY_TILES,
   monthsBack,
   periodKey,
+  QUOTES_TILES,
   TILE_IDS,
+  WEATHER_TILES,
   type DisplayCurrency,
   type HomeView,
   type TileId,
@@ -74,6 +77,9 @@ const emptyTileData = (date: string) =>
     },
     [CRYPTO_TILES.wallets]: { totalMinor: 0, wallets: [] },
     [CHECKLIST_TILES.greeting]: { date, open: 0, total: 0 },
+    [QUOTES_TILES.today]: { quote: null },
+    [HOME_TILES.clock]: { timeZone: 'Asia/Baku' },
+    [WEATHER_TILES.now]: { weather: null },
     [CHECKLIST_TILES.today]: { date, items: [] },
     [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
     [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null },
@@ -141,6 +147,9 @@ export function listServer<T extends { id: string }>(initial: T[]) {
     },
     add(item: T) {
       items = [...items, item];
+    },
+    remove(id: string) {
+      items = items.filter((item) => item.id !== id);
     },
   };
 }

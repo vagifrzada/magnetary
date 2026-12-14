@@ -11,7 +11,7 @@ import {
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError, isUniqueViolation } from '../../../errors';
-import { amountToMinor } from '../../../money';
+import { amountToMinor, optionalAmountToMinor } from '../../../money';
 import {
   deleteMonthBillPayment,
   insertTransaction,
@@ -100,8 +100,8 @@ export async function storedBillRow(
 }
 
 /**
- * Pays a row with an expense on `body.accountId`. The date defaults to the due date, or today when the due date is
- * still ahead. The amount defaults to the row's amount converted into the account currency on that date; `original*`
+ * Pays a row with an expense on `body.accountId`. The date defaults to today, the day it is paid; only a row of a month
+ * that has already ended keeps its due date, so a late payment still counts in the bill's own month. The amount defaults to the row's amount converted into the account currency on that date; `original*`
  * keeps the row's amount whenever the currencies differ.
  */
 export async function payMonthBill(db: Db, id: string, body: BillPay, today: string): Promise<MonthBillView> {
@@ -116,12 +116,16 @@ export async function payMonthBill(db: Db, id: string, body: BillPay, today: str
         .for('update');
       if (!row) throw new HttpError(404, 'not_found');
       const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
-      const date = body.date ?? (row.dueDate < today ? row.dueDate : today);
+      const date = body.date ?? (monthOf(row.dueDate) < monthOf(today) ? row.dueDate : today);
+      // A bill whose amount changes every month has none stored, so the payment must say it.
+      if (body.amount === undefined && row.amountMinor === null) {
+        throw new HttpError(400, 'amount_required');
+      }
       const amountMinor =
         body.amount === undefined
-          ? rates.convert(row.amountMinor, row.currency, account.currency, date)
+          ? rates.convert(row.amountMinor!, row.currency, account.currency, date)
           : amountToMinor(body.amount, 'amount');
-      const converted = account.currency !== row.currency;
+      const converted = account.currency !== row.currency && row.amountMinor !== null;
       const expense = await insertTransaction(tx, {
         accountId: account.id,
         kind: 'expense',
@@ -172,7 +176,7 @@ async function replayOneOff(db: DbExecutor, month: string, input: OneOffBillCrea
     row.droppedAt === null &&
     row.month === month &&
     row.name === input.name &&
-    row.amountMinor === amountToMinor(input.amount, 'amount') &&
+    row.amountMinor === optionalAmountToMinor(input.amount, 'amount') &&
     row.currency === input.currency &&
     row.categoryId === input.categoryId &&
     row.accountId === (input.accountId ?? null) &&
@@ -205,7 +209,7 @@ export async function addOneOffBill(
       month,
       billId: null,
       name: input.name,
-      amountMinor: amountToMinor(input.amount, 'amount'),
+      amountMinor: optionalAmountToMinor(input.amount, 'amount'),
       currency: input.currency,
       categoryId: input.categoryId,
       accountId: input.accountId ?? null,

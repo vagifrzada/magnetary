@@ -1,9 +1,7 @@
 import type { DaySchedule } from '../../schedules';
+import type { SubItemNode, SubItemView } from './subItems';
 
 // Response views.
-
-/** One sub-item of a to-do: ticked on its own, and all of them ticked tick the to-do. */
-export type SubItemView = { text: string; done: boolean };
 
 export type DayItemView = {
   id: string;
@@ -47,7 +45,7 @@ export type TemplateItemView = {
   activeFrom: string;
   archived: boolean;
   /** Left out when the item has none. */
-  subItems?: string[];
+  subItems?: SubItemNode[];
 };
 
 /** Items: the active ones by position, then the archived ones by position. */

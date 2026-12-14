@@ -1,3 +1,4 @@
+import { untickedSubItems, type SubItemNode } from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../../lists/ensure';
 import { checklistTemplateItems as items, checklistTemplates as templates, dayItems } from './schema';
 
-export type DayCandidate = ListCandidate & { text: string; subItems: string[] };
+export type DayCandidate = ListCandidate & { text: string; subItems: readonly (string | SubItemNode)[] };
 
 /**
  * Stores a day row for each template item that has none on `date` (a dropped row counts as one), after the day's
@@ -19,7 +20,7 @@ export type DayCandidate = ListCandidate & { text: string; subItems: string[] };
 export async function insertMissingDayRows(
   db: Db,
   date: string,
-  rows: readonly { templateItemId: string; text: string; subItems: readonly string[] }[],
+  rows: readonly { templateItemId: string; text: string; subItems: readonly (string | SubItemNode)[] }[],
 ): Promise<number> {
   if (rows.length === 0) return 0;
   const stored = await db
@@ -29,7 +30,7 @@ export async function insertMissingDayRows(
         createdFor: date,
         templateItemId,
         text,
-        subItems: subItems.map((sub) => ({ text: sub, done: false })),
+        subItems: untickedSubItems(subItems),
         position: sql`(select coalesce(max(${dayItems.position}), -1) + 1 from ${dayItems} where ${dayItems.createdFor} = ${date}) + ${index}`,
       })),
     )
@@ -57,7 +58,14 @@ export function checklistStore(db: Db): PeriodListStore<DayCandidate> {
         })
         .from(items)
         .innerJoin(templates, eq(items.templateId, templates.id))
-        .where(and(isNull(items.archivedAt), isNull(templates.archivedAt)))
+        .where(
+          and(
+            isNull(items.archivedAt),
+            isNull(items.deletedAt),
+            isNull(templates.archivedAt),
+            isNull(templates.deletedAt),
+          ),
+        )
         .orderBy(asc(templates.createdAt), asc(templates.id), asc(items.position), asc(items.id));
       return rows.map(({ templateFrom, itemFrom, ...row }) => ({
         ...row,

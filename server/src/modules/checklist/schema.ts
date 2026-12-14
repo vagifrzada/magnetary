@@ -1,7 +1,7 @@
-import { DAY_SCHEDULE_KINDS, type DaySchedule, type SubItemView } from '@magnetary/shared';
+import { DAY_SCHEDULE_KINDS, type DaySchedule, type SubItemNode, type SubItemView } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import { check, date, index, integer, jsonb, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { activeFrom, archivedAt, createdAt, droppedAt, inList } from '../../db/columns';
+import { activeFrom, archivedAt, createdAt, deletedAt, droppedAt, inList } from '../../db/columns';
 
 export const checklistTemplates = pgTable(
   'checklist_templates',
@@ -11,6 +11,7 @@ export const checklistTemplates = pgTable(
     schedule: jsonb('schedule').$type<DaySchedule>().notNull(),
     activeFrom: activeFrom(),
     archivedAt: archivedAt(),
+    deletedAt: deletedAt(),
     createdAt: createdAt(),
   },
   (t) => [check('checklist_templates_schedule_kind', sql`${t.schedule}->>'kind' in (${inList(DAY_SCHEDULE_KINDS)})`)],
@@ -24,10 +25,13 @@ export const checklistTemplateItems = pgTable(
       .notNull()
       .references(() => checklistTemplates.id),
     text: text('text').notNull(),
-    subItems: jsonb('sub_items').$type<string[]>().notNull().default([]),
+    // Nodes; items saved before sub-items could nest hold plain texts (`toSubItemNodes` reads both).
+    subItems: jsonb('sub_items').$type<(string | SubItemNode)[]>().notNull().default([]),
     position: integer('position').notNull(),
     activeFrom: activeFrom().notNull(),
+    // Items are deleted, no longer archived; the column stays for rows archived before.
     archivedAt: archivedAt(),
+    deletedAt: deletedAt(),
     createdAt: createdAt(),
   },
   (t) => [index('checklist_template_items_template').on(t.templateId)],

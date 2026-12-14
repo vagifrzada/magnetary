@@ -3,7 +3,7 @@ import { donutSlices } from '../../../lib/chart';
 import { formatPercent } from '../format';
 import { InsightCard } from './parts';
 
-/** Slice tones in a fixed order picked so neighbours stay apart for colour-blind eyes; the folded rest is slate. */
+/** Slice tones in a fixed order picked so neighbors stay apart for color-blind eyes; the folded rest is slate. */
 const TONES = [
   { stroke: 'stroke-teal', swatch: 'bg-teal' },
   { stroke: 'stroke-mint-deep', swatch: 'bg-mint-deep' },

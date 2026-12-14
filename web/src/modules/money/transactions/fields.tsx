@@ -52,7 +52,7 @@ export function CategoryChips({ categories, value, onChange, error, emptyMessage
                   onChange={() => onChange(category.id)}
                   className="peer sr-only"
                 />
-                <span className="flex min-h-11 items-center rounded-full border border-teal/55 bg-white px-4 text-base text-ink select-none peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
+                <span className="flex min-h-11 items-center rounded-full border border-teal/55 bg-white px-4 text-base text-ink select-none peer-[:not(:checked)]:hover:border-teal peer-[:not(:checked)]:hover:bg-mist peer-checked:border-ink peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
                   {category.name}
                 </span>
               </label>

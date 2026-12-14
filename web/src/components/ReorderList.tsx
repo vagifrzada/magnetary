@@ -1,4 +1,4 @@
-import { AnimatePresence, Reorder, useDragControls, useReducedMotion } from 'motion/react';
+import { AnimatePresence, LayoutGroup, Reorder, useDragControls, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
 
 /** How long a finger has to rest on a row before it lifts; moving sooner is a scroll. */
@@ -19,6 +19,10 @@ export type ReorderListProps<T> = {
   renderRow(item: T): ReactNode;
   /** How many 44 px buttons end each row, so the Move buttons sit left of them. Default 1. */
   trailingButtons?: number;
+  /** Names the list for a screen reader. */
+  label?: string;
+  /** Added to the list's own `ul`. */
+  className?: string;
 };
 
 /** A list whose rows are dragged after a press held on them, or moved with the Move up and Move down buttons. */
@@ -29,6 +33,8 @@ export function ReorderList<T>({
   onReorder,
   renderRow,
   trailingButtons = 1,
+  label,
+  className,
 }: ReorderListProps<T>) {
   const reduceMotion = useReducedMotion();
   // The order while it is being changed, until the save has settled.
@@ -67,32 +73,37 @@ export function ReorderList<T>({
   if (shown.length === 0) return null;
   if (shown.length === 1) {
     return (
-      <ul>
+      <ul aria-label={label} className={className}>
         <li>{renderRow(shown[0])}</li>
       </ul>
     );
   }
 
+  // One layout group for a list and the lists inside its rows (a nested group joins its parent's): when a row inside
+  // finishes leaving, every row is measured again. Without it the rows after a to-do whose sub-items changed kept the
+  // offset they were measured with while the leaving sub-item still took up room, and overlapped what came after.
   return (
-    <Reorder.Group as="ul" axis="y" values={ids} onReorder={setPending}>
-      <AnimatePresence initial={false}>
-        {shown.map((item, index) => (
-          <ReorderRow
-            key={idOf(item)}
-            id={idOf(item)}
-            label={labelOf(item)}
-            canMoveUp={index > 0}
-            canMoveDown={index < shown.length - 1}
-            onMove={(by) => move(index, by)}
-            onDrop={() => pending && save(pending)}
-            reduceMotion={reduceMotion ?? false}
-            trailingButtons={trailingButtons}
-          >
-            {renderRow(item)}
-          </ReorderRow>
-        ))}
-      </AnimatePresence>
-    </Reorder.Group>
+    <LayoutGroup>
+      <Reorder.Group as="ul" axis="y" values={ids} onReorder={setPending} aria-label={label} className={className}>
+        <AnimatePresence initial={false}>
+          {shown.map((item, index) => (
+            <ReorderRow
+              key={idOf(item)}
+              id={idOf(item)}
+              label={labelOf(item)}
+              canMoveUp={index > 0}
+              canMoveDown={index < shown.length - 1}
+              onMove={(by) => move(index, by)}
+              onDrop={() => pending && save(pending)}
+              reduceMotion={reduceMotion ?? false}
+              trailingButtons={trailingButtons}
+            >
+              {renderRow(item)}
+            </ReorderRow>
+          ))}
+        </AnimatePresence>
+      </Reorder.Group>
+    </LayoutGroup>
   );
 }
 
@@ -143,7 +154,10 @@ function ReorderRow({
    * finger has to rest on the row first, so a swipe still scrolls the page.
    */
   function pointerDown(event: PointerEvent<HTMLLIElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('input, textarea, [data-no-drag]')) return;
+    const target = event.target as HTMLElement;
+    if (event.button !== 0 || target.closest('input, textarea, [data-no-drag]')) return;
+    // A list can sit inside a row (a to-do's sub-items): a press on an inner row lifts that row only.
+    if (target.closest('[data-reorder-row]') !== event.currentTarget) return;
     endPress();
     lifted.current = false;
     const touch = event.pointerType === 'touch';
@@ -163,6 +177,7 @@ function ReorderRow({
     <Reorder.Item
       as="li"
       value={id}
+      data-reorder-row=""
       dragListener={false}
       dragControls={controls}
       onPointerDown={pointerDown}
@@ -184,7 +199,7 @@ function ReorderRow({
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: '#FFFFFF' }}
+      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: 'var(--color-white)' }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
       className={`relative rounded-xl select-none ${
         dragging ? 'z-10 cursor-grabbing shadow-[0_8px_24px_rgba(20,30,40,0.14)]' : ''

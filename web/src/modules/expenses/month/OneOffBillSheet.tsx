@@ -6,11 +6,17 @@ import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
 import { formatMonthName } from '../../../lib/format';
-import { parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
-import { BILL_FIELD_FAILURES, BillFields, billFieldErrors, WithCategories, type BillFieldValues } from '../BillFields';
+import {
+  BILL_FIELD_FAILURES,
+  BillFields,
+  billFieldErrors,
+  parseBillAmount,
+  WithCategories,
+  type BillFieldValues,
+} from '../BillFields';
 import { useAddOneOffBill } from '../hooks';
 
 type OneOffBillSheetProps = {
@@ -62,10 +68,10 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
     if (sending.current) return;
     const { currency, categoryId, accountId } = values;
     const trimmed = values.name.trim();
-    const parsedAmount = parseAmountInput(values.amount);
+    const parsedAmount = parseBillAmount(values.amount);
     const found = billFieldErrors(values);
     if (monthOf(dueDate) !== month) found.dueDate = dayMessage;
-    if (!errors.check(found) || parsedAmount === null) return;
+    if (!errors.check(found) || parsedAmount === undefined) return;
 
     sending.current = true;
     add.mutate(

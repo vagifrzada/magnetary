@@ -71,7 +71,26 @@ export function useAddTemplateItem(id: string) {
   });
 }
 
-/** Edits, archives or restores one item of the template. */
+/** Deletes the template, archived or not. Its page goes, so only the lists and the days reload. */
+export function useDeleteTemplate(id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: () => api<void>(`/api/checklist/templates/${id}`, { method: 'DELETE' }),
+    onSuccess: () => client.removeQueries({ queryKey: checklistKeys.template(id) }),
+    onSettled: () => refreshTemplates(client),
+  });
+}
+
+/** Deletes one item of the template. */
+export function useDeleteTemplateItem(templateId: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api<void>(`/api/checklist/template-items/${id}`, { method: 'DELETE' }),
+    onSettled: () => refreshTemplates(client, templateId),
+  });
+}
+
+/** Edits one item of the template: its text and sub-items. */
 export function usePatchTemplateItem(templateId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -106,7 +125,7 @@ export function useReorderTemplate(id: string) {
       before.current ??= previous;
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.');
+      toast('Couldn’t save the order. Try again.', 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {

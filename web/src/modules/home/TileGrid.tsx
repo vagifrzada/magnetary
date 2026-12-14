@@ -9,12 +9,16 @@ const CELL: Record<TileSize, string> = {
   wide: 'col-span-2',
   half: '',
   tall: 'row-span-2',
+  hero: 'col-span-2 lg:col-start-3 lg:row-span-2 lg:row-start-1',
+  panel: 'col-span-2 lg:row-span-2',
 };
 
 const PLACEHOLDER_HEIGHT: Record<TileSize, string> = {
   wide: 'h-36',
   half: 'h-32',
   tall: 'h-64',
+  hero: 'h-36 lg:h-auto',
+  panel: 'h-56 lg:h-auto',
 };
 
 type TileGridProps = {

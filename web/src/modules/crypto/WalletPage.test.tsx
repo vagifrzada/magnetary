@@ -56,7 +56,7 @@ describe('WalletPage', () => {
     });
   });
 
-  it('writes a loss in the loss colour on the ink tile and a dash for a return that is nothing', async () => {
+  it('writes a loss in the loss color on the ink tile and a dash for a return that is nothing', async () => {
     const losing: WalletView = {
       ...SOL_WALLET,
       roi: { inMinor: 0, netInMinor: -500, roiMinor: -2000, roiPct: null },
@@ -72,7 +72,7 @@ describe('WalletPage', () => {
     expect(noReturn).not.toHaveClass('text-gain');
   });
 
-  it('does not colour a negative Net in as a loss, since money taken out is not one', async () => {
+  it('does not color a negative Net in as a loss, since money taken out is not one', async () => {
     const withdrawn: WalletView = {
       ...SOL_WALLET,
       roi: { inMinor: 1000, netInMinor: -500, roiMinor: 2000, roiPct: 2 },
@@ -331,6 +331,21 @@ describe('WalletPage', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
   });
 
+  it('deletes the wallet after the confirmation and goes back to the accounts', async () => {
+    const user = userEvent.setup();
+    const remove = `DELETE /api/crypto/wallets/${SOL_WALLET.id}`;
+    const { fetchMock, router } = setup({ [remove]: jsonResponse(204) });
+
+    await user.click(await screen.findByRole('button', { name: 'Delete wallet' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete Main Solana?' });
+    expect(requestsTo(fetchMock, remove)).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: 'Delete wallet' }));
+
+    expect(await screen.findByText('Wallet deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, remove)).toHaveLength(1);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/accounts'));
+  });
+
   it('drops the question after 3 seconds', async () => {
     vi.useRealTimers();
     vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'], now: NOW });
@@ -391,7 +406,7 @@ describe('WalletPage', () => {
     expect(router.state.location.pathname).toBe('/accounts');
   });
 
-  it('presses the way back in the pressed colour of the page, not a teal wash', async () => {
+  it('presses the way back in the pressed color of the page, not a teal wash', async () => {
     setup();
 
     const back = await screen.findByRole('link', { name: 'Accounts' });

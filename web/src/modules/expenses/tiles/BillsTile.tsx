@@ -21,14 +21,14 @@ function BillsTileView({ data, currency, today }: TileProps<BillsTile>) {
 
   if (!data.hasBills) {
     return (
-      <TileFrame title={title} to="/expenses" tone="blush">
+      <TileFrame title={title} to="/expenses/monthly-bills" tone="blush">
         <p className="mt-2 text-sm">No bills yet. Add the ones you pay every month.</p>
       </TileFrame>
     );
   }
 
   return (
-    <TileFrame title={title} to="/expenses" tone="blush">
+    <TileFrame title={title} to="/expenses/monthly-bills" tone="blush">
       {data.total > 0 && (
         <p className="num mt-1 text-[26px] leading-none font-extrabold tracking-[-0.02em]">
           {`${data.paid} of ${data.total}`}

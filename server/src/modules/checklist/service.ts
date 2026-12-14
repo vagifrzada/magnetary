@@ -1,4 +1,12 @@
-import type { DayItemPatch, DayItemView, DayView, SubItemView } from '@magnetary/shared';
+import {
+  keepSubItemTicks,
+  tickAll,
+  tickSubItem,
+  untickedSubItems,
+  type DayItemPatch,
+  type DayItemView,
+  type DayView,
+} from '@magnetary/shared';
 import { and, asc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
@@ -46,7 +54,7 @@ export async function dayFor(db: Db, date: string, today: string): Promise<DayVi
         carriedFrom: null,
         templateItemId,
         preview: true,
-        ...(subItems.length > 0 ? { subItems: subItems.map((sub) => ({ text: sub, done: false })) } : {}),
+        ...(subItems.length > 0 ? { subItems: untickedSubItems(subItems) } : {}),
       });
     }
   }
@@ -82,13 +90,14 @@ export async function patchDayItem(db: Db, id: string, patch: DayItemPatch, toda
     const tickedOn = on ?? today;
     let subs = row.subItems;
     let completedOn = row.completedOn;
-    if (subItems !== undefined) subs = keepTicks(row.subItems, subItems);
+    if (subItems !== undefined) subs = keepSubItemTicks(row.subItems, subItems);
     if (sub !== undefined) {
-      if (sub >= subs.length) throw new HttpError(404, 'not_found');
-      subs = subs.map((item, i) => (i === sub ? { ...item, done: done! } : item));
+      const ticked = tickSubItem(subs, sub, done!);
+      if (!ticked) throw new HttpError(404, 'not_found');
+      subs = ticked;
     } else if (done !== undefined) {
       completedOn = done ? tickedOn : null;
-      subs = subs.map((item) => ({ ...item, done }));
+      subs = tickAll(subs, done);
     }
     // A to-do with sub-items is done exactly while all of them are.
     if (subs.length > 0 && (sub !== undefined || subItems !== undefined)) {
@@ -104,16 +113,6 @@ export async function patchDayItem(db: Db, id: string, patch: DayItemPatch, toda
     if (Object.keys(set).length === 0) return viewOf(row);
     const [updated] = await tx.update(dayItems).set(set).where(live).returning();
     return viewOf(updated!);
-  });
-}
-
-/** The new sub-items, each kept one taking the tick of an old one with the same text, in order. */
-function keepTicks(old: readonly SubItemView[], texts: readonly string[]): SubItemView[] {
-  const unused = [...old];
-  return texts.map((text) => {
-    const at = unused.findIndex((item) => item.text === text);
-    const done = at >= 0 && unused.splice(at, 1)[0]!.done;
-    return { text, done };
   });
 }
 

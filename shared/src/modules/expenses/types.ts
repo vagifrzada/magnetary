@@ -9,7 +9,8 @@ export type BillCadence = (typeof BILL_CADENCES)[number];
 export type BillView = {
   id: string;
   name: string;
-  amountMinor: number;
+  /** Null when the amount changes from month to month; it is typed when the bill is paid. */
+  amountMinor: number | null;
   currency: Currency;
   categoryId: string;
   accountId: string | null;
@@ -40,7 +41,8 @@ export type MonthBillView = {
   /** Null for a one-off. */
   billId: string | null;
   name: string;
-  amountMinor: number;
+  /** Null when the amount changes from month to month; it is typed when the bill is paid. */
+  amountMinor: number | null;
   currency: Currency;
   categoryId: string;
   accountId: string | null;

@@ -20,7 +20,7 @@ hence be compatible with our system."
 
 ## Goals (owner-stated)
 
-- **A new look**: direction "A. Playground" (bright, coloured tiles, chunky type), picked from three mockups.
+- **A new look**: direction "A. Playground" (bright, colored tiles, chunky type), picked from three mockups.
 - **A module contract** that every area and every future service follows.
 - **Home dashboard** with useful information, built from tiles.
 - **Monthly expenses**: a template of bills; each month gets a checklist from it and the owner ticks each bill when
@@ -242,12 +242,12 @@ Replaces "Caspian".
 - **Palette**: page `#EEF0F5` (cool mist), ink `#18202B`, deep teal `#0E3B43` (money, primary actions), butter
   `#FFD95C` (checklist), blush `#F6B8C4` (bills), lilac `#C9BFFF` (goals), mint `#BDEBD8` (spending, positive change),
   white tiles. Pomegranate `#B4233C` stays for over-limit and negatives. Charts use deeper tones of the same hues.
-  Text on every tile colour must pass WCAG AA; `check-contrast.ts` is updated to the new surfaces.
+  Text on every tile color must pass WCAG AA; `check-contrast.ts` is updated to the new surfaces.
 - **Type**: Bricolage Grotesque, chunky weights for headings and numbers, if it passes `check-font.ts` (every
   Azerbaijani letter, tabular figures). If not, the builder picks another characterful grotesk that does, and says why.
   Tabular figures on every amount.
-- **Layout**: big rounded tiles (radius about 26–30 px) in a two-column grid on Home, each module in its own colour.
-  No grey drop shadows, no all-caps labels.
+- **Layout**: big rounded tiles (radius about 26–30 px) in a two-column grid on Home, each module in its own color.
+  No gray drop shadows, no all-caps labels.
 - **Motion**: kept from the first design: numbers roll when the currency changes, checks draw when ticked, list items
   animate in and out, sheets slide up. All off under `prefers-reduced-motion`. The woven carpet bars are retired
   (my call: direction A has plain rounded bars).

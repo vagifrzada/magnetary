@@ -64,6 +64,7 @@ export const URLS = {
   transfer: 'POST /api/money/transfers',
   cryptoMove: 'POST /api/money/crypto-moves',
   patch: (id: string) => `PATCH /api/money/accounts/${id}`,
+  remove: (id: string) => `DELETE /api/money/accounts/${id}`,
   setBalance: (id: string) => `POST /api/money/accounts/${id}/set-balance`,
 } as const;
 
@@ -99,6 +100,9 @@ export function accountsServer(initial: AccountView[] = ACCOUNTS) {
     },
     add(account: AccountView) {
       accounts = [...accounts, account];
+    },
+    remove(id: string) {
+      accounts = accounts.filter((account) => account.id !== id);
     },
   };
 }

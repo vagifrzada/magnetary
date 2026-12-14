@@ -3,19 +3,22 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
 
-export type TransactionFilters = {
-  month: string;
+type ListFilters = {
+  month?: string;
   accountId?: string;
   categoryId?: string;
   kind?: TxKind;
 };
 
+export type TransactionFilters = ListFilters & { month: string };
+
 /** The transactions list, whatever its filters or currency. Invalidate this to reload every list. */
 const TRANSACTIONS_KEY = ['transactions'] as const;
 
 /** The request path, with its parameters always in the same order. `null` asks without display amounts. */
-function listPath(filters: TransactionFilters, currency: DisplayCurrency | null): string {
-  const query = new URLSearchParams({ month: filters.month });
+function listPath(filters: ListFilters, currency: DisplayCurrency | null): string {
+  const query = new URLSearchParams();
+  if (filters.month) query.set('month', filters.month);
   if (filters.accountId) query.set('accountId', filters.accountId);
   if (filters.categoryId) query.set('categoryId', filters.categoryId);
   if (filters.kind) query.set('kind', filters.kind);
@@ -42,6 +45,17 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
       }
     },
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === currency ? previous : undefined),
+  });
+}
+
+/**
+ * Every transaction of one account, whatever its date, in the account's own currency: its page works out the month
+ * and the balance of each day from them. It sits under the same key as the lists, so a money change reloads it.
+ */
+export function useAccountTransactions(accountId: string) {
+  return useQuery({
+    queryKey: [...TRANSACTIONS_KEY, { accountId }, null],
+    queryFn: () => api<TransactionView[]>(listPath({ accountId }, null)),
   });
 }
 

@@ -68,7 +68,7 @@ describe('MonthBillsTab', () => {
 
     const claude = await screen.findByRole('checkbox', { name: 'Claude' });
     expect(claude).toHaveAccessibleDescription('$100.00 Overdue');
-    expect(within(claude).getByText('Overdue')).toHaveClass('bg-white', 'text-pomegranate');
+    expect(within(claude).getByText('Overdue')).toHaveClass('bg-pomegranate/10', 'text-pomegranate');
     expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription('900.00 ₼ Due Dec 15');
   });
 
@@ -83,7 +83,7 @@ describe('MonthBillsTab', () => {
     const accountName = 'Kapital family household savings account'.padEnd(60, 'x');
     const account = { ...USD_ACCOUNT, name: accountName };
     renderExpenses(
-      '/expenses',
+      '/expenses/monthly-bills',
       monthRoutes({
         [URLS.allAccounts]: jsonResponse(200, [account, AZN_ACCOUNT]),
         [URLS.month()]: jsonResponse(200, monthView({ bills: [CLAUDE, SPOTIFY] })),
@@ -100,14 +100,14 @@ describe('MonthBillsTab', () => {
   });
 
   it('shows the payment date on a paid bill when its account is unknown', async () => {
-    renderExpenses('/expenses', monthRoutes({ [URLS.allAccounts]: jsonResponse(200, []) }));
+    renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.allAccounts]: jsonResponse(200, []) }));
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
     await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Paid Dec 3'));
   });
 
   it('says what to do when no bills are due this month, without a paid count', async () => {
-    renderExpenses('/expenses', monthRoutes({ [URLS.month()]: jsonResponse(200, monthView()) }));
+    renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.month()]: jsonResponse(200, monthView()) }));
 
     const bills = await findBills();
     expect(
@@ -120,7 +120,7 @@ describe('MonthBillsTab', () => {
 
   it('marks the section busy while the month loads', async () => {
     const month = deferred();
-    renderExpenses('/expenses', monthRoutes({ [URLS.month()]: () => month.promise }));
+    renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.month()]: () => month.promise }));
 
     const bills = await findBills();
     expect(bills).toHaveAttribute('aria-busy', 'true');
@@ -135,7 +135,7 @@ describe('MonthBillsTab', () => {
     const user = userEvent.setup();
     let calls = 0;
     renderExpenses(
-      '/expenses',
+      '/expenses/monthly-bills',
       monthRoutes({
         [URLS.month()]: () =>
           ++calls === 1 ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, monthView({ bills: BILLS })),
@@ -159,7 +159,7 @@ describe('MonthBillsTab', () => {
     it('steps to a future month, shows its bills as previews and says when they join', async () => {
       const user = userEvent.setup();
       const { router } = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({ [URLS.month('2027-01')]: JANUARY([CLAUDE_PREVIEW, RENT_PREVIEW]) }),
       );
       await screen.findByRole('checkbox', { name: 'Claude' });
@@ -187,7 +187,7 @@ describe('MonthBillsTab', () => {
       };
       const january = monthServer(monthView({ month: '2027-01', state: 'future', bills: [RENT_PREVIEW] }));
       const fetchMock = renderExpenses(
-        '/expenses?month=2027-01',
+        '/expenses/monthly-bills?month=2027-01',
         monthRoutes({
           [URLS.month('2027-01')]: january.route,
           'POST /api/expenses/months/2027-01/bills/bill-rent/pay': () => {
@@ -212,7 +212,7 @@ describe('MonthBillsTab', () => {
     it('shows a past month as history and says when nothing was listed', async () => {
       const user = userEvent.setup();
       const { router } = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({ [URLS.month('2026-11')]: jsonResponse(200, monthView({ month: '2026-11', state: 'past' })) }),
       );
       await screen.findByRole('checkbox', { name: 'Claude' });
@@ -236,7 +236,10 @@ describe('MonthBillsTab', () => {
           { ...CLAUDE, dueDate: '2026-11-01' },
         ],
       });
-      renderExpenses('/expenses?month=2026-11', monthRoutes({ [URLS.month('2026-11')]: jsonResponse(200, november) }));
+      renderExpenses(
+        '/expenses/monthly-bills?month=2026-11',
+        monthRoutes({ [URLS.month('2026-11')]: jsonResponse(200, november) }),
+      );
 
       const bills = await findBills('November bills');
       expect(await within(bills).findByText('1 of 2 paid')).toBeInTheDocument();
@@ -246,7 +249,7 @@ describe('MonthBillsTab', () => {
     it('never shows the previous month’s bills while the next one loads', async () => {
       const user = userEvent.setup();
       const january = deferred();
-      renderExpenses('/expenses', monthRoutes({ [URLS.month('2027-01')]: () => january.promise }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.month('2027-01')]: () => january.promise }));
       await screen.findByRole('checkbox', { name: 'Claude' });
 
       await user.click(screen.getByRole('button', { name: 'Next month' }));
@@ -265,7 +268,7 @@ describe('MonthBillsTab', () => {
     it('does not carry a Tap again question into another month’s row for the same bill', async () => {
       const user = userEvent.setup();
       renderExpenses(
-        '/expenses?month=2027-02',
+        '/expenses/monthly-bills?month=2027-02',
         monthRoutes({
           [URLS.month('2027-01')]: JANUARY([RENT_PREVIEW]),
           [URLS.month('2027-02')]: jsonResponse(
@@ -288,11 +291,11 @@ describe('MonthBillsTab', () => {
   });
 
   it('tags a one-off and an overdue bill, and truncates a 60-character name', async () => {
-    const longName = 'Annual membership of the neighbourhood swimming and sauna club';
+    const longName = 'Annual membership of the neighborhood swimming and sauna club';
     const oneOff = monthBill({ id: 'row-plumber', billId: null, name: 'Plumber', dueDate: '2026-12-20' });
     const long = monthBill({ id: 'row-long', billId: 'bill-long', name: longName.slice(0, 60), dueDate: '2026-12-25' });
     renderExpenses(
-      '/expenses',
+      '/expenses/monthly-bills',
       monthRoutes({ [URLS.month()]: jsonResponse(200, monthView({ bills: [CLAUDE, oneOff, long] })) }),
     );
 
@@ -315,7 +318,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const month = monthServer(monthView({ bills: BILLS }));
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: month.route,
           [rentUrl]: () => {
@@ -342,7 +345,7 @@ describe('MonthBillsTab', () => {
 
     it('goes to the next row’s checkbox', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [rentUrl]: jsonResponse(204) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [rentUrl]: jsonResponse(204) }));
       const button = await screen.findByRole('button', { name: REMOVE_RENT });
 
       await user.click(button);
@@ -353,7 +356,7 @@ describe('MonthBillsTab', () => {
 
     it('goes to the previous row’s checkbox for the last row', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [internetUrl]: jsonResponse(204) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [internetUrl]: jsonResponse(204) }));
       const button = await screen.findByRole('button', { name: 'Remove Internet from December' });
 
       await user.click(button);
@@ -365,7 +368,7 @@ describe('MonthBillsTab', () => {
     it('goes to Add a bill for December when no row is left', async () => {
       const user = userEvent.setup();
       renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: jsonResponse(200, monthView({ bills: [RENT] })),
           [rentUrl]: jsonResponse(204),
@@ -401,7 +404,7 @@ describe('MonthBillsTab', () => {
       const january = monthServer(monthView({ month: '2027-01', state: 'future', bills: [rentPreview] }));
       const url = 'DELETE /api/expenses/months/2027-01/bills/bill-rent';
       const fetchMock = renderExpenses(
-        '/expenses?month=2027-01',
+        '/expenses/monthly-bills?month=2027-01',
         monthRoutes({
           [URLS.month('2027-01')]: january.route,
           [url]: () => {
@@ -433,7 +436,7 @@ describe('MonthBillsTab', () => {
 
     it('says to mark the bill unpaid first when it turns out to be paid, and puts the row back', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [rentUrl]: jsonResponse(409, { error: 'bill_paid' }) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [rentUrl]: jsonResponse(409, { error: 'bill_paid' }) }));
       const button = await screen.findByRole('button', { name: REMOVE_RENT });
 
       await user.click(button);
@@ -448,7 +451,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const removal = deferred();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [rentUrl]: () => removal.promise,
           'DELETE /api/expenses/month-bills/row-spotify/pay': jsonResponse(204),
@@ -476,7 +479,7 @@ describe('MonthBillsTab', () => {
       const removal = deferred();
       const payUrl = 'POST /api/expenses/month-bills/row-claude/pay';
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [rentUrl]: () => removal.promise,
           [payUrl]: jsonResponse(201, { ...CLAUDE, paid: PAID_SPOTIFY }),
@@ -499,7 +502,7 @@ describe('MonthBillsTab', () => {
 
     it('puts the row back and says so when removing fails', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [rentUrl]: jsonResponse(500, { error: 'internal' }) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [rentUrl]: jsonResponse(500, { error: 'internal' }) }));
       const button = await screen.findByRole('button', { name: REMOVE_RENT });
 
       await user.click(button);
@@ -515,7 +518,7 @@ describe('MonthBillsTab', () => {
       const rent = deferred();
       const internet = deferred();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [rentUrl]: () => rent.promise,
           'DELETE /api/expenses/month-bills/row-internet': () => internet.promise,
@@ -544,7 +547,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const month = monthServer(monthView({ bills: BILLS }));
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: month.route,
           [rentUrl]: () => {
@@ -567,7 +570,7 @@ describe('MonthBillsTab', () => {
   describe('adding a one-off bill', () => {
     it('opens the sheet for the month shown', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [URLS.categories]: jsonResponse(200, []) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.categories]: jsonResponse(200, []) }));
 
       await user.click(await screen.findByRole('button', { name: 'Add a bill for December' }));
 
@@ -581,7 +584,7 @@ describe('MonthBillsTab', () => {
     it('shows the month’s note and saves an edit under Write', async () => {
       const user = userEvent.setup();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: jsonResponse(200, monthView({ bills: BILLS, note: 'Pay the **landlord** first' })),
           [NOTE_URL]: jsonResponse(204),
@@ -605,7 +608,7 @@ describe('MonthBillsTab', () => {
     it('saves a waiting note to its own month when the owner moves to another month', async () => {
       const user = userEvent.setup();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month('2027-01')]: jsonResponse(200, monthView({ month: '2027-01', state: 'future' })),
           [NOTE_URL]: jsonResponse(204),
@@ -620,7 +623,10 @@ describe('MonthBillsTab', () => {
     });
 
     it('sends a waiting note with keepalive when the page is left, and an ordinary save without it', async () => {
-      const fetchMock = renderExpenses('/expenses', monthRoutes({ [NOTE_URL]: jsonResponse(204) })).fetchMock;
+      const fetchMock = renderExpenses(
+        '/expenses/monthly-bills',
+        monthRoutes({ [NOTE_URL]: jsonResponse(204) }),
+      ).fetchMock;
       const field = await screen.findByRole('textbox', { name: 'Note' });
       const puts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === 'PUT').map(([, init]) => init);
 
@@ -639,7 +645,7 @@ describe('MonthBillsTab', () => {
 
     it('starts empty with a placeholder, and says so when saving fails', async () => {
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({ [NOTE_URL]: jsonResponse(500, { error: 'internal' }) }),
       ).fetchMock;
       const field = await screen.findByRole('textbox', { name: 'Note' });
@@ -658,7 +664,7 @@ describe('MonthBillsTab', () => {
     it('keeps each month’s own note', async () => {
       const user = userEvent.setup();
       renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month('2026-11')]: jsonResponse(
             200,
@@ -680,7 +686,7 @@ describe('MonthBillsTab', () => {
 
     it('opens the pay sheet with the USD account and the bill amount when the currencies match', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT]) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT]) }));
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -693,7 +699,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const cash = { ...AZN_ACCOUNT, id: 'acc-cash', name: 'Cash', type: 'cash' as const };
       renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({ [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT, cash]) }),
       );
 
@@ -746,7 +752,7 @@ describe('MonthBillsTab', () => {
       const month = monthServer(monthView({ bills: BILLS }));
       const paidClaude = { ...CLAUDE, paid: { ...PAID_SPOTIFY, transactionId: 'tx-claude', date: '2026-12-01' } };
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: month.route,
           'POST /api/expenses/month-bills/row-claude/pay': () => {
@@ -773,7 +779,7 @@ describe('MonthBillsTab', () => {
     it('reloads Home, accounts, transactions, analytics, the bill pages and the month after paying', async () => {
       const user = userEvent.setup();
       const { client } = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           'POST /api/expenses/month-bills/row-claude/pay': jsonResponse(201, { ...CLAUDE, paid: PAID_SPOTIFY }),
         }),
@@ -792,7 +798,7 @@ describe('MonthBillsTab', () => {
     it('sends a typed amount with a comma as a decimal amount', async () => {
       const user = userEvent.setup();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [rentPay]: jsonResponse(201, {
             ...RENT,
@@ -821,7 +827,7 @@ describe('MonthBillsTab', () => {
     it('leaves the amount out so the server converts it when the currencies differ', async () => {
       const user = userEvent.setup();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           'POST /api/expenses/month-bills/row-internet/pay': jsonResponse(201, {
             ...INTERNET,
@@ -883,7 +889,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const pay = deferred();
       const url = 'POST /api/expenses/month-bills/row-claude/pay';
-      const fetchMock = renderExpenses('/expenses', monthRoutes({ [url]: () => pay.promise })).fetchMock;
+      const fetchMock = renderExpenses('/expenses/monthly-bills', monthRoutes({ [url]: () => pay.promise })).fetchMock;
       const sheet = await openPaySheet(user, 'Claude');
       const button = within(sheet).getByRole('button', { name: 'Mark paid' });
 
@@ -902,7 +908,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const pay = deferred();
       const url = 'POST /api/expenses/month-bills/row-claude/pay';
-      const fetchMock = renderExpenses('/expenses', monthRoutes({ [url]: () => pay.promise })).fetchMock;
+      const fetchMock = renderExpenses('/expenses/monthly-bills', monthRoutes({ [url]: () => pay.promise })).fetchMock;
       const sheet = await openPaySheet(user, 'Claude');
 
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
@@ -925,7 +931,7 @@ describe('MonthBillsTab', () => {
     ])('keeps the sheet open and explains a %i %s under the button', async (status, code, message) => {
       const user = userEvent.setup();
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({ 'POST /api/expenses/month-bills/row-claude/pay': jsonResponse(status, { error: code }) }),
       ).fetchMock;
       const sheet = await openPaySheet(user, 'Claude');
@@ -939,9 +945,35 @@ describe('MonthBillsTab', () => {
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });
 
+    it('shows Varies on a bill without an amount and asks for the amount paid before sending', async () => {
+      const user = userEvent.setup();
+      const power = monthBill({ id: 'row-power', billId: 'bill-power', name: 'Electricity', amountMinor: null });
+      const url = 'POST /api/expenses/month-bills/row-power/pay';
+      const fetchMock = renderExpenses(
+        '/expenses/monthly-bills',
+        monthRoutes({
+          [URLS.month()]: jsonResponse(200, monthView({ bills: [...BILLS, power] })),
+          [url]: jsonResponse(201, { ...power, paid: { ...PAID_SPOTIFY, amountMinor: -3140 } }),
+        }),
+      ).fetchMock;
+      expect(await screen.findByRole('checkbox', { name: 'Electricity' })).toHaveAccessibleDescription(/Varies/);
+
+      const sheet = await openPaySheet(user, 'Electricity');
+      expect(within(sheet).getByText(/The amount varies/)).toBeInTheDocument();
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+      expect(within(sheet).getByText('Enter the amount paid.')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, url)).toHaveLength(0);
+
+      await user.type(within(sheet).getByRole('textbox', { name: 'Amount in AZN' }), '31.40');
+      await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
+
+      expect(await screen.findByText('Marked paid')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, url)).toEqual([{ accountId: 'acc-azn', amount: '31.40' }]);
+    });
+
     it('says to add an account first when there are none', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.accounts]: jsonResponse(200, []) }));
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -952,7 +984,7 @@ describe('MonthBillsTab', () => {
     it('says the accounts are loading while they are on their way', async () => {
       const user = userEvent.setup();
       const accounts = deferred();
-      renderExpenses('/expenses', monthRoutes({ [URLS.accounts]: () => accounts.promise }));
+      renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.accounts]: () => accounts.promise }));
 
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -966,7 +998,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       let serverUp = false;
       renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.accounts]: () =>
             serverUp ? jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]) : jsonResponse(500, { error: 'internal' }),
@@ -989,7 +1021,7 @@ describe('MonthBillsTab', () => {
       const user = userEvent.setup();
       const month = monthServer(monthView({ bills: BILLS }));
       const fetchMock = renderExpenses(
-        '/expenses',
+        '/expenses/monthly-bills',
         monthRoutes({
           [URLS.month()]: month.route,
           [spotifyUrl]: () => {
@@ -1013,7 +1045,7 @@ describe('MonthBillsTab', () => {
 
     it('reloads Home, accounts, transactions, analytics, the bill pages and the month after unpaying', async () => {
       const user = userEvent.setup();
-      const { client } = renderExpenses('/expenses', monthRoutes({ [spotifyUrl]: jsonResponse(204) }));
+      const { client } = renderExpenses('/expenses/monthly-bills', monthRoutes({ [spotifyUrl]: jsonResponse(204) }));
       const invalidate = vi.spyOn(client, 'invalidateQueries');
 
       await user.click(await screen.findByRole('checkbox', { name: 'Spotify' }));
@@ -1027,7 +1059,10 @@ describe('MonthBillsTab', () => {
 
     it('ticks the row again and says so when undoing the payment fails', async () => {
       const user = userEvent.setup();
-      renderExpenses('/expenses', monthRoutes({ [spotifyUrl]: jsonResponse(500, { error: 'internal' }) }));
+      renderExpenses(
+        '/expenses/monthly-bills',
+        monthRoutes({ [spotifyUrl]: jsonResponse(500, { error: 'internal' }) }),
+      );
       const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
 
       await user.click(spotify);
@@ -1050,7 +1085,7 @@ describe('MonthBillsTab', () => {
         const saves = [deferred(), deferred()];
         const month = monthServer(monthView({ bills: [CLAUDE, SPOTIFY, PAID_RENT] }));
         const fetchMock = renderExpenses(
-          '/expenses',
+          '/expenses/monthly-bills',
           monthRoutes({
             [URLS.month()]: month.route,
             [spotifyUrl]: () => saves[0]!.promise,
@@ -1078,7 +1113,10 @@ describe('MonthBillsTab', () => {
       it('restores the row when the undo fails after the page was left', async () => {
         const user = userEvent.setup();
         const save = deferred();
-        const { unmount, client } = renderExpenses('/expenses', monthRoutes({ [spotifyUrl]: () => save.promise }));
+        const { unmount, client } = renderExpenses(
+          '/expenses/monthly-bills',
+          monthRoutes({ [spotifyUrl]: () => save.promise }),
+        );
         await user.click(await screen.findByRole('checkbox', { name: 'Spotify' }));
 
         unmount();

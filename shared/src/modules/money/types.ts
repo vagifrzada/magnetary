@@ -35,6 +35,9 @@ export type CategoryView = {
   archived: boolean;
 };
 
+/** What still uses a category: its transactions and its bills (recurring ones and month rows together). */
+export type CategoryUsage = { transactions: number; bills: number };
+
 export type TransactionView = {
   id: string;
   accountId: string;
@@ -53,6 +56,8 @@ export type TransactionView = {
   billMonth: string | null;
   /** Converted at the row's date; present only when `?currency=` is given. */
   displayMinor?: number;
+  /** A correction's account balance just before it was entered (in the account's currency); only on corrections in a list. */
+  balanceBeforeMinor?: number;
 };
 
 export type NetworthPoint = {

@@ -164,9 +164,38 @@ describe('TemplatesPage', () => {
     expect(await screen.findByText('Template added')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
       items: [
-        { text: 'Stay up to date', subItems: ['Emails', 'Slack'] },
+        { text: 'Stay up to date', subItems: [{ text: 'Emails' }, { text: 'Slack' }] },
         'Stretch',
-        { text: 'Tidy up', subItems: ['Desk', 'Kitchen'] },
+        { text: 'Tidy up', subItems: [{ text: 'Desk' }, { text: 'Kitchen' }] },
+      ],
+    });
+  });
+
+  it('nests a row two levels under an item with Tab twice, and a pasted indented line too', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [URLS.all]: jsonResponse(200, []),
+      [URLS.create]: () => jsonResponse(201, { ...MORNING, items: [] }),
+    });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Add template' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Add template' });
+    await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Work');
+    await user.type(
+      within(sheet).getByRole('textbox', { name: 'New item' }),
+      'Work{Enter}{Tab}Cihazone{Enter}{Tab}Orders{Enter}Stock{Enter}',
+    );
+    expect(within(sheet).queryByRole('button', { name: 'Indent Stock' })).not.toBeInTheDocument();
+    expect(within(sheet).getByRole('textbox', { name: 'Sub-item 2 of sub-item 1 of item 1' })).toHaveValue('Stock');
+    await user.paste('Home\n- Clean\n    - Kitchen');
+    await user.click(within(sheet).getByRole('button', { name: 'Add template' }));
+
+    expect(await screen.findByText('Template added')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({
+      items: [
+        { text: 'Work', subItems: [{ text: 'Cihazone', subItems: [{ text: 'Orders' }, { text: 'Stock' }] }] },
+        { text: 'Home', subItems: [{ text: 'Clean', subItems: [{ text: 'Kitchen' }] }] },
       ],
     });
   });

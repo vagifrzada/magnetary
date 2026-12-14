@@ -10,6 +10,7 @@ import { accounts, transactions } from '../schema';
 import { getUnrecordedId } from '../seed';
 import {
   balanceOf,
+  deleteAccountRow,
   getAccountOrThrow,
   requireManualAccount,
   toAccountView,
@@ -78,6 +79,8 @@ export function accountsRouter(deps: ModuleDeps): Router {
 
     const changes: Partial<typeof accounts.$inferInsert> = {};
     if (body.name !== undefined) changes.name = body.name;
+    if (body.type !== undefined) changes.type = body.type;
+    if (body.currency !== undefined) changes.currency = body.currency;
     if (body.archived !== undefined) changes.archived = body.archived;
     if (Object.keys(changes).length === 0) {
       res.json(toAccountView(account, balance));
@@ -85,6 +88,17 @@ export function accountsRouter(deps: ModuleDeps): Router {
     }
     const [row] = await db.update(accounts).set(changes).where(eq(accounts.id, id)).returning();
     res.json(toAccountView(row!, balance));
+  });
+
+  /** Deletes a bank or cash account with every transaction on it (see `deleteAccountRow`). */
+  router.delete('/:id', async (req, res) => {
+    const id = IdParam.parse(req.params.id);
+    await db.transaction(async (tx) => {
+      const [account] = await tx.select().from(accounts).where(eq(accounts.id, id)).for('update');
+      if (!account) throw new HttpError(404, 'not_found');
+      await deleteAccountRow(tx, requireManualAccount(account));
+    });
+    res.status(204).end();
   });
 
   router.post('/:id/set-balance', async (req, res) => {

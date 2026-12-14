@@ -1,4 +1,11 @@
-import { CURRENCIES, type AccountView, type BillView, type CategoryView, type Currency } from '@magnetary/shared';
+import {
+  CURRENCIES,
+  formatMoney,
+  type AccountView,
+  type BillView,
+  type CategoryView,
+  type Currency,
+} from '@magnetary/shared';
 import type { ReactNode } from 'react';
 import { SelectField, TextField, type Option } from '../../components/formControls';
 import { LoadError } from '../../components/parts';
@@ -25,13 +32,27 @@ type BillFieldsProps = {
   bill: Pick<BillView, 'categoryId'> | null;
 };
 
+/**
+ * The amount field of a bill: an empty field is null (the amount changes from month to month and is typed when the
+ * bill is paid), a valid amount is its decimal string, and anything else is undefined.
+ */
+export function parseBillAmount(text: string): string | null | undefined {
+  if (text.trim() === '') return null;
+  return parseAmountInput(text) ?? undefined;
+}
+
+/** A bill's amount for a list: "$100.00", or "Varies" when it changes from month to month. */
+export function formatBillAmount(amountMinor: number | null, currency: Currency): string {
+  return amountMinor === null ? 'Varies' : formatMoney(amountMinor, currency);
+}
+
 /** What is wrong with the fields a bill and a one-off bill share, by field; empty when they are fine. */
 export function billFieldErrors(values: BillFieldValues): Record<string, string> {
   const found: Record<string, string> = {};
   const name = values.name.trim();
   if (name === '') found.name = 'Enter a name.';
   else if (name.length > 60) found.name = 'Use 60 characters or fewer.';
-  if (parseAmountInput(values.amount) === null) found.amount = 'Enter an amount like 100.00.';
+  if (parseBillAmount(values.amount) === undefined) found.amount = 'Enter an amount like 100.00.';
   if (values.categoryId === '') found.categoryId = 'Pick a category.';
   return found;
 }
@@ -108,6 +129,8 @@ export function BillFields({ values, onChange, errors, categories, bill }: BillF
           value={values.amount}
           onChange={edit('amount')}
           error={errors.fieldError('amount')}
+          hint="Leave empty if it changes every month."
+          placeholder="Varies"
           inputMode="decimal"
           numeric
         />

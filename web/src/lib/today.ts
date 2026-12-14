@@ -17,7 +17,7 @@ export function bakuDate(now: Date = new Date()): string {
   return dateFormatter.format(now);
 }
 
-const clockFormatter = new Intl.DateTimeFormat('en-GB', {
+const clockFormatter = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Asia/Baku',
   hourCycle: 'h23',
   hour: 'numeric',
@@ -33,7 +33,7 @@ export function msUntilBakuMidnight(now: Date = new Date()): number {
   return 24 * 60 * 60 * 1000 - elapsed;
 }
 
-const hourFormatter = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Baku', hourCycle: 'h23', hour: 'numeric' });
+const hourFormatter = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Baku', hourCycle: 'h23', hour: 'numeric' });
 
 /** The hour on the Baku clock, 0 to 23. */
 export function bakuHour(now: Date = new Date()): number {

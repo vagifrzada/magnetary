@@ -1,11 +1,12 @@
-import type { DayItemView } from '@magnetary/shared';
+import { subItemNodesOf, type DayItemView, type SubItemView } from '@magnetary/shared';
 import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { CheckRow } from '../../components/CheckRow';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ReorderList } from '../../components/ReorderList';
 import { useToast } from '../../components/Toast';
 import { formatDay, formatDayHeading } from '../../lib/format';
 import { EditTodoSheet } from './EditTodoSheet';
-import { useAddDayItem, useClearDay, useDeleteDayItem, useToggleDayItem } from './hooks';
+import { useAddDayItem, useClearDay, useDeleteDayItem, useReorderSubItems, useToggleDayItem } from './hooks';
 
 /**
  * Acting on a preview stores the day, so once it reloads the preview comes back as a stored row with a new id. If
@@ -34,6 +35,13 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
 
   const subItems = item.subItems ?? [];
   const doneSubs = subItems.filter((sub) => sub.done).length;
+  const tick = (done: boolean, sub: number[]) => toggle.mutate({ item, done, sub });
+  const reorder = useReorderSubItems(date);
+  // A preview has no stored sub-items to reorder yet.
+  const reorderAt = item.preview
+    ? undefined
+    : (path: number[], list: SubItemView[]) =>
+        reorder.mutateAsync({ item, subItems: subItemNodesOf(withListAt(subItems, path, list)) });
 
   return (
     <div ref={row} data-todo data-template-item={item.templateItemId ?? undefined}>
@@ -51,20 +59,119 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
         <DeleteTodo item={item} date={date} />
       </div>
       {subItems.length > 0 && (
-        <ul aria-label={`${item.text}: sub-items`} className="mr-11 mb-1 ml-[19px] border-l-2 border-ink/10 pl-2">
-          {subItems.map((sub, index) => (
-            <li key={index}>
-              <CheckRow
-                compact
-                checked={sub.done}
-                label={sub.text}
-                onToggle={() => toggle.mutate({ item, done: !sub.done, sub: index })}
-              />
-            </li>
-          ))}
-        </ul>
+        <SubItemList
+          label={item.text}
+          subItems={subItems}
+          path={[]}
+          onTick={tick}
+          onReorder={reorderAt}
+          className="mr-11 mb-1 ml-[19px]"
+        />
       )}
     </div>
+  );
+}
+
+/** The sub-items with the list at `path` (the to-do's own list for `[]`) replaced by `list`. */
+function withListAt(views: readonly SubItemView[], path: readonly number[], list: SubItemView[]): SubItemView[] {
+  const [head, ...rest] = path;
+  if (head === undefined) return list;
+  return views.map((view, i) =>
+    i === head ? { ...view, subItems: withListAt(view.subItems ?? [], rest, list) } : view,
+  );
+}
+
+/**
+ * Names for sub-items among their siblings that stay the same when they are reordered: the text, and which one of
+ * that text it is. The server keeps ticks the same way, so two sub-items with one text never trade places.
+ */
+function siblingIds(list: readonly SubItemView[]): string[] {
+  const seen = new Map<string, number>();
+  return list.map((sub) => {
+    const n = seen.get(sub.text) ?? 0;
+    seen.set(sub.text, n + 1);
+    return `${n}:${sub.text}`;
+  });
+}
+
+/**
+ * A to-do's sub-items, each with its own box; one with sub-items of its own shows how many are done and lists them
+ * under it, indented. `path` is where this list sits under the to-do. With `onReorder` each level is reordered among
+ * its siblings like the day's to-dos: a press held on a row drags it, or its Move up and Move down buttons.
+ */
+function SubItemList({
+  label,
+  subItems,
+  path,
+  onTick,
+  onReorder,
+  className = '',
+}: {
+  label: string;
+  subItems: readonly SubItemView[];
+  path: number[];
+  onTick: (done: boolean, sub: number[]) => void;
+  onReorder?: (path: number[], list: SubItemView[]) => Promise<unknown>;
+  className?: string;
+}) {
+  const listLabel = `${label}: sub-items`;
+  const listClass = `border-l-2 border-ink/10 pl-2 ${className}`;
+
+  function renderRow(sub: SubItemView, index: number) {
+    const at = [...path, index];
+    const children = sub.subItems ?? [];
+    return (
+      <>
+        <CheckRow
+          compact
+          checked={sub.done}
+          label={sub.text}
+          meta={children.length > 0 ? `${children.filter((c) => c.done).length}/${children.length}` : undefined}
+          onToggle={() => onTick(!sub.done, at)}
+        />
+        {children.length > 0 && (
+          <SubItemList
+            label={sub.text}
+            subItems={children}
+            path={at}
+            onTick={onTick}
+            onReorder={onReorder}
+            className="ml-[15px]"
+          />
+        )}
+      </>
+    );
+  }
+
+  if (!onReorder) {
+    return (
+      <ul aria-label={listLabel} className={listClass}>
+        {subItems.map((sub, index) => (
+          <li key={index}>{renderRow(sub, index)}</li>
+        ))}
+      </ul>
+    );
+  }
+
+  const ids = siblingIds(subItems);
+  const idOf = new Map(subItems.map((sub, i) => [sub, ids[i]!]));
+  const byId = new Map(subItems.map((sub, i) => [ids[i]!, sub]));
+  return (
+    <ReorderList
+      items={subItems}
+      idOf={(sub) => idOf.get(sub)!}
+      labelOf={(sub) => sub.text}
+      onReorder={(order) =>
+        onReorder(
+          path,
+          order.flatMap((id) => byId.get(id) ?? []),
+        )
+      }
+      renderRow={(sub) => renderRow(sub, subItems.indexOf(sub))}
+      trailingButtons={0}
+      label={listLabel}
+      className={listClass}
+    />
   );
 }
 
@@ -99,7 +206,7 @@ function EditTodo({ item, date }: { item: DayItemView; date: string }) {
  * Keeps the keyboard where it was when a to-do goes: the next row's checkbox, else the previous
  * row's, else the Add field. Focus that has meanwhile moved somewhere else is left alone.
  */
-function focusNeighbour(deleteButton: HTMLElement | null) {
+function focusNeighbor(deleteButton: HTMLElement | null) {
   const row = deleteButton?.closest('[data-todo]');
   const section = deleteButton?.closest('section');
   if (!row || !section) return;
@@ -127,10 +234,10 @@ function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
     sending.current = true;
     remove.mutate(item, {
       onSuccess: () => {
-        focusNeighbour(button.current);
+        focusNeighbor(button.current);
         toast('To-do deleted');
       },
-      onError: () => toast('Couldn’t delete the to-do. Try again.'),
+      onError: () => toast('Couldn’t delete the to-do. Try again.', 'error'),
       onSettled: () => {
         sending.current = false;
       },
@@ -174,36 +281,44 @@ export function AddTodo({ date }: { date: string }) {
     sending.current = true;
     add.mutate(trimmed, {
       onSuccess: () => setText(''),
-      onError: () => toast('Couldn’t add the to-do. Try again.'),
+      onError: () => toast('Couldn’t add the to-do. Try again.', 'error'),
       onSettled: () => {
         sending.current = false;
       },
     });
   }
 
+  const empty = text.trim() === '';
+
+  // A real field: a soft well with a plus, the placeholder, and Add at its end, live once something is typed. Enter
+  // adds too. The well lights up white with a teal ring while it has focus.
   return (
     <form
       onSubmit={submit}
-      className="flex min-h-12 items-center gap-3 rounded-xl px-2 outline-offset-2 focus-within:outline-2 focus-within:outline-teal"
+      className="ml-2 flex min-h-[52px] items-center gap-2 rounded-2xl bg-mist py-1 pr-1 pl-3 ring-1 ring-ink/10 transition-[box-shadow,background-color] focus-within:bg-white focus-within:ring-2 focus-within:ring-teal"
     >
-      <span
-        aria-hidden="true"
-        className="grid size-6 shrink-0 place-items-center rounded-md border-2 border-dashed border-teal/60 text-teal"
-      >
-        <svg viewBox="0 0 20 20" className="size-3.5">
-          <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />
+      <span aria-hidden="true" className="grid size-6 shrink-0 place-items-center text-teal">
+        <svg viewBox="0 0 20 20" className="size-4">
+          <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth={2.25} strokeLinecap="round" />
         </svg>
       </span>
       <input
         type="text"
         aria-label="Add a to-do"
-        placeholder="Add a to-do"
+        placeholder="Add a to-do…"
         value={text}
         onChange={(event) => setText(event.target.value)}
         maxLength={200}
         enterKeyHint="done"
-        className="min-w-0 flex-1 bg-transparent py-2.5 text-base text-ink placeholder:text-ink/72 focus:outline-none"
+        className="min-w-0 flex-1 bg-transparent py-2 text-base text-ink placeholder:text-ink/72 focus:outline-none"
       />
+      <button
+        type="submit"
+        disabled={empty}
+        className="min-h-11 shrink-0 rounded-xl bg-teal px-4 text-sm font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal disabled:opacity-40"
+      >
+        Add
+      </button>
     </form>
   );
 }

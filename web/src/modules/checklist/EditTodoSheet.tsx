@@ -1,4 +1,4 @@
-import type { DayItemView } from '@magnetary/shared';
+import { sameSubItems, subItemNodesOf, type DayItemView, type SubItemNode } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../components/formControls';
@@ -26,13 +26,10 @@ export function EditTodoSheet({ open, date, item, onClose }: EditTodoSheetProps)
 const FIELDS = ['text', 'subItems'];
 const KNOWN = { not_found: { message: 'That to-do no longer exists.' } };
 
-const sameTexts = (a: readonly string[], b: readonly string[]) =>
-  a.length === b.length && a.every((text, i) => text === b[i]);
-
 function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onDone: () => void }) {
-  const before = (item.subItems ?? []).map((sub) => sub.text);
+  const [before] = useState(() => subItemNodesOf(item.subItems));
   const [text, setText] = useState(item.text);
-  const [subItems, setSubItems] = useState<string[]>(before);
+  const [subItems, setSubItems] = useState<SubItemNode[]>(before);
   const edit = useEditDayItem(date);
   const errors = useFormErrors(edit, FIELDS, KNOWN);
   const toast = useToast();
@@ -44,9 +41,9 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
     if (sending.current) return;
     const trimmed = text.trim();
     if (!errors.check(trimmed === '' ? { text: 'Write what the to-do is.' } : {})) return;
-    const patch: { text?: string; subItems?: string[] } = {};
+    const patch: { text?: string; subItems?: SubItemNode[] } = {};
     if (trimmed !== item.text) patch.text = trimmed;
-    if (!sameTexts(subItems, before)) patch.subItems = subItems;
+    if (!sameSubItems(subItems, before)) patch.subItems = subItems;
     if (Object.keys(patch).length === 0) {
       onDone();
       return;

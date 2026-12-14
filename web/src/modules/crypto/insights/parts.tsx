@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import type { ReactNode } from 'react';
 
 /** A white card with a small heading, as the other sections of the wallet page. */
 export function InsightCard({
@@ -25,7 +25,7 @@ export function InsightCard({
   );
 }
 
-/** A colour key with its name and figure: the legend and the readout in one. */
+/** A color key with its name and figure: the legend and the readout in one. */
 export function Key({ swatch, label, value }: { swatch: string; label: string; value: string }) {
   return (
     <span className="inline-flex items-baseline gap-1.5 text-sm">
@@ -34,21 +34,6 @@ export function Key({ swatch, label, value }: { swatch: string; label: string; v
       <span className="num font-bold text-ink">{value}</span>
     </span>
   );
-}
-
-/** The width of an element as it is laid out, kept up to date; `fallback` until it has been measured. */
-export function useWidth(ref: RefObject<HTMLElement | null>, fallback = 640): number {
-  const [width, setWidth] = useState(fallback);
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry && entry.contentRect.width > 0) setWidth(Math.round(entry.contentRect.width));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return width;
 }
 
 const dayYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });

@@ -1,5 +1,5 @@
 /**
- * A random version 4 UUID for a record the app creates, so a retried save can be recognised.
+ * A random version 4 UUID for a record the app creates, so a retried save can be recognized.
  * Browsers only offer `crypto.randomUUID` on https and localhost, so on a plain http address
  * the same UUID is built from `crypto.getRandomValues`, which works everywhere.
  */

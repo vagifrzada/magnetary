@@ -43,7 +43,7 @@ describe('CryptoTile', () => {
     expect(within(tile()).getByLabelText('1,234,567.89 ₼')).not.toHaveClass('text-[26px]');
   });
 
-  it('shows each wallet’s return: a gain in the gain colour, a loss with a minus, a dash for none', () => {
+  it('shows each wallet’s return: a gain in the gain color, a loss with a minus, a dash for none', () => {
     renderTile({ totalMinor: 1, wallets: [wallet('Main', 0.124), wallet('Savings', -0.031), wallet('New', null)] });
 
     expect(within(tile()).getByText('+12.4%')).toHaveClass('text-gain');

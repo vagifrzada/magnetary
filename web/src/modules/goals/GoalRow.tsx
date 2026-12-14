@@ -1,7 +1,7 @@
 import { goalPercent, type GoalView } from '@magnetary/shared';
 import { useRef, useState, type RefObject } from 'react';
 import { CheckRow } from '../../components/CheckRow';
-import { useFocusNeighbourOnRemoval } from './focusNeighbour';
+import { useFocusNeighborOnRemoval } from './focusNeighbor';
 import { formatGoalProgress } from './format';
 import { GoalSheet } from './GoalSheet';
 import { useTickGoal } from './hooks';
@@ -59,7 +59,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
   const tick = useTickGoal(goal.kind, goal.period);
   const [sheet, setSheet] = useState<'edit' | 'progress' | null>(null);
   const row = useRef<HTMLDivElement>(null);
-  useFocusNeighbourOnRemoval(row, '[role="checkbox"]', addButton, sheet !== null);
+  useFocusNeighborOnRemoval(row, '[role="checkbox"]', addButton, sheet !== null);
   const tag = [goal.carried && `From last ${goal.kind}`, goal.moved && `Moved to next ${goal.kind}`]
     .filter(Boolean)
     .join(' · ');

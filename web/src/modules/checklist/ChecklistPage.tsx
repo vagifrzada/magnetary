@@ -216,8 +216,8 @@ function DayContent({ date, today, items }: { date: string; today: string; items
           </ul>
         </>
       )}
-      <div className="mt-1 flex flex-wrap items-center gap-2">
-        <div className="min-w-0 flex-1">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-64">
           <AddTodo date={date} />
         </div>
         {date >= today && (

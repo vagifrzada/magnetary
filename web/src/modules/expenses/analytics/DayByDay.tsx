@@ -1,7 +1,8 @@
 import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
-import { formatMonthYear } from '../../../lib/format';
+import { formatDay, formatMonthYear } from '../../../lib/format';
+import { NEW_TAB, spendingHref } from '../spendingLinks';
 import { calendarCells, type CalendarLevel } from './geometry';
 import { costliestSentence, nothingSpent } from './text';
 
@@ -9,7 +10,7 @@ import { costliestSentence, nothingSpent } from './text';
 const LEVEL: Record<CalendarLevel, string> = {
   0: 'bg-ink/6 text-ink',
   1: 'bg-ink/12 text-ink',
-  2: 'bg-ink/28 text-ink',
+  2: 'bg-ink/28 text-ink dark:bg-ink/22',
   3: 'bg-ink/55 text-white',
   4: 'bg-ink text-white',
   future: 'border-[1.5px] border-dashed border-ink/25 text-ink/72',
@@ -25,26 +26,41 @@ export function DayByDay({ data }: { data: AnalyticsView }) {
   return (
     <TileFrame title="Day by day" titleStyle="heading" tone="butter">
       <p className="mt-1 text-sm">{costliestSentence(calendar.costliest, currency) ?? nothingSpent(month, state)}</p>
-      <div data-chart="calendar" aria-hidden="true" className="mt-3 grid grid-cols-7 gap-[5px] text-center text-[10px]">
+      <div data-chart="calendar" className="mt-3 grid grid-cols-7 gap-[5px] text-center text-[10px]">
         {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
-          <span key={index} className="font-semibold text-ink/72">
+          <span key={index} aria-hidden="true" className="font-semibold text-ink/72">
             {letter}
           </span>
         ))}
         {Array.from({ length: blanks }, (_, index) => (
-          <span key={`blank-${index}`} />
+          <span key={`blank-${index}`} aria-hidden="true" />
         ))}
-        {cells.map((cell) => (
-          <span
-            key={cell.day}
-            data-level={cell.level}
-            className={`num num-public grid aspect-square place-items-center rounded-lg font-semibold ${LEVEL[cell.level]} ${
-              cell.day === today ? 'outline-2 outline-offset-1 outline-ink' : ''
-            }`}
-          >
-            {cell.day}
-          </span>
-        ))}
+        {cells.map((cell) => {
+          const className = `num num-public grid aspect-square place-items-center rounded-lg font-semibold ${LEVEL[cell.level]} ${
+            cell.day === today ? 'outline-2 outline-offset-1 outline-ink' : ''
+          }`;
+          // A day with spending opens that day's expenses in a new tab; the others have nothing behind them.
+          if (cell.level === 0 || cell.level === 'future') {
+            return (
+              <span key={cell.day} aria-hidden="true" data-level={cell.level} className={className}>
+                {cell.day}
+              </span>
+            );
+          }
+          const date = `${month}-${String(cell.day).padStart(2, '0')}`;
+          return (
+            <a
+              key={cell.day}
+              href={spendingHref({ month, day: date })}
+              {...NEW_TAB}
+              aria-label={`Open spending on ${formatDay(date)} in a new tab`}
+              data-level={cell.level}
+              className={`${className} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal`}
+            >
+              {cell.day}
+            </a>
+          );
+        })}
       </div>
       <ChartTable
         caption={`Spending by day, ${formatMonthYear(month)}`}

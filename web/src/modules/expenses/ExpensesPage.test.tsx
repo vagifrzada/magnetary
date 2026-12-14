@@ -1,9 +1,20 @@
-import { act, screen } from '@testing-library/react';
+import type { CategoryView, TransactionView } from '@magnetary/shared';
+import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, requestsTo, type Route } from '../../test-utils';
 import { analyticsUrl, emptyAnalyticsView } from './analytics/analyticsFixtures';
-import { NOW, monthRoutes, monthView, renderExpenses as render, URLS } from './monthFixtures';
+import {
+  CLAUDE,
+  INTERNET,
+  NOW,
+  RENT,
+  SPOTIFY,
+  monthRoutes,
+  monthView,
+  renderExpenses as render,
+  URLS,
+} from './monthFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -15,14 +26,169 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const category = (id: string, name: string): CategoryView => ({
+  id,
+  name,
+  kind: 'expense',
+  limitMinor: null,
+  limitCurrency: null,
+  position: 0,
+  archived: false,
+});
+
+const CATEGORIES = [category('cat-groceries', 'Groceries'), category('cat-subscriptions', 'Subscriptions')];
+
+function expense(overrides: Partial<TransactionView>): TransactionView {
+  return {
+    id: 'tx',
+    accountId: 'acc-usd',
+    kind: 'expense',
+    amountMinor: -1000,
+    currency: 'USD',
+    originalAmountMinor: null,
+    originalCurrency: null,
+    categoryId: 'cat-groceries',
+    date: '2026-12-08',
+    note: '',
+    transferGroupId: null,
+    billId: null,
+    billMonth: null,
+    displayMinor: -1000,
+    ...overrides,
+  };
+}
+
+const MILK = expense({ id: 'tx-milk', amountMinor: -450, displayMinor: -450, note: 'Milk and bread' });
+const MARKET = expense({ id: 'tx-market', amountMinor: -3200, displayMinor: -3200, date: '2026-12-05' });
+const SPOTIFY_PAID = expense({
+  id: 'tx-spotify',
+  amountMinor: -750,
+  displayMinor: -750,
+  categoryId: 'cat-subscriptions',
+  date: '2026-12-03',
+  billId: 'bill-spotify',
+  billMonth: '2026-12',
+  note: 'Spotify',
+});
+
+const SPENDING = (month = '2026-12') => `GET /api/money/transactions?month=${month}&kind=expense&currency=USD`;
+
 function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = {}) {
   return render(
     entry,
-    monthRoutes({ [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()), ...overrides }),
+    monthRoutes({
+      [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
+      [SPENDING()]: jsonResponse(200, [MILK, MARKET, SPOTIFY_PAID]),
+      [URLS.categories]: jsonResponse(200, CATEGORIES),
+      ...overrides,
+    }),
   );
 }
 
-describe('ExpensesPage', () => {
+describe('ExpensesPage: the month’s spending', () => {
+  it('opens on this month’s expenses: the total, how many, and each day with what it cost', async () => {
+    const { fetchMock } = renderExpenses();
+
+    expect(await screen.findByText('$44.00')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Expenses' })).toBeInTheDocument();
+    expect(screen.getByText('Spent in December')).toBeInTheDocument();
+    expect(screen.getByText('Spent in December').parentElement).toHaveTextContent('3 expenses, 1 of them a bill');
+    expect(requestsTo(fetchMock, SPENDING())).toHaveLength(1);
+
+    const days = screen.getAllByRole('list').map((list) => list.getAttribute('aria-labelledby'));
+    expect(days).toHaveLength(3);
+    const tuesday = screen.getByRole('list', { name: 'Tue, Dec 8' });
+    expect(
+      within(tuesday).getByRole('button', { name: /Groceries.*Kapital USD.*Milk and bread.*\$4\.50/ }),
+    ).toBeVisible();
+    const bill = screen.getByRole('list', { name: 'Thu, Dec 3' });
+    expect(within(bill).getByText('Bill')).toBeInTheDocument();
+  });
+
+  it('filters by category from the chips, biggest first, and keeps the choice in the address', async () => {
+    const user = userEvent.setup();
+    const { router } = renderExpenses();
+    const filter = await screen.findByRole('group', { name: 'Category' });
+
+    expect(
+      within(filter)
+        .getAllByRole('button')
+        .map((chip) => chip.textContent),
+    ).toEqual(['All', 'Groceries$36.50', 'Subscriptions$7.50']);
+
+    await user.click(within(filter).getByRole('button', { name: /Subscriptions/ }));
+
+    expect(router.state.location.search).toBe('?category=cat-subscriptions');
+    expect(within(filter).getByRole('button', { name: /Subscriptions/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('list', { name: 'Tue, Dec 8' })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Thu, Dec 3' })).toBeInTheDocument();
+
+    await user.click(within(filter).getByRole('button', { name: 'All' }));
+    expect(router.state.location.search).toBe('');
+    expect(screen.getByRole('list', { name: 'Tue, Dec 8' })).toBeInTheDocument();
+  });
+
+  it('opens an expense to change it', async () => {
+    const user = userEvent.setup();
+    renderExpenses();
+
+    await user.click(await screen.findByRole('button', { name: /Milk and bread/ }));
+
+    expect(await screen.findByRole('dialog', { name: 'Edit expense' })).toBeInTheDocument();
+  });
+
+  it('says when the month has no expenses yet', async () => {
+    renderExpenses('/expenses', { [SPENDING()]: jsonResponse(200, []) });
+
+    expect(await screen.findByText('No expenses in December yet. Add one with Add expense.')).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Category' })).not.toBeInTheDocument();
+  });
+
+  it('says the expenses did not load and loads them on Try again', async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    renderExpenses('/expenses', {
+      [SPENDING()]: () => (fail ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, [MILK])),
+    });
+
+    expect(await screen.findByText('Couldn’t load this month’s expenses.')).toBeInTheDocument();
+    fail = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('list', { name: 'Tue, Dec 8' })).toBeInTheDocument();
+  });
+});
+
+describe('ExpensesPage: the pages of a month', () => {
+  it('links to the month’s bills and analytics, taking the month along', async () => {
+    renderExpenses('/expenses?month=2026-11', {
+      [SPENDING('2026-11')]: jsonResponse(200, []),
+    });
+    const pages = await screen.findByRole('navigation', { name: 'Expenses pages' });
+
+    expect(within(pages).getByRole('link', { name: 'Spending' })).toHaveAttribute('aria-current', 'page');
+    expect(within(pages).getByRole('link', { name: 'Bills' })).toHaveAttribute(
+      'href',
+      '/expenses/monthly-bills?month=2026-11',
+    );
+    expect(within(pages).getByRole('link', { name: 'Analytics' })).toHaveAttribute(
+      'href',
+      '/expenses/analytics?month=2026-11',
+    );
+  });
+
+  it('sends the old Analytics and Monthly bills tabs to their own pages', async () => {
+    const analytics = renderExpenses('/expenses?tab=analytics&month=2026-11', {
+      [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView()),
+    });
+    await vi.waitFor(() => expect(analytics.router.state.location.pathname).toBe('/expenses/analytics'));
+    expect(analytics.router.state.location.search).toBe('?month=2026-11');
+    analytics.unmount();
+
+    const bills = renderExpenses('/expenses?tab=bills');
+    await vi.waitFor(() => expect(bills.router.state.location.pathname).toBe('/expenses/monthly-bills'));
+  });
+
   describe('when the Baku date changes while the page is open', () => {
     /** The phone wakes up on another day in Baku. */
     function wakeUpOn(instant: string) {
@@ -32,7 +198,7 @@ describe('ExpensesPage', () => {
 
     it('reads a month that has just started again, so its list is stored', async () => {
       const january = '2027-01';
-      const { fetchMock } = renderExpenses(`/expenses?month=${january}`, {
+      const { fetchMock } = renderExpenses(`/expenses/monthly-bills?month=${january}`, {
         [URLS.month(january)]: () => jsonResponse(200, monthView({ month: january, state: 'future' })),
       });
       await screen.findByRole('region', { name: 'January bills' });
@@ -45,7 +211,7 @@ describe('ExpensesPage', () => {
     });
 
     it('reads the analytics again, since they count the days so far', async () => {
-      const { fetchMock } = renderExpenses('/expenses?tab=analytics');
+      const { fetchMock } = renderExpenses('/expenses/analytics');
       await screen.findAllByText('Nothing spent in December yet.');
       expect(requestsTo(fetchMock, analyticsUrl('2026-12'))).toHaveLength(1);
 
@@ -54,119 +220,72 @@ describe('ExpensesPage', () => {
       await vi.waitFor(() => expect(requestsTo(fetchMock, analyticsUrl('2026-12'))).toHaveLength(2));
     });
   });
+});
 
-  it('opens on Monthly bills with this month’s checklist', async () => {
-    renderExpenses();
+describe('MonthlyBillsPage: categories and filters', () => {
+  function renderBills(entry = '/expenses/monthly-bills') {
+    return render(entry);
+  }
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Expenses' })).toBeInTheDocument();
-    expect(screen.getByRole('tablist')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Monthly bills' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Monthly bills' })).toHaveClass('bg-ink', 'text-white');
-    expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('tab', { name: 'Analytics' })).not.toHaveClass('bg-ink');
-    expect(await screen.findByRole('region', { name: 'December bills' })).toBeInTheDocument();
-    expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
-    expect(await screen.findByRole('link', { name: 'All bills' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Where it went' })).not.toBeInTheDocument();
+  it('lists the bills under their spending categories, in the categories’ order', async () => {
+    renderBills();
+    const bills = await screen.findByRole('region', { name: 'December bills' });
+    await within(bills).findByRole('heading', { level: 3, name: /Housing/ });
+
+    expect(
+      within(bills)
+        .getAllByRole('heading', { level: 3 })
+        .map((heading) => heading.textContent),
+    ).toEqual(['Subscriptions2', 'Housing2']);
+    const subscriptions = within(bills).getByRole('list', { name: /Subscriptions/ });
+    expect(within(subscriptions).getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'All bills' })).toHaveAttribute('href', '/expenses/bills');
   });
 
-  it('links to All bills from Monthly bills, under the month’s list, and not from Analytics', async () => {
+  it('shows only the bills to pay, or only the paid ones, and keeps it in the address', async () => {
     const user = userEvent.setup();
-    renderExpenses();
+    const { router } = renderBills();
+    const show = await screen.findByRole('group', { name: 'Show' });
 
-    const checklist = await screen.findByRole('region', { name: 'December bills' });
-    const link = await screen.findByRole('link', { name: 'All bills' });
-    expect(link).toHaveAttribute('href', '/expenses/bills');
-    expect(checklist.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(screen.queryByRole('region', { name: 'Bills' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'New bill' })).not.toBeInTheDocument();
+    await user.click(within(show).getByRole('button', { name: 'Paid' }));
 
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
+    expect(router.state.location.search).toBe('?show=paid');
+    expect(screen.getByRole('checkbox', { name: /Spotify/ })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /Claude/ })).not.toBeInTheDocument();
 
-    await screen.findAllByText('Nothing spent in December yet.');
-    expect(screen.queryByRole('link', { name: 'All bills' })).not.toBeInTheDocument();
+    await user.click(within(show).getByRole('button', { name: 'To pay' }));
+    expect(screen.queryByRole('checkbox', { name: /Spotify/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: /Claude/ })).toBeInTheDocument();
   });
 
-  it('shows the analytics under Analytics, with the month switcher, and keeps the tab in ?tab=analytics', async () => {
+  it('shows one category and clears the filters when nothing matches', async () => {
     const user = userEvent.setup();
-    const { router } = renderExpenses();
+    const { router } = renderBills('/expenses/monthly-bills?show=paid');
+    const categories = await screen.findByRole('group', { name: 'Category' });
 
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
+    await user.click(within(categories).getByRole('button', { name: 'Housing' }));
 
-    expect(router.state.location.search).toBe('?tab=analytics');
-    expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findAllByText('Nothing spent in December yet.')).not.toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'December bills' })).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1);
-  });
+    expect(router.state.location.search).toBe('?show=paid&category=cat-housing');
+    expect(screen.getByText('No bills match these filters.')).toBeInTheDocument();
 
-  it('opens on Analytics when the address says so', async () => {
-    renderExpenses('/expenses?tab=analytics');
-
-    expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findAllByText('Nothing spent in December yet.')).not.toHaveLength(0);
-  });
-
-  it('goes back to Monthly bills with the browser’s Back', async () => {
-    const user = userEvent.setup();
-    const { router } = renderExpenses();
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-    await screen.findAllByText('Nothing spent in December yet.');
-
-    await act(() => router.navigate(-1));
-
+    await user.click(screen.getByRole('button', { name: 'Show all bills' }));
     expect(router.state.location.search).toBe('');
-    expect(screen.getByRole('tab', { name: 'Monthly bills' })).toHaveAttribute('aria-selected', 'true');
-    expect(await screen.findByRole('checkbox', { name: 'Claude' })).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(4);
+
+    await user.click(within(categories).getByRole('button', { name: 'Housing' }));
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByRole('checkbox', { name: /Internet/ })).toBeInTheDocument();
   });
 
-  it('only moves focus when the open tab is chosen again, with no history entry', async () => {
-    const user = userEvent.setup();
-    const { router } = renderExpenses('/expenses?tab=analytics');
-    const key = router.state.location.key;
-    await screen.findAllByText('Nothing spent in December yet.');
+  it('has no category filter while every bill shares one category', async () => {
+    render(
+      '/expenses/monthly-bills',
+      monthRoutes({ [URLS.month()]: jsonResponse(200, monthView({ bills: [CLAUDE, SPOTIFY] })) }),
+    );
+    const bills = await screen.findByRole('region', { name: 'December bills' });
+    await screen.findByRole('group', { name: 'Show' });
 
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-
-    expect(screen.getByRole('tab', { name: 'Analytics' })).toHaveFocus();
-    expect(router.state.historyAction).toBe('POP');
-    expect(router.state.location.key).toBe(key);
-  });
-
-  it('keeps the rest of the query string when switching tabs, and the month on both of them', async () => {
-    const user = userEvent.setup();
-    const { router } = renderExpenses('/expenses?month=2026-11', {
-      [URLS.month('2026-11')]: jsonResponse(200, monthView({ month: '2026-11', state: 'past' })),
-      [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView('2026-11', 'past')),
-    });
-    await screen.findByRole('region', { name: 'November bills' });
-    expect(screen.getByText('November 2026')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-
-    expect(router.state.location.search).toBe('?month=2026-11&tab=analytics');
-    await screen.findAllByText('Nothing was spent in November.');
-    expect(screen.getByText('November 2026')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Monthly bills' }));
-
-    expect(router.state.location.search).toBe('?month=2026-11');
-    expect(await screen.findByRole('region', { name: 'November bills' })).toBeInTheDocument();
-  });
-
-  it('shows one month switcher on both tabs, with This month under the current month', async () => {
-    const user = userEvent.setup();
-    renderExpenses();
-
-    expect(screen.getByRole('button', { name: 'Previous month' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Next month' })).toBeInTheDocument();
-    expect(screen.getByText('December 2026')).toBeInTheDocument();
-    expect(screen.getByText('This month')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: 'Analytics' }));
-
-    expect(screen.getAllByRole('button', { name: 'Previous month' })).toHaveLength(1);
-    expect(screen.getByText('December 2026')).toBeInTheDocument();
+    expect(await within(bills).findByRole('heading', { level: 3, name: /Subscriptions/ })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Category' })).not.toBeInTheDocument();
   });
 });

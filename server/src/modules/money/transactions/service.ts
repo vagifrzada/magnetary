@@ -8,7 +8,7 @@ import {
   type TransactionView,
   type TransferCreate,
 } from '@magnetary/shared';
-import { and, desc, eq, gte, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
@@ -223,7 +223,10 @@ export async function listTransactions(db: Db, query: TransactionsQuery): Promis
       ),
     )
     .orderBy(desc(transactions.date), desc(transactions.createdAt));
-  const views = rows.map(({ row, currency }) => toTransactionView(row, currency));
+  const views = await withBalanceBefore(
+    db,
+    rows.map(({ row, currency }) => toTransactionView(row, currency)),
+  );
   if (!query.currency) return views;
   const display: DisplayCurrency = query.currency;
   const rates = await loadRateBook(db);
@@ -231,6 +234,27 @@ export async function listTransactions(db: Db, query: TransactionsQuery): Promis
     ...view,
     displayMinor: rates.convert(view.amountMinor, view.currency, display, view.date),
   }));
+}
+
+/**
+ * Gives each correction the account's balance just before it: the opening balance plus every row of the account
+ * entered earlier. Set balance books the difference against the balance of that moment, so this is the "from" of
+ * its "from → to".
+ */
+async function withBalanceBefore(db: Db, views: TransactionView[]): Promise<TransactionView[]> {
+  const ids = views.filter((view) => view.kind === 'correction').map((view) => view.id);
+  if (ids.length === 0) return views;
+  const earlier = sql`coalesce((select sum(t2.amount_minor) from transactions t2 where t2.account_id = ${transactions.accountId} and t2.created_at < ${transactions.createdAt}), 0)`;
+  const found = await db
+    .select({
+      id: transactions.id,
+      beforeMinor: sql<number>`${accounts.openingBalanceMinor} + ${earlier}`.mapWith(Number),
+    })
+    .from(transactions)
+    .innerJoin(accounts, eq(accounts.id, transactions.accountId))
+    .where(inArray(transactions.id, ids));
+  const before = new Map(found.map((row) => [row.id, row.beforeMinor]));
+  return views.map((view) => (before.has(view.id) ? { ...view, balanceBeforeMinor: before.get(view.id)! } : view));
 }
 
 /**

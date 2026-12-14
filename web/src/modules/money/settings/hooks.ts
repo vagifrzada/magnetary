@@ -1,5 +1,5 @@
-import type { CategoryCreate, CategoryPatch, CategoryView } from '@magnetary/shared';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { CategoryCreate, CategoryPatch, CategoryUsage, CategoryView } from '@magnetary/shared';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../lib/api';
 import { queryKeys } from '../../../lib/queries';
 
@@ -27,5 +27,30 @@ export function useUpdateCategory() {
     mutationFn: ({ id, patch }: { id: string; patch: CategoryPatch }) =>
       api<CategoryView>(`/api/money/categories/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: refresh,
+  });
+}
+
+/** What still uses a category, read fresh each time it is asked (before a delete). */
+export function useCategoryUsage(id: string | null) {
+  return useQuery({
+    queryKey: ['category-usage', id],
+    queryFn: () => api<CategoryUsage>(`/api/money/categories/${id}/usage`),
+    enabled: id !== null,
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/**
+ * Deletes an archived category for good, moving what uses it to `moveTo`. Transactions, bills and the analytics
+ * all show category names, so everything reloads.
+ */
+export function useDeleteCategory() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, moveTo }: { id: string; moveTo: string | null }) =>
+      api<void>(`/api/money/categories/${id}${moveTo ? `?moveTo=${moveTo}` : ''}`, { method: 'DELETE' }),
+    // The usage of the category just deleted is the one thing not to ask for again.
+    onSuccess: () => void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== 'category-usage' }),
   });
 }

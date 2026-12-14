@@ -128,7 +128,7 @@ describe('OneOffBillSheet', () => {
     expect(requestsTo(fetchMock, CREATE(MONTH))).toHaveLength(0);
   });
 
-  it('checks the name, amount and category before sending', async () => {
+  it('checks the name and category before sending, and lets the amount stay empty', async () => {
     const user = userEvent.setup();
     const { fetchMock } = setup(MONTH);
     const dialog = await openDialog('Add a bill for December');
@@ -136,7 +136,7 @@ describe('OneOffBillSheet', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
     expect(within(dialog).getByText('Enter a name.')).toBeInTheDocument();
-    expect(within(dialog).getByText('Enter an amount like 100.00.')).toBeInTheDocument();
+    expect(within(dialog).queryByText('Enter an amount like 100.00.')).not.toBeInTheDocument();
     expect(within(dialog).getByText('Pick a category.')).toBeInTheDocument();
     expect(requestsTo(fetchMock, CREATE(MONTH))).toHaveLength(0);
   });

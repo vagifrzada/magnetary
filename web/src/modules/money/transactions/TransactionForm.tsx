@@ -62,6 +62,33 @@ function AccountLine({ account }: { account: AccountView | undefined }) {
   );
 }
 
+/** A correction's balance before and after it, side by side. */
+function BalanceChange({
+  beforeMinor,
+  afterMinor,
+  currency,
+}: {
+  beforeMinor: number;
+  afterMinor: number;
+  currency: Currency;
+}) {
+  return (
+    <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
+      <div>
+        <p className="text-sm font-medium text-ink">Balance before</p>
+        <p className="num mt-1.5 text-base text-ink wrap-anywhere">{formatMoney(beforeMinor, currency)}</p>
+      </div>
+      <span aria-hidden="true" className="pb-0.5 text-ink/72">
+        →
+      </span>
+      <div>
+        <p className="text-sm font-medium text-ink">Balance after</p>
+        <p className="num mt-1.5 text-base font-semibold text-ink wrap-anywhere">{formatMoney(afterMinor, currency)}</p>
+      </div>
+    </div>
+  );
+}
+
 /** A row that can only be deleted: what it is, then the delete button. */
 function Summary({
   transaction,
@@ -75,8 +102,16 @@ function Summary({
   return (
     <div className="flex flex-col gap-5">
       <p className="num text-[26px] leading-none font-extrabold wrap-anywhere">
+        {transaction.kind === 'correction' && transaction.amountMinor > 0 && '+'}
         {formatMoney(transaction.amountMinor, transaction.currency)}
       </p>
+      {transaction.balanceBeforeMinor !== undefined && (
+        <BalanceChange
+          beforeMinor={transaction.balanceBeforeMinor}
+          afterMinor={transaction.balanceBeforeMinor + transaction.amountMinor}
+          currency={transaction.currency}
+        />
+      )}
       <AccountLine account={account} />
       <div>
         <p className="text-sm font-medium text-ink">Date</p>

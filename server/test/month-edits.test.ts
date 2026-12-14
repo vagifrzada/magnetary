@@ -115,7 +115,7 @@ describe('POST /api/expenses/months/:month/bills', () => {
       { dueDate: 'soon' },
       { currency: 'JPY' },
       { id: 'nope' },
-      { colour: 'red' },
+      { color: 'red' },
     ]) {
       const res = await postOneOff(ctx, '2026-12', extra);
       expect([res.status, res.body.error], JSON.stringify(extra)).toEqual([400, 'validation']);

@@ -48,7 +48,10 @@ export const AccountCreate = z.object({
 });
 export type AccountCreate = z.infer<typeof AccountCreate>;
 
-export const AccountPatch = z.object({ name: AccountName, archived: z.boolean() }).partial();
+/** A currency change keeps every amount's number and only relabels it, for an account opened in the wrong currency. */
+export const AccountPatch = z
+  .object({ name: AccountName, type: z.enum(MANUAL_ACCOUNT_TYPES), currency: CurrencyCode, archived: z.boolean() })
+  .partial();
 export type AccountPatch = z.infer<typeof AccountPatch>;
 
 export const SetBalance = z.object({ balance: MoneyString, date: IsoDate });
@@ -81,6 +84,10 @@ export const CategoryPatch = z
 export type CategoryPatch = z.infer<typeof CategoryPatch>;
 
 // Transactions, transfers and crypto moves
+
+/** Where a deleted category's transactions and bills move; needed only while something still uses it. */
+export const CategoryDeleteQuery = z.object({ moveTo: Uuid.optional() });
+export type CategoryDeleteQuery = z.infer<typeof CategoryDeleteQuery>;
 
 export const TransactionCreate = z
   .object({

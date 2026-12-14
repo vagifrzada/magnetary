@@ -7,7 +7,22 @@ export type NavIcon = (props: { className?: string }) => ReactNode;
 export type NavChild = { label: string; to: string };
 export type NavEntry = { label: string; to: string; order: number; icon: NavIcon; children?: NavChild[] };
 export type MoreEntry = { label: string; to: string; order: number };
-export type TileSize = 'wide' | 'half' | 'tall';
+/** A card on the Settings hub that opens its own page (`/settings/<section>`). */
+export type SettingsSection = {
+  id: string;
+  label: string;
+  /** One line under the label. */
+  description: string;
+  to: string;
+  order: number;
+  icon: NavIcon;
+};
+/**
+ * `wide` spans two columns, `half` one, `tall` one column and two rows. `hero` is wide and, on a desktop, takes the top
+ * right corner two rows tall, so the first two wide tiles stack beside it (net worth beside the greeting and the quote).
+ * `panel` is wide, and on a desktop two rows tall (the weather).
+ */
+export type TileSize = 'wide' | 'half' | 'tall' | 'hero' | 'panel';
 export type TileProps<T> = { data: T; currency: DisplayCurrency; today: string };
 export type TileSpec<T = unknown> = {
   id: string;
@@ -22,6 +37,7 @@ export type WebModule = {
   nav?: NavEntry;
   routes: RouteObject[];
   more?: MoreEntry[];
+  settings?: SettingsSection[];
   tiles?: TileSpec[];
 };
 

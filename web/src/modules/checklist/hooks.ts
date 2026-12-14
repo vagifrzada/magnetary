@@ -1,10 +1,14 @@
 import {
   CHECKLIST_TILES,
+  keepSubItemTicks,
+  tickAll,
+  tickSubItem,
   type DayItemView,
   type DayView,
   type FillResult,
   type GreetingTile,
   type HomeView,
+  type SubItemNode,
   type TodayTile,
 } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -44,19 +48,18 @@ function itemUrl(item: DayItemView, date: string): string {
 }
 
 /**
- * The day with one item's tick set to `done`: the item and all its sub-items, or with `sub` that one sub-item, the item
- * then ticked only while every sub-item is.
+ * The day with one item's tick set to `done`: the item and all its sub-items, or with `sub` (a sub-item's path) that
+ * sub-item and everything under it, each level above then ticked only while all of its sub-items are.
  */
-function withDayTick(day: DayView, id: string, done: boolean, sub?: number): DayView {
+function withDayTick(day: DayView, id: string, done: boolean, sub?: readonly number[]): DayView {
   return { ...day, items: day.items.map((item) => (item.id === id ? tickItem(item, done, sub) : item)) };
 }
 
-function tickItem(item: DayItemView, done: boolean, sub?: number): DayItemView {
-  if (sub === undefined) {
-    return item.subItems ? { ...item, done, subItems: item.subItems.map((s) => ({ ...s, done })) } : { ...item, done };
-  }
-  const subItems = (item.subItems ?? []).map((s, i) => (i === sub ? { ...s, done } : s));
-  return { ...item, subItems, done: subItems.every((s) => s.done) };
+function tickItem(item: DayItemView, done: boolean, sub?: readonly number[]): DayItemView {
+  if (sub === undefined)
+    return item.subItems ? { ...item, done, subItems: tickAll(item.subItems, done) } : { ...item, done };
+  const subItems = tickSubItem(item.subItems ?? [], sub, done);
+  return subItems ? { ...item, subItems, done: subItems.every((s) => s.done) } : item;
 }
 
 /**
@@ -72,15 +75,20 @@ export function useToggleDayItem(date: string) {
   const mutationKey = ['day', 'toggle', date];
   return useMutation({
     mutationKey,
-    mutationFn: ({ item, done, sub }: { item: DayItemView; done: boolean; sub?: number }) =>
+    mutationFn: ({ item, done, sub }: { item: DayItemView; done: boolean; sub?: readonly number[] }) =>
       api<DayItemView>(itemUrl(item, date), {
         method: 'PATCH',
-        body: { done, ...(item.preview ? {} : { on: date }), ...(sub === undefined ? {} : { sub }) },
+        // A sub-item of the to-do goes as its index, a deeper one as its path.
+        body: {
+          done,
+          ...(item.preview ? {} : { on: date }),
+          ...(sub === undefined ? {} : { sub: sub.length === 1 ? sub[0] : sub }),
+        },
       }),
     onMutate: ({ item, done, sub }) => changeCache<DayView>(client, key, (day) => withDayTick(day, item.id, done, sub)),
     onError: (_error, { item, done, sub }) => {
       client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done, sub));
-      toast('Couldn’t update the to-do. Try again.');
+      toast('Couldn’t update the to-do. Try again.', 'error');
     },
     onSettled: () => afterLastMutation(client, mutationKey, () => refresh(client, key)),
   });
@@ -129,7 +137,7 @@ export function useToggleTileItem() {
     },
     onError: (_error, { id, done }) => {
       client.setQueriesData<HomeView>({ queryKey: ['home'] }, (view) => view && withTick(view, id, !done));
-      toast('Couldn’t update the to-do. Try again.');
+      toast('Couldn’t update the to-do. Try again.', 'error');
     },
     onSettled: (_item, _error, { date }) => {
       refresh(client, queryKeys.day(date));
@@ -145,7 +153,7 @@ export function useToggleTileItem() {
 export function useEditDayItem(date: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ item, patch }: { item: DayItemView; patch: { text?: string; subItems?: string[] } }) =>
+    mutationFn: ({ item, patch }: { item: DayItemView; patch: { text?: string; subItems?: SubItemNode[] } }) =>
       api<DayItemView>(itemUrl(item, date), {
         method: 'PATCH',
         body: item.preview ? patch : { ...patch, on: date },
@@ -214,7 +222,7 @@ export function useFillDay(date: string) {
       refresh(client, ['home']);
       toast(added === 0 ? `Nothing new to add from ${name}.` : `Filled from ${name}.`);
     },
-    onError: () => toast('Couldn’t fill from the template. Try again.'),
+    onError: () => toast('Couldn’t fill from the template. Try again.', 'error'),
   });
 }
 
@@ -245,7 +253,7 @@ export function useSaveNote(date: string) {
         client.setQueryData<DayView>(key, (day) => (day?.note === body ? { ...day, note: before } : day));
       }
       refresh(client, key);
-      toast('Couldn’t save the note. Try again.');
+      toast('Couldn’t save the note. Try again.', 'error');
     },
   });
 }
@@ -276,7 +284,49 @@ export function useReorderDay(date: string) {
       before.current ??= previous;
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.');
+      toast('Couldn’t save the order. Try again.', 'error');
+      // This save still counts as pending here, so 1 means no other save is waiting for its answer.
+      await Promise.resolve();
+      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
+        client.setQueryData(key, before.current);
+      }
+    },
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
+        before.current = undefined;
+        refresh(client, key);
+      }),
+  });
+}
+
+/**
+ * Saves a new order of a to-do's sub-items: `subItems` is its whole list with one level put in a new order. The day
+ * shows it at once, each sub-item keeping its tick the way the server keeps them (by text among its siblings). A
+ * failure is reported here; when no other order is waiting the day from before comes back. The day reloads once the
+ * last save is over.
+ */
+export function useReorderSubItems(date: string) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const key = queryKeys.day(date);
+  const mutationKey = ['day', 'sub-order', date];
+  // The day as it was before the first of the saves that overlap.
+  const before = useRef<DayView | undefined>(undefined);
+  return useMutation({
+    mutationKey,
+    mutationFn: ({ item, subItems }: { item: DayItemView; subItems: SubItemNode[] }) =>
+      api<DayItemView>(`/api/checklist/day-items/${item.id}`, { method: 'PATCH', body: { subItems, on: date } }),
+    onMutate: async ({ item, subItems }) => {
+      const { previous } = await changeCache<DayView>(client, key, (day) => ({
+        ...day,
+        items: day.items.map((other) =>
+          other.id === item.id ? { ...other, subItems: keepSubItemTicks(other.subItems ?? [], subItems) } : other,
+        ),
+      }));
+      before.current ??= previous;
+    },
+    onError: async () => {
+      toast('Couldn’t save the order. Try again.', 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {

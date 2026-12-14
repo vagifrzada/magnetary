@@ -13,6 +13,7 @@ import { useToday } from '../../../lib/useToday';
 import { useAllAccounts, useAllCategories } from '../../money/public';
 import { BILL_ARCHIVED, BillSheet } from '../BillSheet';
 import { useBill, usePatchBill } from '../hooks';
+import { formatBillAmount } from '../BillFields';
 
 /** The server's own reason when the bill was archived meanwhile (on another device), else the usual advice. */
 const failure = (error: unknown, fallback: string) =>
@@ -74,7 +75,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
       {
         onSuccess: (view: BillView) =>
           toast(on ? withStart('Bill switched on', view.activeFrom, today) : 'Bill switched off'),
-        onError: (error) => toast(failure(error, 'Couldn’t switch the bill. Try again.')),
+        onError: (error) => toast(failure(error, 'Couldn’t switch the bill. Try again.'), 'error'),
       },
     );
   }
@@ -87,7 +88,8 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
           toast(archived ? 'Bill archived' : withStart('Bill restored', view.activeFrom, today));
           if (archived) void navigate('/expenses/bills');
         },
-        onError: (error) => toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the bill. Try again.`)),
+        onError: (error) =>
+          toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the bill. Try again.`), 'error'),
       },
     );
   }
@@ -105,9 +107,9 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
         )}
       </div>
 
-      <TileFrame title="Details" hideTitle tone="blush">
+      <TileFrame title="Details" hideTitle>
         <p className="num text-[26px] leading-tight font-extrabold text-ink">
-          {formatMoney(bill.amountMinor, bill.currency)}
+          {formatBillAmount(bill.amountMinor, bill.currency)}
         </p>
         <p className="mt-1 text-base text-ink">{scheduleLabel(bill.schedule)}</p>
         {category && <p className="text-sm text-ink/72">{category}</p>}

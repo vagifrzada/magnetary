@@ -2,7 +2,8 @@ import { formatMoney, type DisplayCurrency, type WorthPointView } from '@magneta
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ChartTable } from '../../../components/ChartTable';
 import { compactSigned, niceTicks } from '../../../lib/chart';
-import { formatFullDay, formatMonthOfDay, formatShortDay, InsightCard, Key, useWidth } from './parts';
+import { useWidth } from '../../../lib/useWidth';
+import { formatFullDay, formatMonthOfDay, formatShortDay, InsightCard, Key } from './parts';
 
 const HEIGHT = 210;
 const PAD = { top: 10, right: 10, bottom: 26, left: 46 };

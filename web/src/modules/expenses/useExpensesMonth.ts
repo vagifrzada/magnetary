@@ -17,10 +17,13 @@ export function useExpensesMonth(): {
   const asked = params.get('month');
   const month = asked !== null && isPeriodKey('month', asked) ? asked : monthOf(today);
 
-  // Each change is a history entry, so Back returns to the month before. The tab stays as it is.
+  // Each change is a history entry, so Back returns to the month before. The tab stays as it is. A day or an expense
+  // belongs to one month, so they stay behind.
   function setMonth(next: string) {
     setParams((current) => {
       const query = new URLSearchParams(current);
+      query.delete('day');
+      query.delete('tx');
       if (next === monthOf(today)) query.delete('month');
       else query.set('month', next);
       return query;

@@ -4,7 +4,9 @@ import { expensesModule } from './expenses';
 import { goalsModule } from './goals';
 import { homeModule } from './home';
 import { moneyModule } from './money';
+import { quotesModule } from './quotes';
 import type { WebModule } from './types';
+import { weatherModule } from './weather';
 
 /** Every module the app runs. Adding one here adds its nav entry, More entries and routes. */
 export const webModules: readonly WebModule[] = [
@@ -14,4 +16,6 @@ export const webModules: readonly WebModule[] = [
   goalsModule,
   moneyModule,
   cryptoModule,
+  quotesModule,
+  weatherModule,
 ];

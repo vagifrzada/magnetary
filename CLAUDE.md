@@ -14,7 +14,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `web/src/modules/<id>/`.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`, with Add expense) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centred dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`, with Add expense) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `web/src/lib/theme.ts` (`useThemePreference`, saved in localStorage as `magnetary.theme`, `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `web/index.html` applies it before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -38,11 +38,9 @@ npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates
 npm run dev                        # API on :4000 (tsx watch) + Vite on :5173, which proxies /api
 npm test                           # Vitest: shared, then server, then web
 npm run typecheck                  # tsc --noEmit for all three packages
-npm run e2e                        # Playwright on an iPhone 13: chromium, chromium reduced-motion, webkit
 
 npm test -w server -- test/bills.test.ts               # one file
 npm test -w web -- src/modules/checklist -t '<test name>'  # a path and a test name
-npm run e2e -w web -- e2e/checklist-date.spec.ts --project=webkit
 
 npm run db:generate -w server      # after editing a module's schema.ts: writes SQL to server/drizzle/
 npm run db:migrate -w server
@@ -51,7 +49,7 @@ npm run hash-password -w server -- 'password'   # for MAGNETARY_PASSWORD_HASH; s
 npm run revoke-sessions -w server
 npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
-npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; marks-only colours are never text
+npx tsx web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
 npx tsx web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
 ```
 
@@ -59,14 +57,6 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 - **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `server/test/global-setup.ts` creates and
   migrates. Test files run one at a time because they share one database.
-- **e2e** uses its own database (`E2E_DATABASE_URL`, default `magnetary_test_e2e`), which every spec resets. It runs the API
-  on :4100 with `MAGNETARY_JOBS=off` and fixture rates, and serves a production build of the web app on :5273. The specs
-  start on Home and walk every page; `web/e2e/home-long.spec.ts` stresses Home with a 1,234,567.89 ₼ balance and
-  60-character wallet and bill names. Each step ends with `expectPhoneLayout` (nothing wider than the screen, every
-  tap target 44 px) and saves a screenshot to `web/e2e/screenshots/<project>/`, which git ignores. The crypto
-  providers are a fixture server on :4200 (`server/scripts/crypto-stub.ts`): the API gets dummy keys and
-  `ALCHEMY_URL_TEMPLATE` and `LLAMA_URL` pointing at it, set in `web/playwright.config.ts` because
-  shell variables win over a root `.env` that may hold real keys. The e2e config is `web/e2e/env.ts`.
 - **Migrations**: a module's tables live in `server/src/modules/<id>/schema.ts`, re-exported from
   `server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
   cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type`, so no migration
@@ -80,7 +70,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 ### Modules
 
-Every feature is a module: money, checklist, expenses, crypto, goals and home. The ids are kebab-case, unique and never
+Every feature is a module: money, checklist, expenses, crypto, goals, quotes, weather and home. The ids are kebab-case, unique and never
 `auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `shared/` and on the
 web. Each module has a server half and a web half, and neither registry changes when a module is added beyond one line.
 
@@ -91,7 +81,9 @@ web. Each module has a server half and a web half, and neither registry changes 
 | `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
-| `home`      | `/api/home`      | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer                                       |
+| `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
+| `weather`   | (no router)      | the weather on Home from Open-Meteo (free, no key), refreshed every 30 minutes into `weather_reports`            |
+| `home`      | `/api/home`      | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer, and the clock tile (`home-clock`)     |
 
 Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accounts`, `/api/wallets`, …) answers 404
 `not_found`.
@@ -150,7 +142,10 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync at
   10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the net
   worth snapshot at 23:55. Checklist: filling today from the templates at 00:05 (and at start). Expenses: filling the
-  new month's bill list on the 1st at 00:05 (and at start). Crypto: the wallet sync every 6 hours (at start it queues
+  new month's bill list on the 1st at 00:05 (and at start). Quotes: ZenQuotes' quote of the day at 00:05 (and at start when today has none), and a retry every 30 minutes that calls
+  ZenQuotes only while today has no row; the tile only reads the table, never ZenQuotes. Weather: Open-Meteo's forecast
+  for `WEATHER_LATITUDE`/`WEATHER_LONGITUDE` (`WEATHER_PLACE` names it; Baku when unset) every 30 minutes and at
+  start, upserted per place; the tile reads the table only, `stale` past 3 hours. Crypto: the wallet sync every 6 hours (at start it queues
   the wallets that did not finish before the last restart) and the token price refresh hourly. `MAGNETARY_JOBS=off` turns
   all of these off, but adding or refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
 - **Lists and templates.** A day's to-do list and a month's bill list are stored from templates by one toolkit:
@@ -168,20 +163,30 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
   to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
   deleted. `DELETE /api/checklist/days/:date/items` (`clearDay`) clears the whole day the same way, item by item, so
-  templates and other days are untouched. A to-do and a template item carry up to 30 `subItems` (jsonb): ticking the
-  to-do ticks them all, a patch with `sub` ticks one, and replacing the list keeps the tick of a sub-item whose text
-  stays. Templates live under `/api/checklist/templates` (their items under `/template-items`); schedule kind `'none'`
+  templates and other days are untouched. A to-do and a template item carry `subItems` (jsonb), a tree at most
+  `MAX_SUB_DEPTH` (2) levels under the to-do and 30 per list (`shared/src/modules/checklist/subItems.ts`; a template
+  item saved before nesting holds plain strings, which `toSubItemNodes` reads). Ticking the to-do ticks them all, a
+  patch with `sub` (an index, or a path like `[0, 1]`) ticks that sub-item and everything under it, a sub-item with
+  sub-items is done exactly while all of them are (up to the to-do), and replacing the list keeps the tick of a
+  sub-item whose text stays among its siblings. Templates live under `/api/checklist/templates` (their items under `/template-items`). A template is archived or
+  deleted; an item is only deleted. `DELETE` sets `deleted_at` (migration `0017`): the row leaves every list and fill,
+  while the days' stored copies keep their link, so they still act as templated to-dos (never carried over). Schedule kind `'none'`
   never fills a day. Fill from template (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
 - **Bills** are templates (`/api/expenses/bills`), and each month's list is stored in `month_bills` by the toolkit
   above (`modules/expenses/months/lists.ts`): the job on the 1st fills the new month, and reading the current month
   fills it too. `GET /api/expenses/months/:month` gives the month's bills and its markdown note. A future month is only
   previewed (`preview:<billId>`) until a bill in it is paid, removed or added to. Paying a row inserts an expense
-  through money's `insertTransaction`, linked to the row and unique on it; unpaying deletes that expense
+  (dated the day it is paid; only a row of a month that has ended keeps its due date) through money's
+  `insertTransaction`, linked to the row and unique on it; unpaying deletes that expense
   (`deleteMonthBillPayment`). Removing a bill drops its row from one month (a one-off bill is deleted), and a paid row
   cannot be removed. Inside its transaction, `patchBill` brings the change to the bill's unpaid, not-dropped rows in
   stored months after the current one (`followBillInLaterMonths`): new name, amount, currency, category, account and
   due date, or the row is deleted when the bill is switched off, archived or rescheduled out of that month (the month it
   now falls in gets it when that month is stored).
+- **Bills without an amount.** A bill's and a month row's `amount_minor` may be null (migration `0016`): the amount
+  changes from month to month (utilities). The forms leave Amount empty for it and lists show "Varies"; paying such a
+  row needs the amount (400 `amount_required` without one), and until it is paid it adds nothing to the bills tile,
+  the limits or All bills' monthly totals.
 - **Analytics.** `GET /api/expenses/analytics?month=&currency=` answers all seven charts of one month in one call,
   built by the pure functions in `modules/expenses/analytics/charts.ts`; Home's pace and spent tiles use the same ones,
   so they always agree with Analytics.
@@ -200,7 +205,7 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
   The tile ids and data types are in `shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`shared/src/modules/index.ts`)
   lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `expenses-bills`,
-  `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`. Both registries are tested against it.
+  `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`, `quotes-today`, `home-clock`, `weather-now`. Both registries are tested against it.
 - **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.ts`): per-token
   results that sum to the wallet ROI (sold-out tokens included), worth over time (holdings walked back from today's,
   priced per day from DefiLlama and cached in `crypto_day_prices`, nulls too; the nearest transfer's price when none,
@@ -224,6 +229,13 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`,
   whose list answers `{ wallets, totalMinor }`. A total in the display currency is always the summed USD converted
   once (`cryptoTotalMinor`), so the Accounts page, the crypto tile and net worth agree to the cent.
+- **Editing and deleting accounts.** `PATCH /api/money/accounts/:id` changes a bank or cash account's name, type and
+  currency; a currency change keeps every amount's number and relabels it (nothing is converted). `DELETE` (and
+  `DELETE /api/crypto/wallets/:id`, which first drops the wallet's chains, tokens and transfers) goes through money's
+  `deleteAccountRow`: every transaction on the account is deleted, a transfer's other side stays on the other account
+  as a `correction` in Unrecorded so that balance does not move, and bills and month rows that named the account keep
+  none (their foreign keys `ON DELETE SET NULL`, migration `0015`). A wallet is never edited beyond its label, since
+  the rest comes from the chain.
 - **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is
   checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
@@ -245,15 +257,19 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
 
 ### Web
 
-- **The web contract** is `web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, tiles? }`. The registry is
-  `webModules` in `web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto); `ModulesProvider` and
+- **The web contract** is `web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles? }`. The registry is
+  `webModules` in `web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto, quotes, weather); `ModulesProvider` and
   `useModules()` (`web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
-  the More menu, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
+  the More menu, the Settings sections, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
   `HomePage`.
 - **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at
   most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10,
-  Transactions 20, Settings 30); a page under a More entry's path marks More as current. Routes are children of the
+  Transactions 20, Settings 30); a page under a More entry's path marks More as current. `settings: [{ id, label,
+  description, to, order, icon }]` adds a card to the Settings hub (`web/src/app/settings/SettingsPage.tsx`, a shell
+  route at `/settings` in `createRoutes`, with Log out): the shell gives Appearance (order 10, `/settings/appearance`),
+  money gives Categories and limits (20, `/settings/categories`, `money/settings/CategoriesPage.tsx`). A new kind of
+  setting is one entry in a module, never an edit to the hub. Routes are children of the
   session gate, inside `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any
   other path shows the not-found page.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
@@ -264,13 +280,19 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   (`web/src/lib/currency.tsx`) saved in localStorage.
 - **Home** (`web/src/modules/home/`) asks `GET /api/home` once through `useHome(currency, today)` (key
   `['home', currency, today]`) and lays out every registered tile in a two-column grid, sorted by `order`. A tile is
-  `defineTile<T>({ id, title, order, size, Component })` with `size` `wide` (two columns), `half` or `tall` (two rows),
+  `defineTile<T>({ id, title, order, size, Component })` with `size` `wide` (two columns), `half`, `tall` (two rows)
+  `hero` (wide; on a desktop pinned top right, two rows tall, so the greeting and the quote stack beside it) or
+  `panel` (wide, two rows tall on a desktop); the grid is `grid-flow-dense`, so no size combination leaves a hole,
   and its component gets `TileProps<T> = { data, currency, today }` and draws itself inside
   `TileFrame({ title, to, tone })` (`web/src/components/Tile.tsx`), whose title is the link that opens the tile's page
   and whose stretched `::after` makes the whole tile tappable. `TILE_IDS` in `shared` lists every tile id and the
   contract test checks that each has a spec. A tile whose server answer is an error shows `TileError` with Try again and
   the others carry on; one that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10
-  (wide, no fill), net worth 20 (wide, teal), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
+  (wide, no fill), quote of the day 15 (wide, no fill: today's stored quote, else the latest, else "on its way";
+  no ZenQuotes link, the owner removed it; no shuffle button), net worth 20 (hero, teal), the clock 22 (wide,
+  butter: a live 24-hour clock with seconds and the full date, in the server's `APP_TZ`, `web/src/lib/useNow.ts`),
+  the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
+  days ahead; hand-drawn icons from tokens), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
   (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
   white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,
   `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
@@ -292,23 +314,45 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   has `Write` and `Preview` tabs, opens on Preview when a note exists, and saves 600 ms after typing pauses, when the
   page is hidden or left (with `keepalive`), and on unmount; key it by the day or month. `ReorderList` (a drag handle
   plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
-  template's items and goals; a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
+  template's items, goals and a stored to-do's sub-items (each level; lists nest, and a press inside an inner row lifts
+  only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
   (`scheduleLabel`, `startsLabel`) are shared between the pages too.
 - **Checklist** (`web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview
   is), Fill from template (`FillSheet`, from today on; its toast comes from `useFillDay`, so it survives the sheet
   closing) and the day's note. `/checklist/templates` and `/checklist/templates/:id` add, edit, switch, reorder,
   archive and restore templates and their items; an item's text and sub-items are edited by tapping it
-  (`EditItemSheet`). On a day, a row's pencil opens `EditTodoSheet` (that day's text and sub-items), its trash deletes
+  (`EditItemSheet`). The list shows each template as a card in `CARD_GRID` (butter while on, white while off, `track`
+  when archived: name, schedule, item count, the first three items, the switch; each card loads its template for the
+  preview), with an `AddCard`; the switch logic both pages share is `templates/switching.ts`. Sub-items are typed as an outline (`outline.ts`, `SubItemsField`, `ItemsEditor`): Tab or the
+  indent button nests a row under the one above it, Shift+Tab or outdent moves it back, and its grip (drag), Alt+Up
+  and Alt+Down or its Move buttons reorder it among its siblings with its own sub-items; the empty Add a sub-item row
+  stays last. Reordering on the day (`useReorderSubItems`) sends the whole list as `subItems` in the existing PATCH and
+  shows it at once with the ticks the server keeps (`keepSubItemTicks`). On a day, a row's pencil opens
+  `EditTodoSheet` (that day's text and sub-items), its trash deletes
   it at once with no confirmation, and Delete checklist at the top of the card asks in `ConfirmDialog` first.
-- **Expenses** (`web/src/modules/expenses/`): `/expenses` has a Monthly bills tab and an Analytics tab
-  (`?tab=analytics`) under one month switcher (`?month=`). Monthly bills is the month's stored list (a future month's
-  rows are previews that can be paid early): Mark paid opens `PayBillSheet`, a bill can be removed from the month, Add a
-  bill for <month> adds a one-off, and the month has a note. Analytics draws seven tiles: the spending pace (teal),
-  where it went (a category donut on white), the last six months (mint), day by day (butter), bills against everyday
-  spending (blush), income against spending (lilac) and the biggest expenses (white), each with a hidden table
-  (`ChartTable`). `/expenses/bills` and `/expenses/bills/:id` add, edit, switch on and off, archive and restore bills
-  and list each bill's payments.
+- **Expenses** (`web/src/modules/expenses/`): three month pages share `ExpensesHeader` (title, a Spending | Bills |
+  Analytics switcher on phones that keeps `?month=`, and the month switcher). `/expenses` is the month's spending: every
+  expense (bill payments tagged Bill) from `GET /api/money/transactions?kind=expense`, a teal total card, category chips
+  biggest first (`?category=`, `none` for uncategorized) and the rows by day, each opening money's `TransactionForm`.
+  It also filters by `?day=YYYY-MM-DD` and `?type=bill|everyday` (removable chips; the total follows every filter), and
+  `?tx=<id>` opens that expense's form once and drops itself from the URL (`spendingLinks.ts` builds these links). `/expenses/monthly-bills`
+  is the month's stored bill list (a future month's rows are previews that can be paid early) under their spending
+  categories (`groupByCategory`, in the categories' Settings order), with filters `?show=unpaid|paid` and
+  `?category=<id>`: Mark paid opens `PayBillSheet`, a bill can be
+  removed from the month, Add a bill for <month> adds a one-off, and the month has a note. `/expenses/analytics` draws
+  seven tiles: the spending pace (teal), where it went (a category donut on white), the last six months (mint), day by
+  day (butter), bills against everyday spending (blush), income against spending (lilac) and the biggest expenses
+  (white), each with a hidden table (`ChartTable`). Every data mark (a day, a slice or legend row, a month, the bills or
+  everyday part, income or spending, a biggest expense, a pace column) is a real link that opens the filtered Spending
+  page (income: `/transactions?month=&kind=income`) in a new browser tab. The old `/expenses?tab=analytics|bills` redirect. `/expenses/bills`
+  (All bills: a summary row (every month's total per currency, active bills, due next), then one full-width white
+  section per spending category, its bills in aligned columns (name and account, schedule, amount, status, a quick
+  on/off switch, edit and archive), its monthly total per currency and an Add a bill that fills the category in) and `/expenses/bills/:id` add, edit, switch on and off, archive and restore bills and list each bill's payments.
+  Settings → Categories and limits deletes an archived category (`DELETE /api/money/categories/:id?moveTo=`, 409 `not_archived` / `in_use`,
+  usage from `GET …/:id/usage`): `DeleteCategoryDialog` asks where its transactions, bills and month rows move first.
+  Bills are grouped by their category only; there is no separate bill group (tried and dropped, migration
+  `0014_drop_bill_groups`). Bill views use white and mist, not blush.
 - **Goals** (`web/src/modules/goals/`) are the fourth place in the bottom nav (Home, Expenses, Checklist, Goals, then
   More). The page has a tab for the week, the month and the year (`?tab=`, `?period=`), each period's goals in a lilac
   tile that can be reordered, and a sheet to add, edit, move to the next period or archive a goal. Its Home tile
@@ -317,37 +361,68 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
+- **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the
+  display currency, summed from each account's `displayMinor` (so it agrees with net worth), or says it is unavailable
+  without exchange rates. A bank or cash card opens `/accounts/:id` (`AccountPage.tsx`): a header card with the
+  balance and the card's own pencil, trash and archive, a month switcher (`?month=`, never past the current month),
+  money in, out and net, a day-by-day balance line (`BalanceChart.tsx`; each day is today's balance less every row
+  dated later, `activity.ts`) and the month's rows by day, each opening `TransactionForm`. One query fetches all of
+  the account's transactions (`useAccountTransactions`) and everything is derived from it.
 - **Crypto** (`web/src/modules/crypto/`): the Accounts page shows wallets as cards (`WalletCard`, with bank accounts in
   the same `CARD_GRID` and an `AddCard`), and a wallet's page (`WalletPage`, `BackLink` to Accounts) shows its header,
   then the insights in `insights/` (worth line, allocation donut, monthly in and out, result by token, activity),
-  hand-drawn SVG with a hidden `ChartTable` each, sharing `web/src/lib/chart.ts`.
+  hand-drawn SVG with a hidden `ChartTable` each, sharing `web/src/lib/chart.ts`. Delete wallet sits under Archive and
+  asks in `ConfirmDialog`. A bank or cash card has a pencil and a trash icon at its top right (an archived one only the
+  trash). The pencil opens `EditAccountSheet`: name, type, currency and balance (a new balance goes through
+  set-balance, so the difference is booked in Unrecorded today); the trash confirms in `DeleteAccountDialog`.
 - **Component tests** run in Vitest with jsdom. `web/src/test-setup.ts` makes every test behave as if reduced motion is
   on, so tests never wait for animations. `mockApi` in `web/src/test-utils.ts` answers requests by `'METHOD /path'` and
   fails any it has no route for; `emptyHomeRoutes()` answers Home with every tile empty.
 
 ### Visual design ("Playground")
 
-- **Tokens** are in `web/src/styles/theme.css`, and they are the only colours. Page `mist`, text `ink`, `teal` for money
+- **Tokens** are in `web/src/styles/theme.css`, and they are the only colors. Page `mist`, text `ink`, `teal` for money
   and primary actions, `butter` (checklist), `blush` (bills), `lilac` (goals), `mint` (spending and positive change),
   white tiles, `pomegranate` for over a limit and negatives. Marks only, never text: `track`, `warn` and the chart tones
   `butter-deep`, `blush-deep`, `lilac-deep`, `mint-deep`, `slate`. Text on the dark tiles (teal, ink) only: `gain` and
   `loss`. Secondary text is `text-ink/72`; pomegranate text never sits on blush or lilac. The category chart tones are
-  drawn on white only; charts on coloured tiles use ink, teal or white marks. `check-contrast.ts` checks all of it.
+  drawn on white only; charts on colored tiles use ink, teal or white marks. `check-contrast.ts` checks all of it, in
+  both themes.
+- **Dark mode** remaps the tokens under `html[data-theme='dark']` in `theme.css`, never `dark:` classes on every
+  component: `white` becomes the lifted surface, `mist` the page, `ink` light text, `teal` a light teal, the pastels
+  deep muted tones; a solid `bg-ink` (a chosen segment) turns into a light pill with dark `text-white`. A tile that must
+  stay dark (teal, `night`, the toast, the spending total card) adds `tile-dark`, which puts the light-mode tokens back
+  inside it. `night` is the ink tile's fill and `scrim` the sheet backdrop. Hover tints use `--tint`/`--tint-solid`.
+  A `dark:` variant exists for the rare one-off. Never write a hex or `rgb()` color in a component.
 - **Type** is Onest (`@fontsource-variable/onest`, checked by `check-font.ts` for every Azerbaijani letter and tabular
   figures). Page title 32 px / 800; greeting 30 px; net worth 44 px / 800 (34 px when the amount is long); tile figure
   26 px / 800; tile label 12 px / 600 at 72 % (75 % white on dark tiles). Every amount gets the `num` utility for
   tabular figures.
 - **Shapes.** Tiles are `rounded-[26px] p-3.5` on a two-column grid with `gap-2.5`, the net worth tile
   `rounded-[30px]`. Buttons and pills are `rounded-full`; a segmented control is a pill with the chosen segment `bg-ink
-text-white`. Sheets slide up from the bottom. No grey drop shadows. Every tap target is at least 44 px.
+text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white tiles (soft teal pill, teal text,
+  `PlusIcon` for add actions), `PAGE_ACTION_CLASS` beside a page title (white, teal text, faint ring) and
+  `DANGER_PILL_CLASS` for deletes; a section's add action sits right of its heading. Sheets slide up from the bottom. No gray drop shadows. Every tap target is at least 44 px.
 - **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out
   and sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has
   its own switch; the CSS sets durations to nothing).
+- **Toasts** (`useToast`, `web/src/components/Toast.tsx`) are an ink pill with a mark: a green (`gain`) check for a
+  success, and a rose (`loss`) exclamation mark when a call passes `'error'`, which every "Couldn’t …" toast does.
+- **Cards.** A card that opens something has `card-link` (`theme.css`): its title is a stretched link
+  (`card-link-target`, `after:absolute after:inset-0`), and the whole card takes a faint tint on hover, with no ring or border
+  (kept light on purpose), never only its title (`TileFrame` does this for every Home tile with a link). A card for something that can be changed
+  carries round icon buttons at its top right from `web/src/components/CardActions.tsx` (`CardIconButton`,
+  `PencilIcon`, `TrashIcon`, `ArchiveIcon`, `RestoreIcon`; `tone="dark"` on teal or night cards): pencil opens the
+  same edit sheet as the thing's own page, trash deletes after `ConfirmDialog`, archive where the API only archives
+  (bills). They sit above the stretched link (`z-10`). Account, wallet and template cards and All bills rows follow it.
+- **Logo.** The coin puller: a horseshoe magnet lifting a coin. `Logo` (`web/src/components/Logo.tsx`, from tokens; the
+  coin is `coin`) sits in the sidebar; `web/public/favicon.svg` follows the system theme and
+  `apple-touch-icon.png` is the iOS icon; `docs/brand/` keeps the fixed-color SVGs (mark, lockup, app icon, dark ones).
 - **Hover.** Anything clickable gets a light tint on hover (`theme.css`, under `@media (hover: hover)`: ink at 7 % on
   light surfaces, white at 14 % on teal or ink). A delete that can't be undone asks in `ConfirmDialog` (Cancel has
   focus); smaller ones use the two-tap `useAsked` or none.
 - Copy is sentence case, with no all-caps labels and the typographic apostrophe (’). An action keeps one name through
-  its flow: "Add expense" → "Expense added", "Set balance", "Mark paid". An empty state says what to do next.
+  its flow: "Add expense" → "Expense added", "Mark paid". An empty state says what to do next.
 
 ## Conventions
 

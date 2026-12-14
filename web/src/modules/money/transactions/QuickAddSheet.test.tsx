@@ -345,7 +345,10 @@ describe('QuickAddSheet', () => {
       await user.click(save());
 
       await screen.findByText('Expense added');
-      expect(JSON.parse(window.localStorage.getItem('magnetary.recentCategories')!)).toEqual([GROCERIES.id, TRANSPORT.id]);
+      expect(JSON.parse(window.localStorage.getItem('magnetary.recentCategories')!)).toEqual([
+        GROCERIES.id,
+        TRANSPORT.id,
+      ]);
     });
 
     it.each([

@@ -159,7 +159,7 @@ describe('LimitBar', () => {
     return bar().querySelector<HTMLElement>('[data-part="fill"]')!;
   }
 
-  it('is a labelled progress bar from 0 to 100', () => {
+  it('is a labeled progress bar from 0 to 100', () => {
     render(<LimitBar spentMinor={10000} limitMinor={50000} label="Groceries" />);
 
     expect(bar()).toHaveAttribute('aria-valuemin', '0');
@@ -755,6 +755,9 @@ function ToastButtons() {
       <button type="button" onClick={() => toast('Marked paid')}>
         Pay
       </button>
+      <button type="button" onClick={() => toast('Couldn’t save. Try again.', 'error')}>
+        Fail
+      </button>
     </>
   );
 }
@@ -782,6 +785,18 @@ describe('Toast', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add' }));
 
     expect(screen.getByRole('status')).toHaveTextContent('Expense added');
+  });
+
+  it('marks a success green and an error rose', async () => {
+    renderToasts();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+    expect(screen.getByRole('status').querySelector('[data-tone]')).toHaveClass('bg-gain');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Fail' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Couldn’t save. Try again.'));
+    await waitFor(() => expect(screen.getByRole('status').querySelectorAll('[data-tone]')).toHaveLength(1));
+    expect(screen.getByRole('status').querySelector('[data-tone]')).toHaveClass('bg-loss');
   });
 
   it('hides the message after 2.5 seconds', async () => {

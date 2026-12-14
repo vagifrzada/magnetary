@@ -231,12 +231,10 @@ describe('a day’s list from the templates', () => {
     expect(await textsOn(WEDNESDAY)).toEqual(['Laundry']);
   });
 
-  it('leaves out archived items and archived templates', async () => {
+  it('leaves out deleted items and archived templates', async () => {
     const morning = await addTemplate(agent, MORNING);
     const weekend = await addTemplate(agent, WEEKEND);
-    await agent
-      .patch(`/api/checklist/template-items/${itemOf(morning, 'Water the plants').id}`)
-      .send({ archived: true });
+    await agent.delete(`/api/checklist/template-items/${itemOf(morning, 'Water the plants').id}`);
     await agent.patch(`/api/checklist/templates/${weekend.id}`).send({ archived: true });
 
     expect(await textsOn(SATURDAY)).toEqual(['Stretch']);
@@ -289,10 +287,8 @@ describe('a template changing on the day it is read', () => {
     expect(await textsOn(WEDNESDAY)).toEqual(['Stretch 10 min', 'Water the plants', 'Read']);
   });
 
-  it('keeps today’s list when an item is archived', async () => {
-    await changeUnread((morning) =>
-      agent.patch(`/api/checklist/template-items/${itemOf(morning, 'Stretch').id}`).send({ archived: true }),
-    );
+  it('keeps today’s list when an item is deleted', async () => {
+    await changeUnread((morning) => agent.delete(`/api/checklist/template-items/${itemOf(morning, 'Stretch').id}`));
     expect(await textsOn(TEST_TODAY)).toEqual(ORIGINAL);
     expect(await textsOn(WEDNESDAY)).toEqual(['Water the plants']);
   });

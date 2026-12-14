@@ -2,6 +2,7 @@ import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthYear, formatShortMonth } from '../../../lib/format';
+import { NEW_TAB, spendingHref } from '../spendingLinks';
 import { barHeights, compactAmount } from './geometry';
 import { mostExpensiveSentence } from './text';
 
@@ -28,14 +29,26 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
       ) : (
         <>
           <p className="mt-1 text-sm">{sentence}</p>
-          <div data-chart="months" aria-hidden="true" className="mt-4 grid grid-cols-6 gap-2">
+          <div data-chart="months" className="mt-4 grid grid-cols-6 gap-2">
             {months.map((month, index) => {
               const current = index === months.length - 1;
               const outline = current && projected !== null ? heights[months.length]! : null;
               // Too little left to climb for the figure to fit under the dashed top edge: it goes above it, as the others do.
               const inside = outline !== null && outline - heights[index]! >= FIGURE_ROOM;
+              const column = 'flex min-w-0 flex-col items-center justify-end gap-1 rounded-lg';
+              // A month with spending opens its expenses in a new tab.
+              const link =
+                month.spentMinor > 0
+                  ? {
+                      href: spendingHref({ month: month.month }),
+                      ...NEW_TAB,
+                      'aria-label': `Open spending in ${formatMonthYear(month.month)} in a new tab`,
+                      className: `${column} outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal`,
+                    }
+                  : null;
+              const Column = link === null ? 'div' : 'a';
               return (
-                <div key={month.month} className="flex min-w-0 flex-col items-center justify-end gap-1">
+                <Column key={month.month} {...(link ?? { className: column, 'aria-hidden': true })}>
                   {!inside && (
                     <span className="num text-xs font-semibold whitespace-nowrap">
                       {compactAmount(month.spentMinor)}
@@ -65,7 +78,7 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
                     />
                   </div>
                   <span className="text-xs">{formatShortMonth(month.month)}</span>
-                </div>
+                </Column>
               );
             })}
           </div>

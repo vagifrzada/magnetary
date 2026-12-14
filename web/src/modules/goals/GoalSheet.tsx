@@ -142,7 +142,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
     try {
       await run();
     } catch {
-      toast(failed);
+      toast(failed, 'error');
       return;
     }
     toast(done);

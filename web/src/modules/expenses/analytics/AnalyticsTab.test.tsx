@@ -10,7 +10,7 @@ import { CurrencyProvider, useCurrency } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
 import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
 import { NOW } from '../monthFixtures';
-import { ExpensesPage } from '../ExpensesPage';
+import { AnalyticsPage } from '../AnalyticsPage';
 import { analyticsUrl, analyticsView, emptyAnalyticsView } from './analyticsFixtures';
 
 // The Analytics tab through the Expenses page. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -35,21 +35,21 @@ function UseAzn() {
   );
 }
 
-function renderAnalytics(entry = '/expenses?tab=analytics', routes: Record<string, Route> = {}) {
+function renderAnalytics(entry = '/expenses/analytics', routes: Record<string, Route> = {}) {
   const fetchMock = mockApi({ [analyticsUrl('2026-12')]: jsonResponse(200, analyticsView()), ...routes });
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const router = createMemoryRouter(
     [
       {
-        path: '/expenses',
+        path: '/expenses/analytics',
         element: (
           <QueryClientProvider client={client}>
             <CurrencyProvider>
               <MotionConfig reducedMotion="user">
                 <ToastProvider>
                   <UseAzn />
-                  <ExpensesPage />
+                  <AnalyticsPage />
                 </ToastProvider>
               </MotionConfig>
             </CurrencyProvider>
@@ -123,7 +123,7 @@ describe('AnalyticsTab', () => {
 
   it('follows the month switcher and the currency', async () => {
     const user = userEvent.setup();
-    const { router, fetchMock } = renderAnalytics('/expenses?tab=analytics', {
+    const { router, fetchMock } = renderAnalytics('/expenses/analytics', {
       [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
       [analyticsUrl('2026-12', 'AZN')]: jsonResponse(200, analyticsView({ currency: 'AZN' })),
     });
@@ -132,14 +132,14 @@ describe('AnalyticsTab', () => {
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
 
     expect(await loaded('Spent in November')).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?tab=analytics&month=2026-11');
+    expect(router.state.location.search).toBe('?month=2026-11');
     expect(switcher()).toHaveTextContent('November 2026Last month');
     expect(requestsTo(fetchMock, analyticsUrl('2026-11'))).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Next month' }));
 
     expect(await pace()).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?tab=analytics');
+    expect(router.state.location.search).toBe('');
 
     await user.click(screen.getByRole('button', { name: 'Show in AZN' }));
 
@@ -148,7 +148,7 @@ describe('AnalyticsTab', () => {
   });
 
   it('says a future month hasn’t started and asks for nothing', async () => {
-    const { fetchMock } = renderAnalytics('/expenses?tab=analytics&month=2027-01');
+    const { fetchMock } = renderAnalytics('/expenses/analytics?month=2027-01');
 
     expect(await screen.findByText('January 2027 hasn’t started yet.')).toBeInTheDocument();
     expect(switcher()).toHaveTextContent('January 2027Next month');
@@ -159,7 +159,7 @@ describe('AnalyticsTab', () => {
   it('shows the rates message for rates_missing and Couldn’t load analytics. otherwise, with Try again', async () => {
     const user = userEvent.setup();
     let answer: () => Response = () => jsonResponse(503, { error: 'rates_missing' });
-    renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: () => answer() });
+    renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: () => answer() });
 
     expect(await screen.findByText('Exchange rates aren’t loaded yet. Try again in a minute.')).toBeInTheDocument();
 
@@ -178,7 +178,7 @@ describe('AnalyticsTab', () => {
   it('never shows another month’s charts while the next one loads', async () => {
     const user = userEvent.setup();
     const november = deferred();
-    renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-11')]: () => november.promise });
+    renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-11')]: () => november.promise });
     await pace();
 
     await user.click(screen.getByRole('button', { name: 'Previous month' }));
@@ -197,7 +197,7 @@ describe('AnalyticsTab', () => {
   it('keeps this month’s charts, in the old currency, while the other currency loads', async () => {
     const user = userEvent.setup();
     const azn = deferred();
-    renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12', 'AZN')]: () => azn.promise });
+    renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12', 'AZN')]: () => azn.promise });
     await pace();
 
     await user.click(screen.getByRole('button', { name: 'Show in AZN' }));
@@ -257,7 +257,7 @@ describe('AnalyticsTab', () => {
     });
 
     it('shows a past month’s total with no projection', async () => {
-      renderAnalytics('/expenses?tab=analytics&month=2026-11', {
+      renderAnalytics('/expenses/analytics?month=2026-11', {
         [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
       });
       const tile = await loaded('Spent in November');
@@ -270,7 +270,7 @@ describe('AnalyticsTab', () => {
     });
 
     it('draws no projection line when nothing has been spent yet', async () => {
-      renderAnalytics('/expenses?tab=analytics', {
+      renderAnalytics('/expenses/analytics', {
         [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
       });
       const tile = await pace();
@@ -281,7 +281,7 @@ describe('AnalyticsTab', () => {
 
     it('shows no comparison pill when last month had spent nothing by then', async () => {
       const view = analyticsView();
-      renderAnalytics('/expenses?tab=analytics', {
+      renderAnalytics('/expenses/analytics', {
         [analyticsUrl('2026-12')]: jsonResponse(200, {
           ...view,
           pace: { ...view.pace, lastMonthToDateMinor: 0 },
@@ -329,7 +329,7 @@ describe('AnalyticsTab', () => {
         category(`Category ${name}`, 9000 - i * 1000, name === 'h'),
       );
       const view: AnalyticsView = analyticsView({ categories });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
 
       expect(await names()).toEqual([
         'Category a$90.00',
@@ -348,7 +348,7 @@ describe('AnalyticsTab', () => {
       const view = analyticsView({
         categories: [{ categoryId: 'cat-long', name: long, spentMinor: 128400, over: false }],
       });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
 
       const tile = await donut();
 
@@ -404,7 +404,7 @@ describe('AnalyticsTab', () => {
       );
       const view = analyticsView({ months });
       view.pace = { ...view.pace, spentMinor: 360000, projectedMinor: 362000 };
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await sixMonths();
 
       const outline = tile.querySelector<HTMLElement>('[data-bar="projection"]')!;
@@ -424,7 +424,7 @@ describe('AnalyticsTab', () => {
     });
 
     it('draws no projection for a past month', async () => {
-      renderAnalytics('/expenses?tab=analytics&month=2026-11', {
+      renderAnalytics('/expenses/analytics?month=2026-11', {
         [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
       });
       const tile = await sixMonths();
@@ -473,7 +473,7 @@ describe('AnalyticsTab', () => {
 
     it('shades the middle levels ink at 55 % with white numbers', async () => {
       const view = analyticsView();
-      renderAnalytics('/expenses?tab=analytics', {
+      renderAnalytics('/expenses/analytics', {
         [analyticsUrl('2026-12')]: jsonResponse(200, {
           ...view,
           calendar: { days: [100, 300, 400], costliest: null },
@@ -503,7 +503,7 @@ describe('AnalyticsTab', () => {
 
     it('draws a past month in full, with no outline for today', async () => {
       const view = { ...NOVEMBER, calendar: { days: Array(30).fill(500), costliest: null } };
-      renderAnalytics('/expenses?tab=analytics&month=2026-11', { [analyticsUrl('2026-11')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics?month=2026-11', { [analyticsUrl('2026-11')]: jsonResponse(200, view) });
       const tile = await dayByDay();
 
       expect(grid(tile).children).toHaveLength(7 + 6 + 30);
@@ -542,7 +542,7 @@ describe('AnalyticsTab', () => {
 
     it('gives the other side the rest, so rounded halves still add up', async () => {
       const view = analyticsView({ bills: { billsMinor: 1, otherMinor: 7 } });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
 
       expect(segments(await billsSplit())).toEqual([
         ['bills', '13%'],
@@ -552,7 +552,7 @@ describe('AnalyticsTab', () => {
 
     it('leaves out a side that is zero, and one segment fills the bar', async () => {
       const view = analyticsView({ bills: { billsMinor: 0, otherMinor: 128400 } });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await billsSplit();
 
       expect(segments(tile)).toEqual([['other', '100%']]);
@@ -563,7 +563,7 @@ describe('AnalyticsTab', () => {
 
     it('leaves the label off a segment under 8 %, and keeps it in the chart’s description', async () => {
       const view = analyticsView({ bills: { billsMinor: 5, otherMinor: 95 } });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await billsSplit();
 
       expect(segments(tile)).toEqual([
@@ -576,7 +576,7 @@ describe('AnalyticsTab', () => {
 
     it('draws no segment for a side that rounds to 0 % without being zero, and still lists its amount', async () => {
       const view = analyticsView({ bills: { billsMinor: 1, otherMinor: 999 } });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await billsSplit();
 
       expect(segments(tile)).toEqual([['other', '100%']]);
@@ -586,7 +586,7 @@ describe('AnalyticsTab', () => {
 
     it('is all bills when nothing else was spent', async () => {
       const view = analyticsView({ bills: { billsMinor: 10750, otherMinor: 0 } });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
 
       expect(segments(await billsSplit())).toEqual([['bills', '100%']]);
     });
@@ -633,7 +633,7 @@ describe('AnalyticsTab', () => {
 
     it('writes a month that spent more than it earned as a negative amount kept', async () => {
       const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 100000, spentMinor: 112000 }] });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await income();
 
       expect(tile).toHaveTextContent('You spent 12% more than November’s income.');
@@ -647,7 +647,7 @@ describe('AnalyticsTab', () => {
 
     it('says when the last month has no income, and still draws the bars', async () => {
       const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 0, spentMinor: 30000 }] });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await income();
 
       expect(tile).toHaveTextContent('No income recorded in November.');
@@ -684,7 +684,7 @@ describe('AnalyticsTab', () => {
     it('leaves the category out of an expense that has none', async () => {
       const [first] = analyticsView().biggest;
       const view = analyticsView({ biggest: [{ ...first!, categoryName: null }] });
-      renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await biggest();
 
       expect(tile).toHaveTextContent('Dec 6, Kapital USD');
@@ -692,7 +692,7 @@ describe('AnalyticsTab', () => {
     });
 
     it('is named for the month when it is a past one', async () => {
-      renderAnalytics('/expenses?tab=analytics&month=2026-11', {
+      renderAnalytics('/expenses/analytics?month=2026-11', {
         [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER),
       });
 
@@ -721,7 +721,7 @@ describe('AnalyticsTab', () => {
         },
       ],
     });
-    renderAnalytics('/expenses?tab=analytics', { [analyticsUrl('2026-12', 'AZN')]: jsonResponse(200, view) });
+    renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12', 'AZN')]: jsonResponse(200, view) });
     await pace();
     await user.click(screen.getByRole('button', { name: 'Show in AZN' }));
 
@@ -741,7 +741,7 @@ describe('AnalyticsTab', () => {
   });
 
   it('says what is missing in each chart for an empty month, with no NaN anywhere', async () => {
-    const { container } = renderAnalytics('/expenses?tab=analytics', {
+    const { container } = renderAnalytics('/expenses/analytics', {
       [analyticsUrl('2026-12')]: jsonResponse(200, emptyAnalyticsView()),
     });
 
@@ -758,7 +758,7 @@ describe('AnalyticsTab', () => {
   });
 
   it('says a past month with nothing spent in the past tense', async () => {
-    renderAnalytics('/expenses?tab=analytics&month=2026-11', {
+    renderAnalytics('/expenses/analytics?month=2026-11', {
       [analyticsUrl('2026-11')]: jsonResponse(200, emptyAnalyticsView('2026-11', 'past')),
     });
 

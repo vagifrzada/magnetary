@@ -45,7 +45,7 @@ export function formatPeriod(kind: GoalKind, key: string): string {
   return `${formatDay(start)} – ${endDay}, ${end.slice(0, 4)}`;
 }
 
-/** 'This week', 'Last week' or 'Next week' (month, year) for the current period and its neighbours; else null. */
+/** 'This week', 'Last week' or 'Next week' (month, year) for the current period and its neighbors; else null. */
 export function relativePeriod(kind: GoalKind, key: string, today: string): string | null {
   const current = periodKey(kind, today);
   if (key === current) return `This ${kind}`;

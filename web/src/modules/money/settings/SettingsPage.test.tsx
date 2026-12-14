@@ -253,6 +253,94 @@ describe('Categories and limits list', () => {
     );
   });
 
+  it('deletes an archived category nothing uses after the confirmation', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    const fetchMock = mockApi({
+      ...state.routes,
+      [URLS.usage('cat-gifts')]: jsonResponse(200, { transactions: 0, bills: 0 }),
+      [URLS.deleteCategory('cat-gifts')]: () => {
+        state.categories.remove('cat-gifts');
+        return jsonResponse(204);
+      },
+    });
+    renderSettings();
+    await findRow('Groceries');
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+
+    await user.click(await screen.findByRole('button', { name: 'Delete Gifts' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Gifts?' });
+    expect(await within(dialog).findByText('Gifts will be deleted for good. Are you sure?')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('Move them to')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Delete category' }));
+
+    expect(await screen.findByText('Category deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.deleteCategory('cat-gifts'))).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
+  });
+
+  it('moves what still uses a category to one picked from the same kind, then deletes it', async () => {
+    const user = userEvent.setup();
+    const state = server();
+    const fetchMock = mockApi({
+      ...state.routes,
+      [URLS.usage('cat-gifts')]: jsonResponse(200, { transactions: 3, bills: 1 }),
+      [URLS.deleteCategory('cat-gifts', 'cat-eating-out')]: () => {
+        state.categories.remove('cat-gifts');
+        return jsonResponse(204);
+      },
+    });
+    renderSettings();
+    await findRow('Groceries');
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete Gifts' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Gifts?' });
+
+    expect(
+      await within(dialog).findByText(
+        'Gifts is used by 3 transactions and 1 bill. They move to the category you pick, then Gifts is deleted for good.',
+      ),
+    ).toBeInTheDocument();
+    const confirm = within(dialog).getByRole('button', { name: 'Delete category' });
+    expect(confirm).toBeDisabled();
+    const target = within(dialog).getByLabelText('Move them to');
+    expect([...(target as HTMLSelectElement).options].map((option) => option.text)).toEqual([
+      'Pick a category',
+      'Groceries',
+      'Eating out',
+      'Subscriptions',
+    ]);
+
+    await user.selectOptions(target, 'cat-eating-out');
+    await user.click(confirm);
+
+    expect(await screen.findByText('Category deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.deleteCategory('cat-gifts', 'cat-eating-out'))).toHaveLength(1);
+  });
+
+  it('keeps the category and says so when the delete fails, and Cancel leaves it be', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      ...server().routes,
+      [URLS.usage('cat-gifts')]: jsonResponse(200, { transactions: 0, bills: 0 }),
+      [URLS.deleteCategory('cat-gifts')]: jsonResponse(500, { error: 'internal' }),
+    });
+    renderSettings();
+    await findRow('Groceries');
+    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete Gifts' }));
+    const dialog = await screen.findByRole('alertdialog', { name: 'Delete Gifts?' });
+    await within(dialog).findByText('Gifts will be deleted for good. Are you sure?');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Delete category' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Couldn’t delete the category. Try again.');
+
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(requestsTo(fetchMock, URLS.deleteCategory('cat-gifts'))).toHaveLength(1);
+    expect(await findRow('Gifts')).toBeInTheDocument();
+  });
+
   it('refreshes Home, the categories and the analytics after a change', async () => {
     const user = userEvent.setup();
     mockApi({

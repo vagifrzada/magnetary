@@ -2,7 +2,7 @@ import { limitState, type CategoryView, type Currency, type LimitView } from '@m
 import type { RateBook } from '../money/public';
 
 export type LimitExpense = { categoryId: string; amountMinor: number; currency: Currency; date: string };
-export type LimitBill = { categoryId: string; amountMinor: number; currency: Currency };
+export type LimitBill = { categoryId: string; amountMinor: number | null; currency: Currency };
 
 /**
  * One row per non-archived category that has a limit, in category order. Each expense converts into the limit
@@ -34,7 +34,9 @@ export function computeLimits(input: {
       }
       let unpaidBillsMinor = 0;
       for (const b of unpaidBills) {
-        if (b.categoryId === c.id) unpaidBillsMinor += rates.convert(b.amountMinor, b.currency, currency, today);
+        // A bill without an amount counts nothing until it is paid.
+        if (b.categoryId === c.id && b.amountMinor !== null)
+          unpaidBillsMinor += rates.convert(b.amountMinor, b.currency, currency, today);
       }
       return {
         categoryId: c.id,

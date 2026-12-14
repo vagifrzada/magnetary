@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-/** A screen wide enough for the desktop layout: the sidebar, four tile columns and centred dialogs. */
+/** A screen wide enough for the desktop layout: the sidebar, four tile columns and centered dialogs. */
 export const DESKTOP = '(min-width: 1024px)';
 
 /** Whether a media query matches now, kept up to date as the window is resized. */

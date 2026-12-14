@@ -44,12 +44,15 @@ const bills = (over: Partial<BillsTile> = {}): BillsTile => ({
 describe('BillsTile', () => {
   const tile = () => screen.getByRole('region', { name: 'Monthly bills (December)' });
 
-  it('is the half-width Monthly bills tile on blush, titled by its month and linking to Expenses', () => {
+  it('is the half-width Monthly bills tile on blush, titled by its month and linking to Monthly bills', () => {
     renderTile(billsTile, bills());
 
     expect(billsTile).toMatchObject({ id: EXPENSES_TILES.bills, title: 'Monthly bills', order: 40, size: 'half' });
     expect(tile()).toHaveClass('bg-blush');
-    expect(within(tile()).getByRole('link', { name: 'Monthly bills (December)' })).toHaveAttribute('href', '/expenses');
+    expect(within(tile()).getByRole('link', { name: 'Monthly bills (December)' })).toHaveAttribute(
+      'href',
+      '/expenses/monthly-bills',
+    );
   });
 
   it('shows how many bills are paid, with the word paid for a screen reader only', () => {
@@ -148,15 +151,12 @@ const pace = (over: Partial<PaceTile> = {}): PaceTile => ({
 describe('PaceTile', () => {
   const tile = () => screen.getByRole('region', { name: 'Spending pace' });
 
-  it('is the half-width Spending pace tile on white, linking to the analytics tab', () => {
+  it('is the half-width Spending pace tile on white, linking to Analytics', () => {
     renderTile(paceTile, pace(), { today: '2026-12-11' });
 
     expect(paceTile).toMatchObject({ id: EXPENSES_TILES.pace, title: 'Spending pace', order: 60, size: 'half' });
     expect(tile()).toHaveClass('bg-white');
-    expect(within(tile()).getByRole('link', { name: 'Spending pace' })).toHaveAttribute(
-      'href',
-      '/expenses?tab=analytics',
-    );
+    expect(within(tile()).getByRole('link', { name: 'Spending pace' })).toHaveAttribute('href', '/expenses/analytics');
   });
 
   it('shows what is spent and where the month is heading', () => {
@@ -250,15 +250,12 @@ const spent = (over: Partial<SpentTile> = {}): SpentTile => ({
 describe('SpentTile', () => {
   const tile = () => screen.getByRole('region', { name: 'Spent in December' });
 
-  it('is the wide Spent this month tile on mint, titled by its month and linking to the analytics tab', () => {
+  it('is the wide Spent this month tile on mint, titled by its month and linking to the month’s expenses', () => {
     renderTile(spentTile, spent());
 
     expect(spentTile).toMatchObject({ id: EXPENSES_TILES.spent, title: 'Spent this month', order: 70, size: 'wide' });
     expect(tile()).toHaveClass('bg-mint');
-    expect(within(tile()).getByRole('link', { name: 'Spent in December' })).toHaveAttribute(
-      'href',
-      '/expenses?tab=analytics',
-    );
+    expect(within(tile()).getByRole('link', { name: 'Spent in December' })).toHaveAttribute('href', '/expenses');
     expect(within(tile()).getByLabelText('$880.00')).toBeInTheDocument();
   });
 
@@ -281,7 +278,7 @@ describe('SpentTile', () => {
     expect(within(tile()).queryByText(/than by|The same as/)).not.toBeInTheDocument();
   });
 
-  it('lists each limit with a bar labelled with what is spent and the limit, and the amounts beside it', () => {
+  it('lists each limit with a bar labeled with what is spent and the limit, and the amounts beside it', () => {
     renderTile(
       spentTile,
       spent({ limits: [limit('Groceries', 42000, 50000), limit('Subscriptions', 2000, 5000, 'USD')] }),

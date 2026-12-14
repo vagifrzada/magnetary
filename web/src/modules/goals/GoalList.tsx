@@ -6,7 +6,7 @@ import { LoadError, SkeletonRows } from '../../components/parts';
 import { ReorderList } from '../../components/ReorderList';
 import { TileFrame } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
-import { useFocusNeighbourOnRemoval } from './focusNeighbour';
+import { useFocusNeighborOnRemoval } from './focusNeighbor';
 import { addGoalHeading, emptyGoalsLine } from './format';
 import { GoalRow } from './GoalRow';
 import { GoalSheet } from './GoalSheet';
@@ -31,7 +31,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
       await restore.mutateAsync({ id, patch: { archived: false } });
       toast('Goal restored');
     } catch {
-      toast('Couldn’t restore the goal. Try again.');
+      toast('Couldn’t restore the goal. Try again.', 'error');
     }
   }
 
@@ -124,7 +124,7 @@ function ArchivedGoal({
   addButton: RefObject<HTMLElement | null>;
 }) {
   const row = useRef<HTMLLIElement>(null);
-  useFocusNeighbourOnRemoval(row, 'button[aria-label^="Restore "]', addButton);
+  useFocusNeighborOnRemoval(row, 'button[aria-label^="Restore "]', addButton);
   return (
     <li ref={row} data-focus-row={goal.id} className="flex items-center justify-between gap-3 py-1">
       <span className="min-w-0 text-base text-ink/72 [overflow-wrap:anywhere]">{goal.title}</span>

@@ -1,5 +1,11 @@
 // What other modules and the legacy server code may use from the money module.
-export { activeAccountViews, requireManualAccount, type AccountRow, type DbExecutor } from './accounts/service';
+export {
+  activeAccountViews,
+  deleteAccountRow,
+  requireManualAccount,
+  type AccountRow,
+  type DbExecutor,
+} from './accounts/service';
 export { categoryIdByName, listCategoryViews } from './categories/service';
 export { toCategoryView } from './categories/view';
 export { RatesMissingError, type RateBook } from './fx/ratebook';

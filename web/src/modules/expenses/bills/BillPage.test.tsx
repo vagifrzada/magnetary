@@ -215,7 +215,7 @@ describe('BillPage', () => {
     expect(await screen.findByText('Bill archived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toEqual([{ archived: true }]);
     await waitFor(() => expect(location()).toBe('/expenses/bills'));
-    expect(await screen.findByRole('heading', { level: 1, name: 'Bills' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'All bills' })).toBeInTheDocument();
   });
 
   it('says when a restored bill that is on starts', async () => {

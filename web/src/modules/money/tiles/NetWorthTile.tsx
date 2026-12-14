@@ -87,6 +87,6 @@ export const netWorthTile = defineTile<NetWorthTile>({
   id: MONEY_TILES.netWorth,
   title: 'Net worth',
   order: 20,
-  size: 'wide',
+  size: 'hero',
   Component: NetWorthTileView,
 });

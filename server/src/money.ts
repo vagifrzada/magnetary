@@ -9,3 +9,8 @@ export function amountToMinor(amount: string, field: string): number {
     throw new HttpError(400, 'validation', [{ path: [field], message: 'That amount is too large.' }]);
   }
 }
+
+/** The same for an amount that may be missing (null or left out), which stays null. */
+export function optionalAmountToMinor(amount: string | null | undefined, field: string): number | null {
+  return amount == null ? null : amountToMinor(amount, field);
+}

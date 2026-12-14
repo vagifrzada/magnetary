@@ -53,7 +53,7 @@ describe('POST /api/checklist/templates', () => {
       { ...MORNING, schedule: { kind: 'monthly', day: 1 } },
       { ...MORNING, items: [''] },
       { ...MORNING, items: ['x'.repeat(201)] },
-      { ...MORNING, colour: 'red' },
+      { ...MORNING, color: 'red' },
     ];
     for (const body of bad) {
       const res = await agent.post('/api/checklist/templates').send(body);
@@ -146,9 +146,9 @@ describe('GET /api/checklist/templates', () => {
     ]);
   });
 
-  it('counts only the items that are not archived', async () => {
+  it('counts the items that are left after a delete', async () => {
     const morning = await addTemplate(agent);
-    await agent.patch(`/api/checklist/template-items/${morning.items[0]!.id}`).send({ archived: true });
+    await agent.delete(`/api/checklist/template-items/${morning.items[0]!.id}`);
     const [view] = (await agent.get('/api/checklist/templates')).body as TemplateView[];
     expect(view!.itemCount).toBe(1);
     expect(view).not.toHaveProperty('items');
@@ -269,23 +269,29 @@ describe('template items', () => {
     expect((await agent.post(`/api/checklist/templates/${id}/items`).send({ text: 'a', extra: 1 })).status).toBe(400);
   });
 
-  it('archives an item, lists it after the active ones, and restores it last, starting tomorrow', async () => {
+  it('deletes an item: today keeps its to-do, and the days not stored yet never get it', async () => {
     const { id, items } = await addTemplate(agent);
     const [stretch, water] = items as [TemplateItemView, TemplateItemView];
 
-    const archived = await agent.patch(`/api/checklist/template-items/${stretch.id}`).send({ archived: true });
-    expect(archived.status).toBe(200);
-    expect(archived.body).toEqual({ id: stretch.id, text: 'Stretch', activeFrom: '2026-12-08', archived: true });
-    const afterArchive = await detail(id);
-    expect(afterArchive.items.map((item) => [item.text, item.archived])).toEqual([
-      ['Water the plants', false],
-      ['Stretch', true],
+    const res = await agent.delete(`/api/checklist/template-items/${stretch.id}`);
+    expect(res.status).toBe(204);
+    expect(texts(await detail(id))).toEqual(['Water the plants']);
+    expect((await detail(id)).itemCount).toBe(1);
+    // Today was stored before the delete; its to-do keeps its link, so it is still a template's to-do, not carried on.
+    expect((await itemsOn(agent, TEST_TODAY)).map((item) => [item.text, item.templateItemId])).toEqual([
+      ['Stretch', stretch.id],
+      ['Water the plants', water.id],
     ]);
-    expect(afterArchive.itemCount).toBe(1);
+    expect((await itemsOn(agent, '2026-12-09')).map((item) => item.text)).toEqual(['Water the plants']);
+    expect((await agent.delete(`/api/checklist/template-items/${stretch.id}`)).status).toBe(404);
+    expect((await agent.patch(`/api/checklist/template-items/${stretch.id}`).send({ text: 'x' })).status).toBe(404);
+  });
 
-    const restored = await agent.patch(`/api/checklist/template-items/${stretch.id}`).send({ archived: false });
-    expect(restored.body).toEqual({ id: stretch.id, text: 'Stretch', activeFrom: '2026-12-09', archived: false });
-    expect(texts(await detail(id))).toEqual([water.text, 'Stretch']);
+  it('refuses archiving an item: only a whole template is archived', async () => {
+    const { items } = await addTemplate(agent);
+    expect((await agent.patch(`/api/checklist/template-items/${items[0]!.id}`).send({ archived: true })).status).toBe(
+      400,
+    );
   });
 
   it('changes the text without moving the item or its start', async () => {
@@ -294,20 +300,25 @@ describe('template items', () => {
     expect(res.body).toEqual({ id: items[0]!.id, text: 'Stretch more', activeFrom: '2026-12-08', archived: false });
     expect(texts(await detail(id))).toEqual(['Stretch more', 'Water the plants']);
   });
+});
 
-  it('does not move an item that is patched with archived false while live', async () => {
-    const { id, items } = await addTemplate(agent);
-    const res = await agent.patch(`/api/checklist/template-items/${items[0]!.id}`).send({ archived: false });
-    expect(res.body).toMatchObject({ activeFrom: '2026-12-08' });
-    expect(texts(await detail(id))).toEqual(['Stretch', 'Water the plants']);
-  });
+describe('DELETE /api/checklist/templates/:id', () => {
+  it('deletes the template, archived or not; stored days keep their to-dos and later ones get none', async () => {
+    const morning = await addTemplate(agent);
+    const res = await agent.delete(`/api/checklist/templates/${morning.id}`);
+    expect(res.status).toBe(204);
+    expect((await agent.get(`/api/checklist/templates/${morning.id}`)).status).toBe(404);
+    expect((await agent.get('/api/checklist/templates?all=1')).body).toEqual([]);
+    expect((await itemsOn(agent, TEST_TODAY)).map((item) => item.text)).toEqual(['Stretch', 'Water the plants']);
+    expect(await itemsOn(agent, '2026-12-09')).toEqual([]);
+    expect((await agent.delete(`/api/checklist/templates/${morning.id}`)).status).toBe(404);
+    expect((await agent.post(`/api/checklist/days/${TEST_TODAY}/fill`).send({ templateId: morning.id })).status).toBe(
+      404,
+    );
 
-  it('keeps an archived item after the active ones in order of position', async () => {
-    const { id } = await addTemplate(agent, { ...MORNING, items: ['A', 'B', 'C'] });
-    const [a, b, c] = (await detail(id)).items as [TemplateItemView, TemplateItemView, TemplateItemView];
-    for (const item of [c, a]) await agent.patch(`/api/checklist/template-items/${item.id}`).send({ archived: true });
-    expect((await detail(id)).items.map((item) => item.text)).toEqual(['B', 'A', 'C']);
-    expect(b.archived).toBe(false);
+    const weekend = await addTemplate(agent, WEEKEND);
+    await agent.patch(`/api/checklist/templates/${weekend.id}`).send({ archived: true });
+    expect((await agent.delete(`/api/checklist/templates/${weekend.id}`)).status).toBe(204);
   });
 });
 
@@ -380,7 +391,7 @@ describe('POST /api/checklist/templates/:id/reorder', () => {
   it('reorders the active items and refuses a list that misses, repeats or adds one', async () => {
     const { id, items } = await addTemplate(agent, { ...MORNING, items: ['A', 'B', 'C', 'D'] });
     const [a, b, c, d] = items.map((item) => item.id) as [string, string, string, string];
-    await agent.patch(`/api/checklist/template-items/${d}`).send({ archived: true });
+    await agent.delete(`/api/checklist/template-items/${d}`);
     const other = await addTemplate(agent, WEEKEND);
 
     const reorder = (ids: string[]) => agent.post(`/api/checklist/templates/${id}/reorder`).send({ ids });
@@ -388,11 +399,11 @@ describe('POST /api/checklist/templates/:id/reorder', () => {
       const res = await reorder(ids);
       expect([ids.length, res.status, res.body]).toEqual([ids.length, 400, { error: 'invalid_reorder' }]);
     }
-    expect(texts(await detail(id))).toEqual(['A', 'B', 'C', 'D']);
+    expect(texts(await detail(id))).toEqual(['A', 'B', 'C']);
 
     const ok = await reorder([c, a, b]);
     expect(ok.status).toBe(204);
-    expect(texts(await detail(id))).toEqual(['C', 'A', 'B', 'D']);
+    expect(texts(await detail(id))).toEqual(['C', 'A', 'B']);
   });
 
   it('refuses an archived template', async () => {

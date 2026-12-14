@@ -409,3 +409,60 @@ describe('authentication', () => {
     expect((await anon.post(`/api/money/accounts/${MISSING_ID}/set-balance`).send({})).status).toBe(401);
   });
 });
+
+describe('PATCH /api/money/accounts/:id type and currency', () => {
+  it('changes the type and the currency and keeps every amount’s number', async () => {
+    const { agent } = await setup();
+    const account = await createAccount(agent);
+    const res = await agent.patch(`/api/money/accounts/${account.id}`).send({ type: 'cash', currency: 'USD' });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ type: 'cash', currency: 'USD', balanceMinor: 150000 });
+  });
+
+  it('refuses the wallet type', async () => {
+    const { agent } = await setup();
+    const account = await createAccount(agent);
+    expect((await agent.patch(`/api/money/accounts/${account.id}`).send({ type: 'wallet' })).status).toBe(400);
+  });
+});
+
+describe('DELETE /api/money/accounts/:id', () => {
+  it('deletes the account with its transactions', async () => {
+    const { deps, agent } = await setup();
+    const account = await createAccount(agent);
+    await agent.post(`/api/money/accounts/${account.id}/set-balance`).send({ balance: '10.00', date: TEST_TODAY });
+    expect((await agent.delete(`/api/money/accounts/${account.id}`)).status).toBe(204);
+    expect(await deps.db.select().from(accounts).where(eq(accounts.id, account.id))).toEqual([]);
+    expect(await deps.db.select().from(transactions).where(eq(transactions.accountId, account.id))).toEqual([]);
+  });
+
+  it('keeps a transfer’s other side as a correction so the other balance stays', async () => {
+    const { deps, agent } = await setup();
+    const gone = await createAccount(agent, { name: 'Old bank' });
+    const kept = await createAccount(agent, { name: 'Cash', type: 'cash', openingBalance: '0.00' });
+    const moved = await agent.post('/api/money/transfers').send({
+      fromAccountId: gone.id,
+      toAccountId: kept.id,
+      amountOut: '100.00',
+      amountIn: '100.00',
+      date: TEST_TODAY,
+    });
+    expect(moved.status).toBe(201);
+    expect((await agent.delete(`/api/money/accounts/${gone.id}`)).status).toBe(204);
+    expect(await balanceOf(deps.db, kept.id)).toBe(10000);
+    const [row] = await deps.db.select().from(transactions).where(eq(transactions.accountId, kept.id));
+    expect(row).toMatchObject({
+      kind: 'correction',
+      transferGroupId: null,
+      categoryId: await getUnrecordedId(deps.db),
+      note: 'Transfer from Old bank',
+    });
+  });
+
+  it('answers 404 for a missing account and 400 for a wallet', async () => {
+    const { deps, agent } = await setup();
+    expect((await agent.delete(`/api/money/accounts/${MISSING_ID}`)).status).toBe(404);
+    const walletId = await seedWallet(deps.db);
+    expect((await agent.delete(`/api/money/accounts/${walletId}`)).status).toBe(400);
+  });
+});

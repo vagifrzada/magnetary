@@ -234,6 +234,11 @@ describe('module boundaries', () => {
   type CrossImport = { from: string; to: string; why: string };
   const ALLOWED_CROSS_IMPORTS: CrossImport[] = [
     { from: 'crypto', to: 'money/schema', why: 'a wallet is an accounts row of type wallet' },
+    {
+      from: 'money',
+      to: 'expenses/schema',
+      why: 'deleting a category counts and moves the bills that point at it, in the same database transaction',
+    },
   ];
 
   const tsFiles = (dir: string): string[] =>

@@ -102,7 +102,7 @@ describe('CryptoSection', () => {
     expect(requestsTo(fetchMock, URLS.list('AZN'))).toHaveLength(1);
   });
 
-  it('writes a loss in the loss colour of the dark card and a dash where nothing came in', async () => {
+  it('writes a loss in the loss color of the dark card and a dash where nothing came in', async () => {
     const empty: WalletView = {
       ...SOL_WALLET,
       id: 'empty',
@@ -154,6 +154,54 @@ describe('CryptoSection', () => {
     expect(screen.queryByRole('listitem', { name: 'Old wallet' })).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
     expect(screen.getByRole('listitem', { name: 'Old wallet' })).toBeInTheDocument();
+  });
+
+  it('refreshes every active wallet from Refresh all and waits while they sync', async () => {
+    const user = userEvent.setup();
+    const queued = (wallet: WalletView): WalletView => ({
+      ...wallet,
+      chains: wallet.chains.map((chain) => ({ ...chain, status: 'queued' as const })),
+    });
+    let refreshed = false;
+    const fetchMock = mockApi({
+      ...noAccountsRoutes(),
+      [URLS.list()]: () =>
+        walletsList(
+          refreshed ? [queued(SOL_WALLET), queued(ETH_WALLET), OLD_WALLET] : [SOL_WALLET, ETH_WALLET, OLD_WALLET],
+        ),
+      [URLS.refreshAll()]: () => {
+        refreshed = true;
+        return walletsList([queued(SOL_WALLET), queued(ETH_WALLET), OLD_WALLET]);
+      },
+    });
+    renderCrypto();
+
+    await user.click(await screen.findByRole('button', { name: 'Refresh all 2 wallets' }));
+
+    expect(requestsTo(fetchMock, URLS.refreshAll())).toHaveLength(1);
+    expect(await screen.findByRole('button', { name: 'Refreshing your wallets' })).toBeDisabled();
+  });
+
+  it('says so when Refresh all fails', async () => {
+    const user = userEvent.setup();
+    mockApi({
+      ...noAccountsRoutes(),
+      [URLS.list()]: walletsList([SOL_WALLET]),
+      [URLS.refreshAll()]: jsonResponse(500, { error: 'internal' }),
+    });
+    renderCrypto();
+
+    await user.click(await screen.findByRole('button', { name: 'Refresh all the wallet' }));
+
+    expect(await screen.findByText('Couldn’t refresh the wallets. Try again.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Refresh all the wallet' })).toBeEnabled();
+  });
+
+  it('has no Refresh all without an active wallet', async () => {
+    mockApi({ ...noAccountsRoutes(), [URLS.list()]: walletsList([OLD_WALLET]) });
+    renderCrypto();
+    await screen.findByRole('button', { name: 'Archived (1)' });
+    expect(screen.queryByRole('button', { name: /Refresh all/ })).not.toBeInTheDocument();
   });
 
   it('opens a wallet’s page from its row', async () => {

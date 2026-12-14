@@ -11,7 +11,7 @@ const TOMORROW = '2026-12-09';
 const UP_TO_DATE: TemplateCreate = {
   name: 'Morning',
   schedule: { kind: 'daily' },
-  items: [{ text: 'Stay up to date', subItems: ['Emails', 'Slack'] }, 'Stretch'],
+  items: [{ text: 'Stay up to date', subItems: [{ text: 'Emails' }, { text: 'Slack' }] }, 'Stretch'],
 };
 
 let agent: Agent;
@@ -30,7 +30,7 @@ describe('a template item with sub-items', () => {
   it('is stored with them, and copies them unticked onto the day', async () => {
     const template = await addTemplate(agent, UP_TO_DATE);
     expect(template.items.map(({ text, subItems }) => ({ text, subItems }))).toEqual([
-      { text: 'Stay up to date', subItems: ['Emails', 'Slack'] },
+      { text: 'Stay up to date', subItems: [{ text: 'Emails' }, { text: 'Slack' }] },
       { text: 'Stretch', subItems: undefined },
     ]);
     const [parent, plain] = await itemsOn(agent, TEST_TODAY);
@@ -60,10 +60,10 @@ describe('a template item with sub-items', () => {
       .post(`/api/checklist/templates/${id}/items`)
       .send({ text: 'Tidy up', subItems: ['Desk', 'Kitchen'] });
     expect(added.status).toBe(201);
-    expect(added.body.subItems).toEqual(['Desk', 'Kitchen']);
+    expect(added.body.subItems).toEqual([{ text: 'Desk' }, { text: 'Kitchen' }]);
 
     const edited = await agent.patch(`/api/checklist/template-items/${added.body.id}`).send({ subItems: ['Desk'] });
-    expect(edited.body.subItems).toEqual(['Desk']);
+    expect(edited.body.subItems).toEqual([{ text: 'Desk' }]);
     expect((await itemsOn(agent, TEST_TODAY)).map((item) => item.text)).toEqual(['Read']);
     expect((await itemsOn(agent, TOMORROW))[1]).toMatchObject({
       text: 'Tidy up',
@@ -126,7 +126,10 @@ describe('ticking a to-do with sub-items', () => {
     // The template is a blueprint: it keeps its own text and sub-items.
     const [template] = (await agent.get('/api/checklist/templates')).body;
     const detail = (await agent.get(`/api/checklist/templates/${template.id}`)).body;
-    expect(detail.items[0]).toMatchObject({ text: 'Stay up to date', subItems: ['Emails', 'Slack'] });
+    expect(detail.items[0]).toMatchObject({
+      text: 'Stay up to date',
+      subItems: [{ text: 'Emails' }, { text: 'Slack' }],
+    });
   });
 
   it('ticks the to-do when the only open sub-items are edited away, and gives a one-off to-do sub-items', async () => {
@@ -154,5 +157,77 @@ describe('ticking a to-do with sub-items', () => {
     const [{ id: templateId }] = (await agent.get('/api/checklist/templates')).body;
     await agent.post(`/api/checklist/days/${TEST_TODAY}/fill`).send({ templateId });
     expect(ticks(await parentOn(TEST_TODAY))).toEqual([false, false, false]);
+  });
+});
+
+describe('nested sub-items', () => {
+  const WORK: TemplateCreate = {
+    name: 'Work',
+    schedule: { kind: 'daily' },
+    items: [
+      {
+        text: 'Work',
+        subItems: [{ text: 'Cihazone', subItems: [{ text: 'Orders' }, { text: 'Stock' }] }, { text: 'Magnetary' }],
+      },
+    ],
+  };
+
+  it('copies a nested template item onto the day, nothing ticked', async () => {
+    await addTemplate(agent, WORK);
+    expect((await parentOn(TEST_TODAY)).subItems).toEqual([
+      {
+        text: 'Cihazone',
+        done: false,
+        subItems: [
+          { text: 'Orders', done: false },
+          { text: 'Stock', done: false },
+        ],
+      },
+      { text: 'Magnetary', done: false },
+    ]);
+  });
+
+  it('ticks a sub-item with everything under it, and its parent once all its children are ticked', async () => {
+    await addTemplate(agent, WORK);
+    const { id } = await parentOn(TEST_TODAY);
+
+    await tick(id, { sub: [0, 0], done: true });
+    let item = await parentOn(TEST_TODAY);
+    expect(item.subItems![0]!.done).toBe(false);
+    await tick(id, { sub: [0, 1], done: true });
+    item = await parentOn(TEST_TODAY);
+    expect(item.subItems![0]!.done).toBe(true);
+    expect(item.done).toBe(false);
+
+    await tick(id, { sub: [1], done: true });
+    expect((await parentOn(TEST_TODAY)).done).toBe(true);
+
+    await tick(id, { sub: 0, done: false });
+    item = await parentOn(TEST_TODAY);
+    expect(item.done).toBe(false);
+    expect(item.subItems![0]!.subItems!.map((sub) => sub.done)).toEqual([false, false]);
+  });
+
+  it('keeps nested ticks across an edit, matching texts among siblings', async () => {
+    await addTemplate(agent, WORK);
+    const { id } = await parentOn(TEST_TODAY);
+    await tick(id, { sub: [0, 1], done: true });
+    await tick(id, {
+      subItems: [{ text: 'Cihazone', subItems: [{ text: 'Stock' }, { text: 'Ads' }] }, { text: 'Magnetary' }],
+    });
+    expect((await parentOn(TEST_TODAY)).subItems![0]!.subItems).toEqual([
+      { text: 'Stock', done: true },
+      { text: 'Ads', done: false },
+    ]);
+  });
+
+  it('refuses a fourth level and a path to nothing', async () => {
+    await addTemplate(agent, WORK);
+    const { id } = await parentOn(TEST_TODAY);
+    const deep = await tick(id, {
+      subItems: [{ text: 'A', subItems: [{ text: 'B', subItems: [{ text: 'C' }] }] }],
+    });
+    expect(deep.status).toBe(400);
+    expect((await tick(id, { sub: [1, 0], done: true })).status).toBe(404);
   });
 });

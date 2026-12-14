@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <style>
+    .magnet { stroke: #0e3b43; }
+    .north { stroke: #e8728a; }
+    .south { stroke: #8b7be8; }
+    @media (prefers-color-scheme: dark) {
+      .magnet { stroke: #eef0f5; }
+      .north { stroke: #f6b8c4; }
+      .south { stroke: #c9bfff; }
+    }
+  </style>
+  <path class="magnet" d="M17 37V40A15 15 0 0 0 47 40V37" stroke-width="12"/>
+  <path class="north" d="M17 26L17 34" stroke-width="12"/>
+  <path class="south" d="M47 26L47 34" stroke-width="12"/>
+  <circle cx="32" cy="13" r="10" fill="#ffd95c"/>
+  <circle cx="32" cy="13" r="5" stroke="#e5b92e" stroke-width="2.6"/>
+</svg>

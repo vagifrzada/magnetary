@@ -3,12 +3,12 @@ import { Link } from 'react-router';
 
 export type TileTone = 'plain' | 'white' | 'teal' | 'ink' | 'butter' | 'blush' | 'lilac' | 'mint';
 
-/* The tone sets the background and the text colour; the label sits under it at 72 % (75 % on the dark tiles). */
+/* The tone sets the background and the text color; the label sits under it at 72 % (75 % on the dark tiles, which keep their light-mode colors in dark mode: `tile-dark`). */
 const TONE: Record<TileTone, { surface: string; label: string }> = {
   plain: { surface: 'text-ink', label: 'text-ink/72' },
   white: { surface: 'bg-white text-ink', label: 'text-ink/72' },
-  teal: { surface: 'bg-teal text-white', label: 'text-white/75' },
-  ink: { surface: 'bg-ink text-white', label: 'text-white/75' },
+  teal: { surface: 'bg-teal tile-dark text-white', label: 'text-white/75' },
+  ink: { surface: 'bg-night tile-dark text-white', label: 'text-white/75' },
   butter: { surface: 'bg-butter text-ink', label: 'text-ink/72' },
   blush: { surface: 'bg-blush text-ink', label: 'text-ink/72' },
   lilac: { surface: 'bg-lilac text-ink', label: 'text-ink/72' },
@@ -36,7 +36,7 @@ type TileFrameProps = {
   children: ReactNode;
 };
 
-/** One tile of Home: a coloured, rounded section named by its title, which is a link when the tile opens a page. */
+/** One tile of Home: a colored, rounded section named by its title, which is a link when the tile opens a page. */
 export function TileFrame({
   title,
   to,
@@ -58,7 +58,9 @@ export function TileFrame({
     <section
       aria-labelledby={titleId}
       aria-busy={busy || undefined}
-      className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${className ?? ''}`}
+      className={`relative h-full min-w-0 rounded-[26px] p-3.5 ${surface} ${
+        to !== undefined && !hideTitle ? 'card-link' : ''
+      } ${className ?? ''}`}
     >
       <h2 id={titleId} className={hideTitle ? 'sr-only' : titleClass + titleRoom}>
         {to === undefined || hideTitle ? (
@@ -67,7 +69,7 @@ export function TileFrame({
           // The link's own box is 44 px tall, as a thumb needs; its stretched ::after makes the whole tile tappable.
           <Link
             to={to}
-            className="-my-3.5 inline-flex min-h-11 min-w-11 items-center outline-offset-4 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2 focus-visible:outline-current"
+            className="card-link-target -my-3.5 inline-flex min-h-11 min-w-11 items-center outline-offset-4 after:absolute after:inset-0 after:rounded-[inherit] focus-visible:outline-2 focus-visible:outline-current"
           >
             {title}
           </Link>

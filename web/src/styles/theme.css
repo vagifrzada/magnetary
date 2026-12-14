@@ -10,6 +10,9 @@
   --color-lilac: #c9bfff;
   --color-mint: #bdebd8;
   --color-pomegranate: #b4233c;
+  /* The dark tile's fill (Tile tone ink, the wallet header, the toast) and the dim behind sheets. In light mode they are ink. */
+  --color-night: #18202b;
+  --color-scrim: #18202b;
   /* Marks only, never text: bar tracks, the warning bar and the chart tones. */
   --color-track: #e3e6ee;
   --color-warn: #c9861a;
@@ -18,16 +21,85 @@
   --color-lilac-deep: #8b7be8;
   --color-mint-deep: #4fb08c;
   --color-slate: #9aa3b2;
+  /* The logo's coin, the same in both themes (a mark, never text). */
+  --color-coin: #ffd95c;
   /* Text on the dark tiles (teal, ink) only. */
   --color-gain: #8fe3c4;
   --color-loss: #ffa3b1;
   --font-sans: 'Onest Variable', system-ui, sans-serif;
 }
 
+/* `dark:` utilities follow the theme switch (`data-theme` on <html>), not the device. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/*
+ * Dark mode (`html[data-theme='dark']`, set by `lib/theme.ts` and the script in index.html) redefines the tokens, so
+ * every utility follows: `white` becomes the lifted surface, `mist` the page, `ink` the text, the pastels deep muted
+ * tones that carry light text, and `teal` a light teal that reads as text and as a button. A solid `bg-ink` (a chosen
+ * segment, a bar) is a light mark with `text-white` dark on it. Marks (`-deep`, `slate`, `track`) keep their roles.
+ * Every color here must pass `scripts/check-contrast.ts`.
+ */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --color-mist: #10151c;
+  --color-ink: #e9edf3;
+  --color-white: #1a222d;
+  --color-teal: #5cc8d6;
+  --color-butter: #4e4117;
+  --color-blush: #5e2a38;
+  --color-lilac: #3d3366;
+  --color-mint: #1f4739;
+  --color-pomegranate: #ff8fa1;
+  --color-night: #2a3446;
+  --color-scrim: #000000;
+  --color-track: #2b3542;
+  --color-warn: #e0a030;
+  --color-butter-deep: #e5b92e;
+  --color-blush-deep: #ef7a91;
+  --color-lilac-deep: #9d8df0;
+  --color-mint-deep: #52bd96;
+  --color-slate: #8a94a6;
+  --color-gain: #8fe3c4;
+  --color-loss: #ffa3b1;
+  --tint: rgb(255 255 255 / 0.08);
+  --tint-solid: rgb(0 0 0 / 0.14);
+}
+
+/*
+ * A tile that stays dark in dark mode (the net worth tile, the wallet header, the toast: `bg-teal` or `bg-night` with
+ * `tile-dark`). Inside it the light-mode tokens are back, so its white text, pastel marks and light controls look as
+ * they do in light mode. Keep these in step with `@theme` (check-contrast.ts fails when they drift).
+ */
+html[data-theme='dark'] .tile-dark {
+  color-scheme: light;
+  --color-mist: #eef0f5;
+  --color-ink: #18202b;
+  --color-white: #ffffff;
+  --color-teal: #0e3b43;
+  --color-butter: #ffd95c;
+  --color-blush: #f6b8c4;
+  --color-lilac: #c9bfff;
+  --color-mint: #bdebd8;
+  --color-pomegranate: #b4233c;
+  --color-track: #e3e6ee;
+  --color-warn: #c9861a;
+  --color-butter-deep: #e5b92e;
+  --color-blush-deep: #e8728a;
+  --color-lilac-deep: #8b7be8;
+  --color-mint-deep: #4fb08c;
+  --color-slate: #9aa3b2;
+  --tint: rgb(24 32 43 / 0.07);
+  --tint-solid: rgb(255 255 255 / 0.14);
+}
+
 @layer base {
   html {
+    color-scheme: light;
     background-color: var(--color-mist);
     color: var(--color-ink);
+    /* The hover tints (see below): on an ordinary surface, and on a solid control (teal, ink, pomegranate). */
+    --tint: rgb(24 32 43 / 0.07);
+    --tint-solid: rgb(255 255 255 / 0.14);
     /* A field scrolled into view (on focus, say) stops clear of the top bar, the Add expense button and the nav. */
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
@@ -57,7 +129,7 @@
 
   /*
    * Anything clickable tints a little under the pointer so it reads as a control: darker on a light surface, lighter on
-   * a dark one. A tint is a background image, so it keeps each control's own colour, shape and ring. Underlined text
+   * a dark one. A tint is a background image, so it keeps each control's own color, shape and ring. Underlined text
    * links thicken their underline instead. Touch screens have no hover, so nothing sticks after a tap.
    */
   @media (hover: hover) {
@@ -68,18 +140,47 @@
         [role='tab'],
         summary
       ):not([aria-disabled='true']):hover {
-      background-image: linear-gradient(rgb(24 32 43 / 0.07), rgb(24 32 43 / 0.07));
+      background-image: linear-gradient(var(--tint), var(--tint));
     }
 
-    /* On a dark tile or header, and on a dark control itself, the tint lightens. */
-    :where(.bg-teal, .bg-ink) :is(button:not(:disabled), a[href]:not(.underline), [role='button']):hover,
-    :is(.bg-teal, .bg-ink, .bg-pomegranate):is(button:not(:disabled), a[href], [role='button']):hover {
+    /* On a dark tile or header, and on a solid control itself, the tint flips: lighter in light mode, darker in dark. */
+    :where(.bg-teal, .bg-ink, .tile-dark) :is(button:not(:disabled), a[href]:not(.underline), [role='button']):hover {
       background-image: linear-gradient(rgb(255 255 255 / 0.14), rgb(255 255 255 / 0.14));
+    }
+
+    :is(.bg-teal, .bg-ink, .bg-pomegranate):is(button:not(:disabled), a[href], [role='button']):hover {
+      background-image: linear-gradient(var(--tint-solid), var(--tint-solid));
     }
 
     /* A light control on a dark tile still darkens. */
     :is(.bg-white, .bg-mist):is(button:not(:disabled), a[href], [role='button']):hover {
-      background-image: linear-gradient(rgb(24 32 43 / 0.07), rgb(24 32 43 / 0.07));
+      background-image: linear-gradient(var(--tint), var(--tint));
+    }
+
+    /*
+     * A card that opens something (`card-link`: its title is a stretched `card-link-target` link, or the card is the
+     * link itself) reacts as one: the whole card tints, never only its title, with no ring or border. Its own controls
+     * (edit, delete, a switch) sit above the stretched link and keep their own tint.
+     */
+    .card-link {
+      transition-property: background-image;
+      transition-duration: 150ms;
+    }
+
+    /* Light on purpose: a breath of the usual tint and no ring, so the card stays readable as itself. */
+    .card-link:hover {
+      background-image: linear-gradient(
+        color-mix(in srgb, var(--tint) 35%, transparent),
+        color-mix(in srgb, var(--tint) 35%, transparent)
+      );
+    }
+
+    .card-link:is(.bg-teal, .bg-ink, .bg-night, .tile-dark):hover {
+      background-image: linear-gradient(rgb(255 255 255 / 0.04), rgb(255 255 255 / 0.04));
+    }
+
+    .card-link a[href].card-link-target:hover {
+      background-image: none;
     }
   }
 

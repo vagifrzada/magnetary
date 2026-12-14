@@ -185,7 +185,7 @@ export function useUnpayBill(month: string) {
         key,
         (view) => view && withRow(view, bill.id, (row) => ({ ...row, paid: bill.paid })),
       );
-      toast('Couldn’t undo the payment. Try again.');
+      toast('Couldn’t undo the payment. Try again.', 'error');
     },
     onSuccess: () => toast('Marked unpaid'),
     onSettled: () => {
@@ -245,6 +245,7 @@ export function useRemoveMonthBill(month: string) {
         error instanceof ApiError && error.code === 'bill_paid'
           ? 'That bill is paid. Mark it unpaid first.'
           : 'Couldn’t remove the bill. Try again.',
+        'error',
       );
     },
     onSettled: () => refreshMonthWhenIdle(client, month),
@@ -263,6 +264,6 @@ export function useSaveMonthNote(month: string) {
       refreshMonth(client, month);
     },
     // Here, not per call: a save sent as the note goes away has no component left to report it.
-    onError: () => toast('Couldn’t save the note. Try again.'),
+    onError: () => toast('Couldn’t save the note. Try again.', 'error'),
   });
 }

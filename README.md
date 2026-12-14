@@ -71,7 +71,6 @@ file.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DATABASE_URL`                      | The app's database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `TEST_DATABASE_URL`                 | The database the server tests use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `E2E_DATABASE_URL`                  | The database `npm run e2e` empties and fills. Default `magnetary_test_e2e` on localhost.                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `MAGNETARY_PASSWORD_HASH`           | The bcrypt hash of your login password.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `APP_TZ`                            | The time zone that decides what "today" is. Default `Asia/Baku`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `PORT`                              | The API port. Default `4000`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
@@ -155,38 +154,10 @@ npm run typecheck
 The server tests need the Docker database up (`npm run db:up`). They use `TEST_DATABASE_URL`, which
 is created and migrated on first run.
 
-### End-to-end on a phone
-
-```sh
-npm run db:up
-npx playwright install chromium webkit   # once
-npm run e2e
-```
-
-`npm run e2e` resets its own database (`magnetary_test_e2e`, created if missing), stores fixed exchange
-rates for today, builds the web app and starts it on port 5273 with the API on port 4100 and
-`MAGNETARY_JOBS=off`. It then runs the specs in `web/e2e/` on an iPhone 13 screen three times: Chromium,
-Chromium with reduced motion, and WebKit. The servers stop when the run ends.
-
-The crypto wallets sync against a third server on port 4200, `server/scripts/crypto-stub.ts`, which answers
-for Alchemy (Solana and Ethereum) and DefiLlama from the recorded fixtures in `server/test/fixtures/crypto/`. The API
-runs with dummy keys and the stub's URLs, which win over anything in `.env`, so the run never calls a
-live provider or uses a real key. A request the stub has no fixture for is a 404 that names it.
-
-The reset script empties every table, so it refuses any database whose name does not start with
-`magnetary_test` or whose host is not `localhost` or `127.0.0.1`. The run reads `E2E_DATABASE_URL` and never
-`TEST_DATABASE_URL`, so the server tests' database stays untouched. To use another database, set it, for
-example `E2E_DATABASE_URL=postgres://magnetary:magnetary@localhost:5433/magnetary_test_mine npm run e2e`.
-
-The run logs in with a test-only password. It saves a screenshot of every step to
-`web/e2e/screenshots/<project>/`, which git ignores. Every screen is also checked for what breaks on a phone: nothing
-wider than the screen and every tap target at least 44 px. `home-long.spec.ts` fills Home with a balance of
-1,234,567.89 ₼ and 60-character wallet and bill names.
-
 ### Design checks
 
 ```sh
-npx tsx web/scripts/check-contrast.ts   # text colours meet WCAG AA on every surface; marks-only colours are never text
+npx tsx web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
 npx tsx web/scripts/check-font.ts       # the font has the Azerbaijani letters and tabular figures
 ```
 

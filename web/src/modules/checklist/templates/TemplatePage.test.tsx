@@ -135,36 +135,28 @@ describe('TemplatePage', () => {
     expect(await screen.findByText('No items yet. Add the first one.')).toBeInTheDocument();
   });
 
-  it('archives an item and restores it from Archived', async () => {
+  it('deletes an item with one tap on its trash', async () => {
     const user = userEvent.setup();
     const server = detailServer(detailOf(MORNING, [STRETCH, WATER]));
-    const archivedWater = { ...WATER, archived: true };
     const fetchMock = mockApi({
       [URLS.one(ID)]: server.route,
-      [URLS.patchItem(WATER.id)]: vi
-        .fn()
-        .mockImplementationOnce(() => {
-          server.set({ items: [STRETCH, archivedWater], itemCount: 1 });
-          return jsonResponse(200, archivedWater);
-        })
-        .mockImplementationOnce(() => {
-          server.set({ items: [STRETCH, WATER], itemCount: 2 });
-          return jsonResponse(200, WATER);
-        }),
+      [URLS.removeItem(WATER.id)]: () => {
+        server.set({ items: [STRETCH], itemCount: 1 });
+        return jsonResponse(204);
+      },
     });
     open();
 
-    await user.click(await screen.findByRole('button', { name: 'Archive Water the plants' }));
-    expect(await screen.findByText('Item archived')).toBeInTheDocument();
-    await waitFor(() => expect(screen.queryByText('Water the plants')).not.toBeInTheDocument());
-    expect(row('Stretch')).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Edit Stretch' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Archive Water/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Delete Water the plants' }));
 
-    await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
-    await user.click(screen.getByRole('button', { name: 'Restore Water the plants' }));
-
-    expect(await screen.findByText('Item restored')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.patchItem(WATER.id))).toEqual([{ archived: true }, { archived: false }]);
-    await waitFor(() => expect(itemTexts()).toEqual(['Stretch', 'Water the plants']));
+    expect(await screen.findByText('Item deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.removeItem(WATER.id))).toHaveLength(1);
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Edit Water the plants' })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'Edit Stretch' })).toBeInTheDocument();
   });
 
   describe('renaming an item', () => {
@@ -199,7 +191,7 @@ describe('TemplatePage', () => {
     it('edits the sub-items of an item and shows them under it', async () => {
       const user = userEvent.setup();
       const server = detailServer(detailOf(MORNING, [STRETCH, WATER]));
-      const edited = { ...STRETCH, subItems: ['Neck', 'Back'] };
+      const edited = { ...STRETCH, subItems: [{ text: 'Neck' }, { text: 'Back' }] };
       const fetchMock = mockApi({
         [URLS.one(ID)]: server.route,
         [URLS.patchItem(STRETCH.id)]: () => {
@@ -215,7 +207,9 @@ describe('TemplatePage', () => {
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText('Item saved')).toBeInTheDocument();
-      expect(requestsTo(fetchMock, URLS.patchItem(STRETCH.id))).toEqual([{ subItems: ['Neck', 'Back'] }]);
+      expect(requestsTo(fetchMock, URLS.patchItem(STRETCH.id))).toEqual([
+        { subItems: [{ text: 'Neck' }, { text: 'Back' }] },
+      ]);
       expect(await screen.findByText('Neck')).toBeInTheDocument();
       expect(screen.getByText('Back')).toBeInTheDocument();
     });
@@ -267,14 +261,13 @@ describe('TemplatePage', () => {
       );
     });
 
-    it('offers no rename on an archived template or an archived item', async () => {
-      const user = userEvent.setup();
+    it('leaves out an item archived before items could only be deleted', async () => {
       mockApi({ [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, { ...WATER, archived: true }])) });
       open();
 
       await screen.findByRole('button', { name: 'Edit Stretch' });
-      await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
-      expect(screen.queryByRole('button', { name: 'Edit Water the plants' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Water the plants')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument();
     });
   });
 
@@ -423,15 +416,15 @@ describe('TemplatePage', () => {
     expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
   });
 
-  it('says the server’s reason when archiving an item of an archived template', async () => {
+  it('says the server’s reason when deleting an item of an archived template', async () => {
     const user = userEvent.setup();
     mockApi({
       [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH, WATER])),
-      [URLS.patchItem(WATER.id)]: jsonResponse(409, { error: 'template_archived' }),
+      [URLS.removeItem(WATER.id)]: jsonResponse(409, { error: 'template_archived' }),
     });
     open();
 
-    await user.click(await screen.findByRole('button', { name: 'Archive Water the plants' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete Water the plants' }));
 
     expect(await screen.findByText('This template is archived. Restore it to change it.')).toBeInTheDocument();
     expect(screen.queryByText(/Try again/)).not.toBeInTheDocument();
@@ -548,6 +541,32 @@ describe('TemplatePage', () => {
 
     expect(await screen.findByText('Template archived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patch(ID))).toEqual([{ archived: true }]);
+    await waitFor(() => expect(location()).toBe('/checklist/templates'));
+  });
+
+  it('deletes the template after asking, and goes back to Templates', async () => {
+    const user = userEvent.setup();
+    const fetchMock = mockApi({
+      [URLS.one(ID)]: jsonResponse(200, detailOf(MORNING, [STRETCH])),
+      [URLS.remove(ID)]: jsonResponse(204),
+      [URLS.all]: jsonResponse(200, []),
+    });
+    open();
+
+    await user.click(await screen.findByRole('button', { name: 'Delete template' }));
+    const dialog = await screen.findByRole('alertdialog', { name: `Delete ${MORNING.name}?` });
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(requestsTo(fetchMock, URLS.remove(ID))).toHaveLength(0);
+
+    await user.click(screen.getByRole('button', { name: 'Delete template' }));
+    await user.click(
+      within(await screen.findByRole('alertdialog', { name: `Delete ${MORNING.name}?` })).getByRole('button', {
+        name: 'Delete template',
+      }),
+    );
+
+    expect(await screen.findByText('Template deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, URLS.remove(ID))).toHaveLength(1);
     await waitFor(() => expect(location()).toBe('/checklist/templates'));
   });
 

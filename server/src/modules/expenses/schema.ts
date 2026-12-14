@@ -23,12 +23,13 @@ export const bills = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     name: text('name').notNull(),
-    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    // Null when the amount changes from month to month.
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
     currency: text('currency').$type<Currency>().notNull(),
     categoryId: uuid('category_id')
       .notNull()
       .references(() => categories.id),
-    accountId: uuid('account_id').references(() => accounts.id),
+    accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
     cadence: billCadence('cadence').notNull(),
     dueDay: integer('due_day').notNull(),
     dueMonth: integer('due_month'),
@@ -54,12 +55,13 @@ export const monthBills = pgTable(
     month: text('month').notNull(),
     billId: uuid('bill_id').references(() => bills.id),
     name: text('name').notNull(),
-    amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
+    // Null when the amount changes from month to month.
+    amountMinor: bigint('amount_minor', { mode: 'number' }),
     currency: text('currency').$type<Currency>().notNull(),
     categoryId: uuid('category_id')
       .notNull()
       .references(() => categories.id),
-    accountId: uuid('account_id').references(() => accounts.id),
+    accountId: uuid('account_id').references(() => accounts.id, { onDelete: 'set null' }),
     dueDate: date('due_date', { mode: 'string' }).notNull(),
     droppedAt: droppedAt(),
     createdAt: createdAt(),

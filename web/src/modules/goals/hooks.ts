@@ -45,7 +45,7 @@ export function useTickGoal(kind: GoalKind, period: string) {
     onMutate: ({ id, done }) => changeCache<GoalView[]>(client, key, (goals) => withDone(goals, id, done)),
     onError: (_error, { id, done }) => {
       client.setQueryData<GoalView[]>(key, (goals) => goals && withDone(goals, id, !done));
-      toast('Couldn’t update the goal. Try again.');
+      toast('Couldn’t update the goal. Try again.', 'error');
     },
     onSettled: () =>
       afterLastMutation(client, mutationKey, () => {
@@ -119,7 +119,7 @@ export function useReorderGoals(kind: GoalKind, period: string) {
       before.current ??= previous?.filter((goal) => !goal.archived).map((goal) => goal.id);
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.');
+      toast('Couldn’t save the order. Try again.', 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       const order = before.current;

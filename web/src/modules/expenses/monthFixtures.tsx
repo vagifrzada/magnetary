@@ -1,4 +1,5 @@
-import type { AccountView, MonthBillView, MonthView } from '@magnetary/shared';
+import type { ReactNode } from 'react';
+import type { AccountView, CategoryView, MonthBillView, MonthView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
@@ -7,7 +8,10 @@ import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { CATEGORIES } from '../money/settings/settingsFixtures';
+import { AnalyticsPage } from './AnalyticsPage';
 import { ExpensesPage } from './ExpensesPage';
+import { MonthlyBillsPage } from './MonthlyBillsPage';
 
 // Shared fixtures for the Expenses page and its Monthly bills tab. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
 
@@ -95,6 +99,19 @@ export const INTERNET = monthBill({
 
 export const BILLS = [CLAUDE, SPOTIFY, RENT, INTERNET];
 
+/** Rent and Internet's category, after the settings fixtures' ones. */
+export const HOUSING: CategoryView = {
+  id: 'cat-housing',
+  name: 'Housing',
+  kind: 'expense',
+  limitMinor: null,
+  limitCurrency: null,
+  position: 6,
+  archived: false,
+};
+
+export const MONTH_CATEGORIES = [...CATEGORIES, HOUSING];
+
 /** The same bills as a future month previews them: not stored, due in January. */
 export function previewOf(bill: MonthBillView, dueDate: string): MonthBillView {
   return { ...bill, id: `preview:${bill.billId}`, dueDate, paid: null, preview: true };
@@ -113,6 +130,7 @@ export function monthRoutes(overrides: Record<string, Route> = {}): Record<strin
     [URLS.month()]: jsonResponse(200, monthView({ bills: BILLS })),
     [URLS.accounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]),
     [URLS.allAccounts]: jsonResponse(200, [USD_ACCOUNT, AZN_ACCOUNT]),
+    [URLS.categories]: jsonResponse(200, MONTH_CATEGORIES),
     ...overrides,
   };
 }
@@ -128,28 +146,27 @@ export function monthServer(initial: MonthView) {
   };
 }
 
-/** The Expenses page under its real address, with the providers the app shell gives it. */
-export function renderExpenses(entry = '/expenses', routes: Record<string, Route> = monthRoutes()) {
+/** The Expenses pages under their real addresses, with the providers the app shell gives them. Monthly bills first. */
+export function renderExpenses(entry = '/expenses/monthly-bills', routes: Record<string, Route> = monthRoutes()) {
   const fetchMock = mockApi(routes);
   const client = createQueryClient();
   // Retries would only slow the error tests down, so they are off unless a test is about them.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  const wrap = (page: ReactNode) => (
+    <QueryClientProvider client={client}>
+      <CurrencyProvider>
+        <MotionConfig reducedMotion="user">
+          <ToastProvider>{page}</ToastProvider>
+        </MotionConfig>
+      </CurrencyProvider>
+    </QueryClientProvider>
+  );
   const router = createMemoryRouter(
     [
-      {
-        path: '/expenses',
-        element: (
-          <QueryClientProvider client={client}>
-            <CurrencyProvider>
-              <MotionConfig reducedMotion="user">
-                <ToastProvider>
-                  <ExpensesPage />
-                </ToastProvider>
-              </MotionConfig>
-            </CurrencyProvider>
-          </QueryClientProvider>
-        ),
-      },
+      { path: '/expenses', element: wrap(<ExpensesPage />) },
+      { path: '/expenses/monthly-bills', element: wrap(<MonthlyBillsPage />) },
+      { path: '/expenses/analytics', element: wrap(<AnalyticsPage />) },
+      { path: '/expenses/bills', element: <h1>All bills</h1> },
     ],
     { initialEntries: [entry] },
   );

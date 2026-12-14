@@ -35,6 +35,9 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       MAGNETARY_JOBS: ${MAGNETARY_JOBS:-}
       ALCHEMY_API_KEY: ${ALCHEMY_API_KEY:-}
+      WEATHER_PLACE: ${WEATHER_PLACE:-}
+      WEATHER_LATITUDE: ${WEATHER_LATITUDE:-}
+      WEATHER_LONGITUDE: ${WEATHER_LONGITUDE:-}
     depends_on:
       postgres:
         condition: service_healthy

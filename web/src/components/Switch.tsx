@@ -38,7 +38,7 @@ export function Switch({ label, hint, checked, onChange, disabled }: SwitchProps
       />
       <span
         aria-hidden="true"
-        className="relative h-8 w-14 shrink-0 rounded-full border border-teal/55 bg-white transition-colors group-has-[:checked]:border-teal group-has-[:checked]:bg-teal group-has-[:disabled]:opacity-60 group-hover:group-has-[:enabled]:border-teal group-hover:group-has-[:enabled]:shadow-[0_0_0_3px_rgb(14_59_67/0.12)] group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-teal"
+        className="relative h-8 w-14 shrink-0 rounded-full border border-teal/55 bg-white transition-colors group-has-[:checked]:border-teal group-has-[:checked]:bg-teal group-has-[:disabled]:opacity-60 group-hover:group-has-[:enabled]:border-teal group-hover:group-has-[:enabled]:shadow-[0_0_0_3px_color-mix(in_oklab,var(--color-teal)_12%,transparent)] group-has-[:focus-visible]:outline-2 group-has-[:focus-visible]:outline-offset-2 group-has-[:focus-visible]:outline-teal"
       >
         <span className="absolute top-0.5 left-0.5 size-6 rounded-full bg-teal transition-transform group-has-[:checked]:translate-x-6 group-has-[:checked]:bg-white" />
       </span>

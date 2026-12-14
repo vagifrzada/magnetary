@@ -265,7 +265,7 @@ describe('POST /api/expenses/bills', () => {
       { schedule: { kind: 'monthly', day: 1, month: 3 } },
       { cadence: 'monthly', dueDay: 1, schedule: undefined },
       { cadence: 'monthly' },
-      { colour: 'red' },
+      { color: 'red' },
     ]) {
       const res = await postBill(ctx, extra);
       expect([res.status, res.body.error], JSON.stringify(extra)).toEqual([400, 'validation']);

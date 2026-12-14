@@ -1,3 +1,4 @@
+import { untickedSubItems } from '@magnetary/shared';
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
 import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
@@ -12,14 +13,14 @@ import { checklistTemplateItems as items, checklistTemplates as templates, dayIt
 export async function fillFromTemplate(db: Db, date: string, today: string, templateId: string): Promise<number> {
   if (date < today) throw new HttpError(400, 'day_in_past');
   const [template] = await db.select().from(templates).where(eq(templates.id, templateId));
-  if (!template) throw new HttpError(404, 'not_found');
+  if (!template || template.deletedAt !== null) throw new HttpError(404, 'not_found');
   if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
 
   await ensureDay(db, date, today, 'act');
   const rows = await db
     .select({ templateItemId: items.id, text: items.text, subItems: items.subItems })
     .from(items)
-    .where(and(eq(items.templateId, templateId), isNull(items.archivedAt)))
+    .where(and(eq(items.templateId, templateId), isNull(items.archivedAt), isNull(items.deletedAt)))
     .orderBy(asc(items.position), asc(items.id));
   const added = await insertMissingDayRows(db, date, rows);
   if (rows.length === 0) return added;
@@ -40,7 +41,7 @@ export async function fillFromTemplate(db: Db, date: string, today: string, temp
   const subsOf = new Map(rows.map((row) => [row.templateItemId, row.subItems]));
   let restored = 0;
   for (const row of dropped) {
-    const subItems = (subsOf.get(row.templateItemId!) ?? []).map((text) => ({ text, done: false }));
+    const subItems = untickedSubItems(subsOf.get(row.templateItemId!));
     const back = await db
       .update(dayItems)
       .set({ droppedAt: null, completedOn: null, subItems })

@@ -1,8 +1,9 @@
 import { MANUAL_ACCOUNT_TYPES, type AccountView, type TransactionView } from '@magnetary/shared';
-import { and, eq, inArray, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNotNull, ne, sql } from 'drizzle-orm';
 import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
 import { accounts, transactions } from '../schema';
+import { getUnrecordedId } from '../seed';
 
 /** The database or an open transaction on it. */
 export type DbExecutor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
@@ -23,6 +24,39 @@ export async function getAccountOrThrow(db: DbExecutor, id: string): Promise<Acc
 export function requireManualAccount(account: AccountRow): AccountRow {
   if (account.type === 'wallet') throw new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
   return account;
+}
+
+/**
+ * Deletes an account row with every transaction on it; call it inside a transaction that has locked the row. A
+ * transfer's other side stays on the other account as a correction in Unrecorded, so that account's balance does not
+ * move. Bills and month rows that named the account keep no account (their foreign keys set null).
+ */
+export async function deleteAccountRow(tx: DbExecutor, account: AccountRow): Promise<void> {
+  const groups = await tx
+    .select({ id: transactions.transferGroupId })
+    .from(transactions)
+    .where(and(eq(transactions.accountId, account.id), isNotNull(transactions.transferGroupId)));
+  const groupIds = groups.flatMap((group) => (group.id ? [group.id] : []));
+  if (groupIds.length > 0) {
+    const unrecorded = await getUnrecordedId(tx);
+    const others = await tx
+      .select()
+      .from(transactions)
+      .where(and(inArray(transactions.transferGroupId, groupIds), ne(transactions.accountId, account.id)));
+    for (const other of others) {
+      await tx
+        .update(transactions)
+        .set({
+          kind: 'correction',
+          categoryId: unrecorded,
+          transferGroupId: null,
+          note: other.note || `Transfer ${other.amountMinor < 0 ? 'to' : 'from'} ${account.name}`,
+        })
+        .where(eq(transactions.id, other.id));
+    }
+  }
+  await tx.delete(transactions).where(eq(transactions.accountId, account.id));
+  await tx.delete(accounts).where(eq(accounts.id, account.id));
 }
 
 /** The opening balance plus every signed transaction amount, in the account's minor units. */

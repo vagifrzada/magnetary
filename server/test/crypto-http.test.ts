@@ -125,7 +125,7 @@ describe('fetchJson', () => {
     expect(error.message).toBe('The provider at https://x.test/v2 sent a reply that isn’t valid JSON.');
   });
 
-  it('honours a Retry-After of 60 seconds', async () => {
+  it('honors a Retry-After of 60 seconds', async () => {
     const sleeps: number[] = [];
     const sleep = async (ms: number) => void sleeps.push(ms);
     const fake = vi
@@ -148,12 +148,12 @@ describe('fetchJson', () => {
   });
 
   it('cancels the body of a reply it does not read', async () => {
-    const cancelled: string[] = [];
+    const canceled: string[] = [];
     const reply = (status: number) =>
       new Response(
         new ReadableStream({
           start: (controller) => controller.enqueue(new TextEncoder().encode('busy')),
-          cancel: () => void cancelled.push(String(status)),
+          cancel: () => void canceled.push(String(status)),
         }),
         { status },
       );
@@ -164,10 +164,10 @@ describe('fetchJson', () => {
       .mockResolvedValue(reply(404));
     const sleep = async () => {};
     await failure(fetchJson(fake, 'https://x.test', {}, { limiter: createLimiter(0, sleep), sleep }));
-    expect(cancelled).toEqual(['429', '503', '404']);
+    expect(canceled).toEqual(['429', '503', '404']);
   });
 
-  it('is not masked by a body that cannot be cancelled', async () => {
+  it('is not masked by a body that cannot be canceled', async () => {
     const stuck = new Response('busy', { status: 404 });
     vi.spyOn(stuck.body!, 'cancel').mockRejectedValue(new Error('locked'));
     const fake = vi.fn(async () => stuck);

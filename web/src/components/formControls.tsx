@@ -259,9 +259,25 @@ const BUTTON_CLASS =
 
 export const PRIMARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-teal text-white active:bg-teal/90`;
 export const SECONDARY_BUTTON_CLASS = `${BUTTON_CLASS} bg-white text-ink ring-1 ring-ink/20 active:bg-mist`;
-/** A small pill that sits on a white tile (Set balance, Refresh, Hide): mist on white, 44 px tall. */
+/**
+ * The quiet action on a white tile (New category, Add a bill, Unarchive, Refresh): a soft teal pill with teal text,
+ * darker on hover. Every secondary action in the app looks like this.
+ */
 export const TILE_PILL_CLASS =
-  'inline-flex min-h-11 items-center rounded-full bg-mist px-4 text-sm font-semibold text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track disabled:opacity-60';
+  'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-teal/[0.07] px-4 text-sm font-semibold whitespace-nowrap text-teal outline-offset-2 transition-colors hover:bg-teal/[0.13] focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/[0.18] disabled:opacity-60';
+
+/** The same pill for an action that deletes: pomegranate instead of teal. */
+export const DANGER_PILL_CLASS =
+  'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full bg-pomegranate/[0.07] px-4 text-sm font-semibold whitespace-nowrap text-pomegranate outline-offset-2 transition-colors hover:bg-pomegranate/[0.13] focus-visible:outline-2 focus-visible:outline-pomegranate active:bg-pomegranate/[0.18] disabled:opacity-60';
+
+/** A plus sign for the actions that add something (New category, Add a bill). */
+export function PlusIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 shrink-0" fill="none" stroke="currentColor">
+      <path d="M8 3.5v9M3.5 8h9" strokeWidth={2} strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /** A small main action beside an error message (Try again): teal on mist, white or butter, 44 px tall. */
 export const RETRY_PILL_CLASS =
@@ -304,9 +320,9 @@ export function segmentClass(active: boolean): string {
   }`;
 }
 
-/** A link or button beside a page's title (Templates, All bills). */
+/** A link or button beside a page's title (Templates, All bills): the tile pill's look, white on the gray page. */
 export const PAGE_ACTION_CLASS =
-  'inline-flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-ink outline-offset-2 transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-teal';
+  'inline-flex min-h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 text-sm font-semibold whitespace-nowrap text-teal ring-1 ring-teal/10 outline-offset-2 transition-colors hover:bg-teal/[0.05] hover:ring-teal/25 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/[0.1] disabled:opacity-60';
 
 /** A page's title. */
 export const PAGE_TITLE_CLASS = 'text-[32px] leading-tight font-extrabold tracking-[-0.02em] text-ink';

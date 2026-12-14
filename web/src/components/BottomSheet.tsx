@@ -1,7 +1,10 @@
 import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'motion/react';
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { useDesktop } from '../lib/useMediaQuery';
+import { useMediaQuery } from '../lib/useMediaQuery';
+
+/** Wider than a sheet (max-w-lg plus room around it): from here on a sheet opens as a centered dialog. */
+const SHEET_AS_DIALOG = '(min-width: 640px)';
 
 type BottomSheetProps = {
   open: boolean;
@@ -68,8 +71,9 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
   const titleId = useId();
   const dragControls = useDragControls();
   const reduceMotion = useReducedMotion();
-  // On a desktop the sheet is a dialog in the middle of the screen, with no pull to close.
-  const desktop = useDesktop();
+  // On any screen wider than the sheet (a tablet, a narrow desktop window) it is a dialog in the middle of the screen,
+  // rounded all round, with no pull to close; only a phone gets the sheet pinned to the bottom.
+  const desktop = useMediaQuery(SHEET_AS_DIALOG);
 
   useEffect(() => {
     const sheet = panel.current;
@@ -110,7 +114,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
       <motion.div
         data-testid="sheet-backdrop"
         aria-hidden="true"
-        className="absolute inset-0 bg-ink/40"
+        className="absolute inset-0 bg-scrim/40"
         onClick={onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
