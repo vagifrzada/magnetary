@@ -30,14 +30,43 @@ export async function ensureDatabase(url: string): Promise<void> {
   }
 }
 
-export default async function setup(): Promise<void> {
+/** Any fixed number: the advisory lock one server test run holds on the test database while it runs. */
+const TEST_RUN_LOCK = 7_243_100_001;
+
+/**
+ * Holds the test database for this run until the returned release is called. Every file empties and refills the same
+ * tables, so a second run at the same time (another terminal, a background run) corrupts both: it waits here instead.
+ * The lock lives on its own connection, so a killed run frees it when that connection drops.
+ */
+export async function lockTestDatabase(url: string): Promise<() => Promise<void>> {
+  const client = new Client({ connectionString: url });
+  await client.connect();
+  const { rows } = await client.query<{ locked: boolean }>('select pg_try_advisory_lock($1) as locked', [
+    TEST_RUN_LOCK,
+  ]);
+  if (!rows[0]?.locked) {
+    console.log('Another server test run is using the test database; waiting for it to finish…');
+    await client.query('select pg_advisory_lock($1)', [TEST_RUN_LOCK]);
+  }
+  return async () => {
+    await client.query('select pg_advisory_unlock($1)', [TEST_RUN_LOCK]);
+    await client.end();
+  };
+}
+
+export default async function setup(): Promise<() => Promise<void>> {
   const url = testDatabaseUrl();
   assertTestDatabase(url);
   await ensureDatabase(url);
+  const release = await lockTestDatabase(url);
   const { db, pool } = createDb(url);
   try {
     await runMigrations(db);
+  } catch (error) {
+    await release();
+    throw error;
   } finally {
     await pool.end();
   }
+  return release;
 }

@@ -190,8 +190,9 @@ Grouped by feature, oldest first.
 
 Last full run (2026-12-14, after the tests for item 19): shared 217, server 1297 and web 1490 tests pass, and typecheck
 is clean. Tests found one real bug, fixed: `isPeriodKey('day', '2026-12-32')` threw, so `?day=2026-12-32` crashed
-Spending. Known flaky: `days.test.ts` "saves reorders of the same day that overlap" (10 concurrent reorders) failed
-once under the full suite and passed on every rerun; the reorder code was not touched.
+Spending. A one-off failure of `days.test.ts` "saves reorders of the same day that overlap" was traced to two server
+test runs sharing `magnetary_test` at once (an agent's background runs overlapped a full run); a run now locks the
+test database for its whole length, and a second one waits.
 
 ## Things worth knowing
 

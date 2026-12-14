@@ -56,7 +56,9 @@ npx tsx web/scripts/check-font.ts       # the font has every Azerbaijani letter 
 There is no ESLint and no format script. Follow `.prettierrc.json`: single quotes, 120 columns.
 
 - **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `server/test/global-setup.ts` creates and
-  migrates. Test files run one at a time because they share one database.
+  migrates. Test files run one at a time because they share one database, and a whole run holds a Postgres advisory
+  lock on it (`lockTestDatabase` in `global-setup.ts`), so a second run started meanwhile waits instead of emptying
+  tables under the first.
 - **Migrations**: a module's tables live in `server/src/modules/<id>/schema.ts`, re-exported from
   `server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
   cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type`, so no migration
