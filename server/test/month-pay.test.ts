@@ -68,12 +68,12 @@ describe('POST /api/expenses/month-bills/:id/pay', () => {
       monthBillId: claude.id,
       billId: claude.billId,
       billMonth: MONTH,
-      date: '2026-12-01',
+      date: TEST_TODAY,
       note: 'Claude',
     });
     expect(res.body).toEqual({
       ...claude,
-      paid: { transactionId: row!.id, accountId: account.id, amountMinor: -17000, currency: 'AZN', date: '2026-12-01' },
+      paid: { transactionId: row!.id, accountId: account.id, amountMinor: -17000, currency: 'AZN', date: TEST_TODAY },
     });
     const month = await monthOn(ctx.agent, MONTH);
     expect(month.bills.find((bill) => bill.name === 'Claude')?.paid).toEqual(res.body.paid);
@@ -105,14 +105,51 @@ describe('POST /api/expenses/month-bills/:id/pay', () => {
     expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
   });
 
-  it('dates a bill due on the 15th and paid on the 8th on the 8th, and one due on the 1st on the 1st', async () => {
-    const ctx = await setup();
-    const account = await addAccount(ctx.agent, 'AZN');
-    await newBill(ctx);
-    const rent = await payRow(ctx.agent, await rowOf(ctx, 'Rent'), MONTH, account.id);
-    expect(rent.body.paid.date).toBe(TEST_TODAY);
-    const spotify = await payRow(ctx.agent, await rowOf(ctx, 'Spotify'), MONTH, account.id, { amount: '7.50' });
-    expect(spotify.body.paid.date).toBe('2026-12-01');
+  describe('the date of a payment', () => {
+    it('is today when the bill is paid before its due day', async () => {
+      const ctx = await setup();
+      const account = await addAccount(ctx.agent, 'AZN');
+      await newBill(ctx);
+      const rent = await payRow(ctx.agent, await rowOf(ctx, 'Rent'), MONTH, account.id);
+      expect(rent.body.paid.date).toBe(TEST_TODAY);
+    });
+
+    it('is today, not the due day, when the bill is paid after its due day in its own month', async () => {
+      const ctx = await setup();
+      const account = await addAccount(ctx.agent, 'AZN');
+      const spotify = await payRow(ctx.agent, await rowOf(ctx, 'Spotify'), MONTH, account.id, { amount: '7.50' });
+      expect(spotify.body.paid).toMatchObject({ date: TEST_TODAY });
+      const [row] = await ctx.deps.db.select().from(transactions);
+      expect(row).toMatchObject({ date: TEST_TODAY });
+    });
+
+    it('is the due date when the row’s month has already ended', async () => {
+      const ctx = await setup();
+      const account = await addAccount(ctx.agent, 'AZN');
+      await newBill(ctx);
+      await monthOn(ctx.agent, MONTH);
+      ctx.clock.advance(28 * DAY);
+      const rent = await payRow(ctx.agent, await rowOf(ctx, 'Rent'), MONTH, account.id);
+      expect(rent.body.paid.date).toBe('2026-12-15');
+    });
+
+    it('is the body’s date when one is given, even for a month that has ended', async () => {
+      const ctx = await setup();
+      const account = await addAccount(ctx.agent, 'AZN');
+      await newBill(ctx);
+      await monthOn(ctx.agent, MONTH);
+      ctx.clock.advance(28 * DAY);
+      const rent = await payRow(ctx.agent, await rowOf(ctx, 'Rent'), MONTH, account.id, { date: '2027-01-02' });
+      expect(rent.body.paid.date).toBe('2027-01-02');
+    });
+
+    it('is today when a future month’s bill is paid early', async () => {
+      const ctx = await setup();
+      const account = await addAccount(ctx.agent, 'AZN');
+      const spotify = await rowOf(ctx, 'Spotify', '2027-01');
+      const res = await payRow(ctx.agent, spotify, '2027-01', account.id, { amount: '7.50' });
+      expect(res.body.paid.date).toBe(TEST_TODAY);
+    });
   });
 
   it('uses the date in the body when one is given', async () => {

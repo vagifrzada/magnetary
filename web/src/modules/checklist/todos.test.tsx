@@ -716,6 +716,36 @@ describe('the to-dos of the day', () => {
       expect(screen.getAllByRole('checkbox', { name: 'Buy milk' })).toHaveLength(1);
     });
 
+    it('keeps the Add button off until there is text, and adds with it as well as with Enter', async () => {
+      const user = userEvent.setup();
+      const day = dayServer();
+      const fetchMock = mockApi(
+        todayRoutes({
+          [URLS.day]: day.route,
+          [URLS.addItem]: () => {
+            day.add(MILK);
+            return jsonResponse(201, MILK);
+          },
+        }),
+      );
+      renderToday();
+      const input = await screen.findByRole('textbox', { name: 'Add a to-do' });
+      const add = screen.getByRole('button', { name: 'Add' });
+      expect(add).toBeDisabled();
+
+      await user.type(input, '   ');
+      expect(add).toBeDisabled();
+      await user.clear(input);
+      await user.type(input, 'Buy milk');
+      expect(add).toBeEnabled();
+      await user.click(add);
+
+      expect(await screen.findByRole('checkbox', { name: 'Buy milk' })).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.addItem)).toEqual([{ text: 'Buy milk' }]);
+      expect(input).toHaveValue('');
+      expect(add).toBeDisabled();
+    });
+
     it('does nothing for a to-do of only spaces', async () => {
       const user = userEvent.setup();
       const fetchMock = mockApi(todayRoutes());
@@ -758,6 +788,7 @@ describe('the to-dos of the day', () => {
 
       expect(await screen.findByText('Couldn’t add the to-do. Try again.')).toBeInTheDocument();
       expect(input).toHaveValue('Buy milk');
+      expect(screen.getByRole('button', { name: 'Add' })).toBeEnabled();
       expect(screen.queryByRole('checkbox', { name: 'Buy milk' })).not.toBeInTheDocument();
     });
   });

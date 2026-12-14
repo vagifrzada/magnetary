@@ -13,7 +13,10 @@ const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const YEAR = /^\d{4}$/;
 
 function isDate(date: string): boolean {
-  return DAY.test(date) && new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+  if (!DAY.test(date)) return false;
+  const parsed = new Date(`${date}T00:00:00Z`);
+  // A day like 2026-12-32 is an Invalid Date, whose toISOString throws.
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
 }
 
 /** The ISO year and week number of a date, taken from the Thursday of its week. */

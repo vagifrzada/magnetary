@@ -12,7 +12,7 @@ import {
   type Route,
 } from '../../../test-utils';
 import { CATEGORIES, SUBSCRIPTIONS } from '../../money/settings/settingsFixtures';
-import { NOW } from '../monthFixtures';
+import { monthBill, monthView, NOW, URLS as MONTH_URLS } from '../monthFixtures';
 import {
   BILLS,
   billsRoutes,
@@ -111,11 +111,84 @@ describe('BillsPage', () => {
 
     const domainRow = screen.getByRole('listitem', { name: 'Domain' });
     expect(within(domainRow).getByText('Yearly on Mar 15')).toBeInTheDocument();
-    expect(within(domainRow).getByText('Off')).toBeInTheDocument();
+    // The pill is drawn once for a phone and once for the desktop columns.
+    expect(within(domainRow).getAllByText('Off').length).toBeGreaterThan(0);
 
     const gymRow = screen.getByRole('listitem', { name: 'Gym' });
-    expect(within(gymRow).getByText('Starts Jan 1')).toBeInTheDocument();
+    expect(within(gymRow).getAllByText('Starts Jan 1').length).toBeGreaterThan(0);
     expect(within(gymRow).queryByText('Off')).not.toBeInTheDocument();
+  });
+
+  describe('summary', () => {
+    const rent: BillView = { ...CLAUDE_BILL, id: 'bill-rent', name: 'Rent', currency: 'AZN', amountMinor: 80000 };
+    const utilities: BillView = {
+      ...CLAUDE_BILL,
+      id: 'bill-utilities',
+      name: 'Utilities',
+      amountMinor: null,
+      schedule: { kind: 'monthly', day: 20 },
+    };
+    const claude: BillView = { ...CLAUDE_BILL, schedule: { kind: 'monthly', day: 10 } };
+    const domain: BillView = { ...INSURANCE_BILL, id: 'bill-domain', name: 'Domain', on: false, activeFrom: null };
+    // Today is Dec 8: rent (the 1st) is behind us, Claude (the 10th) and Utilities (the 20th) are still ahead.
+    const bills = [rent, utilities, claude, domain, OLD_BILL];
+    const stat = async (label: string) => (await screen.findByText(label)).parentElement!;
+
+    it('adds up each currency’s fixed amounts of the bills that are on, and counts the ones that are on', async () => {
+      mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, bills) }));
+      renderBills();
+
+      // Utilities has no amount, Domain is off and Old gym is archived: none of them adds to the totals.
+      const every = await stat('Every month');
+      expect(
+        within(every)
+          .getAllByRole('listitem')
+          .map((item) => item.textContent),
+      ).toEqual(['800.00 ₼', '$100.00']);
+      const active = await stat('Active bills');
+      expect(active).toHaveTextContent('3');
+      expect(active).toHaveTextContent('1 off');
+    });
+
+    it('names the bill that falls due next from today on', async () => {
+      mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, bills) }));
+      renderBills();
+
+      const next = await stat('Due next');
+      expect(next).toHaveTextContent('Dec 10');
+      expect(next).toHaveTextContent('Claude');
+    });
+
+    it('moves on to the next bill when this month’s of the soonest one is paid', async () => {
+      const paid = monthBill({
+        id: 'row-claude',
+        billId: 'bill-claude',
+        name: 'Claude',
+        dueDate: '2026-12-10',
+        paid: { transactionId: 'tx-1', accountId: 'acc-usd', amountMinor: -10000, currency: 'USD', date: '2026-12-08' },
+      });
+      mockApi(
+        billsRoutes({
+          [URLS.bills]: jsonResponse(200, bills),
+          [MONTH_URLS.month()]: jsonResponse(200, monthView({ bills: [paid] })),
+        }),
+      );
+      renderBills();
+
+      await screen.findByText('Every month');
+      await waitFor(async () => expect(await stat('Due next')).toHaveTextContent('Dec 20'));
+      expect(await stat('Due next')).toHaveTextContent('Utilities');
+    });
+
+    it('says so when no bill has a fixed amount, and when nothing is left to fall due', async () => {
+      mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [utilities, domain]) }));
+      renderBills();
+
+      const every = await stat('Every month');
+      expect(every).toHaveTextContent('None');
+      expect(every).toHaveTextContent('No fixed amounts yet');
+      expect(await stat('Active bills')).toHaveTextContent('1 off');
+    });
   });
 
   it('lists the bills that are on first, then the off ones, each group in the server’s order', async () => {
@@ -186,14 +259,15 @@ describe('BillsPage', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 
-  it('truncates a 60-character name', async () => {
+  it('wraps a 60-character name instead of cutting it, so it stays whole', async () => {
     const long: BillView = { ...CLAUDE_BILL, name: 'x'.repeat(60) };
     mockApi(billsRoutes({ [URLS.bills]: jsonResponse(200, [long]) }));
     renderBills();
 
     const row = await findRow(long.name);
-    const name = within(row).getByText(long.name);
-    expect(name).toHaveClass('truncate');
+    const name = within(row).getByRole('link', { name: long.name });
+    expect(name).toHaveClass('[overflow-wrap:anywhere]');
+    expect(name).not.toHaveClass('truncate');
     expect(name.parentElement).toHaveClass('min-w-0');
   });
 

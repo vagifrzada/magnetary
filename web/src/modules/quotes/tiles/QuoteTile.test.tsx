@@ -25,11 +25,16 @@ describe('QuoteTile', () => {
 
     expect(within(tile()).getByText('A goal is a dream with a deadline.')).toBeInTheDocument();
     expect(within(tile()).getByRole('figure')).toHaveTextContent('Napoleon Hill');
+    // The owner doesn't want an attribution link to the quote service, in the tile or anywhere in it.
+    expect(within(tile()).queryByRole('link')).not.toBeInTheDocument();
+    expect(tile()).not.toHaveTextContent(/zenquotes/i);
   });
 
   it('says the quote is on its way when there is none', () => {
     renderTile(null);
 
     expect(within(tile()).getByText('Today’s quote is on its way.')).toBeInTheDocument();
+    expect(within(tile()).queryByRole('figure')).not.toBeInTheDocument();
+    expect(within(tile()).queryByRole('link')).not.toBeInTheDocument();
   });
 });

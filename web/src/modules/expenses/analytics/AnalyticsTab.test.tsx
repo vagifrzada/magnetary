@@ -240,12 +240,13 @@ describe('AnalyticsTab', () => {
       expect(cells(rows[31]!)).toEqual(['31', '—', '—']);
     });
 
-    it('draws the lines on a hidden chart: this month solid butter with a dot, last month dashed mint, a dotted projection', async () => {
+    it('draws the lines: this month solid butter with a dot, last month dashed mint, a dotted projection', async () => {
       renderAnalytics();
       const tile = await pace();
 
       const svg = tile.querySelector('svg[data-pace]')!;
-      expect(svg).toHaveAttribute('aria-hidden', 'true');
+      // Days with spending are links, so the chart is not hidden from assistive technology.
+      expect(svg).not.toHaveAttribute('aria-hidden');
       const [last, current, projection] = [...svg.querySelectorAll('polyline')];
       expect(last).toHaveClass('stroke-mint');
       expect(last).toHaveAttribute('stroke-dasharray');
@@ -254,6 +255,24 @@ describe('AnalyticsTab', () => {
       expect(projection).toHaveClass('stroke-butter/55');
       expect(projection).toHaveAttribute('stroke-dasharray');
       expect(svg.querySelectorAll('circle')).toHaveLength(1);
+    });
+
+    it('links each day with spending to that day’s expenses in a new tab, and no other day', async () => {
+      renderAnalytics();
+      const tile = await pace();
+
+      // The fixture's running total rises on days 2, 4, 6, 7 and 8; it stands still on days 1, 3 and 5.
+      const links = [...tile.querySelectorAll<HTMLAnchorElement>('svg[data-pace] a')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        [2, 4, 6, 7, 8].map((day) => `/expenses?month=2026-12&day=2026-12-0${day}`),
+      );
+      expect(links.map((link) => link.getAttribute('aria-label'))).toEqual(
+        [2, 4, 6, 7, 8].map((day) => `Open spending on Dec ${day} in a new tab`),
+      );
+      for (const link of links) {
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
     });
 
     it('shows a past month’s total with no projection', async () => {
@@ -315,7 +334,29 @@ describe('AnalyticsTab', () => {
       expect(within(tile).getByText('$1,284.00')).toHaveClass('num');
       const slices = tile.querySelectorAll('svg circle[stroke-dasharray]');
       expect(slices).toHaveLength(5);
-      expect(tile.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    it('opens a category’s expenses for the month in a new tab from its slice and its row', async () => {
+      renderAnalytics();
+      const tile = await donut();
+
+      const slices = [...tile.querySelectorAll<HTMLAnchorElement>('svg a')];
+      expect(slices.map((slice) => slice.getAttribute('href'))).toEqual(
+        ['groceries', 'transport', 'cafes', 'subscriptions', 'other'].map(
+          (id) => `/expenses?month=2026-12&category=cat-${id}`,
+        ),
+      );
+      // The slice and the legend row of a category both link, under the same name.
+      const both = within(tile).getAllByRole('link', {
+        name: /^Subscriptions, \$120\.00\. Open its spending in December/,
+      });
+      expect(both).toHaveLength(2);
+      for (const link of both) {
+        expect(link).toHaveAttribute('href', '/expenses?month=2026-12&category=cat-subscriptions');
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+      expect(within(tile).getAllByRole('link')).toHaveLength(10);
     });
 
     it('folds the smallest into Other categories, keeping an over-limit one', async () => {
@@ -340,6 +381,10 @@ describe('AnalyticsTab', () => {
         'Category h$20.00, over',
         'Other categories$80.00',
       ]);
+      // The folded rest has no single category to filter by, so it is not a link.
+      const tile = await donut();
+      expect(within(tile).getAllByRole('link')).toHaveLength(2 * 6);
+      expect(within(tile).queryByRole('link', { name: /^Other categories/ })).not.toBeInTheDocument();
     });
 
     it('truncates a 60-character category name', async () => {
@@ -364,7 +409,6 @@ describe('AnalyticsTab', () => {
       expect(tile).toHaveClass('bg-mint');
       expect(tile).toHaveTextContent('November was your most expensive month of these six.');
       const chart = tile.querySelector('[data-chart="months"]')!;
-      expect(chart).toHaveAttribute('aria-hidden', 'true');
       expect(chart.textContent).toBe('3.1kJul2.9kAug3.3kSep4.2kOct5.5kNov1.3kDec');
       expect(chart.querySelectorAll('[data-bar="spent"]')).toHaveLength(6);
       const projected = chart.querySelectorAll('[data-bar="projection"]');
@@ -383,6 +427,25 @@ describe('AnalyticsTab', () => {
         'December 2026',
         '$1,284.00',
       ]);
+    });
+
+    it('opens a month with spending in a new tab, and leaves a month with none alone', async () => {
+      const months = analyticsView().months.map((month) =>
+        month.month === '2026-08' ? { ...month, spentMinor: 0 } : month,
+      );
+      renderAnalytics('/expenses/analytics', {
+        [analyticsUrl('2026-12')]: jsonResponse(200, analyticsView({ months })),
+      });
+      const chart = (await sixMonths()).querySelector<HTMLElement>('[data-chart="months"]')!;
+
+      const links = [...chart.querySelectorAll<HTMLAnchorElement>('a')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        ['07', '09', '10', '11', '12'].map((month) => `/expenses?month=2026-${month}`),
+      );
+      expect(links[0]).toHaveAttribute('aria-label', 'Open spending in July 2026 in a new tab');
+      expect(links[0]).toHaveAttribute('target', '_blank');
+      expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+      expect(chart.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
     });
 
     it('puts this month’s figure just above its filled part, inside the dashed outline, and the others above their bars', async () => {
@@ -444,7 +507,6 @@ describe('AnalyticsTab', () => {
 
       expect(tile).toHaveClass('bg-butter');
       expect(tile).toHaveTextContent('Fridays cost you the most, about $187.00 each.');
-      expect(grid(tile)).toHaveAttribute('aria-hidden', 'true');
       // Seven weekday letters, one blank (Dec 1 is a Tuesday), then the 31 days.
       expect(grid(tile).textContent).toBe(`MTWTFSS${Array.from({ length: 31 }, (_, i) => i + 1).join('')}`);
       expect(grid(tile).children).toHaveLength(7 + 1 + 31);
@@ -469,6 +531,24 @@ describe('AnalyticsTab', () => {
       expect(today).toHaveClass('outline-2', 'outline-ink');
       expect(cells(tile).filter((cell) => cell.classList.contains('outline-2'))).toEqual([today]);
       expect(tomorrow).toHaveClass('border-dashed', 'border-ink/25', 'text-ink/72');
+    });
+
+    it('links a day with spending to that day’s expenses in a new tab, and leaves empty and future days alone', async () => {
+      renderAnalytics();
+      const tile = await dayByDay();
+
+      // Spending on Dec 2, 4, 6, 7 and 8; Dec 1, 3 and 5 are empty; Dec 9 on has not happened yet.
+      const links = [...grid(tile).querySelectorAll<HTMLAnchorElement>('a')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        [2, 4, 6, 7, 8].map((day) => `/expenses?month=2026-12&day=2026-12-0${day}`),
+      );
+      expect(links[0]).toHaveAttribute('aria-label', 'Open spending on Dec 2 in a new tab');
+      expect(links[0]).toHaveAttribute('target', '_blank');
+      expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
+      const plain = cells(tile).filter((cell) => cell.tagName !== 'A');
+      expect(plain).toHaveLength(31 - 5);
+      expect(plain.every((cell) => cell.getAttribute('aria-hidden') === 'true')).toBe(true);
+      expect(['0', 'future']).toEqual(expect.arrayContaining([plain[0]!.dataset.level, plain.at(-1)!.dataset.level]));
     });
 
     it('shades the middle levels ink at 55 % with white numbers', async () => {
@@ -570,8 +650,10 @@ describe('AnalyticsTab', () => {
         ['bills', ''],
         ['other', '95%'],
       ]);
-      expect(within(tile).getByRole('img')).toHaveAttribute('aria-label', 'Monthly bills 5%, everything else 95%');
-      expect(within(tile).getByRole('img')).toHaveClass('overflow-hidden');
+      const bar = within(tile).getByRole('group', { name: 'Monthly bills 5%, everything else 95%' });
+      expect(bar).toHaveClass('overflow-hidden');
+      // The unlabelled segment still names itself and where it goes.
+      expect(within(bar).getByRole('link', { name: /^monthly bills, 5%\./ })).toBeInTheDocument();
     });
 
     it('draws no segment for a side that rounds to 0 % without being zero, and still lists its amount', async () => {
@@ -580,8 +662,28 @@ describe('AnalyticsTab', () => {
       const tile = await billsSplit();
 
       expect(segments(tile)).toEqual([['other', '100%']]);
-      expect(within(tile).getByRole('img')).toHaveAttribute('aria-label', 'Monthly bills 0%, everything else 100%');
+      expect(within(tile).getByRole('group', { name: 'Monthly bills 0%, everything else 100%' })).toBeInTheDocument();
       expect(tile).toHaveTextContent('Monthly bills $0.01');
+    });
+
+    it('opens the month’s bill payments or everyday expenses in a new tab from a segment or its amount', async () => {
+      renderAnalytics();
+      const tile = await billsSplit();
+
+      const hrefs = (links: HTMLElement[]) => links.map((link) => link.getAttribute('href'));
+      const bar = within(tile).getByRole('group');
+      expect(hrefs(within(bar).getAllByRole('link'))).toEqual([
+        '/expenses?month=2026-12&type=bill',
+        '/expenses?month=2026-12&type=everyday',
+      ]);
+      const bills = within(tile).getByRole('link', { name: /^Open monthly bills in December.*, \$340\.00$/ });
+      const other = within(tile).getByRole('link', { name: /^Open everyday spending in December.*, \$944\.00$/ });
+      expect(bills).toHaveAttribute('href', '/expenses?month=2026-12&type=bill');
+      expect(other).toHaveAttribute('href', '/expenses?month=2026-12&type=everyday');
+      for (const link of [bills, other, ...within(bar).getAllByRole('link')]) {
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
     });
 
     it('is all bills when nothing else was spent', async () => {
@@ -600,7 +702,6 @@ describe('AnalyticsTab', () => {
       expect(tile).toHaveClass('bg-lilac');
       expect(tile).toHaveTextContent('You kept 32% of November’s income, down from 45% in September.');
       const chart = tile.querySelector('[data-chart="income"]')!;
-      expect(chart).toHaveAttribute('aria-hidden', 'true');
       expect(chart.textContent).toBe('SepOctNov');
       const incomeBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="income"]')];
       const spentBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="spent"]')];
@@ -629,6 +730,35 @@ describe('AnalyticsTab', () => {
       const rows = within(table).getAllByRole('row');
       expect(rows).toHaveLength(1 + 3);
       expect(cellsOf(rows[3]!)).toEqual(['November 2026', '$8,000.00', '$5,475.00', '$2,525.00']);
+    });
+
+    it('opens a month’s income on Transactions and its spending on Expenses, each in a new tab', async () => {
+      renderAnalytics();
+      const chart = (await income()).querySelector<HTMLElement>('[data-chart="income"]')!;
+
+      const links = [...chart.querySelectorAll<HTMLAnchorElement>('a')];
+      expect(links.map((link) => link.getAttribute('href'))).toEqual(
+        ['2026-09', '2026-10', '2026-11'].flatMap((month) => [
+          `/transactions?month=${month}&kind=income`,
+          `/expenses?month=${month}`,
+        ]),
+      );
+      expect(links[0]).toHaveAttribute('aria-label', 'Open income in September 2026 in a new tab');
+      expect(links[1]).toHaveAttribute('aria-label', 'Open spending in September 2026 in a new tab');
+      for (const link of links) {
+        expect(link).toHaveAttribute('target', '_blank');
+        expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+      }
+    });
+
+    it('leaves a bar of nothing without a link', async () => {
+      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 0, spentMinor: 30000 }] });
+      renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
+      const chart = (await income()).querySelector<HTMLElement>('[data-chart="income"]')!;
+
+      expect([...chart.querySelectorAll<HTMLAnchorElement>('a')].map((link) => link.getAttribute('href'))).toEqual([
+        '/expenses?month=2026-11',
+      ]);
     });
 
     it('writes a month that spent more than it earned as a negative amount kept', async () => {
@@ -669,6 +799,21 @@ describe('AnalyticsTab', () => {
       ]);
       expect(within(rows[1]!).getByText('340.00 ₼')).toHaveClass('num');
       expect(within(rows[0]!).getByText('$390.00')).toHaveClass('num');
+    });
+
+    it('opens each expense on the Spending page over its day, in a new tab', async () => {
+      renderAnalytics();
+      const tile = await biggest();
+
+      const links = within(tile).getAllByRole('link');
+      expect(links.map((link) => link.getAttribute('href'))).toEqual([
+        '/expenses?month=2026-12&day=2026-12-06&tx=tx-1',
+        '/expenses?month=2026-12&day=2026-12-04&tx=tx-2',
+        '/expenses?month=2026-12&day=2026-12-01&tx=tx-3',
+      ]);
+      expect(links[0]).toHaveAttribute('aria-label', 'Open Weekly shop from Dec 6 in a new tab');
+      expect(links[0]).toHaveAttribute('target', '_blank');
+      expect(links[0]).toHaveAttribute('rel', 'noopener noreferrer');
     });
 
     it('keeps the account’s own amount on the line when the rest of it is cut short', async () => {
@@ -732,7 +877,7 @@ describe('AnalyticsTab', () => {
     const amount = within(tile).getByText('1,234,567.89 ₼');
     expect(amount).toHaveClass('num', 'shrink-0');
     expect(tile).toHaveTextContent('72,345.67 EUR');
-    expect(tile.querySelector('li > div:first-child > p:nth-child(2) > span:first-child')).toHaveClass('truncate');
+    expect(tile.querySelector('li > a > div:first-child > p:nth-child(2) > span:first-child')).toHaveClass('truncate');
 
     const split = await billsSplit();
     expect(split).toHaveTextContent('Monthly bills 1,234,567.89 ₼');

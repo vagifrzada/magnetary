@@ -159,6 +159,184 @@ describe('ExpensesPage: the month’s spending', () => {
   });
 });
 
+describe('ExpensesPage: filters from the address', () => {
+  // Dec 8: Milk $4.50 and Taxi $12.00 (no category); Dec 5: Market $32.00; Dec 3: Spotify $7.50, a bill. $56.00 in all.
+  const TAXI = expense({ id: 'tx-taxi', amountMinor: -1200, displayMinor: -1200, categoryId: null, note: 'Taxi ride' });
+  const render = (entry: string, overrides: Record<string, Route> = {}) =>
+    renderExpenses(entry, { [SPENDING()]: jsonResponse(200, [MILK, TAXI, MARKET, SPOTIFY_PAID]), ...overrides });
+  const summary = async () => (await screen.findByText(/^Spent in December/)).parentElement!;
+  const chips = () =>
+    within(screen.getByRole('group', { name: 'Category' }))
+      .getAllByRole('button')
+      .map((chip) => chip.textContent);
+
+  it('shows every expense and no filter chips without a filter', async () => {
+    render('/expenses');
+
+    expect(await summary()).toHaveTextContent('$56.00');
+    expect(screen.getAllByRole('list')).toHaveLength(3);
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+    expect(chips()).toEqual(['All', 'Groceries$36.50', 'No category$12.00', 'Subscriptions$7.50']);
+  });
+
+  it('keeps one day with ?day=, totals only that day, and clears it from the address with its chip', async () => {
+    const user = userEvent.setup();
+    const { router } = render('/expenses?day=2026-12-08');
+
+    const card = await summary();
+    expect(card).toHaveTextContent('Spent in December · Tue, Dec 8');
+    expect(card).toHaveTextContent('$16.50');
+    expect(card).toHaveTextContent('2 expenses');
+    expect(screen.getByRole('list', { name: 'Tue, Dec 8' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Sat, Dec 5' })).not.toBeInTheDocument();
+    // The category chips count only what the day leaves.
+    expect(chips()).toEqual(['All', 'No category$12.00', 'Groceries$4.50']);
+
+    await user.click(
+      within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: /Tue, Dec 8/ }),
+    );
+
+    expect(router.state.location.search).toBe('');
+    expect(await summary()).toHaveTextContent('$56.00');
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it('ignores a day that is not a real day of the month shown', async () => {
+    const other = render('/expenses?day=2026-11-08');
+    expect(await summary()).toHaveTextContent('$56.00');
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+    other.unmount();
+
+    render('/expenses?day=2026-12-32');
+    expect(await summary()).toHaveTextContent('$56.00');
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it('keeps only bill payments with ?type=bill and only the rest with ?type=everyday', async () => {
+    const user = userEvent.setup();
+    const bill = render('/expenses?type=bill');
+
+    let card = await summary();
+    expect(card).toHaveTextContent('Spent in December · Bills only');
+    expect(card).toHaveTextContent('$7.50');
+    expect(card).toHaveTextContent('1 expense, 1 of them a bill');
+    expect(screen.getAllByRole('list')).toHaveLength(1);
+    bill.unmount();
+
+    const { router } = render('/expenses?type=everyday');
+    card = await summary();
+    expect(card).toHaveTextContent('Spent in December · Everyday only');
+    expect(card).toHaveTextContent('$48.50');
+    expect(card).toHaveTextContent('3 expenses');
+    expect(card).not.toHaveTextContent('of them');
+    expect(screen.queryByRole('list', { name: 'Thu, Dec 3' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Everyday only, remove the type filter' }));
+
+    expect(router.state.location.search).toBe('');
+    expect(await summary()).toHaveTextContent('$56.00');
+  });
+
+  it('ignores a type that is not bill or everyday', async () => {
+    render('/expenses?type=other');
+
+    expect(await summary()).toHaveTextContent('$56.00');
+    expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it('follows the day, the type and the category together, and removing one leaves the others', async () => {
+    const user = userEvent.setup();
+    const { router } = render('/expenses?day=2026-12-08&type=everyday&category=cat-groceries');
+
+    const card = await summary();
+    expect(card).toHaveTextContent('Spent in December · Tue, Dec 8 · Groceries · Everyday only');
+    expect(card).toHaveTextContent('$4.50');
+    expect(card).toHaveTextContent('1 expense');
+    expect(screen.getByRole('button', { name: /Milk and bread/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Taxi ride/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Everyday only, remove the type filter' }));
+
+    expect(router.state.location.search).toBe('?day=2026-12-08&category=cat-groceries');
+    expect(await summary()).toHaveTextContent('$4.50');
+    // The category goes with its chip too, and the day's other expense is back.
+    await user.click(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'All' }));
+    expect(router.state.location.search).toBe('?day=2026-12-08');
+    expect(await summary()).toHaveTextContent('$16.50');
+  });
+
+  it('shows the expenses that have no category with ?category=none', async () => {
+    render('/expenses?category=none');
+
+    const card = await summary();
+    expect(card).toHaveTextContent('$12.00');
+    expect(card).toHaveTextContent('1 expense');
+    expect(screen.getByRole('button', { name: /Taxi ride/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Milk and bread/ })).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: /No category/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('says nothing matches when the filters leave no expense', async () => {
+    render('/expenses?day=2026-12-01');
+
+    expect(await screen.findByText('Nothing matches these filters this month.')).toBeInTheDocument();
+    expect(await summary()).toHaveTextContent('$0.00');
+  });
+
+  it('shows a dash for the total while an expense has no amount in the display currency', async () => {
+    render('/expenses', {
+      [SPENDING()]: jsonResponse(200, [MILK, { ...TAXI, displayMinor: undefined }]),
+    });
+
+    const card = await summary();
+    expect(card).toHaveTextContent('—');
+    expect(card).toHaveTextContent('add exchange rates in Settings to see the total');
+  });
+
+  describe('?tx=', () => {
+    it('opens that expense once the list has loaded and drops itself from the address, keeping the rest', async () => {
+      const user = userEvent.setup();
+      const { router } = render('/expenses?day=2026-12-08&tx=tx-taxi');
+
+      const dialog = await screen.findByRole('dialog', { name: 'Edit expense' });
+      expect(within(dialog).getByRole('textbox', { name: /Note/ })).toHaveValue('Taxi ride');
+      expect(router.state.location.search).toBe('?day=2026-12-08');
+
+      // Closing it does not bring it back: the address no longer asks for it.
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(router.state.location.search).toBe('?day=2026-12-08');
+    });
+
+    it('opens an expense that the other filters hide', async () => {
+      render('/expenses?type=bill&tx=tx-milk');
+
+      expect(await screen.findByRole('dialog', { name: 'Edit expense' })).toBeInTheDocument();
+    });
+
+    it('opens nothing for an expense that is not in the month, and still leaves the address', async () => {
+      const { router } = render('/expenses?tx=tx-gone');
+
+      await summary();
+      await vi.waitFor(() => expect(router.state.location.search).toBe(''));
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('drops the day when the month changes', async () => {
+    const user = userEvent.setup();
+    const { router } = render('/expenses?day=2026-12-08', { [SPENDING('2026-11')]: jsonResponse(200, []) });
+    await summary();
+
+    await user.click(screen.getByRole('button', { name: 'Previous month' }));
+
+    expect(router.state.location.search).toBe('?month=2026-11');
+    expect(await screen.findByText('No expenses in November yet. Add one with Add expense.')).toBeInTheDocument();
+  });
+});
+
 describe('ExpensesPage: the pages of a month', () => {
   it('links to the month’s bills and analytics, taking the month along', async () => {
     renderExpenses('/expenses?month=2026-11', {

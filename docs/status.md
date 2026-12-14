@@ -12,7 +12,8 @@ built; this file covers what state the work is in, what must not be broken and h
 - **Never change the owner's real data while checking something.** Look at it, but don't press
   delete, archive or clear buttons on it. To try a destructive action, use a test database or ask first.
 - **Git**
-  - Branch `develop`. Items 1–6 are committed (c102ae1 and before); items 7–19 are not committed yet.
+  - Branch `develop`. Everything below is committed: items 1–19 in aeeaf9a and before, the tests that cover them
+    in the commit after it.
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - There is no remote, so never push.
@@ -159,8 +160,8 @@ Grouped by feature, oldest first.
     (migration `0017_checklist_soft_delete`), so the days' stored copies keep their link and never start carrying
     over. Item archiving is gone from the API (`archived` in an item patch is a 400).
 
-19. **Eight changes in parallel lanes** (2026-12-14, uncommitted; built without tests at the owner's request, so
-    the test files they touch are stale and must be rewritten later):
+19. **Eight changes in parallel lanes** (2026-12-14; built without tests at the owner's request, then covered by
+    focused tests once the owner asked for the important parts):
     - **Logo**: the owner chose the coin puller (a magnet lifting a coin); the other five concepts were deleted.
       Favicon, iOS icon and the sidebar mark are wired in (see CLAUDE.md, Logo).
     - **Bank and cash total** on Accounts (client sum of `displayMinor`, no API change).
@@ -187,8 +188,10 @@ Grouped by feature, oldest first.
     - `check-contrast.ts` still flags five `text-ink/40`–`/60` uses that predate this work (`SubItemsField.tsx`,
       `templates/ItemsEditor.tsx`, `crypto/insights/WorthChart.tsx`).
 
-Last full run (before item 19): server 1231, web 1345 and shared 194 tests pass, and typecheck is clean. The app was rebuilt
-with `npm run up` after the last change.
+Last full run (2026-12-14, after the tests for item 19): shared 217, server 1297 and web 1490 tests pass, and typecheck
+is clean. Tests found one real bug, fixed: `isPeriodKey('day', '2026-12-32')` threw, so `?day=2026-12-32` crashed
+Spending. Known flaky: `days.test.ts` "saves reorders of the same day that overlap" (10 concurrent reorders) failed
+once under the full suite and passed on every rerun; the reorder code was not touched.
 
 ## Things worth knowing
 

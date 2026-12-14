@@ -16,7 +16,7 @@ import {
   EATING_OUT,
   GIFTS,
   GROCERIES,
-  renderSettings,
+  renderCategories,
   SALARY,
   settingsRoutes,
   SUBSCRIPTIONS,
@@ -67,13 +67,13 @@ const FAILURES: [string, Route, string][] = [
   ],
 ];
 
-describe('SettingsPage states', () => {
+describe('CategoriesPage states', () => {
   it('shows a quiet skeleton with the section marked busy while its list loads', async () => {
     const categories = deferred();
     mockApi(settingsRoutes({ [URLS.categories]: () => categories.promise }));
-    const { container } = renderSettings();
+    const { container } = renderCategories();
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Categories & limits' })).toBeInTheDocument();
     expect(container.querySelectorAll('[aria-busy="true"]')).toHaveLength(1);
     expect(screen.queryByText('No categories yet.')).not.toBeInTheDocument();
 
@@ -90,7 +90,7 @@ describe('SettingsPage states', () => {
         [URLS.categories]: () => (failing ? jsonResponse(500, { error: 'internal' }) : jsonResponse(200, CATEGORIES)),
       }),
     );
-    renderSettings();
+    renderCategories();
 
     expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
     failing = false;
@@ -102,7 +102,7 @@ describe('SettingsPage states', () => {
 
   it('says the categories did not load when the network fails', async () => {
     mockApi(settingsRoutes({ [URLS.categories]: new Error('offline') }));
-    renderSettings();
+    renderCategories();
 
     expect(await screen.findByText('Couldn’t load your categories.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
@@ -110,7 +110,7 @@ describe('SettingsPage states', () => {
 
   it('tells a new owner what to do when there are no categories', async () => {
     mockApi(settingsRoutes({ [URLS.categories]: jsonResponse(200, []) }));
-    renderSettings();
+    renderCategories();
 
     expect(await screen.findByText('No categories yet.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'New category' })).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('SettingsPage states', () => {
 
   it('counts only the system category as no categories at all', async () => {
     mockApi(settingsRoutes({ [URLS.categories]: jsonResponse(200, [CATEGORIES[4]]) }));
-    renderSettings();
+    renderCategories();
 
     expect(await screen.findByText('No categories yet.')).toBeInTheDocument();
     expect(screen.queryByRole('listitem', { name: 'Unrecorded' })).not.toBeInTheDocument();
@@ -126,7 +126,7 @@ describe('SettingsPage states', () => {
 
   it('has no bills section', async () => {
     mockApi(settingsRoutes());
-    renderSettings();
+    renderCategories();
 
     await findRow('Groceries');
     expect(screen.queryByRole('heading', { name: 'Bills' })).not.toBeInTheDocument();
@@ -138,7 +138,7 @@ describe('SettingsPage states', () => {
 describe('Categories and limits list', () => {
   it('groups expense and income categories, leaves out the system one, and shows each limit', async () => {
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
 
     await findRow('Groceries');
     const expenses = screen.getByRole('list', { name: 'Expenses' });
@@ -161,7 +161,7 @@ describe('Categories and limits list', () => {
 
   it('puts the list in one white tile and draws no limit bar, since it knows no spending', async () => {
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
 
     const tile = (await screen.findByRole('heading', { name: 'Categories & limits' })).closest('section')!;
     expect(tile).toHaveClass('bg-white', 'rounded-[26px]');
@@ -172,7 +172,7 @@ describe('Categories and limits list', () => {
   it('keeps archived categories in a collapsed group that opens with Unarchive', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
 
     const toggle = screen.getByRole('button', { name: 'Archived (1)' });
@@ -192,7 +192,7 @@ describe('Categories and limits list', () => {
   it('opens and closes the archived group from the keyboard', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
 
     screen.getByRole('button', { name: 'Archived (1)' }).focus();
@@ -204,7 +204,7 @@ describe('Categories and limits list', () => {
 
   it('has no archived group when nothing is archived', async () => {
     mockApi(settingsRoutes({ [URLS.categories]: jsonResponse(200, [GROCERIES, SALARY]) }));
-    renderSettings();
+    renderCategories();
 
     await findRow('Groceries');
     expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument();
@@ -220,7 +220,7 @@ describe('Categories and limits list', () => {
         return jsonResponse(200, { ...GIFTS, archived: false });
       },
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
 
@@ -242,7 +242,7 @@ describe('Categories and limits list', () => {
       ...server().routes,
       [URLS.patchCategory('cat-gifts')]: jsonResponse(500, { error: 'internal' }),
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
 
@@ -264,7 +264,7 @@ describe('Categories and limits list', () => {
         return jsonResponse(204);
       },
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
 
@@ -290,7 +290,7 @@ describe('Categories and limits list', () => {
         return jsonResponse(204);
       },
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
     await user.click(await screen.findByRole('button', { name: 'Delete Gifts' }));
@@ -325,7 +325,7 @@ describe('Categories and limits list', () => {
       [URLS.usage('cat-gifts')]: jsonResponse(200, { transactions: 0, bills: 0 }),
       [URLS.deleteCategory('cat-gifts')]: jsonResponse(500, { error: 'internal' }),
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
     await user.click(await screen.findByRole('button', { name: 'Delete Gifts' }));
@@ -347,7 +347,7 @@ describe('Categories and limits list', () => {
       ...server().routes,
       [URLS.patchCategory('cat-gifts')]: jsonResponse(200, { ...GIFTS, archived: false }),
     });
-    const { client } = renderSettings();
+    const { client } = renderCategories();
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     await findRow('Groceries');
     await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
@@ -372,7 +372,7 @@ describe('Edit category', () => {
   it('starts from the current name and limit, with the limit currency picked', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Groceries');
@@ -386,7 +386,7 @@ describe('Edit category', () => {
   it('starts a category without a limit empty, with the selected currency picked', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     expect(within(dialog).getByLabelText('Limit')).toHaveValue('');
@@ -404,7 +404,7 @@ describe('Edit category', () => {
         return jsonResponse(200, { ...EATING_OUT, limitMinor: 50000, limitCurrency: 'USD' });
       },
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     await user.type(within(dialog).getByLabelText('Limit'), '500');
@@ -424,7 +424,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-eating-out')]: jsonResponse(200, EATING_OUT),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     await user.click(within(dialog).getByRole('radio', { name: 'AZN' }));
@@ -441,7 +441,7 @@ describe('Edit category', () => {
   it('switches the limit currency with the arrow keys', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     within(dialog).getByRole('radio', { name: 'USD' }).focus();
@@ -457,7 +457,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: jsonResponse(200, GROCERIES),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.clear(within(dialog).getByLabelText('Limit'));
@@ -481,7 +481,7 @@ describe('Edit category', () => {
         return jsonResponse(200, { ...GROCERIES, name: 'Food' });
       },
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.clear(within(dialog).getByLabelText('Name'));
@@ -496,7 +496,7 @@ describe('Edit category', () => {
   it('closes without a request when nothing changed', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -508,7 +508,7 @@ describe('Edit category', () => {
   it('has no limit fields for an income category', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Salary');
 
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Salary');
@@ -526,7 +526,7 @@ describe('Edit category', () => {
         return jsonResponse(200, { ...GROCERIES, limitMinor: null, limitCurrency: null });
       },
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.click(within(dialog).getByRole('button', { name: 'Remove limit' }));
@@ -545,7 +545,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: jsonResponse(200, GROCERIES),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.clear(within(dialog).getByLabelText('Limit'));
@@ -570,7 +570,7 @@ describe('Edit category', () => {
         return jsonResponse(200, { ...EATING_OUT, archived: true });
       },
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     await user.click(within(dialog).getByRole('button', { name: 'Archive category' }));
@@ -584,7 +584,7 @@ describe('Edit category', () => {
   it('asks for a name, and rejects one longer than 40 characters', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.clear(within(dialog).getByLabelText('Name'));
@@ -603,7 +603,7 @@ describe('Edit category', () => {
     async (typed) => {
       const user = userEvent.setup();
       const fetchMock = mockApi(server().routes);
-      renderSettings();
+      renderCategories();
       const dialog = await openEdit(user, 'Eating out');
 
       await user.type(within(dialog).getByLabelText('Limit'), typed);
@@ -622,7 +622,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: jsonResponse(409, { error: 'duplicate_name' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.type(within(dialog).getByLabelText('Name'), '2');
@@ -646,7 +646,7 @@ describe('Edit category', () => {
         issues: [{ path: ['limitAmount'], message: 'Use a positive number with up to 2 decimals.' }],
       }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Eating out');
 
     await user.type(within(dialog).getByLabelText('Limit'), '5');
@@ -666,7 +666,7 @@ describe('Edit category', () => {
   ])('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
     const user = userEvent.setup();
     mockApi({ ...server().routes, [URLS.patchCategory('cat-groceries')]: failure });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.type(within(dialog).getByLabelText('Name'), '2');
@@ -683,7 +683,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: jsonResponse(500, { error: 'internal' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
 
     await user.click(within(dialog).getByRole('button', { name: 'Archive category' }));
@@ -700,7 +700,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: () => pending.promise,
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openEdit(user, 'Groceries');
     await user.type(within(dialog).getByLabelText('Name'), '2');
 
@@ -718,7 +718,7 @@ describe('Edit category', () => {
       ...server().routes,
       [URLS.patchCategory('cat-groceries')]: jsonResponse(200, GROCERIES),
     });
-    renderSettings();
+    renderCategories();
     await openEdit(user, 'Groceries');
 
     await user.keyboard('{Escape}');
@@ -742,7 +742,7 @@ describe('New category', () => {
   it('starts as an empty expense category in the selected currency', async () => {
     const user = userEvent.setup();
     mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     expect(within(dialog).getByLabelText('Name')).toHaveValue('');
@@ -765,7 +765,7 @@ describe('New category', () => {
         return jsonResponse(201, created);
       },
     });
-    renderSettings();
+    renderCategories();
     await findRow('Groceries');
     const dialog = await openNew(user);
 
@@ -784,7 +784,7 @@ describe('New category', () => {
       ...server().routes,
       [URLS.createCategory]: jsonResponse(201, { ...EATING_OUT, id: 'cat-new' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.type(within(dialog).getByLabelText('Name'), 'Pets');
@@ -807,7 +807,7 @@ describe('New category', () => {
       ...server().routes,
       [URLS.createCategory]: jsonResponse(201, { ...SALARY, id: 'cat-new' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.type(within(dialog).getByLabelText('Limit'), '80');
@@ -826,7 +826,7 @@ describe('New category', () => {
   it('asks for a name before sending anything', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(server().routes);
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.click(within(dialog).getByRole('button', { name: 'Add category' }));
@@ -841,7 +841,7 @@ describe('New category', () => {
       ...server().routes,
       [URLS.createCategory]: jsonResponse(409, { error: 'duplicate_name' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.type(within(dialog).getByLabelText('Name'), 'Groceries');
@@ -858,7 +858,7 @@ describe('New category', () => {
   it.each(FAILURES)('keeps the sheet open and explains a failure (%s)', async (_name, failure, message) => {
     const user = userEvent.setup();
     mockApi({ ...server().routes, [URLS.createCategory]: failure });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.type(within(dialog).getByLabelText('Name'), 'Pets');
@@ -872,7 +872,7 @@ describe('New category', () => {
     const user = userEvent.setup();
     const pending = deferred();
     const fetchMock = mockApi({ ...server().routes, [URLS.createCategory]: () => pending.promise });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
     await user.type(within(dialog).getByLabelText('Name'), 'Pets');
 
@@ -890,7 +890,7 @@ describe('New category', () => {
       ...server().routes,
       [URLS.createCategory]: jsonResponse(201, { ...SALARY, id: 'cat-new' }),
     });
-    renderSettings();
+    renderCategories();
     const dialog = await openNew(user);
 
     await user.type(within(dialog).getByLabelText('Name'), 'Freelance');
@@ -955,7 +955,7 @@ describe('Typing while a save is in flight', () => {
       const user = userEvent.setup();
       const pending = deferred();
       mockApi({ ...server().routes, [route]: () => pending.promise });
-      renderSettings();
+      renderCategories();
       const dialog = await open(user);
       const field = await fill(user, dialog);
       await user.click(within(dialog).getByRole('button', { name: button }));
@@ -979,7 +979,7 @@ describe('Typing while a save is in flight', () => {
         ...server().routes,
         [route]: () => (++calls === 1 ? pending.promise : jsonResponse(500, { error: 'internal' })),
       });
-      renderSettings();
+      renderCategories();
       const dialog = await open(user);
       const field = await fill(user, dialog);
       await user.click(within(dialog).getByRole('button', { name: button }));
@@ -994,44 +994,4 @@ describe('Typing while a save is in flight', () => {
       await waitFor(() => expect(requestsTo(fetchMock, route)).toHaveLength(2));
     },
   );
-});
-
-describe('Log out', () => {
-  const LOGOUT = 'POST /api/auth/logout';
-
-  it('ends the session, forgets every loaded list and goes to the login page', async () => {
-    const user = userEvent.setup();
-    const fetchMock = mockApi(settingsRoutes({ [LOGOUT]: jsonResponse(204) }));
-    const { client } = renderSettings();
-    await findRow('Groceries');
-    expect(client.getQueryCache().getAll().length).toBeGreaterThan(0);
-
-    await user.click(screen.getByRole('button', { name: 'Log out' }));
-
-    expect(await screen.findByText('Login page')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, LOGOUT)).toHaveLength(1);
-    expect(client.getQueryCache().getAll()).toEqual([]);
-  });
-
-  it('goes to the login page when the session had already ended', async () => {
-    const user = userEvent.setup();
-    mockApi(settingsRoutes({ [LOGOUT]: jsonResponse(401, { error: 'unauthorized' }) }));
-    renderSettings();
-
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
-
-    expect(await screen.findByText('Login page')).toBeInTheDocument();
-  });
-
-  it('stays and says so when the server cannot be reached', async () => {
-    const user = userEvent.setup();
-    mockApi(settingsRoutes({ [LOGOUT]: new Error('offline') }));
-    renderSettings();
-
-    await user.click(await screen.findByRole('button', { name: 'Log out' }));
-
-    expect(await screen.findByText('Couldn’t log out. Try again.')).toBeInTheDocument();
-    expect(screen.queryByText('Login page')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Log out' })).toBeEnabled();
-  });
 });

@@ -3,7 +3,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, listServer, mockApi, requestsTo } from '../../../test-utils';
-import { CHORES, MORNING, NOW, OLD, READING, renderTemplates, URLS } from './templateFixtures';
+import { CHORES, location, MORNING, NOW, OLD, previewRoutes, READING, renderTemplates, URLS } from './templateFixtures';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -19,7 +19,10 @@ const open = () => renderTemplates('/checklist/templates');
 
 describe('TemplatesPage', () => {
   it('lists templates with their schedule, item count and state', async () => {
-    mockApi({ [URLS.all]: jsonResponse(200, [MORNING, CHORES, READING]) });
+    mockApi({
+      [URLS.all]: jsonResponse(200, [MORNING, CHORES, READING]),
+      ...previewRoutes([MORNING, CHORES, READING]),
+    });
     open();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Templates' })).toBeInTheDocument();
@@ -29,11 +32,15 @@ describe('TemplatesPage', () => {
     expect(within(morning).getByText('Every day · 2 items')).toBeInTheDocument();
     expect(within(morning).queryByText('Off')).not.toBeInTheDocument();
     expect(within(morning).queryByText(/Starts/)).not.toBeInTheDocument();
-    expect(within(morning).getByRole('link')).toHaveAttribute('href', '/checklist/templates/t-morning');
+    expect(within(morning).getByRole('link', { name: 'Morning routine' })).toHaveAttribute(
+      'href',
+      '/checklist/templates/t-morning',
+    );
+    expect(within(morning).getByRole('switch', { name: 'Fills Checklist' })).toBeChecked();
 
     const chores = screen.getByRole('listitem', { name: 'Weekend chores' });
     expect(within(chores).getByText('Weekends · 1 item')).toBeInTheDocument();
-    expect(within(chores).getByText('Off')).toBeInTheDocument();
+    expect(within(chores).getByRole('switch', { name: 'Fills Checklist' })).not.toBeChecked();
 
     const reading = screen.getByRole('listitem', { name: 'Reading' });
     expect(within(reading).getByText('Mon, Wed, Fri · 3 items')).toBeInTheDocument();
@@ -47,13 +54,14 @@ describe('TemplatesPage', () => {
     expect(
       await screen.findByText('No templates yet. Add one for the things you do on a schedule.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Add template' })).toBeInTheDocument();
+    // The page action beside the title, and the dashed card at the end of the grid.
+    expect(screen.getAllByRole('button', { name: 'Add template' })).toHaveLength(2);
   });
 
   it('says so when the templates cannot be loaded, and tries again on request', async () => {
     const user = userEvent.setup();
     const answers = [jsonResponse(500, { error: 'internal' }), jsonResponse(200, [MORNING])];
-    mockApi({ [URLS.all]: () => answers.shift()! });
+    mockApi({ [URLS.all]: () => answers.shift()!, ...previewRoutes([MORNING]) });
     open();
 
     expect(await screen.findByText('Couldn’t load your templates.')).toBeInTheDocument();
@@ -66,6 +74,7 @@ describe('TemplatesPage', () => {
     const templates = listServer<TemplateView>([CHORES]);
     const fetchMock = mockApi({
       [URLS.all]: templates.route,
+      ...previewRoutes([MORNING, CHORES]),
       [URLS.create]: () => {
         templates.add({ ...MORNING, schedule: { kind: 'days', days: [1, 3, 5] } });
         return jsonResponse(201, { ...MORNING, items: [] });
@@ -74,7 +83,7 @@ describe('TemplatesPage', () => {
     open();
     await screen.findByRole('listitem', { name: 'Weekend chores' });
 
-    await user.click(screen.getByRole('button', { name: 'Add template' }));
+    await user.click(screen.getAllByRole('button', { name: 'Add template' })[0]!);
     const sheet = await screen.findByRole('dialog', { name: 'Add template' });
     await user.type(within(sheet).getByRole('textbox', { name: 'Name' }), 'Morning routine');
     await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Repeats' }), 'Chosen days');
@@ -278,6 +287,7 @@ describe('TemplatesPage', () => {
     const templates = listServer<TemplateView>([MORNING, OLD]);
     const fetchMock = mockApi({
       [URLS.all]: templates.route,
+      ...previewRoutes([MORNING, OLD]),
       [URLS.patch('t-old')]: () => {
         templates.update('t-old', { archived: false });
         return jsonResponse(200, { ...OLD, archived: false, items: [] });
@@ -295,5 +305,139 @@ describe('TemplatesPage', () => {
     expect(requestsTo(fetchMock, URLS.patch('t-old'))).toEqual([{ archived: false }]);
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Archived/ })).not.toBeInTheDocument());
     expect(screen.getByRole('listitem', { name: 'Old routine' })).toBeInTheDocument();
+  });
+
+  describe('cards', () => {
+    const BIG: TemplateView = { ...MORNING, id: 't-big', name: 'Big routine', itemCount: 5 };
+
+    it('previews the first three items and says how many more there are', async () => {
+      mockApi({ [URLS.all]: jsonResponse(200, [BIG, OLD]), ...previewRoutes([BIG, OLD]) });
+      open();
+
+      const card = await screen.findByRole('listitem', { name: 'Big routine' });
+      expect(await within(card).findByText('Read')).toBeInTheDocument();
+      expect(within(card).getByText('Stretch')).toBeInTheDocument();
+      expect(within(card).queryByText('Tidy the desk')).not.toBeInTheDocument();
+      expect(within(card).getByText('+2 more')).toBeInTheDocument();
+    });
+
+    it('says an empty template has no items yet', async () => {
+      const empty = { ...MORNING, itemCount: 0 };
+      mockApi({ [URLS.all]: jsonResponse(200, [empty]), ...previewRoutes([empty]) });
+      open();
+
+      expect(await screen.findByText('No items yet')).toBeInTheDocument();
+    });
+
+    it('opens the template’s page from the name, and not from the icons', async () => {
+      const user = userEvent.setup();
+      mockApi({
+        [URLS.all]: jsonResponse(200, [MORNING]),
+        ...previewRoutes([MORNING]),
+        [URLS.one('t-morning')]: jsonResponse(200, { ...MORNING, items: [] }),
+      });
+      open();
+      const card = await screen.findByRole('listitem', { name: 'Morning routine' });
+
+      await user.click(within(card).getByRole('button', { name: 'Edit Morning routine' }));
+      await screen.findByRole('dialog', { name: 'Edit template' });
+      await user.keyboard('{Escape}');
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      await user.click(within(card).getByRole('button', { name: 'Delete Morning routine' }));
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(location()).toBe('/checklist/templates');
+
+      await user.click(within(card).getByRole('link', { name: 'Morning routine' }));
+      expect(location()).toBe('/checklist/templates/t-morning');
+    });
+
+    it('edits the name and schedule from the pencil, sending only what changed', async () => {
+      const user = userEvent.setup();
+      const templates = listServer<TemplateView>([MORNING]);
+      const fetchMock = mockApi({
+        [URLS.all]: templates.route,
+        ...previewRoutes([MORNING]),
+        [URLS.patch('t-morning')]: () => {
+          templates.update('t-morning', { name: 'Evening routine' });
+          return jsonResponse(200, { ...MORNING, name: 'Evening routine', items: [] });
+        },
+      });
+      open();
+      await user.click(await screen.findByRole('button', { name: 'Edit Morning routine' }));
+
+      const sheet = await screen.findByRole('dialog', { name: 'Edit template' });
+      const name = within(sheet).getByRole('textbox', { name: 'Name' });
+      expect(name).toHaveValue('Morning routine');
+      await user.clear(name);
+      await user.type(name, 'Evening routine');
+      await user.click(within(sheet).getByRole('button', { name: 'Save' }));
+
+      expect(await screen.findByText('Template saved')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.patch('t-morning'))).toEqual([{ name: 'Evening routine' }]);
+      expect(await screen.findByRole('listitem', { name: 'Evening routine' })).toBeInTheDocument();
+    });
+
+    it('deletes a template only after the confirmation, and not when it is cancelled', async () => {
+      const user = userEvent.setup();
+      const templates = listServer<TemplateView>([MORNING, CHORES]);
+      const fetchMock = mockApi({
+        [URLS.all]: templates.route,
+        ...previewRoutes([MORNING, CHORES]),
+        [URLS.remove('t-morning')]: () => {
+          templates.remove('t-morning');
+          return jsonResponse(204);
+        },
+      });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Morning routine' }));
+      const box = await screen.findByRole('alertdialog', { name: 'Delete Morning routine?' });
+      expect(requestsTo(fetchMock, URLS.remove('t-morning'))).toHaveLength(0);
+      await user.click(within(box).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+      expect(requestsTo(fetchMock, URLS.remove('t-morning'))).toHaveLength(0);
+      expect(screen.getByRole('listitem', { name: 'Morning routine' })).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Delete Morning routine' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
+
+      expect(await screen.findByText('Template deleted')).toBeInTheDocument();
+      expect(requestsTo(fetchMock, URLS.remove('t-morning'))).toHaveLength(1);
+      await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Morning routine' })).not.toBeInTheDocument());
+      expect(screen.getByRole('listitem', { name: 'Weekend chores' })).toBeInTheDocument();
+    });
+
+    it('keeps the confirmation open and says so when the delete fails', async () => {
+      const user = userEvent.setup();
+      mockApi({
+        [URLS.all]: jsonResponse(200, [MORNING]),
+        ...previewRoutes([MORNING]),
+        [URLS.remove('t-morning')]: jsonResponse(500, { error: 'internal' }),
+      });
+      open();
+
+      await user.click(await screen.findByRole('button', { name: 'Delete Morning routine' }));
+      await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete template' }));
+
+      expect(await screen.findByText('Couldn’t delete the template. Try again.')).toBeInTheDocument();
+      expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+      expect(screen.getByRole('listitem', { name: 'Morning routine' })).toBeInTheDocument();
+    });
+
+    it('gives an archived card Restore and Delete, and no pencil or switch', async () => {
+      const user = userEvent.setup();
+      mockApi({ [URLS.all]: jsonResponse(200, [MORNING, OLD]), ...previewRoutes([MORNING, OLD]) });
+      open();
+      await screen.findByRole('listitem', { name: 'Morning routine' });
+
+      await user.click(screen.getByRole('button', { name: 'Archived (1)' }));
+
+      const old = screen.getByRole('listitem', { name: 'Old routine' });
+      expect(within(old).getByRole('button', { name: 'Restore Old routine' })).toBeInTheDocument();
+      expect(within(old).getByRole('button', { name: 'Delete Old routine' })).toBeInTheDocument();
+      expect(within(old).queryByRole('button', { name: 'Edit Old routine' })).not.toBeInTheDocument();
+      expect(within(old).queryByRole('switch')).not.toBeInTheDocument();
+      expect(within(old).getByText('Archived. Restore it to use it again.')).toBeInTheDocument();
+    });
   });
 });

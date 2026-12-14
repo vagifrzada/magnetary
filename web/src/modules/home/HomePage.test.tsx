@@ -1,4 +1,4 @@
-import type { HomeView, TileResult } from '@magnetary/shared';
+import { HOME_TILES, WEATHER_TILES, type HomeView, type TileResult } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,11 +8,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CurrencySwitch } from '../../components/CurrencySwitch';
 import { RollingNumber } from '../../components/RollingNumber';
 import { TileFrame } from '../../components/Tile';
+import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
 import { RATES_MISSING_ERROR } from '../../lib/sheetErrors';
-import { deferred, jsonResponse, mockApi, requestsTo } from '../../test-utils';
-import { ModulesProvider } from '../context';
+import { deferred, emptyHomeView, jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { ModulesProvider, tileSpecs } from '../context';
+import { webModules } from '../index';
 import { defineTile, type TileSpec, type WebModule } from '../types';
 import { HomePage } from './HomePage';
 
@@ -73,10 +75,12 @@ function renderHome(modules: readonly WebModule[] = MODULES) {
       <CurrencyProvider>
         <MotionConfig reducedMotion="user">
           <ModulesProvider modules={modules}>
-            <MemoryRouter>
-              <CurrencySwitch />
-              <HomePage />
-            </MemoryRouter>
+            <ToastProvider>
+              <MemoryRouter>
+                <CurrencySwitch />
+                <HomePage />
+              </MemoryRouter>
+            </ToastProvider>
           </ModulesProvider>
         </MotionConfig>
       </CurrencyProvider>
@@ -292,5 +296,96 @@ describe('HomePage', () => {
     const alpha = await tile('Alpha');
     expect(within(alpha).getByText('2026-12-09')).toBeInTheDocument();
     expect(within(alpha).getByLabelText('$5,555.00')).toBeInTheDocument();
+  });
+});
+
+describe('HomePage with the app’s own tiles', () => {
+  const WEATHER = {
+    place: 'Baku',
+    temperature: 7,
+    feelsLike: 5,
+    kind: 'clear',
+    label: 'Clear sky',
+    isDay: true,
+    windKmh: 12,
+    humidity: 60,
+    high: 9,
+    low: 2,
+    rainChance: null,
+    sunrise: '07:23',
+    sunset: '17:12',
+    days: [],
+    stale: false,
+    ageMinutes: 5,
+  };
+
+  function realView(tiles: Record<string, TileResult> = {}): HomeView {
+    const empty = emptyHomeView('USD');
+    return {
+      ...empty,
+      tiles: {
+        ...empty.tiles,
+        [HOME_TILES.clock]: { ok: true, data: { timeZone: 'Asia/Baku' } },
+        [WEATHER_TILES.now]: { ok: true, data: { weather: WEATHER } },
+        ...tiles,
+      },
+    };
+  }
+
+  const cell = (name: string) => screen.getByRole('region', { name }).parentElement!;
+
+  it('lays out the clock as a wide tile and the weather as a panel, in their order among the others', async () => {
+    mockApi({ [URL_USD]: jsonResponse(200, realView()) });
+    renderHome(webModules);
+
+    await tile('Clock');
+    expect(cell('Clock')).toHaveClass('col-span-2');
+    expect(cell('Clock')).not.toHaveClass('row-span-2');
+    // The panel is two columns wide, and on a desktop two rows tall.
+    expect(cell('Weather')).toHaveClass('col-span-2', 'lg:row-span-2');
+    expect(cell('Net worth')).toHaveClass('lg:col-start-3');
+    expect(within(cell('Weather')).getByText('Clear sky')).toBeInTheDocument();
+    // Greeting 10, quote 15, net worth 20, clock 22, weather 24, today 30; the rest keep to their own titles.
+    expect(
+      screen
+        .getAllByRole('region')
+        .slice(0, 6)
+        .map((region) => within(region).getAllByRole('heading')[0]!.textContent),
+    ).toEqual(['Greeting', 'Quote of the day', 'Net worth', 'Clock', 'Weather', 'Today']);
+    expect(screen.getAllByRole('region')).toHaveLength(tileSpecs(webModules).length);
+  });
+
+  it('holds a place for the panel while Home loads', () => {
+    const home = deferred();
+    mockApi({ [URL_USD]: () => home.promise });
+    const { container } = renderHome(webModules);
+
+    const panels = [...container.querySelectorAll('[data-tile-placeholder]')].filter((cell) =>
+      cell.classList.contains('h-56'),
+    );
+    expect(panels).toHaveLength(1);
+    expect(panels[0]).toHaveClass('col-span-2', 'lg:row-span-2', 'lg:h-auto');
+  });
+
+  it('keeps every other tile when the weather failed or has not arrived yet', async () => {
+    mockApi({
+      [URL_USD]: jsonResponse(200, realView({ [WEATHER_TILES.now]: { ok: false, error: 'failed' } })),
+    });
+    renderHome(webModules);
+
+    expect(within(await tile('Weather')).getByText('Couldn’t load this tile.')).toBeInTheDocument();
+    expect(within(await tile('Clock')).getByText('Tuesday, December 8')).toBeInTheDocument();
+    expect(await tile('Net worth')).toBeInTheDocument();
+  });
+
+  it('keeps every other tile when the clock’s zone is one the browser does not know', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockApi({
+      [URL_USD]: jsonResponse(200, realView({ [HOME_TILES.clock]: { ok: true, data: { timeZone: 'Mars/Olympus' } } })),
+    });
+    renderHome(webModules);
+
+    expect(within(await tile('Clock')).getByText('Couldn’t load this tile.')).toBeInTheDocument();
+    expect(within(await tile('Weather')).getByText('Clear sky')).toBeInTheDocument();
   });
 });

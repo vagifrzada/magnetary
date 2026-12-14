@@ -22,7 +22,7 @@ describe('CryptoTile', () => {
     renderTile({ totalMinor: 823000, wallets: [wallet('Main', 0.124)] });
 
     expect(cryptoTile).toMatchObject({ id: CRYPTO_TILES.wallets, title: 'Crypto', order: 80, size: 'half' });
-    expect(tile()).toHaveClass('bg-ink', 'text-white');
+    expect(tile()).toHaveClass('bg-night', 'tile-dark', 'text-white');
     expect(within(tile()).getByRole('link', { name: 'Crypto' })).toHaveAttribute('href', '/accounts');
     expect(within(tile()).getByLabelText('$8,230.00')).toBeInTheDocument();
   });

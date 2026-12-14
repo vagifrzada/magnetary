@@ -132,7 +132,7 @@ describe('categoryChart', () => {
     const categories = [
       category('shop', 'Shopping', { limitMinor: 10000, limitCurrency: 'AZN' }),
       category('food', 'Groceries', { limitMinor: 10000, limitCurrency: 'AZN' }),
-      category('idle', 'Transport'),
+      category('idle', 'Transportation'),
     ];
     const inMonth = [
       point('2026-12-02', 6000, { categoryId: 'shop' }), // 102 ₼ against 100 ₼

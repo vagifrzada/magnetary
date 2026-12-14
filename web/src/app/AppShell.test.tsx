@@ -7,7 +7,7 @@ import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures'
 import { formatMonthName } from '../lib/format';
 import { bakuDate } from '../lib/today';
 import { emptyHomeRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
-import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
+import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS } from './emptyPageRoutes';
 import { routes } from './router';
 
 function renderApp(path = '/', extra: Record<string, Route> = {}) {
@@ -28,6 +28,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  delete document.documentElement.dataset.theme;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -43,6 +44,21 @@ describe('AppShell', () => {
     const switchGroup = within(topBar).getByRole('group', { name: 'Display currency' });
     const date = within(topBar).getByText('Tue, Dec 8');
     expect(date.compareDocumentPosition(switchGroup) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('has a theme switch in the top bar that sets the theme on the page', async () => {
+    const user = userEvent.setup();
+    renderApp();
+    const topBar = await screen.findByRole('banner');
+
+    await user.click(within(topBar).getByRole('button', { name: /^Switch to (dark|light) theme$/ }));
+
+    const chosen = document.documentElement.dataset.theme;
+    expect(['light', 'dark']).toContain(chosen);
+    expect(window.localStorage.getItem('magnetary.theme')).toBe(chosen);
+    expect(
+      within(topBar).getByRole('button', { name: `Switch to ${chosen === 'dark' ? 'light' : 'dark'} theme` }),
+    ).toBeInTheDocument();
   });
 
   it('updates the date in the top bar when the phone resumes on the next day', async () => {
@@ -117,7 +133,7 @@ describe('AppShell', () => {
   it.each([
     ['Accounts', '/accounts', [NO_ACCOUNTS]],
     ['Transactions', '/transactions', []],
-    ['Settings', '/settings', [NO_CATEGORIES]],
+    ['Settings', '/settings', []],
   ])('opens %s from More, shows its empty lists and closes the menu', async (name, path, emptyLines) => {
     const user = userEvent.setup();
     const router = renderApp('/', name === 'Transactions' ? emptyTransactionsRoutes() : {});

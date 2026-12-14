@@ -90,10 +90,9 @@ export function settingsRoutes(overrides: Record<string, Route> = {}): Record<st
 }
 
 /**
- * The settings page with the providers the app shell gives it, plus the currency switch from the top bar.
- * Logging out lands on a stand-in login page.
+ * The categories page with the providers the app shell gives it, plus the currency switch from the top bar.
  */
-export function renderSettings() {
+export function renderCategories() {
   const client = createQueryClient();
   // Retries would only slow the error tests down; the retry rule itself is tested with the query client.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
@@ -108,7 +107,6 @@ export function renderSettings() {
           </>
         ),
       },
-      { path: '/login', element: <p>Login page</p> },
     ],
     { initialEntries: ['/settings/categories'] },
   );

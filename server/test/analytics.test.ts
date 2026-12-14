@@ -57,7 +57,7 @@ describe('GET /api/expenses/analytics', () => {
       note: 'Headphones',
     });
     const claude = (await monthOn(ctx.agent, '2026-12')).bills.find((bill) => bill.name === 'Claude')!;
-    const paid = await payRow(ctx.agent, claude, '2026-12', usd.id);
+    const paid = await payRow(ctx.agent, claude, '2026-12', usd.id, { date: '2026-12-01' });
     expect(paid.status).toBe(201);
     return { usd, azn };
   }

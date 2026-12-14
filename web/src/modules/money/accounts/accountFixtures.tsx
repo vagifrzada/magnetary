@@ -1,14 +1,16 @@
 import type { AccountView, DisplayCurrency } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
+import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { CurrencySwitch } from '../../../components/CurrencySwitch';
 import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
 import { jsonResponse, type Route } from '../../../test-utils';
 import { SOL_WALLET, walletsServer } from '../../crypto/cryptoFixtures';
+import { AccountPage } from './AccountPage';
 import { AccountsPage } from './AccountsPage';
 
 // Shared fixtures for the accounts tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -128,4 +130,31 @@ export function renderAccounts() {
     </QueryClientProvider>,
   );
   return { ...view, client };
+}
+
+/** The accounts page and one account's page under their real addresses, so a card's link can be followed. */
+export function renderAccountPages(entry = '/accounts') {
+  const client = createQueryClient();
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
+  const wrap = (page: ReactNode) => (
+    <QueryClientProvider client={client}>
+      <CurrencyProvider>
+        <MotionConfig reducedMotion="user">
+          <ToastProvider>
+            <CurrencySwitch />
+            {page}
+          </ToastProvider>
+        </MotionConfig>
+      </CurrencyProvider>
+    </QueryClientProvider>
+  );
+  const router = createMemoryRouter(
+    [
+      { path: '/accounts', element: wrap(<AccountsPage />) },
+      { path: '/accounts/:id', element: wrap(<AccountPage />) },
+    ],
+    { initialEntries: [entry] },
+  );
+  const view = render(<RouterProvider router={router} />);
+  return { ...view, router, client };
 }

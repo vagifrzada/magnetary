@@ -709,7 +709,7 @@ describe('GET /api/money/transactions', () => {
     const a = await createAccount(ctx.agent, { name: 'A' });
     const b = await createAccount(ctx.agent, { name: 'B', currency: 'USD', openingBalance: '0' });
     const groceries = await categoryId(ctx, 'Groceries');
-    const transport = await categoryId(ctx, 'Transport');
+    const transport = await categoryId(ctx, 'Transportation');
     const salary = await categoryId(ctx, 'Salary');
     const post = async (body: Record<string, unknown>) =>
       (await ctx.agent.post('/api/money/transactions').send(body).expect(201)).body;
@@ -969,7 +969,7 @@ describe('PATCH /api/money/transactions/:id', () => {
   it('changes the date, the note and the category, and the balance follows', async () => {
     const ctx = await setup();
     const { account, row } = await createExpense(ctx);
-    const transport = await categoryId(ctx, 'Transport');
+    const transport = await categoryId(ctx, 'Transportation');
     const res = await ctx.agent
       .patch(`/api/money/transactions/${row.id}`)
       .send({ date: '2026-11-15', note: 'Bolt ride', categoryId: transport, amount: '3.00' });

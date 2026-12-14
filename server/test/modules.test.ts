@@ -384,7 +384,10 @@ describe('home tiles', () => {
     expect(res.body).toEqual({
       today: '2026-12-08',
       currency: 'AZN',
-      tiles: { 'dummy-tile': { ok: true, data: { hello: 'world' } } },
+      tiles: {
+        'home-clock': { ok: true, data: { timeZone: 'Asia/Baku' } },
+        'dummy-tile': { ok: true, data: { hello: 'world' } },
+      },
     });
     expect(seen).toEqual([{ today: '2026-12-08', currency: 'AZN' }]);
   });

@@ -319,7 +319,7 @@ describe('SpentTile', () => {
     renderTile(spentTile, spent({ limits: [] }));
 
     expect(tile()).toHaveTextContent('No limits set. Add one in Settings.');
-    expect(within(tile()).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings');
+    expect(within(tile()).getByRole('link', { name: 'Settings' })).toHaveAttribute('href', '/settings/categories');
     expect(within(tile()).queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });

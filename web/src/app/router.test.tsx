@@ -52,7 +52,8 @@ describe('router', () => {
     ['/checklist', 'Checklist', []],
     ['/expenses', 'Expenses', []],
     ['/accounts', 'Accounts', [NO_ACCOUNTS]],
-    ['/settings', 'Settings', [NO_CATEGORIES]],
+    ['/settings', 'Settings', []],
+    ['/settings/appearance', 'Appearance', []],
   ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
       'GET /api/auth/me': jsonResponse(200, { ok: true }),
@@ -65,6 +66,20 @@ describe('router', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
     for (const line of emptyLines) expect(await screen.findByText(line)).toBeInTheDocument();
+  });
+
+  it('shows the categories page under /settings/categories, with a link back to the hub', async () => {
+    mockApi({
+      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      ...emptyHomeRoutes(),
+      ...emptyAccountsAndSettingsRoutes(),
+    });
+
+    renderAt('/settings/categories');
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Categories & limits' })).toBeInTheDocument();
+    expect(await screen.findByText(NO_CATEGORIES)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Settings/ })).toHaveAttribute('href', '/settings');
   });
 
   it.each(['/days', '/spending', '/board', '/no-such-page'])(

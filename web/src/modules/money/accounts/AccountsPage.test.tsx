@@ -225,6 +225,99 @@ describe('AccountsPage list', () => {
   });
 });
 
+describe('Bank and cash total', () => {
+  const banks = () => screen.getByRole('region', { name: 'Bank and cash' });
+  const UNAVAILABLE = 'Total unavailable without exchange rates';
+
+  it('adds up the active accounts in the display currency, converted by the server, and follows the switch', async () => {
+    const user = userEvent.setup();
+    mockApi(accountsServer().routes);
+    renderAccounts();
+    await findRow('Kapital USD');
+
+    // $4,200.00 + 1,500.00 ₼ ($882.35) + an empty wallet; the archived euro account adds nothing.
+    expect(within(banks()).getByLabelText('$5,082.35')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'AZN' }));
+
+    // 7,140.00 ₼ + 1,500.00 ₼.
+    expect(await within(banks()).findByLabelText('8,640.00 ₼')).toBeInTheDocument();
+  });
+
+  it('leaves out archived accounts, however much they hold', async () => {
+    mockApi({
+      ...accountsServer().routes,
+      [URLS.listUsd]: jsonResponse(200, [
+        { ...KAPITAL_USD, displayMinor: 420000 },
+        { ...CASH_AZN, displayMinor: 88235 },
+        {
+          ...CASH_AZN,
+          id: 'acc-closed',
+          name: 'Closed cash',
+          archived: true,
+          balanceMinor: 99999900,
+          displayMinor: 58823470,
+        },
+      ]),
+    });
+    renderAccounts();
+    await findRow('Kapital USD');
+
+    expect(within(banks()).getByLabelText('$5,082.35')).toBeInTheDocument();
+  });
+
+  it('lets a negative balance take away from the total', async () => {
+    mockApi({
+      ...accountsServer().routes,
+      [URLS.listUsd]: jsonResponse(200, [
+        { ...KAPITAL_USD, displayMinor: 420000 },
+        { ...CASH_AZN, balanceMinor: -150000, displayMinor: -88235 },
+      ]),
+    });
+    renderAccounts();
+
+    expect(await within(banks()).findByLabelText('$3,317.65')).toBeInTheDocument();
+  });
+
+  it('says the total is unavailable when an account has no amount in the display currency', async () => {
+    mockApi({
+      [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
+      'GET /api/money/accounts?all=1': jsonResponse(200, [KAPITAL_USD, CASH_AZN]),
+      [URLS.walletsUsd]: walletsList([]),
+    });
+    renderAccounts();
+    await findRow('Pocket cash');
+
+    expect(within(banks()).getByText(UNAVAILABLE)).toBeInTheDocument();
+    expect(within(banks()).queryByLabelText(/\$/)).not.toBeInTheDocument();
+  });
+
+  it('still adds up accounts that are in the display currency when rates are missing', async () => {
+    mockApi({
+      [URLS.listUsd]: jsonResponse(503, { error: 'rates_missing' }),
+      'GET /api/money/accounts?all=1': jsonResponse(200, [
+        KAPITAL_USD,
+        { ...KAPITAL_USD, id: 'acc-usd-2', name: 'Savings', balanceMinor: 1050 },
+      ]),
+      [URLS.walletsUsd]: walletsList([]),
+    });
+    renderAccounts();
+    await findRow('Savings');
+
+    expect(within(banks()).getByLabelText('$4,210.50')).toBeInTheDocument();
+    expect(within(banks()).queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it('shows no total without an active account', async () => {
+    mockApi({ [URLS.listUsd]: jsonResponse(200, [REVOLUT_EUR]), [URLS.walletsUsd]: walletsList([]) });
+    renderAccounts();
+    await screen.findByText('No accounts yet. Add your first bank account or cash.');
+
+    expect(within(banks()).queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+    expect(within(banks()).queryByLabelText(/\$/)).not.toBeInTheDocument();
+  });
+});
+
 describe('Archive and Unarchive', () => {
   it('archives an empty account, says so and moves it into the archived group', async () => {
     const user = userEvent.setup();

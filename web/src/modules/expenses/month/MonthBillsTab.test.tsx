@@ -63,20 +63,22 @@ describe('MonthBillsTab', () => {
     expect(screen.queryByText(/^Preview:/)).not.toBeInTheDocument();
   });
 
+  // A row's description is its tag, then its one meta line: the detail (or Overdue) and the amount. jsdom has no layout, so
+  // it joins those two without the space a browser puts between flex items.
   it('marks an unpaid bill past its due date as overdue in pomegranate', async () => {
     renderExpenses();
 
     const claude = await screen.findByRole('checkbox', { name: 'Claude' });
-    expect(claude).toHaveAccessibleDescription('$100.00 Overdue');
+    expect(claude).toHaveAccessibleDescription('Overdue$100.00');
     expect(within(claude).getByText('Overdue')).toHaveClass('bg-pomegranate/10', 'text-pomegranate');
-    expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription('900.00 ₼ Due Dec 15');
+    expect(screen.getByRole('checkbox', { name: 'Rent' })).toHaveAccessibleDescription('Due Dec 15900.00 ₼');
   });
 
   it('shows the amount paid and the account it was paid from on a paid bill', async () => {
     renderExpenses();
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
-    await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Paid from Kapital USD'));
+    await waitFor(() => expect(spotify).toHaveAccessibleDescription('Paid from Kapital USD$7.50'));
   });
 
   it('lets a 60-character account name shrink, and keeps the bill name and the full text readable', async () => {
@@ -92,10 +94,10 @@ describe('MonthBillsTab', () => {
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
 
-    await waitFor(() => expect(spotify).toHaveAccessibleDescription(`$7.50 Paid from ${accountName}`));
+    await waitFor(() => expect(spotify).toHaveAccessibleDescription(`Paid from ${accountName}$7.50`));
     const detail = within(spotify).getByText(`Paid from ${accountName}`);
     expect(detail).toHaveClass('truncate');
-    expect(detail.parentElement).toHaveClass('max-w-40');
+    expect(detail).toHaveClass('max-w-28', 'sm:max-w-44');
     expect(within(spotify).getByText('Spotify')).toHaveClass('truncate');
   });
 
@@ -103,7 +105,7 @@ describe('MonthBillsTab', () => {
     renderExpenses('/expenses/monthly-bills', monthRoutes({ [URLS.allAccounts]: jsonResponse(200, []) }));
 
     const spotify = await screen.findByRole('checkbox', { name: 'Spotify' });
-    await waitFor(() => expect(spotify).toHaveAccessibleDescription('$7.50 Paid Dec 3'));
+    await waitFor(() => expect(spotify).toHaveAccessibleDescription('Paid Dec 3$7.50'));
   });
 
   it('says what to do when no bills are due this month, without a paid count', async () => {
@@ -173,7 +175,7 @@ describe('MonthBillsTab', () => {
       expect(await within(bills).findByText('Preview: these bills join January when it starts.')).toBeInTheDocument();
       expect(within(bills).getByText('0 of 2 paid')).toBeInTheDocument();
       const claude = within(bills).getByRole('checkbox', { name: 'Claude' });
-      expect(claude).toHaveAccessibleDescription('Preview $100.00 Due Jan 1');
+      expect(claude).toHaveAccessibleDescription('Preview Due Jan 1$100.00');
       expect(within(claude).queryByText('Overdue')).not.toBeInTheDocument();
     });
 
@@ -243,7 +245,7 @@ describe('MonthBillsTab', () => {
 
       const bills = await findBills('November bills');
       expect(await within(bills).findByText('1 of 2 paid')).toBeInTheDocument();
-      expect(within(bills).getByRole('checkbox', { name: 'Claude' })).toHaveAccessibleDescription('$100.00 Overdue');
+      expect(within(bills).getByRole('checkbox', { name: 'Claude' })).toHaveAccessibleDescription('Overdue$100.00');
     });
 
     it('never shows the previous month’s bills while the next one loads', async () => {
@@ -300,12 +302,12 @@ describe('MonthBillsTab', () => {
     );
 
     const plumber = await screen.findByRole('checkbox', { name: 'Plumber' });
-    expect(plumber).toHaveAccessibleDescription('One-off 900.00 ₼ Due Dec 20');
-    expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAccessibleDescription('$100.00 Overdue');
+    expect(plumber).toHaveAccessibleDescription('One-off Due Dec 20900.00 ₼');
+    expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAccessibleDescription('Overdue$100.00');
     const label = screen.getByText(longName.slice(0, 60));
     expect(label).toHaveClass('truncate');
     expect(screen.getByRole('checkbox', { name: longName.slice(0, 60) })).toHaveAccessibleDescription(
-      '900.00 ₼ Due Dec 25',
+      'Due Dec 25900.00 ₼',
     );
   });
 
@@ -732,8 +734,25 @@ describe('MonthBillsTab', () => {
       expect(within(sheet).getByRole('combobox', { name: 'Paid from' })).toHaveValue('acc-azn');
       const amount = within(sheet).getByRole('textbox', { name: 'Amount in AZN' });
       expect(amount).toHaveValue('');
-      // Claude was due Dec 1, so its expense is dated then and converted at that day's rate.
-      expect(amount).toHaveAttribute('placeholder', 'Converted at the rate on Dec 1');
+      // Claude is due in this month, so its expense is dated today and converted at today's rate.
+      expect(amount).toHaveAttribute('placeholder', 'Converted at today’s rate');
+    });
+
+    it('says a bill of a month that has ended is converted at the rate of its due day', async () => {
+      const user = userEvent.setup();
+      const november = monthView({ month: '2026-11', state: 'past', bills: [{ ...CLAUDE, dueDate: '2026-11-01' }] });
+      renderExpenses(
+        '/expenses/monthly-bills?month=2026-11',
+        monthRoutes({ [URLS.month('2026-11')]: jsonResponse(200, november) }),
+      );
+
+      const sheet = await openPaySheet(user, 'Claude');
+      await user.selectOptions(within(sheet).getByRole('combobox', { name: 'Paid from' }), 'acc-azn');
+
+      expect(within(sheet).getByRole('textbox', { name: 'Amount in AZN' })).toHaveAttribute(
+        'placeholder',
+        'Converted at the rate on Nov 1',
+      );
     });
 
     it('refills the amount when an account in the bill currency is picked', async () => {

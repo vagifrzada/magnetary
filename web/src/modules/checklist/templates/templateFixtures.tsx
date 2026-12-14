@@ -76,6 +76,22 @@ export const WATER: TemplateItemView = {
 };
 export const READ: TemplateItemView = { id: 'i-read', text: 'Read', activeFrom: '2026-12-01', archived: false };
 
+const MORE_ITEMS: TemplateItemView[] = [
+  { id: 'i-tidy', text: 'Tidy the desk', activeFrom: '2026-12-01', archived: false },
+  { id: 'i-plan', text: 'Plan the day', activeFrom: '2026-12-01', archived: false },
+];
+
+/**
+ * What every card of the Templates page asks for to preview its items: the template's own page, with as many items
+ * as its `itemCount` says (Stretch, Water the plants, Read, Tidy the desk, Plan the day, in that order).
+ */
+export function previewRoutes(views: TemplateView[]): Record<string, ApiRoute> {
+  const pool = [STRETCH, WATER, READ, ...MORE_ITEMS];
+  return Object.fromEntries(
+    views.map((view) => [URLS.one(view.id), jsonResponse(200, detailOf(view, pool.slice(0, view.itemCount)))]),
+  );
+}
+
 export function detailOf(view: TemplateView, items: TemplateItemView[]): TemplateDetailView {
   return { ...view, items };
 }

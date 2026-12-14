@@ -9,7 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoutes } from '../app/router';
 import { emptyHomeRoutes, emptyHomeView, jsonResponse, mockApi } from '../test-utils';
-import { tileSpecs } from './context';
+import { settingsSections, tileSpecs } from './context';
 import { webModules } from './index';
 import { defineTile, type WebModule } from './types';
 
@@ -23,6 +23,8 @@ function paths(routes: RouteObject[]): string[] {
 }
 
 const declaredPaths = webModules.flatMap((module) => paths(module.routes));
+/** The pages the app shell itself declares (`createRoutes`), outside every module. */
+const SHELL_PATHS = ['/settings', '/settings/appearance'];
 
 const SRC_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -77,14 +79,30 @@ describe('web module contract', () => {
     expect(webModules.filter((module) => module.nav !== undefined).length).toBeLessThanOrEqual(4);
   });
 
-  it('points every nav and More entry at a route a module declares', () => {
+  it('points every nav and More entry at a route a module or the shell declares', () => {
     const targets = webModules.flatMap((module) => [
       ...(module.nav === undefined ? [] : [module.nav.to]),
       ...(module.more ?? []).map((entry) => entry.to),
     ]);
 
     expect(targets.length).toBeGreaterThan(0);
-    for (const target of targets) expect(declaredPaths).toContain(target);
+    for (const target of targets) expect([...declaredPaths, ...SHELL_PATHS]).toContain(target);
+  });
+
+  it('points every settings section at a route a module declares, under /settings, with a unique id', () => {
+    const sections = settingsSections(webModules);
+
+    expect(sections.length).toBeGreaterThan(0);
+    for (const section of sections) {
+      expect(declaredPaths).toContain(section.to);
+      expect(section.to).toMatch(/^\/settings\/[a-z-]+$/);
+    }
+    expect(new Set(sections.map((section) => section.id)).size).toBe(sections.length);
+    expect(sections.map((section) => section.to)).not.toContain('/settings/appearance');
+  });
+
+  it('declares no module route over the shell’s settings pages', () => {
+    for (const path of SHELL_PATHS) expect(declaredPaths).not.toContain(path);
   });
 
   it('declares each route path once', () => {

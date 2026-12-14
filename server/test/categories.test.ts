@@ -18,7 +18,7 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const EXPENSES = [
   'Groceries',
   'Eating out',
-  'Transport',
+  'Transportation',
   'Housing & utilities',
   'Subscriptions',
   'Health',

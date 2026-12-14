@@ -52,6 +52,18 @@ describe('useExpensesMonth', () => {
     expect(place.search).toBe('');
   });
 
+  it('drops the day and the expense with the month, and keeps the other filters', () => {
+    const { result, place } = setup('/expenses?month=2026-11&day=2026-11-05&tx=tx-1&category=cat-food&type=bill');
+
+    act(() => result.current.setMonth('2026-10'));
+
+    expect(place.search).toBe('?month=2026-10&category=cat-food&type=bill');
+
+    act(() => result.current.setMonth('2026-12'));
+
+    expect(place.search).toBe('?category=cat-food&type=bill');
+  });
+
   it.each(['?month=2026-13', '?month=2026-1', '?month=soon', '?month='])('shows this month for %s', (search) => {
     const { result } = setup(`/expenses${search}`);
 
