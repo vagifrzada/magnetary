@@ -14,7 +14,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `web/src/modules/<id>/`.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`, with Add expense) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `web/src/lib/theme.ts` (`useThemePreference`, saved in localStorage as `magnetary.theme`, `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `web/index.html` applies it before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `web/src/lib/theme.ts` (`useThemePreference`, saved in localStorage as `magnetary.theme`, `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `web/index.html` applies it before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -272,7 +272,7 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   route at `/settings` in `createRoutes`, with Log out): the shell gives Appearance (order 10, `/settings/appearance`),
   money gives Categories and limits (20, `/settings/categories`, `money/settings/CategoriesPage.tsx`). A new kind of
   setting is one entry in a module, never an edit to the hub. Routes are children of the
-  session gate, inside `AppShell` (top bar, Add expense button, nav), and their paths are unique across modules. Any
+  session gate, inside `AppShell` (top bar, the Add expense and Add income buttons, nav), and their paths are unique across modules. Any
   other path shows the not-found page.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
   `tiles/` and test fixtures. A module file imports another module only through that module's `public.ts`
@@ -292,7 +292,8 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   the others carry on; one that throws while drawing is caught by `TileBoundary`. The tiles, in order: greeting 10
   (wide, no fill), quote of the day 15 (wide, no fill: today's stored quote, else the latest, else "on its way";
   no ZenQuotes link, the owner removed it; no shuffle button), net worth 20 (hero, teal), the clock 22 (wide,
-  butter: a live 24-hour clock with seconds and the full date, in the server's `APP_TZ`, `web/src/lib/useNow.ts`),
+  ink: a live 24-hour clock with raised seconds, the weekday, date and time left today, and the day as 24 coins, the
+  hours gone in `coin` and the current one filling like a pie, in the server's `APP_TZ`, `web/src/lib/useNow.ts`),
   the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
   days ahead; hand-drawn icons from tokens), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
   (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
@@ -348,7 +349,7 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   (white), each with a hidden table (`ChartTable`). Every data mark (a day, a slice or legend row, a month, the bills or
   everyday part, income or spending, a biggest expense, a pace column) is a real link that opens the filtered Spending
   page (income: `/transactions?month=&kind=income`) in a new browser tab. The old `/expenses?tab=analytics|bills` redirect. `/expenses/bills`
-  (All bills: a summary row (every month's total per currency, active bills, due next), then one full-width white
+  (All bills: a summary row (every month's total in the display currency at today's rate, from `?currency=` on `GET /api/expenses/bills`, which adds each bill's `displayMinor`, with each currency's figure under it, or the figures alone without rates; active bills; due next), then one full-width white
   section per spending category, its bills in aligned columns (name and account, schedule, amount, status, a quick
   on/off switch, edit and archive), its monthly total per currency and an Add a bill that fills the category in) and `/expenses/bills/:id` add, edit, switch on and off, archive and restore bills and list each bill's payments.
   Settings → Categories and limits deletes an archived category (`DELETE /api/money/categories/:id?moveTo=`, 409 `not_archived` / `in_use`,
@@ -408,6 +409,14 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
 - **Motion.** Numbers roll when the currency switches, a check draws when it is ticked, list items animate in and out
   and sheets slide up. Nothing animates on load. Every animation turns off under `prefers-reduced-motion` (Motion has
   its own switch; the CSS sets durations to nothing).
+- **Adding money.** Add expense (solid teal) and Add income (white, teal text) are separate buttons: on a
+  desktop compact pills in the top bar, left of the theme, privacy and currency controls; on a phone floating above
+  the bottom nav. The sidebar holds navigation only. Each opens `QuickAddSheet` with a fixed
+  `kind`; the sheet has no Expense | Income switch. Only the income sheet lists wallets under Paid into.
+- **Sidebar collapse.** The small round button on the sidebar's edge folds it to 72 px of icons (labels become
+  tooltips and screen-reader text, sub-pages hide) and back; `useSidebarCollapsed` (`web/src/lib/sidebar.ts`) keeps
+  the choice in localStorage as `magnetary.sidebar`. More entries carry an optional `icon` for it (money gives
+  Accounts, Transactions and Settings theirs).
 - **Toasts** (`useToast`, `web/src/components/Toast.tsx`) are an ink pill with a mark: a green (`gain`) check for a
   success, and a rose (`loss`) exclamation mark when a call passes `'error'`, which every "Couldn’t …" toast does.
 - **Cards.** A card that opens something has `card-link` (`theme.css`): its title is a stretched link

@@ -12,8 +12,8 @@ export function billsRouter(deps: ModuleDeps): Router {
   const router = Router();
 
   router.get('/', async (req, res) => {
-    const { all } = BillsQuery.parse(req.query);
-    res.json(await listBills(db, all === '1'));
+    const { all, currency } = BillsQuery.parse(req.query);
+    res.json(await listBills(db, all === '1', currency && { currency, today: clock.today() }));
   });
 
   router.get('/:id', async (req, res) => {

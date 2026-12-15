@@ -100,7 +100,7 @@ html[data-theme='dark'] .tile-dark {
     /* The hover tints (see below): on an ordinary surface, and on a solid control (teal, ink, pomegranate). */
     --tint: rgb(24 32 43 / 0.07);
     --tint-solid: rgb(255 255 255 / 0.14);
-    /* A field scrolled into view (on focus, say) stops clear of the top bar, the Add expense button and the nav. */
+    /* A field scrolled into view (on focus, say) stops clear of the top bar, the Add expense and Add income buttons and the nav. */
     scroll-padding-top: 4.5rem;
     scroll-padding-bottom: calc(9rem + env(safe-area-inset-bottom));
   }

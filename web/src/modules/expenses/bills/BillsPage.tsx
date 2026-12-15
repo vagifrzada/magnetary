@@ -6,6 +6,7 @@ import {
   occurrenceIn,
   type AccountView,
   type BillView,
+  type DisplayCurrency,
   type MonthBillView,
 } from '@magnetary/shared';
 import { useId, useState, type ReactNode } from 'react';
@@ -15,6 +16,7 @@ import { ArchiveIcon, CardIconButton, PencilIcon, RestoreIcon } from '../../../c
 import { PAGE_TITLE_CLASS, PlusIcon, PRIMARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formControls';
 import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { useToast } from '../../../components/Toast';
+import { useCurrency } from '../../../lib/currency';
 import { formatDay } from '../../../lib/format';
 import { scheduleLabel, startsLabel, withStart } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
@@ -27,15 +29,22 @@ import { formatBillAmount } from '../BillFields';
 
 const pathOf = (bill: BillView) => `/expenses/bills/${bill.id}`;
 
+/** The bills that add to a month's cost: on, monthly and with an amount (one whose amount varies adds nothing). */
+const monthlyFixed = (bills: BillView[]) =>
+  bills.filter((bill) => bill.on && bill.schedule.kind === 'monthly' && bill.amountMinor !== null);
+
 /** What the bills that are on cost each month, one figure per currency ("$107.50", "31.00 ₼"); empty when none do. */
 function monthlyTotals(bills: BillView[]): string[] {
   const sums = new Map<string, number>();
-  for (const bill of bills) {
-    // A bill whose amount varies adds nothing it could know.
-    if (!bill.on || bill.schedule.kind !== 'monthly' || bill.amountMinor === null) continue;
-    sums.set(bill.currency, (sums.get(bill.currency) ?? 0) + bill.amountMinor);
-  }
+  for (const bill of monthlyFixed(bills)) sums.set(bill.currency, (sums.get(bill.currency) ?? 0) + bill.amountMinor!);
   return [...sums].map(([currency, minor]) => formatMoney(minor, currency as BillView['currency']));
+}
+
+/** The same in the display currency at today's rate; null when nothing counts or a bill has no converted amount. */
+function monthlyDisplayTotal(bills: BillView[]): number | null {
+  const counted = monthlyFixed(bills);
+  if (counted.length === 0 || counted.some((bill) => bill.displayMinor === undefined)) return null;
+  return counted.reduce((sum, bill) => sum + bill.displayMinor!, 0);
 }
 
 /**
@@ -74,7 +83,8 @@ const DESKTOP_COLUMNS = 'lg:grid-cols-[minmax(0,1fr)_12.5rem_8.5rem_7.5rem_2.75r
  * repeats, where it is paid from and a switch.
  */
 export function BillsPage() {
-  const bills = useBills(true);
+  const { currency } = useCurrency();
+  const bills = useBills(true, currency);
   const today = useToday().date;
   // The sections are the categories, and the sheet needs them too, so they load with the list.
   const categories = useAllCategories();
@@ -105,7 +115,7 @@ export function BillsPage() {
         </button>
       </div>
 
-      {ready && active.length > 0 && <Summary bills={active} today={today} paidIds={paidIds} />}
+      {ready && active.length > 0 && <Summary bills={active} today={today} paidIds={paidIds} currency={currency} />}
 
       <section aria-label="Bills by category" aria-busy={bills.isPending || undefined}>
         {!ready ? (
@@ -177,20 +187,39 @@ function Stat({ label, children, detail }: { label: string; children: ReactNode;
   );
 }
 
-/** What the bills that are on add up to a month, how many are on, and which falls due next. */
-function Summary({ bills, today, paidIds }: { bills: BillView[]; today: string; paidIds: Set<string> }) {
+type SummaryProps = { bills: BillView[]; today: string; paidIds: Set<string>; currency: DisplayCurrency };
+
+/**
+ * What the bills that are on add up to a month, how many are on, and which falls due next. Bills in more than one
+ * currency, or in another than the display currency, add up to one total in the display currency at today's rate,
+ * with each currency's own figure under it; without exchange rates the figures stand alone.
+ */
+function Summary({ bills, today, paidIds, currency }: SummaryProps) {
   const totals = monthlyTotals(bills);
+  const total = monthlyDisplayTotal(bills);
+  const converted = total !== null && (totals.length > 1 || monthlyFixed(bills)[0].currency !== currency);
   const off = bills.filter((bill) => !bill.on).length;
   const next = nextDue(bills, today, paidIds);
   return (
     <section aria-label="Summary" className="grid gap-3 sm:grid-cols-3">
-      <Stat label="Every month" detail={totals.length === 0 ? 'No fixed amounts yet' : undefined}>
+      <Stat
+        label="Every month"
+        detail={
+          totals.length === 0 ? (
+            'No fixed amounts yet'
+          ) : converted ? (
+            <span className="num">{totals.join(' + ')}</span>
+          ) : undefined
+        }
+      >
         {totals.length === 0 ? (
           'None'
+        ) : converted ? (
+          formatMoney(total, currency)
         ) : (
           <ul>
-            {totals.map((total) => (
-              <li key={total}>{total}</li>
+            {totals.map((figure) => (
+              <li key={figure}>{figure}</li>
             ))}
           </ul>
         )}

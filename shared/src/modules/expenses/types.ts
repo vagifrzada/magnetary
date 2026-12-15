@@ -12,6 +12,11 @@ export type BillView = {
   /** Null when the amount changes from month to month; it is typed when the bill is paid. */
   amountMinor: number | null;
   currency: Currency;
+  /**
+   * `amountMinor` in the display currency at today's rate, when the list was asked for with `currency`; left out for a
+   * bill with no amount or without exchange rates.
+   */
+  displayMinor?: number;
   categoryId: string;
   accountId: string | null;
   schedule: MonthSchedule;

@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-14. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-15. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -13,7 +13,10 @@ built; this file covers what state the work is in, what must not be broken and h
   delete, archive or clear buttons on it. To try a destructive action, use a test database or ask first.
 - **Git**
   - Branch `develop`. Everything below is committed: items 1–19 in aeeaf9a and before, the tests that cover them
-    in the commit after it.
+    in the commit after it, and in the commit after that (2026-12-15) the clock tile redesign (ink tile, the day as 24
+    coins), the All bills total in the display currency, separate Add expense and Add income buttons (in the top bar on
+    a desktop; the quick add sheet lost its Expense | Income switch), a collapsible desktop sidebar and kind emojis on
+    the Transactions rows. Nothing is uncommitted.
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - There is no remote, so never push.
@@ -172,8 +175,9 @@ Grouped by feature, oldest first.
       `WebModule.settings`. Stale test: `money/settings/SettingsPage.test.tsx` (its page was deleted).
     - **Checklist templates as cards**, template page with a header card. Stale: `TemplatesPage` tests (a new
       `GET /api/checklist/templates/:id` per card, two "Add template" buttons).
-    - **All bills redesign**: summary row, category cards, a quick on/off switch per bill. Totals stay per currency
-      (no client-side rates). `BillPage.tsx` not restyled yet.
+    - **All bills redesign**: summary row, category cards, a quick on/off switch per bill. Its "Every month" card adds
+      every currency up in the display currency at today's rate (`?currency=` on the bills list), with the
+      per-currency figures under it; category totals stay per currency. `BillPage.tsx` not restyled yet.
     - **Cards** react as a whole on hover and carry pencil and trash (or archive) icons (see CLAUDE.md, Cards):
       account, wallet and template cards, All bills rows, Settings and Home. All bills is now full-width category
       sections with aligned columns. Stale tests: `BillsPage` (Restore is an icon, new summary labels), templates.

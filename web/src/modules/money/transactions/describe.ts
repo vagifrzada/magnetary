@@ -21,6 +21,20 @@ export const KIND_OPTIONS: { kind: TxKind; label: string }[] = [
   { kind: 'to_crypto', label: 'To crypto' },
 ];
 
+/** The emoji at the start of a row, so its kind shows at a glance: a bill payment gets its own. */
+export function transactionEmoji(transaction: TransactionView): string {
+  if (transaction.kind === 'expense') return transaction.billId !== null ? '🧾' : '💸';
+  return TRANSACTION_EMOJI[transaction.kind];
+}
+
+const TRANSACTION_EMOJI: Record<Exclude<TxKind, 'expense'>, string> = {
+  income: '💰',
+  transfer: '🔁',
+  correction: '⚖️',
+  from_crypto: '🪙',
+  to_crypto: '🪙',
+};
+
 /** Only expenses and income can be changed. Transfers are two linked rows, and the rest are bookkeeping. */
 export function isEditable(transaction: TransactionView): boolean {
   return transaction.kind === 'expense' || transaction.kind === 'income';

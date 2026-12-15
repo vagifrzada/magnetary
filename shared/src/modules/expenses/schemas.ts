@@ -44,7 +44,8 @@ export const BillPatch = z
   .partial();
 export type BillPatch = z.infer<typeof BillPatch>;
 
-export const BillsQuery = z.object({ all: z.literal('1').optional() });
+/** `currency` adds each bill's `displayMinor`. */
+export const BillsQuery = z.object({ all: z.literal('1').optional(), currency: DisplayCurrencyCode.optional() });
 export type BillsQuery = z.infer<typeof BillsQuery>;
 
 export const BillPay = z.strictObject({

@@ -103,7 +103,7 @@ export function detailServer(initial: BillDetailView) {
 
 export const URLS = {
   categories: 'GET /api/money/categories?all=1',
-  bills: 'GET /api/expenses/bills?all=1',
+  bills: 'GET /api/expenses/bills?all=1&currency=USD',
   bill: (id: string) => `GET /api/expenses/bills/${id}`,
   createBill: 'POST /api/expenses/bills',
   patchBill: (id: string) => `PATCH /api/expenses/bills/${id}`,

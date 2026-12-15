@@ -33,7 +33,8 @@ import { CategoryChips, OtherCurrency } from './fields';
 import { useCreateTransaction } from './hooks';
 import { readRecentCategories, rememberCategory } from './remember';
 
-type Kind = TransactionCreate['kind'];
+export type QuickAddKind = Extract<TransactionCreate['kind'], 'expense' | 'income'>;
+type Kind = QuickAddKind;
 
 /** Enough for the everyday categories without pushing Save below the fold on a phone. */
 const QUICK_CHIPS = 6;
@@ -42,36 +43,33 @@ const QUICK_CHIPS = 6;
 const FIELDS = ['amount', 'date', 'note', 'originalAmount'];
 const MORE_FIELDS = ['date', 'note', 'originalAmount'];
 
-type QuickAddSheetProps = { open: boolean; onClose: () => void };
+type QuickAddSheetProps = { open: boolean; kind: Kind; onClose: () => void };
 
 /**
  * The most used action in the app: an amount, a category and Save. The account and the day are
- * already filled in, and everything else waits behind "More".
+ * already filled in, and everything else waits behind "More". Add expense and Add income each open
+ * it for their own kind; it never switches between them.
  */
-export function QuickAddSheet({ open, onClose }: QuickAddSheetProps) {
-  const [kind, setKind] = useState<Kind>('expense');
-  // Each opening is a new expense: its form, its choices and its request id start over.
+export function QuickAddSheet({ open, kind, onClose }: QuickAddSheetProps) {
+  // Each opening is a new expense or income: its form, its choices and its request id start over.
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) {
-      setOpening((count) => count + 1);
-      setKind('expense');
-    }
+    if (open) setOpening((count) => count + 1);
   }
 
   return (
     <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? 'Add expense' : 'Add income'}>
-      <QuickAddBody key={opening} kind={kind} onKindChange={setKind} onClose={onClose} />
+      <QuickAddBody key={`${kind}-${opening}`} kind={kind} onClose={onClose} />
     </BottomSheet>
   );
 }
 
-type BodyProps = { kind: Kind; onKindChange: (kind: Kind) => void; onClose: () => void };
+type BodyProps = { kind: Kind; onClose: () => void };
 
 /** Waits for the accounts and categories, then shows the form (or says what is missing). */
-function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
+function QuickAddBody({ kind, onClose }: BodyProps) {
   const accounts = useAccounts();
   const categories = useCategories();
   // Only income can go into a wallet, so the wallets are not asked for while an expense is typed.
@@ -113,7 +111,6 @@ function QuickAddBody({ kind, onKindChange, onClose }: BodyProps) {
   return (
     <QuickAddForm
       kind={kind}
-      onKindChange={onKindChange}
       accounts={accounts.data}
       wallets={wallets.data?.wallets.filter((wallet) => !wallet.archived) ?? []}
       categories={categories.data}
@@ -150,12 +147,12 @@ type FormProps = BodyProps & {
   categories: CategoryView[];
 };
 
-function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClose }: FormProps) {
+function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProps) {
   const toast = useToast();
   const today = useToday().date;
   const create = useCreateTransaction();
   const [recent] = useState(readRecentCategories);
-  // The id belongs to this expense, not to one request, so a retry cannot add it twice.
+  // The id belongs to this entry, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
   const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts).id);
   const [amount, setAmount] = useState('');
@@ -171,8 +168,8 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
 
-  // Wallets follow the accounts, and only on Income. The chosen one could have been archived while the sheet was
-  // open, or be a wallet when the sheet goes back to Expense; the first account stands in then.
+  // Wallets follow the accounts, and only for income. The chosen one could have been archived while the sheet was
+  // open; the first account stands in then.
   const destinations: Destination[] = [
     ...accounts.map((option) => ({ id: option.id, label: accountLabel(option), currency: option.currency })),
     ...(kind === 'income'
@@ -194,13 +191,6 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
     attempted && currency !== '' && parseAmountInput(paid) === null
       ? AMOUNT_MESSAGE
       : errors.fieldError('originalAmount');
-
-  function changeKind(next: Kind) {
-    if (next === kind) return;
-    onKindChange(next);
-    setCategoryId(null);
-    create.reset();
-  }
 
   function changeAccount(next: string) {
     setAccountChoice(next);
@@ -257,7 +247,7 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
           const { fields } = describeSaveError(error, FIELDS, CREATE_ERRORS);
           // A problem with a field behind "More" must not stay out of sight.
           if (MORE_FIELDS.some((name) => name in fields)) setMoreOpen(true);
-          // The server knows this id with other contents: the next save is a new expense.
+          // The server knows this id with other contents: the next save is a new entry.
           if (error instanceof ApiError && error.code === 'id_conflict') {
             setId(newId());
           }
@@ -273,20 +263,6 @@ function QuickAddForm({ kind, onKindChange, accounts, wallets, categories, onClo
       noValidate
       className="flex flex-col gap-4"
     >
-      <div role="group" aria-label="Type" className="grid grid-cols-2 rounded-full bg-mist p-0.5">
-        {(['expense', 'income'] as const).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={kind === option}
-            onClick={() => changeKind(option)}
-            className="h-11 rounded-full text-base font-medium text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal aria-pressed:bg-ink aria-pressed:text-white"
-          >
-            {option === 'expense' ? 'Expense' : 'Income'}
-          </button>
-        ))}
-      </div>
-
       <Field label="Amount" error={amountError}>
         {(a11y) => (
           <AmountInput

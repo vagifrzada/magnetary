@@ -8,9 +8,10 @@ import { PrivacyToggle } from '../components/PrivacyToggle';
 import { SideNav } from '../components/SideNav';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ToastProvider } from '../components/Toast';
-import { QuickAddSheet } from '../modules/money/public';
+import { QuickAddSheet, type QuickAddKind } from '../modules/money/public';
 import { CurrencyProvider } from '../lib/currency';
 import { createQueryClient } from '../lib/queryClient';
+import { useSidebarCollapsed } from '../lib/sidebar';
 import { useDesktop } from '../lib/useMediaQuery';
 import { useToday } from '../lib/useToday';
 
@@ -20,8 +21,11 @@ const WIDE_PAGES = ['/', '/expenses/analytics'];
 export function AppShell() {
   const [queryClient] = useState(createQueryClient);
   const today = useToday();
-  const [quickAddOpen, setQuickAddOpen] = useState(false);
+  // The kind stays when the sheet closes, so its title doesn't change while it slides away.
+  const [quickAdd, setQuickAdd] = useState<{ open: boolean; kind: QuickAddKind }>({ open: false, kind: 'expense' });
+  const openQuickAdd = (kind: QuickAddKind) => setQuickAdd({ open: true, kind });
   const desktop = useDesktop();
+  const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const width = WIDE_PAGES.includes(useLocation().pathname)
     ? 'lg:max-w-7xl 2xl:max-w-[96rem]'
     : 'lg:max-w-6xl 2xl:max-w-7xl';
@@ -31,13 +35,34 @@ export function AppShell() {
       <CurrencyProvider>
         <MotionConfig reducedMotion="user">
           <ToastProvider>
-            <div className="group/shell min-h-dvh lg:pl-60">
+            <div
+              className={`group/shell min-h-dvh lg:transition-[padding-left] lg:duration-200 ${sidebarCollapsed ? 'lg:pl-18' : 'lg:pl-60'}`}
+            >
               <header className="sticky top-0 z-30 bg-mist/90 backdrop-blur">
                 <div
                   className={`mx-auto flex max-w-3xl items-center justify-between px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:max-w-7xl lg:px-8 lg:py-4 2xl:max-w-[96rem]`}
                 >
                   <span className="num num-public text-sm font-semibold text-ink">{today.label}</span>
                   <div className="flex items-center gap-2">
+                    {/* On a desktop the add buttons live here, beside the toggles; a phone has them above its nav. */}
+                    {desktop && (
+                      <div className="mr-2 flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openQuickAdd('income')}
+                          className="flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold whitespace-nowrap text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+                        >
+                          Add income
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openQuickAdd('expense')}
+                          className="flex h-11 items-center rounded-full bg-teal px-4 text-sm font-semibold whitespace-nowrap text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+                        >
+                          Add expense
+                        </button>
+                      </div>
+                    )}
                     <ThemeToggle />
                     <PrivacyToggle />
                     <CurrencySwitch />
@@ -48,24 +73,34 @@ export function AppShell() {
                 <Outlet />
               </main>
               {desktop ? (
-                <SideNav onAddExpense={() => setQuickAddOpen(true)} />
+                <SideNav collapsed={sidebarCollapsed} onCollapsedChange={setSidebarCollapsed} />
               ) : (
                 <>
-                  {/* It steps aside while a to-do, the note or another field on the page is being typed in. */}
-                  <button
-                    type="button"
-                    onClick={() => setQuickAddOpen(true)}
-                    className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 rounded-full bg-teal px-5 py-3 text-base font-semibold text-white ring-4 ring-mist outline-offset-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden focus-visible:outline-2 focus-visible:outline-teal"
-                  >
-                    <span aria-hidden="true" className="text-xl leading-none">
-                      +
-                    </span>
-                    Add expense
-                  </button>
+                  {/* They step aside while a to-do, the note or another field on the page is being typed in. */}
+                  <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden">
+                    <button
+                      type="button"
+                      onClick={() => openQuickAdd('income')}
+                      className="flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-teal ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+                    >
+                      Add income
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openQuickAdd('expense')}
+                      className="flex h-12 items-center rounded-full bg-teal px-5 text-base font-semibold text-white ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+                    >
+                      Add expense
+                    </button>
+                  </div>
                   <BottomNav />
                 </>
               )}
-              <QuickAddSheet open={quickAddOpen} onClose={() => setQuickAddOpen(false)} />
+              <QuickAddSheet
+                open={quickAdd.open}
+                kind={quickAdd.kind}
+                onClose={() => setQuickAdd((state) => ({ ...state, open: false }))}
+              />
               {/* A new page starts at its top; Back returns to where the page was left. */}
               <ScrollRestoration />
             </div>

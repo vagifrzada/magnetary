@@ -9,7 +9,9 @@ describe('clockParts', () => {
     expect(clockParts(new Date('2026-12-14T05:42:07Z'), BAKU)).toEqual({
       hourMinute: '09:42',
       second: '07',
-      date: 'Monday, December 14',
+      weekday: 'Monday',
+      monthDay: 'December 14',
+      secondOfDay: 9 * 3600 + 42 * 60 + 7,
     });
     expect(clockParts(new Date('2026-12-14T17:42:30Z'), BAKU)).toMatchObject({ hourMinute: '21:42', second: '30' });
   });
@@ -17,7 +19,7 @@ describe('clockParts', () => {
   it('starts the day at 00, never 24, and never writes AM or PM', () => {
     const justAfterMidnight = clockParts(new Date('2026-12-13T20:05:00Z'), BAKU);
 
-    expect(justAfterMidnight).toEqual({ hourMinute: '00:05', second: '00', date: 'Monday, December 14' });
+    expect(justAfterMidnight).toMatchObject({ hourMinute: '00:05', second: '00', weekday: 'Monday', secondOfDay: 300 });
     for (const instant of ['2026-12-14T08:00:00Z', '2026-12-14T11:30:00Z', '2026-12-14T19:59:59Z']) {
       const { hourMinute, second } = clockParts(new Date(instant), BAKU);
       expect(hourMinute).toMatch(/^([01]\d|2[0-3]):[0-5]\d$/);
@@ -28,11 +30,11 @@ describe('clockParts', () => {
   it('gives the time and the date of the zone asked for, not of the browser', () => {
     const instant = new Date('2026-12-14T22:00:00Z');
 
-    expect(clockParts(instant, BAKU)).toEqual({ hourMinute: '02:00', second: '00', date: 'Tuesday, December 15' });
-    expect(clockParts(instant, 'America/New_York')).toEqual({
+    expect(clockParts(instant, BAKU)).toMatchObject({ hourMinute: '02:00', weekday: 'Tuesday', monthDay: 'December 15' });
+    expect(clockParts(instant, 'America/New_York')).toMatchObject({
       hourMinute: '17:00',
-      second: '00',
-      date: 'Monday, December 14',
+      weekday: 'Monday',
+      monthDay: 'December 14',
     });
   });
 

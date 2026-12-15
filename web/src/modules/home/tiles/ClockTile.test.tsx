@@ -30,12 +30,14 @@ describe('ClockTile', () => {
     expect(clockTile).toMatchObject({ id: HOME_TILES.clock, title: 'Clock', order: 22, size: 'wide' });
   });
 
-  it('shows the 24-hour time, the seconds and the full date in the tile’s zone', () => {
+  it('shows the 24-hour time, the seconds, the date and what is left of the day in the tile’s zone', () => {
     renderTile();
 
     expect(within(tile()).getByText('21:42')).toBeInTheDocument();
     expect(within(tile()).getByText('07')).toBeInTheDocument();
-    expect(within(tile()).getByText('Monday, December 14')).toBeInTheDocument();
+    expect(within(tile()).getByText('Monday')).toBeInTheDocument();
+    expect(within(tile()).getByText('December 14')).toBeInTheDocument();
+    expect(within(tile()).getByText('2 h 18 min left')).toBeInTheDocument();
     expect(tile()).not.toHaveTextContent(/AM|PM/);
   });
 
@@ -43,7 +45,7 @@ describe('ClockTile', () => {
     renderTile('America/New_York');
 
     expect(within(tile()).getByText('12:42')).toBeInTheDocument();
-    expect(within(tile()).getByText('Monday, December 14')).toBeInTheDocument();
+    expect(within(tile()).getByText('December 14')).toBeInTheDocument();
   });
 
   it('ticks every second and rolls the minute, then the day, over', () => {
@@ -58,8 +60,8 @@ describe('ClockTile', () => {
     act(() => {
       vi.advanceTimersByTime(52_000);
     });
-    expect(within(tile()).getByText('21:43')).toBeInTheDocument();
-    expect(within(tile()).getByText('00')).toBeInTheDocument();
+    // The time line reads the hour and minute, then the seconds.
+    expect(within(tile()).getByText('21:43').closest('p')).toHaveTextContent(/^21:4300$/);
 
     // 21:43:00 plus 2 h 16 min 59 s = 23:59:59, then one more second is midnight of the next day.
     act(() => {
@@ -70,7 +72,8 @@ describe('ClockTile', () => {
       vi.advanceTimersByTime(1000);
     });
     expect(within(tile()).getByText('00:00')).toBeInTheDocument();
-    expect(within(tile()).getByText('Tuesday, December 15')).toBeInTheDocument();
+    expect(within(tile()).getByText('Tuesday')).toBeInTheDocument();
+    expect(within(tile()).getByText('24 h left')).toBeInTheDocument();
   });
 
   it('keeps its figures readable in privacy mode', () => {

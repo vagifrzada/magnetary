@@ -23,7 +23,7 @@ import {
   UNRECORDED,
   URLS,
 } from './fixtures';
-import { QuickAddSheet } from './QuickAddSheet';
+import { QuickAddSheet, type QuickAddKind } from './QuickAddSheet';
 
 const ID_1 = '11111111-1111-4111-8111-111111111111';
 const ID_2 = '22222222-2222-4222-8222-222222222222';
@@ -41,15 +41,24 @@ afterEach(() => {
 });
 
 /** The sheet opens from a button like the shell's, and closing it is reported through `onClose`. */
-function Harness({ initiallyOpen, onClose }: { initiallyOpen: boolean; onClose: () => void }) {
+function Harness({
+  initiallyOpen,
+  kind,
+  onClose,
+}: {
+  initiallyOpen: boolean;
+  kind: QuickAddKind;
+  onClose: () => void;
+}) {
   const [open, setOpen] = useState(initiallyOpen);
   return (
     <>
       <button type="button" onClick={() => setOpen(true)}>
-        Add expense
+        {kind === 'expense' ? 'Add expense' : 'Add income'}
       </button>
       <QuickAddSheet
         open={open}
+        kind={kind}
         onClose={() => {
           setOpen(false);
           onClose();
@@ -59,11 +68,11 @@ function Harness({ initiallyOpen, onClose }: { initiallyOpen: boolean; onClose: 
   );
 }
 
-function renderQuickAdd({ initiallyOpen = true } = {}) {
+function renderQuickAdd({ initiallyOpen = true, kind = 'expense' as QuickAddKind } = {}) {
   const onClose = vi.fn();
   const view = renderWithApp(
     [
-      { path: '/', element: <Harness initiallyOpen={initiallyOpen} onClose={onClose} /> },
+      { path: '/', element: <Harness initiallyOpen={initiallyOpen} kind={kind} onClose={onClose} /> },
       { path: '/accounts', element: <h1>Accounts page</h1> },
     ],
     '/',
@@ -152,17 +161,13 @@ describe('QuickAddSheet', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
-  it('adds income from the Income side with its own categories and toast', async () => {
+  it('adds income from its own sheet with its own categories and toast', async () => {
     const user = userEvent.setup();
     const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
-    renderQuickAdd();
+    renderQuickAdd({ kind: 'income' });
     await findAmount();
 
-    await user.click(screen.getByRole('button', { name: 'Income' }));
-
     expect(screen.getByRole('dialog', { name: 'Add income' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Income' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Expense' })).toHaveAttribute('aria-pressed', 'false');
     expect(chipNames()).toEqual(['Salary', 'Freelance']);
     expect(screen.getByLabelText('Paid into')).toBeInTheDocument();
 
@@ -193,10 +198,8 @@ describe('QuickAddSheet', () => {
           [URLS.create]: CREATED,
         }),
       );
-      renderQuickAdd();
+      renderQuickAdd({ kind: 'income' });
       await findAmount();
-
-      await user.click(screen.getByRole('button', { name: 'Income' }));
       await screen.findByRole('option', { name: 'Main Solana · wallet' });
 
       const paidInto = screen.getByLabelText('Paid into');
@@ -226,57 +229,23 @@ describe('QuickAddSheet', () => {
       expect(requestsTo(fetchMock, WALLETS)).toHaveLength(0);
     });
 
-    it('falls back to the first account when a chosen wallet is left behind for Expense', async () => {
-      const user = userEvent.setup();
-      mockApi(quickAddRoutes({ [WALLETS]: walletsList([SOL_WALLET]) }));
-      renderQuickAdd();
-      await findAmount();
-      await user.click(screen.getByRole('button', { name: 'Income' }));
-      await screen.findByRole('option', { name: 'Main Solana · wallet' });
-      await user.selectOptions(screen.getByLabelText('Paid into'), 'Main Solana · wallet');
-
-      await user.click(screen.getByRole('button', { name: 'Expense' }));
-
-      expect(screen.getByLabelText('Paid from')).toHaveDisplayValue('Kapital USD');
-    });
-
     it('still lists the accounts when the wallets cannot be loaded', async () => {
-      const user = userEvent.setup();
-      mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(500, { error: 'boom' }) }));
-      renderQuickAdd();
+      const fetchMock = mockApi(quickAddRoutes({ [WALLETS]: jsonResponse(500, { error: 'boom' }) }));
+      renderQuickAdd({ kind: 'income' });
       await findAmount();
-
-      await user.click(screen.getByRole('button', { name: 'Income' }));
+      await waitFor(() => expect(requestsTo(fetchMock, WALLETS).length).toBeGreaterThan(0));
 
       expect(options(screen.getByLabelText('Paid into'))).toEqual(['Kapital USD', 'Kapital AZN', 'Cash (AZN)']);
     });
   });
 
-  it('keeps the typed amount when switching between Expense and Income but drops the category', async () => {
-    const user = userEvent.setup();
-    mockApi(quickAddRoutes());
-    renderQuickAdd();
-    await fill(user, '30', 'Groceries');
-
-    await user.click(screen.getByRole('button', { name: 'Income' }));
-    await user.click(screen.getByRole('button', { name: 'Expense' }));
-
-    expect(screen.getByLabelText('Amount')).toHaveValue('30');
-    expect(chip('Groceries')).not.toBeChecked();
-  });
-
-  it('opens as an expense again after being closed on Income', async () => {
-    const user = userEvent.setup();
+  it('offers no switch between expense and income: each has its own button', async () => {
     mockApi(quickAddRoutes());
     renderQuickAdd();
     await findAmount();
-    await user.click(screen.getByRole('button', { name: 'Income' }));
-    await user.click(screen.getByRole('button', { name: 'Close' }));
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: 'Add expense' }));
-
-    expect(await screen.findByRole('dialog', { name: 'Add expense' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Income' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Type' })).not.toBeInTheDocument();
   });
 
   describe('categories', () => {
@@ -304,14 +273,15 @@ describe('QuickAddSheet', () => {
 
     it('does not put an income category among the expense ones just because it was used lately', async () => {
       window.localStorage.setItem('magnetary.recentCategories', JSON.stringify([SALARY.id, EATING_OUT.id]));
-      const user = userEvent.setup();
       mockApi(quickAddRoutes());
-      renderQuickAdd();
+      const view = renderQuickAdd();
       await findAmount();
 
       expect(chipNames()).toEqual(['Eating out', 'Groceries', 'Transport']);
 
-      await user.click(screen.getByRole('button', { name: 'Income' }));
+      view.unmount();
+      renderQuickAdd({ kind: 'income' });
+      await findAmount();
 
       expect(chipNames()).toEqual(['Salary', 'Freelance']);
     });
@@ -406,14 +376,15 @@ describe('QuickAddSheet', () => {
     });
 
     it('says to add a category in Settings when the chosen kind has none', async () => {
-      const user = userEvent.setup();
       mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, [GROCERIES, UNRECORDED]) }));
-      renderQuickAdd();
+      const view = renderQuickAdd();
       await findAmount();
 
       expect(screen.queryByText('Add a category in Settings first.')).not.toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: 'Income' }));
+      view.unmount();
+      renderQuickAdd({ kind: 'income' });
+      await findAmount();
 
       expect(screen.getByText('Add a category in Settings first.')).toBeInTheDocument();
       expect(screen.queryByRole('radio')).not.toBeInTheDocument();
@@ -952,13 +923,12 @@ describe('QuickAddSheet', () => {
       expect(screen.getByRole('group', { name: 'Paid in another currency' })).toBeInTheDocument();
     });
 
-    it('speaks of money received, not paid, on the Income side', async () => {
+    it('speaks of money received, not paid, on the income sheet', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
-      renderQuickAdd();
+      renderQuickAdd({ kind: 'income' });
       await findAmount();
 
-      await user.click(screen.getByRole('button', { name: 'Income' }));
       await user.click(screen.getByRole('button', { name: 'More' }));
 
       expect(screen.getByRole('group', { name: 'Received in another currency' })).toBeInTheDocument();

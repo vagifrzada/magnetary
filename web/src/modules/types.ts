@@ -6,7 +6,8 @@ export type NavIcon = (props: { className?: string }) => ReactNode;
 /** A page inside a nav entry, listed under it in the desktop sidebar. `to` may carry a query (`/expenses?tab=analytics`). */
 export type NavChild = { label: string; to: string };
 export type NavEntry = { label: string; to: string; order: number; icon: NavIcon; children?: NavChild[] };
-export type MoreEntry = { label: string; to: string; order: number };
+/** `icon` draws the entry in the desktop sidebar (alone when it is collapsed). */
+export type MoreEntry = { label: string; to: string; order: number; icon?: NavIcon };
 /** A card on the Settings hub that opens its own page (`/settings/<section>`). */
 export type SettingsSection = {
   id: string;

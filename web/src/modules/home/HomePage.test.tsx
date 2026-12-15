@@ -374,7 +374,7 @@ describe('HomePage with the app’s own tiles', () => {
     renderHome(webModules);
 
     expect(within(await tile('Weather')).getByText('Couldn’t load this tile.')).toBeInTheDocument();
-    expect(within(await tile('Clock')).getByText('Tuesday, December 8')).toBeInTheDocument();
+    expect(within(await tile('Clock')).getByText('December 8')).toBeInTheDocument();
     expect(await tile('Net worth')).toBeInTheDocument();
   });
 

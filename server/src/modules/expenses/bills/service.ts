@@ -7,6 +7,7 @@ import {
   type BillDetailView,
   type BillPatch,
   type BillView,
+  type DisplayCurrency,
   type MonthSchedule,
 } from '@magnetary/shared';
 import { asc, eq, isNull, sql } from 'drizzle-orm';
@@ -16,6 +17,8 @@ import { HttpError } from '../../../errors';
 import { optionalAmountToMinor } from '../../../money';
 import {
   billPaymentHistory,
+  loadRateBook,
+  RatesMissingError,
   requireCategoryOfKind,
   requireManualAccount,
   requireOpenAccount,
@@ -61,13 +64,29 @@ async function getBillOrThrow(db: DbExecutor, id: string): Promise<BillRow> {
 }
 
 /** Bills that are on first, then those that are off, each by name; archived ones only when `all`. */
-export async function listBills(db: Db, all: boolean): Promise<BillView[]> {
+export async function listBills(
+  db: Db,
+  all: boolean,
+  display?: { currency: DisplayCurrency; today: string },
+): Promise<BillView[]> {
   const rows = await db
     .select()
     .from(bills)
     .where(all ? undefined : isNull(bills.archivedAt))
     .orderBy(asc(sql`(${bills.activeFrom} is null)`), asc(bills.name), asc(bills.id));
-  return rows.map(toBillView);
+  const views = rows.map(toBillView);
+  if (!display) return views;
+  // Bills are what is still to pay, so they convert at today's rate. Without a rate the list still answers, unconverted.
+  const rates = await loadRateBook(db);
+  return views.map((view) => {
+    if (view.amountMinor === null) return view;
+    try {
+      return { ...view, displayMinor: rates.convert(view.amountMinor, view.currency, display.currency, display.today) };
+    } catch (error) {
+      if (error instanceof RatesMissingError) return view;
+      throw error;
+    }
+  });
 }
 
 /** The bill with every month it was paid, newest month first. */

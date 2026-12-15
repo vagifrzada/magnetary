@@ -20,7 +20,7 @@ import { afterLastMutation, changeCache, invalidateMoney, queryKeys, refresh } f
 
 export const expensesKeys = {
   analytics: (month: string, currency: DisplayCurrency) => [...queryKeys.analytics, month, currency] as const,
-  bills: (all: boolean) => ['bills', all ? 'all' : 'active'] as const,
+  bills: (all: boolean, currency?: DisplayCurrency) => ['bills', all ? 'all' : 'active', currency ?? 'own'] as const,
   bill: (id: string) => [...queryKeys.bill, id] as const,
   month: (month: string) => [...queryKeys.billsMonth, month] as const,
 };
@@ -62,10 +62,15 @@ export function useMonth(month: string) {
 }
 
 /** The active bills, or with `all` the archived ones too. */
-export function useBills(all = false) {
+/** The bills; with `currency` each one also carries its amount in it (`displayMinor`). */
+export function useBills(all = false, currency?: DisplayCurrency) {
+  const params = new URLSearchParams();
+  if (all) params.set('all', '1');
+  if (currency) params.set('currency', currency);
+  const search = params.size > 0 ? `?${params}` : '';
   return useQuery({
-    queryKey: expensesKeys.bills(all),
-    queryFn: () => api<BillView[]>(`/api/expenses/bills${all ? '?all=1' : ''}`),
+    queryKey: expensesKeys.bills(all, currency),
+    queryFn: () => api<BillView[]>(`/api/expenses/bills${search}`),
   });
 }
 
