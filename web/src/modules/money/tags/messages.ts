@@ -1,0 +1,61 @@
+const en = {
+  settings: 'Settings',
+  tags: 'Tags',
+  newTag: 'New tag',
+  renameTag: 'Rename tag',
+  name: 'Name',
+  save: 'Save',
+  saving: 'Saving…',
+  create: 'Create tag',
+  creating: 'Creating…',
+  loadFailed: 'Couldn’t load your tags.',
+  empty: 'No tags yet. Add one here, or type one while adding an expense or income.',
+  uses: (count: number) => (count === 1 ? 'On 1 entry' : `On ${count} entries`),
+  renameNamed: (name: string) => `Rename #${name}`,
+  deleteNamed: (name: string) => `Delete #${name}`,
+  deleteTitle: (name: string) => `Delete #${name}?`,
+  deleteMessage: (count: number) =>
+    count === 0
+      ? 'No entry has this tag.'
+      : `It comes off ${count === 1 ? '1 entry' : `${count} entries`}. The entries stay; only the tag goes.`,
+  delete: 'Delete tag',
+  deleting: 'Deleting…',
+  tagCreated: 'Tag created',
+  tagRenamed: 'Tag renamed',
+  tagDeleted: 'Tag deleted',
+  nameTaken: 'You already have a tag with that name.',
+  nameInvalid: 'Use 1 to 40 characters.',
+  saveFailed: 'Couldn’t save. Try again.',
+  deleteFailed: 'Couldn’t delete the tag. Try again.',
+};
+
+const az: typeof en = {
+  settings: 'Ayarlar',
+  tags: 'Teqlər',
+  newTag: 'Yeni teq',
+  renameTag: 'Teqin adını dəyiş',
+  name: 'Ad',
+  save: 'Yadda saxla',
+  saving: 'Saxlanılır…',
+  create: 'Teq yarat',
+  creating: 'Yaradılır…',
+  loadFailed: 'Teqlərinizi yükləmək alınmadı.',
+  empty: 'Hələ teq yoxdur. Burada əlavə edin və ya xərc, gəlir əlavə edərkən yazın.',
+  uses: (count) => `${count} yazıda`,
+  renameNamed: (name) => `#${name} teqinin adını dəyiş`,
+  deleteNamed: (name) => `#${name} teqini sil`,
+  deleteTitle: (name) => `#${name} silinsin?`,
+  deleteMessage: (count) =>
+    count === 0 ? 'Heç bir yazıda bu teq yoxdur.' : `${count} yazıdan çıxarılacaq. Yazılar qalır, yalnız teq silinir.`,
+  delete: 'Teqi sil',
+  deleting: 'Silinir…',
+  tagCreated: 'Teq yaradıldı',
+  tagRenamed: 'Teqin adı dəyişdirildi',
+  tagDeleted: 'Teq silindi',
+  nameTaken: 'Bu adda teq artıq var.',
+  nameInvalid: '1–40 simvol yazın.',
+  saveFailed: 'Yadda saxlamaq alınmadı. Yenidən cəhd edin.',
+  deleteFailed: 'Teqi silmək alınmadı. Yenidən cəhd edin.',
+};
+
+export const messages = { en, az };

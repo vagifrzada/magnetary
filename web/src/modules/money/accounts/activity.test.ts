@@ -19,6 +19,8 @@ function row(
     originalAmountMinor: null,
     originalCurrency: null,
     categoryId: null,
+    extraCategoryIds: [],
+    tagIds: [],
     date,
     note: '',
     transferGroupId: kind === 'transfer' ? 'group-1' : null,

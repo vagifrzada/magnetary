@@ -13,6 +13,8 @@ type BottomSheetProps = {
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** A roomier dialog on a desktop (Add expense, Add income); a phone gets the same sheet either way. */
+  wide?: boolean;
 };
 
 const FIRST_INPUT = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
@@ -29,7 +31,7 @@ const INSTANT = { duration: 0 };
  * backdrop, the Close button or a pull down on its top bar (where the handle sits), and gives focus
  * back to whatever opened it.
  */
-export function BottomSheet({ open, onClose, title, children }: BottomSheetProps) {
+export function BottomSheet({ open, onClose, title, children, wide = false }: BottomSheetProps) {
   const opener = useRef<Element | null>(null);
 
   /*
@@ -59,7 +61,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   return createPortal(
     <AnimatePresence>
       {open && (
-        <Sheet onClose={onClose} title={title}>
+        <Sheet onClose={onClose} title={title} wide={wide}>
           {children}
         </Sheet>
       )}
@@ -68,7 +70,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
   );
 }
 
-function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
+function Sheet({ onClose, title, children, wide }: Omit<BottomSheetProps, 'open'>) {
   const t = useT(messages);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -117,7 +119,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
       <motion.div
         data-testid="sheet-backdrop"
         aria-hidden="true"
-        className="absolute inset-0 bg-scrim/40"
+        className="absolute inset-0 bg-scrim/40 backdrop-blur-sm"
         onClick={onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
@@ -133,7 +135,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
         onKeyDown={keepTabInside}
         className={
           desktop
-            ? 'relative flex max-h-[85dvh] w-full max-w-lg flex-col rounded-[26px] bg-white text-ink focus:outline-none'
+            ? `relative flex w-full flex-col rounded-[26px] bg-white text-ink focus:outline-none ${wide ? 'max-h-[90dvh] max-w-4xl' : 'max-h-[85dvh] max-w-lg'}`
             : 'absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[26px] bg-white text-ink focus:outline-none'
         }
         initial={desktop ? { opacity: 0, scale: 0.97 } : { y: '100%' }}
@@ -154,7 +156,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
         onDragEnd={closeOnPull}
       >
         <div
-          className={`relative flex shrink-0 items-center gap-3 px-5 pt-6 pb-2 ${desktop ? '' : 'cursor-grab touch-none'}`}
+          className={`relative flex shrink-0 items-center gap-3 pt-6 pb-2 ${wide && desktop ? 'px-7' : 'px-5'} ${desktop ? '' : 'cursor-grab touch-none'}`}
           onPointerDown={desktop ? undefined : (event) => dragControls.start(event)}
         >
           {!desktop && (
@@ -163,7 +165,10 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
               className="absolute top-2 left-1/2 h-1 w-10 -translate-x-1/2 rounded-full bg-ink/20"
             />
           )}
-          <h2 id={titleId} className="flex-1 text-lg font-semibold">
+          <h2
+            id={titleId}
+            className={`flex-1 font-semibold ${wide && desktop ? 'text-[22px] tracking-[-0.01em]' : 'text-lg'}`}
+          >
             {title}
           </h2>
           <button
@@ -178,7 +183,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
           </button>
         </div>
         <div
-          className={`overflow-y-auto overscroll-contain px-5 pt-2 ${desktop ? 'pb-6' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'}`}
+          className={`overflow-y-auto overscroll-contain pt-2 ${wide && desktop ? 'px-7' : 'px-5'} ${desktop ? 'pb-6' : 'pb-[calc(1.5rem+env(safe-area-inset-bottom))]'}`}
         >
           {children}
         </div>

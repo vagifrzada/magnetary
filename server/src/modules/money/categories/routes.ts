@@ -1,5 +1,5 @@
 import { CategoryCreate, CategoryDeleteQuery, CategoryPatch, type CategoryUsage } from '@magnetary/shared';
-import { and, asc, count, eq, max } from 'drizzle-orm';
+import { and, arrayContains, asc, count, eq, max, or, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, isUniqueViolation } from '../../../errors';
@@ -22,14 +22,19 @@ async function nameUnique<T>(query: Promise<T>): Promise<T> {
   }
 }
 
-/** How many transactions and bills (recurring ones and month rows) point at the category. */
+/** How many transactions (as their category or an extra one) and bills (recurring ones and month rows) use the category. */
 async function usageOf(scope: Scope, id: string): Promise<CategoryUsage> {
   const { db } = scope;
   const [[spent], [recurring], [rows]] = await Promise.all([
     db
       .select({ n: count() })
       .from(transactions)
-      .where(and(eq(transactions.categoryId, id), mine(transactions, scope))),
+      .where(
+        and(
+          or(eq(transactions.categoryId, id), arrayContains(transactions.extraCategoryIds, [id])),
+          mine(transactions, scope),
+        ),
+      ),
     db
       .select({ n: count() })
       .from(bills)
@@ -153,9 +158,21 @@ export function categoriesRouter(deps: ModuleDeps): Router {
         if (!target || target.id === id || target.archived || target.kind !== existing.kind) {
           throw new HttpError(400, 'bad_move_target');
         }
+        // An extra category moves too, unless the row already has the new one (as its own or an extra): then it just goes.
         await tx
           .update(transactions)
-          .set({ categoryId: moveTo })
+          .set({
+            extraCategoryIds: sql`case when ${transactions.categoryId} = ${moveTo}::uuid or ${moveTo}::uuid = any(${transactions.extraCategoryIds})
+              then array_remove(${transactions.extraCategoryIds}, ${id}::uuid)
+              else array_replace(${transactions.extraCategoryIds}, ${id}::uuid, ${moveTo}::uuid) end`,
+          })
+          .where(and(arrayContains(transactions.extraCategoryIds, [id]), mine(transactions, scope)));
+        await tx
+          .update(transactions)
+          .set({
+            categoryId: moveTo,
+            extraCategoryIds: sql`array_remove(${transactions.extraCategoryIds}, ${moveTo}::uuid)`,
+          })
           .where(and(eq(transactions.categoryId, id), mine(transactions, scope)));
         await tx
           .update(bills)

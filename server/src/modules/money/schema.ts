@@ -54,6 +54,18 @@ export const categories = pgTable(
   ],
 );
 
+/** The user's own labels for expenses and income, shown as #name. Carried by `transactions.tag_ids`. */
+export const tags = pgTable(
+  'tags',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    name: text('name').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('tags_id_user').on(t.id, t.userId), uniqueIndex('tags_user_name').on(t.userId, sql`lower(${t.name})`)],
+);
+
 export const accounts = pgTable(
   'accounts',
   {
@@ -81,6 +93,20 @@ export const transactions = pgTable(
     originalAmountMinor: bigint('original_amount_minor', { mode: 'number' }),
     originalCurrency: text('original_currency').$type<Currency>(),
     categoryId: uuid('category_id'),
+    /**
+     * Extra categories: more categories of the row's kind, labels only (the amount counts in `category_id` alone). An
+     * array has no foreign key, so every write checks them against the user's categories and deleting a category
+     * rewrites them.
+     */
+    extraCategoryIds: uuid('extra_category_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
+    /** The user's tags on the row (expense and income only); same story: checked on write, rewritten on tag delete. */
+    tagIds: uuid('tag_ids')
+      .array()
+      .notNull()
+      .default(sql`'{}'::uuid[]`),
     date: date('date', { mode: 'string' }).notNull(),
     note: text('note').notNull().default(''),
     transferGroupId: uuid('transfer_group_id'),

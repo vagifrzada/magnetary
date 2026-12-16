@@ -7,6 +7,7 @@ type ListFilters = {
   month?: string;
   accountId?: string;
   categoryId?: string;
+  tagId?: string;
   kind?: TxKind;
 };
 
@@ -21,6 +22,7 @@ function listPath(filters: ListFilters, currency: DisplayCurrency | null): strin
   if (filters.month) query.set('month', filters.month);
   if (filters.accountId) query.set('accountId', filters.accountId);
   if (filters.categoryId) query.set('categoryId', filters.categoryId);
+  if (filters.tagId) query.set('tagId', filters.tagId);
   if (filters.kind) query.set('kind', filters.kind);
   if (currency) query.set('currency', currency);
   return `/api/money/transactions?${query}`;

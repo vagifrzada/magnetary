@@ -1,4 +1,4 @@
-import type { AccountView, CategoryView } from '@magnetary/shared';
+import type { AccountView, CategoryView, TagView } from '@magnetary/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../lib/api';
 import { queryKeys } from '../../lib/queries';
@@ -30,5 +30,14 @@ export function useAllCategories() {
   return useQuery({
     queryKey: [...queryKeys.categories, 'all'],
     queryFn: () => api<CategoryView[]>('/api/money/categories?all=1'),
+  });
+}
+
+/** The user's tags, by name. `enabled` false skips the request (a list whose rows carry none). */
+export function useTags({ enabled = true }: { enabled?: boolean } = {}) {
+  return useQuery({
+    queryKey: queryKeys.tags,
+    queryFn: () => api<TagView[]>('/api/money/tags'),
+    enabled,
   });
 }

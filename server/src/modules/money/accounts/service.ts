@@ -127,6 +127,8 @@ export function toTransactionView(row: TransactionRow, currency: AccountRow['cur
     originalAmountMinor: row.originalAmountMinor,
     originalCurrency: row.originalCurrency,
     categoryId: row.categoryId,
+    extraCategoryIds: row.extraCategoryIds,
+    tagIds: row.tagIds,
     date: row.date,
     note: row.note,
     transferGroupId: row.transferGroupId,

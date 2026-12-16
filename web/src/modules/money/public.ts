@@ -3,3 +3,4 @@ export { useAccounts, useAllAccounts, useAllCategories, useCategories } from './
 export { transactionLabel, type Lookups } from './transactions/describe';
 export { useTransactions } from './transactions/hooks';
 export { TransactionForm } from './transactions/TransactionForm';
+export { RowChips } from './transactions/RowChips';

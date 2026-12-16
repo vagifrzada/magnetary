@@ -49,6 +49,10 @@ export type TransactionView = {
   originalAmountMinor: number | null;
   originalCurrency: Currency | null;
   categoryId: string | null;
+  /** More categories (expense and income only); the amount never counts in them. */
+  extraCategoryIds: string[];
+  /** The user's tags on the row (expense and income only). */
+  tagIds: string[];
   date: string;
   note: string;
   transferGroupId: string | null;
@@ -58,6 +62,13 @@ export type TransactionView = {
   displayMinor?: number;
   /** A correction's account balance just before it was entered (in the account's currency); only on corrections in a list. */
   balanceBeforeMinor?: number;
+};
+
+/** One of the user's tags, with how many transactions carry it. */
+export type TagView = {
+  id: string;
+  name: string;
+  uses: number;
 };
 
 export type NetworthPoint = {

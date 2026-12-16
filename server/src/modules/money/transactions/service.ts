@@ -8,14 +8,14 @@ import {
   type TransactionView,
   type TransferCreate,
 } from '@magnetary/shared';
-import { and, desc, eq, gte, inArray, lte, sql } from 'drizzle-orm';
+import { and, arrayContains, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { HttpError } from '../../../errors';
 import { amountToMinor } from '../../../money';
 import { mine, type Scope } from '../../scope';
 import { getAccountOrThrow, toTransactionView, type AccountRow, type TransactionRow } from '../accounts/service';
 import { loadRateBook } from '../fx/store';
-import { accounts, categories, transactions } from '../schema';
+import { accounts, categories, tags, transactions } from '../schema';
 
 /** A row ready to insert (its `userId` comes from the scope): `amountMinor` already carries the sign that matches the kind. */
 export type NewTransaction = Omit<typeof transactions.$inferInsert, 'userId'>;
@@ -41,6 +41,40 @@ export async function requireCategoryOfKind(
   if (category.kind !== kind) throw new HttpError(400, 'category_kind_mismatch');
 }
 
+/** The extra categories as stored: no repeats, never the main category, in the order given. */
+export function cleanExtraCategories(
+  ids: readonly string[] | undefined,
+  categoryId: string | null | undefined,
+): string[] {
+  return [...new Set(ids ?? [])].filter((id) => id !== categoryId);
+}
+
+/** Every extra category must be one of the user's categories, of the row's kind; another user's reads as unknown. */
+async function requireExtraCategoriesOfKind(scope: Scope, ids: string[], kind: 'expense' | 'income') {
+  if (ids.length === 0) return;
+  const found = await scope.db
+    .select({ id: categories.id, kind: categories.kind })
+    .from(categories)
+    .where(and(inArray(categories.id, ids), mine(categories, scope)));
+  if (found.length !== ids.length) throw new HttpError(400, 'unknown_category');
+  if (found.some((category) => category.kind !== kind)) throw new HttpError(400, 'category_kind_mismatch');
+}
+
+/** The tags as stored: no repeats, in the order given. */
+export function cleanTags(ids: readonly string[] | undefined): string[] {
+  return [...new Set(ids ?? [])];
+}
+
+/** Every tag must be one of the user's tags; another user's reads as unknown. */
+async function requireTags(scope: Scope, ids: string[]) {
+  if (ids.length === 0) return;
+  const found = await scope.db
+    .select({ id: tags.id })
+    .from(tags)
+    .where(and(inArray(tags.id, ids), mine(tags, scope)));
+  if (found.length !== ids.length) throw new HttpError(400, 'unknown_tag');
+}
+
 /** The account must exist and accept new rows. */
 export async function requireOpenAccount(scope: Scope, accountId: string): Promise<AccountRow> {
   const account = await getAccountOrThrow(scope, accountId);
@@ -61,7 +95,15 @@ export async function insertTransaction(scope: Scope, row: NewTransaction): Prom
       ? new HttpError(400, 'wallet_income_only', 'Only income can be recorded against a wallet.')
       : new HttpError(400, 'not_a_manual_account', 'Pick a bank or cash account.');
   }
-  if (row.kind === 'expense' || row.kind === 'income') await requireCategoryOfKind(scope, row.categoryId, row.kind);
+  if (row.kind === 'expense' || row.kind === 'income') {
+    await requireCategoryOfKind(scope, row.categoryId, row.kind);
+    await requireExtraCategoriesOfKind(scope, row.extraCategoryIds ?? [], row.kind);
+    await requireTags(scope, row.tagIds ?? []);
+  } else if ((row.extraCategoryIds ?? []).length > 0) {
+    throw new HttpError(400, 'category_kind_mismatch');
+  } else if ((row.tagIds ?? []).length > 0) {
+    throw new HttpError(400, 'tags_not_allowed');
+  }
   const [inserted] = await scope.db
     .insert(transactions)
     .values({ ...row, userId: scope.userId })
@@ -71,12 +113,19 @@ export async function insertTransaction(scope: Scope, row: NewTransaction): Prom
   return toTransactionView(inserted, account.currency);
 }
 
+/** Extra categories and tags are sets: their order is not part of the content. */
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
 function sameContent(existing: TransactionRow, wanted: NewTransaction): boolean {
   return (
     existing.accountId === wanted.accountId &&
     existing.kind === wanted.kind &&
     existing.amountMinor === wanted.amountMinor &&
     existing.categoryId === (wanted.categoryId ?? null) &&
+    sameSet(existing.extraCategoryIds, wanted.extraCategoryIds ?? []) &&
+    sameSet(existing.tagIds, wanted.tagIds ?? []) &&
     existing.date === wanted.date &&
     existing.note === (wanted.note ?? '') &&
     existing.originalAmountMinor === (wanted.originalAmountMinor ?? null) &&
@@ -131,6 +180,8 @@ export async function createExpenseOrIncome(
       input.originalAmount === undefined ? null : amountToMinor(input.originalAmount, 'originalAmount'),
     originalCurrency: input.originalCurrency ?? null,
     categoryId: input.categoryId,
+    extraCategoryIds: cleanExtraCategories(input.extraCategoryIds, input.categoryId),
+    tagIds: cleanTags(input.tagIds),
     date: input.date,
     note: input.note ?? '',
   });
@@ -227,7 +278,14 @@ export async function listTransactions(scope: Scope, query: TransactionsQuery): 
         month ? gte(transactions.date, `${month}-01`) : undefined,
         month ? lte(transactions.date, `${month}-${lastDayOfMonth(month)}`) : undefined,
         query.accountId ? eq(transactions.accountId, query.accountId) : undefined,
-        query.categoryId ? eq(transactions.categoryId, query.categoryId) : undefined,
+        // A category filter finds the rows that carry it as an extra category too.
+        query.categoryId
+          ? or(
+              eq(transactions.categoryId, query.categoryId),
+              arrayContains(transactions.extraCategoryIds, [query.categoryId]),
+            )
+          : undefined,
+        query.tagId ? arrayContains(transactions.tagIds, [query.tagId]) : undefined,
         query.kind ? eq(transactions.kind, query.kind) : undefined,
       ),
     )
@@ -288,10 +346,26 @@ export async function patchTransaction(scope: Scope, id: string, patch: Transact
         : existing.kind === 'expense' || existing.kind === 'to_crypto';
     changes.amountMinor = negative ? -minor : minor;
   }
-  if (patch.categoryId !== undefined) {
+  const touchesCategories =
+    patch.categoryId !== undefined || patch.extraCategoryIds !== undefined || patch.tagIds !== undefined;
+  if (touchesCategories) {
     if (existing.kind !== 'expense' && existing.kind !== 'income') throw new HttpError(400, 'category_kind_mismatch');
-    await requireCategoryOfKind(scope, patch.categoryId, existing.kind);
-    changes.categoryId = patch.categoryId;
+    if (patch.categoryId !== undefined) {
+      await requireCategoryOfKind(scope, patch.categoryId, existing.kind);
+      changes.categoryId = patch.categoryId;
+    }
+    // A new main category leaves the extras; new extras are checked like the main one.
+    const extras = cleanExtraCategories(
+      patch.extraCategoryIds ?? existing.extraCategoryIds,
+      patch.categoryId ?? existing.categoryId,
+    );
+    if (patch.extraCategoryIds !== undefined) await requireExtraCategoriesOfKind(scope, extras, existing.kind);
+    if (extras.join() !== existing.extraCategoryIds.join()) changes.extraCategoryIds = extras;
+    if (patch.tagIds !== undefined) {
+      const wanted = cleanTags(patch.tagIds);
+      await requireTags(scope, wanted);
+      if (wanted.join() !== existing.tagIds.join()) changes.tagIds = wanted;
+    }
   }
   if (patch.date !== undefined) changes.date = patch.date;
   if (patch.note !== undefined) changes.note = patch.note;

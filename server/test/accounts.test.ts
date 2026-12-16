@@ -271,6 +271,8 @@ describe('POST /api/money/accounts/:id/set-balance', () => {
       originalAmountMinor: null,
       originalCurrency: null,
       categoryId: await getUnrecordedId(scope),
+      extraCategoryIds: [],
+      tagIds: [],
       date: '2026-12-07',
       note: '',
       transferGroupId: null,

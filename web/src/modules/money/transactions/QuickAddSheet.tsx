@@ -5,17 +5,10 @@ import {
   type TransactionCreate,
   type WalletView,
 } from '@magnetary/shared';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { BottomSheet } from '../../../components/BottomSheet';
-import {
-  AmountInput,
-  Field,
-  PRIMARY_BUTTON_CLASS,
-  SaveAlert,
-  Select,
-  TextInput,
-} from '../../../components/formControls';
+import { Field, PRIMARY_BUTTON_CLASS, SaveAlert, Select, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { accountLabel } from '../../../lib/format';
@@ -31,7 +24,16 @@ import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets, walletLabel } from '../../crypto/public';
 import { createErrors } from './errors';
-import { CategoryChips, OtherCurrency } from './fields';
+import {
+  AmountHero,
+  CATEGORY_COLUMN_CLASS,
+  CategoryPicker,
+  DateField,
+  OtherCurrencySection,
+  SHEET_FOOTER_CLASS,
+  SHEET_GRID_CLASS,
+  TagPicker,
+} from './fields';
 import { useCreateTransaction } from './hooks';
 import { messages } from './messages';
 import { readRecentCategories, rememberCategory } from './remember';
@@ -39,19 +41,17 @@ import { readRecentCategories, rememberCategory } from './remember';
 export type QuickAddKind = Extract<TransactionCreate['kind'], 'expense' | 'income'>;
 type Kind = QuickAddKind;
 
-/** Enough for the everyday categories without pushing Save below the fold on a phone. */
-const QUICK_CHIPS = 6;
-
-/** The fields a server message can be shown next to; the ones behind "More" open it when they have one. */
+/** The fields a server message can be shown next to. */
 const FIELDS = ['amount', 'date', 'note', 'originalAmount'];
-const MORE_FIELDS = ['date', 'note', 'originalAmount'];
 
 type QuickAddSheetProps = { open: boolean; kind: Kind; onClose: () => void };
 
 /**
- * The most used action in the app: an amount, a category and Save. The account and the day are
- * already filled in, and everything else waits behind "More". Add expense and Add income each open
- * it for their own kind; it never switches between them.
+ * The most used action in the app: an amount, a category and Save. The account and the day are already filled in,
+ * and only the other currency waits behind its own button. On a desktop it is a wide dialog in two columns (the
+ * amount and its details on the left, the categories on the right); a phone gets one column in the same order. A
+ * category that doesn't exist yet can be made from the search box. Add expense and Add income each open it for their
+ * own kind; it never switches between them.
  */
 export function QuickAddSheet({ open, kind, onClose }: QuickAddSheetProps) {
   const t = useT(messages);
@@ -64,7 +64,7 @@ export function QuickAddSheet({ open, kind, onClose }: QuickAddSheetProps) {
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? t.addExpense : t.addIncome}>
+    <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? t.addExpense : t.addIncome} wide>
       <QuickAddBody key={`${kind}-${opening}`} kind={kind} onClose={onClose} />
     </BottomSheet>
   );
@@ -158,13 +158,15 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
   const userId = useMe().id;
   const today = useToday().date;
   const create = useCreateTransaction();
-  const [recent] = useState(readRecentCategories);
+  const [recent, setRecent] = useState(readRecentCategories);
   // The id belongs to this entry, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
   const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts, userId).id);
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [extraCategoryIds, setExtraCategoryIds] = useState<string[]>([]);
+  const [tagIds, setTagIds] = useState<string[]>([]);
+  const [otherOpen, setOtherOpen] = useState(false);
   const [date, setDate] = useState(today);
   const [note, setNote] = useState('');
   const [currency, setCurrency] = useState<Currency | ''>('');
@@ -184,7 +186,6 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
       : []),
   ];
   const account = destinations.find((candidate) => candidate.id === accountChoice) ?? destinations[0]!;
-  const moreId = useId();
 
   useEffect(() => amountInput.current?.focus(), []);
 
@@ -234,6 +235,8 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         kind,
         amount: amountValue,
         categoryId,
+        extraCategoryIds: extraCategoryIds.length > 0 ? extraCategoryIds : undefined,
+        tagIds: tagIds.length > 0 ? tagIds : undefined,
         date,
         note: trimmedNote || undefined,
         originalAmount: paidValue ?? undefined,
@@ -252,8 +255,8 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         },
         onError: (error) => {
           const { fields } = describeSaveError(error, FIELDS, createErrors());
-          // A problem with a field behind "More" must not stay out of sight.
-          if (MORE_FIELDS.some((name) => name in fields)) setMoreOpen(true);
+          // A problem with the other currency must not stay out of sight.
+          if ('originalAmount' in fields) setOtherOpen(true);
           // The server knows this id with other contents: the next save is a new entry.
           if (error instanceof ApiError && error.code === 'id_conflict') {
             setId(newId());
@@ -264,32 +267,31 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
   }
 
   return (
-    <form
-      onSubmit={submit}
-      onChange={() => sending.current || create.reset()}
-      noValidate
-      className="flex flex-col gap-4"
-    >
-      <Field label={t.amount} error={amountError}>
-        {(a11y) => (
-          <AmountInput
-            {...a11y}
-            inputRef={amountInput}
-            value={amount}
-            onChange={setAmount}
-            onBlur={() => setAmountLeft(amount.trim() !== '')}
-            currency={account.currency}
-          />
-        )}
-      </Field>
+    <form onSubmit={submit} onChange={() => sending.current || create.reset()} noValidate className={SHEET_GRID_CLASS}>
+      <AmountHero
+        label={t.amount}
+        error={amountError}
+        inputRef={amountInput}
+        value={amount}
+        onChange={setAmount}
+        onBlur={() => setAmountLeft(amount.trim() !== '')}
+        currency={account.currency}
+        tone={kind === 'expense' ? 'bg-mist' : 'bg-mint'}
+      />
 
-      <CategoryChips
+      {/* On a desktop the categories fill the right column, beside every other field. */}
+      <CategoryPicker
+        kind={kind}
         categories={chipsFor(categories, kind, recent)}
         value={categoryId}
-        onChange={setCategoryId}
+        extras={extraCategoryIds}
+        onChange={(main, extras) => {
+          setCategoryId(main);
+          setExtraCategoryIds(extras);
+        }}
+        onCreated={(category) => setRecent((ids) => [category.id, ...ids])}
         error={categoryError}
-        emptyMessage={t.addCategoryFirst}
-        limit={QUICK_CHIPS}
+        className={CATEGORY_COLUMN_CLASS}
       />
 
       <Field label={kind === 'expense' ? t.paidFrom : t.paidInto}>
@@ -304,65 +306,41 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         )}
       </Field>
 
-      <div>
-        <button
-          type="button"
-          aria-expanded={moreOpen}
-          aria-controls={moreId}
-          onClick={() => setMoreOpen((value) => !value)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-base font-medium text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
-        >
-          {t.more}
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 20 20"
-            className={`size-4 transition-transform ${moreOpen ? 'rotate-180' : ''}`}
-          >
-            <path
-              d="m5 8 5 5 5-5"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth={2}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-        </button>
-        {moreOpen && (
-          <div id={moreId} className="mt-3 flex flex-col gap-5">
-            <Field label={t.date} error={dateError}>
-              {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
-            </Field>
-            <Field label={t.note} error={errors.fieldError('note')}>
-              {(a11y) => (
-                <TextInput
-                  {...a11y}
-                  type="text"
-                  maxLength={500}
-                  autoComplete="off"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                />
-              )}
-            </Field>
-            <OtherCurrency
-              kind={kind}
-              accountCurrency={account.currency}
-              currency={currency}
-              amount={paid}
-              onCurrencyChange={changeCurrency}
-              onAmountChange={setPaid}
-              amountError={paidError}
-            />
-          </div>
+      <DateField error={dateError} value={date} onChange={setDate} today={today} />
+
+      <Field label={t.note} error={errors.fieldError('note')}>
+        {(a11y) => (
+          <TextInput
+            {...a11y}
+            type="text"
+            maxLength={500}
+            autoComplete="off"
+            placeholder={t.optional}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
         )}
-      </div>
+      </Field>
+
+      <TagPicker value={tagIds} onChange={setTagIds} />
+
+      <OtherCurrencySection
+        open={otherOpen}
+        onOpenChange={setOtherOpen}
+        kind={kind}
+        accountCurrency={account.currency}
+        currency={currency}
+        amount={paid}
+        onCurrencyChange={changeCurrency}
+        onAmountChange={setPaid}
+        amountError={paidError}
+      />
 
       {/*
         Save stays in reach at the foot of the sheet while the fields above scroll under it. The
         sheet's bottom padding is covered too, so nothing peeks out below the button.
       */}
-      <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-white px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-white">
+      <div className={`${SHEET_FOOTER_CLASS} flex flex-col gap-3`}>
         <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON_CLASS}>
           {create.isPending ? t.saving : t.save}
         </button>

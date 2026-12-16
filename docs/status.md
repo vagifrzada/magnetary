@@ -18,7 +18,10 @@ built; this file covers what state the work is in, what must not be broken and h
     in the commit after it, and in the commit after that (2026-12-15) the clock tile redesign (ink tile, the day as 24
     coins), the All bills total in the display currency, separate Add expense and Add income buttons (in the top bar on
     a desktop; the quick add sheet lost its Expense | Income switch), a collapsible desktop sidebar and kind emojis on
-    the Transactions rows. User accounts phases 1–3 (below) are in 80d8b12 (2026-12-16). Nothing is uncommitted.
+    the Transactions rows. User accounts phases 1–3 (below) are in 80d8b12 (2026-12-16). Uncommitted (2026-12-16): the redesigned Add
+    expense and Add income sheets (wide two-column dialog, searchable categories with Create on the spot), several categories per
+    expense or income, the first main (`extra_category_ids`), and tags as their own feature (`tags` table,
+    `transactions.tag_ids`, Settings → Tags; migrations `0023` and `0024`).
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - There is no remote, so never push.

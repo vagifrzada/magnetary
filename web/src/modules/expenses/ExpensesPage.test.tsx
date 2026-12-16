@@ -48,6 +48,8 @@ function expense(overrides: Partial<TransactionView>): TransactionView {
     originalAmountMinor: null,
     originalCurrency: null,
     categoryId: 'cat-groceries',
+    extraCategoryIds: [],
+    tagIds: [],
     date: '2026-12-08',
     note: '',
     transferGroupId: null,

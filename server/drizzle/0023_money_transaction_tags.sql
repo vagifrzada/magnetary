@@ -1,0 +1,1 @@
+ALTER TABLE "transactions" ADD COLUMN "tag_ids" uuid[] DEFAULT '{}'::uuid[] NOT NULL;

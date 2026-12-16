@@ -8,5 +8,10 @@ export const labels = {
     en: 'Spending categories and their monthly limits.',
     az: 'Xərc kateqoriyaları və onların aylıq limitləri.',
   },
+  tags: { en: 'Tags', az: 'Teqlər' },
+  tagsDescription: {
+    en: 'Your own labels for expenses and income.',
+    az: 'Xərc və gəlirlər üçün öz etiketləriniz.',
+  },
   netWorth: { en: 'Net worth', az: 'Xalis sərvət' },
 };

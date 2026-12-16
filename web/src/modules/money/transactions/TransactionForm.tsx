@@ -9,17 +9,28 @@ import {
 } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
-import { AmountInput, Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';
+import { Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
 import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
-import { describeDeleteError } from '../../../lib/sheetErrors';
+import { describeDeleteError, describeSaveError } from '../../../lib/sheetErrors';
 import { useAsked } from '../../../lib/useAsked';
 import { useFormErrors } from '../../../lib/useFormErrors';
+import { useToday } from '../../../lib/useToday';
 import { isEditable } from './describe';
 import { editErrors } from './errors';
-import { CategoryChips, OtherCurrency } from './fields';
+import {
+  AmountHero,
+  CATEGORY_COLUMN_CLASS,
+  CategoryPicker,
+  DateField,
+  OtherCurrencySection,
+  ReadOnlyField,
+  SHEET_FOOTER_CLASS,
+  SHEET_GRID_CLASS,
+  TagPicker,
+} from './fields';
 import { useDeleteTransaction, usePatchTransaction } from './hooks';
 import { messages } from './messages';
 
@@ -38,14 +49,17 @@ type TransactionFormProps = {
   onClose: () => void;
 };
 
-/** Opens a row of the list: its fields to change for an expense or income, only Delete for the rest. */
+/**
+ * Opens a row of the list: for an expense or income the same wide two-column sheet as Add expense and Add income, with
+ * its fields to change (the account is shown, not changed); only Delete for the rest.
+ */
 export function TransactionForm({ open, transaction, label, account, categories, onClose }: TransactionFormProps) {
   const t = useT(messages);
   const editable = transaction !== null && isEditable(transaction);
   const title = transaction === null ? '' : editable ? t.kinds[transaction.kind].edit : label;
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={title}>
+    <BottomSheet open={open} onClose={onClose} title={title} wide={editable}>
       {transaction &&
         (editable ? (
           <EditFields transaction={transaction} account={account} categories={categories} onClose={onClose} />
@@ -146,6 +160,8 @@ function changesOf(
   next: {
     amount: string;
     categoryId: string | null;
+    extraCategoryIds: string[];
+    tagIds: string[];
     date: string;
     note: string;
     currency: Currency | '';
@@ -157,6 +173,11 @@ function changesOf(
   if (next.categoryId !== null && next.categoryId !== transaction.categoryId) {
     patch.categoryId = next.categoryId;
   }
+  // Without a main category nothing about the categories is sent: the row keeps its own.
+  if (next.categoryId !== null && next.extraCategoryIds.join() !== transaction.extraCategoryIds.join()) {
+    patch.extraCategoryIds = next.extraCategoryIds;
+  }
+  if (next.tagIds.join() !== transaction.tagIds.join()) patch.tagIds = next.tagIds;
   if (next.date !== transaction.date) patch.date = next.date;
   if (next.note !== transaction.note) patch.note = next.note;
   const paidChanged = next.currency !== (transaction.originalCurrency ?? '') || next.paid !== paidAmount(transaction);
@@ -183,17 +204,25 @@ function EditFields({
   const patch = usePatchTransaction();
   const [amount, setAmount] = useState(fromMinor(Math.abs(transaction.amountMinor)));
   const [categoryId, setCategoryId] = useState(transaction.categoryId);
+  const [extraCategoryIds, setExtraCategoryIds] = useState(transaction.extraCategoryIds);
+  const [tagIds, setTagIds] = useState(transaction.tagIds);
   const [date, setDate] = useState(transaction.date);
   const [note, setNote] = useState(transaction.note);
   const [currency, setCurrency] = useState<Currency | ''>(transaction.originalCurrency ?? '');
   const [paid, setPaid] = useState(paidAmount(transaction));
+  // A row paid in another currency opens with that shown.
+  const [otherOpen, setOtherOpen] = useState(transaction.originalCurrency !== null);
   const [attempted, setAttempted] = useState(false);
+  const today = useToday().date;
   const sending = useRef(false);
 
   const chips = categories
     .filter(
       (category) =>
-        category.kind === transaction.kind && (!category.archived || category.id === transaction.categoryId),
+        category.kind === transaction.kind &&
+        (!category.archived ||
+          category.id === transaction.categoryId ||
+          transaction.extraCategoryIds.includes(category.id)),
     )
     .sort((a, b) => a.position - b.position);
   const errors = useFormErrors(patch, FIELDS, editErrors());
@@ -216,6 +245,8 @@ function EditFields({
     const changes = changesOf(transaction, {
       amount: amountValue,
       categoryId,
+      extraCategoryIds,
+      tagIds,
       date,
       note: note.trim(),
       currency,
@@ -236,64 +267,83 @@ function EditFields({
           toast(t.changesSaved);
           onClose();
         },
+        onError: (error) => {
+          // A problem with the other currency must not stay out of sight.
+          if ('originalAmount' in describeSaveError(error, FIELDS, editErrors()).fields) setOtherOpen(true);
+        },
       },
     );
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <form
-        onSubmit={submit}
-        onChange={() => sending.current || patch.reset()}
-        noValidate
-        className="flex flex-col gap-5"
-      >
-        <AccountLine account={account} />
-        <Field label={t.amount} error={amountError}>
-          {(a11y) => <AmountInput {...a11y} value={amount} onChange={setAmount} currency={transaction.currency} />}
-        </Field>
-        <CategoryChips
+    <form onSubmit={submit} onChange={() => sending.current || patch.reset()} noValidate className={SHEET_GRID_CLASS}>
+      <AmountHero
+        label={t.amount}
+        error={amountError}
+        value={amount}
+        onChange={setAmount}
+        currency={transaction.currency}
+        tone={transaction.kind === 'income' ? 'bg-mint' : 'bg-mist'}
+      />
+      {(transaction.kind === 'expense' || transaction.kind === 'income') && (
+        <CategoryPicker
+          kind={transaction.kind}
           categories={chips}
           value={categoryId}
-          onChange={setCategoryId}
-          emptyMessage={t.addCategoryFirst}
-        />
-        <Field label={t.date} error={dateError}>
-          {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
-        </Field>
-        <Field label={t.note} error={errors.fieldError('note')}>
-          {(a11y) => (
-            <TextInput
-              {...a11y}
-              type="text"
-              maxLength={500}
-              autoComplete="off"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-          )}
-        </Field>
-        <OtherCurrency
-          kind={transaction.kind}
-          accountCurrency={transaction.currency}
-          currency={currency}
-          amount={paid}
-          onCurrencyChange={(next) => {
-            setCurrency(next);
-            if (next === '') setPaid('');
+          extras={extraCategoryIds}
+          onChange={(main, extras) => {
+            setCategoryId(main);
+            setExtraCategoryIds(extras);
           }}
-          onAmountChange={setPaid}
-          amountError={paidError}
+          className={CATEGORY_COLUMN_CLASS}
         />
-        <div className="flex flex-col gap-3">
+      )}
+      <ReadOnlyField
+        label={transaction.kind === 'income' ? t.paidInto : t.paidFrom}
+        value={account?.name ?? t.unknownAccount}
+      />
+      <DateField error={dateError} value={date} onChange={setDate} today={today} />
+      <Field label={t.note} error={errors.fieldError('note')}>
+        {(a11y) => (
+          <TextInput
+            {...a11y}
+            type="text"
+            maxLength={500}
+            autoComplete="off"
+            placeholder={t.optional}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+          />
+        )}
+      </Field>
+      <TagPicker value={tagIds} onChange={setTagIds} />
+      <OtherCurrencySection
+        open={otherOpen}
+        onOpenChange={setOtherOpen}
+        kind={transaction.kind}
+        accountCurrency={transaction.currency}
+        currency={currency}
+        amount={paid}
+        onCurrencyChange={(next) => {
+          setCurrency(next);
+          if (next === '') setPaid('');
+        }}
+        onAmountChange={setPaid}
+        amountError={paidError}
+      />
+      {/* Save on the right with Delete beside it on a desktop; on a phone Save comes first. */}
+      <div className={`${SHEET_FOOTER_CLASS} flex flex-col gap-3 md:flex-row-reverse md:items-start`}>
+        <div className="flex flex-1 flex-col gap-3">
           <button type="submit" disabled={patch.isPending} className={PRIMARY_BUTTON_CLASS}>
             {patch.isPending ? t.saving : t.save}
           </button>
           <SaveAlert message={errors.general} />
         </div>
-      </form>
-      <DeleteAction transaction={transaction} onDeleted={onClose} />
-    </div>
+        <div className="md:w-64">
+          <DeleteAction transaction={transaction} onDeleted={onClose} />
+        </div>
+      </div>
+    </form>
   );
 }
 

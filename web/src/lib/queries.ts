@@ -9,6 +9,8 @@ export const queryKeys = {
   /** Every account, archived ones too: it continues the accounts key, so a money change reloads it as well. */
   allAccounts: ['accounts', 'all'] as const,
   categories: ['categories'] as const,
+  /** The user's tags, with how many rows carry each. */
+  tags: ['tags'] as const,
   /** Every wallet list; its keys continue with the display currency. */
   wallets: ['wallets'] as const,
   /** One wallet's page; its keys continue with the display currency. */
@@ -23,10 +25,10 @@ export const queryKeys = {
 
 /**
  * Money moved: everything that shows an amount reloads, wherever it is on screen (Home, the account balances, the
- * transaction lists and the analytics).
+ * transaction lists, the analytics and how often each tag is used).
  */
 export function invalidateMoney(client: QueryClient): void {
-  const keys = [['home'], queryKeys.accounts, ['transactions'], queryKeys.analytics];
+  const keys = [['home'], queryKeys.accounts, ['transactions'], queryKeys.analytics, queryKeys.tags];
   for (const queryKey of keys) void client.invalidateQueries({ queryKey });
 }
 

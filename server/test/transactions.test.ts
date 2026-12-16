@@ -67,6 +67,8 @@ describe('POST /api/money/transactions', () => {
       originalAmountMinor: null,
       originalCurrency: null,
       categoryId: groceries,
+      extraCategoryIds: [],
+      tagIds: [],
       date: TEST_TODAY,
       note: 'Bazarstore',
       transferGroupId: null,

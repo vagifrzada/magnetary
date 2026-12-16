@@ -272,7 +272,7 @@ describe('AppShell', () => {
 
       await user.click(screen.getByRole('button', { name: 'Add expense' }));
       await user.type(await screen.findByLabelText('Amount'), '12,50');
-      await user.click(screen.getByRole('radio', { name: 'Groceries' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Groceries' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();
@@ -292,7 +292,7 @@ describe('AppShell', () => {
 
       await user.click(screen.getByRole('button', { name: 'Add expense' }));
       await user.type(await screen.findByLabelText('Amount'), '12,50');
-      await user.click(screen.getByRole('radio', { name: 'Groceries' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Groceries' }));
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();

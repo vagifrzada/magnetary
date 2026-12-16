@@ -89,6 +89,34 @@ export type CategoryPatch = z.infer<typeof CategoryPatch>;
 export const CategoryDeleteQuery = z.object({ moveTo: Uuid.optional() });
 export type CategoryDeleteQuery = z.infer<typeof CategoryDeleteQuery>;
 
+/** The most categories one expense or income can carry besides its main one. */
+export const MAX_EXTRA_CATEGORIES = 10;
+
+/**
+ * More categories on an expense or income: the amount counts only in its own `categoryId`, never in these (spending,
+ * limits and charts ignore them). Each is a category of the row's kind; repeats and the main one are dropped.
+ */
+const ExtraCategoryIds = z.array(Uuid).max(MAX_EXTRA_CATEGORIES);
+
+/** The most tags one expense or income can carry. */
+export const MAX_TAGS = 10;
+
+/** Tags: the user's own labels (not categories), any number of rows each. Repeats are dropped. */
+const TagIds = z.array(Uuid).max(MAX_TAGS);
+
+/** A tag's name: what is shown after its #, so a leading # typed by habit is dropped. */
+export const TagName = z
+  .string()
+  .trim()
+  .transform((name) => name.replace(/^#+/, '').trim())
+  .pipe(z.string().min(1).max(40));
+
+export const TagCreate = z.object({ name: TagName });
+export type TagCreate = z.infer<typeof TagCreate>;
+
+export const TagPatch = z.object({ name: TagName });
+export type TagPatch = z.infer<typeof TagPatch>;
+
 export const TransactionCreate = z
   .object({
     id: Uuid.optional(),
@@ -96,6 +124,8 @@ export const TransactionCreate = z
     kind: z.enum(['expense', 'income']),
     amount: PositiveMoneyString,
     categoryId: Uuid,
+    extraCategoryIds: ExtraCategoryIds.optional(),
+    tagIds: TagIds.optional(),
     date: IsoDate,
     note: Note.optional(),
     originalAmount: PositiveMoneyString.optional(),
@@ -108,6 +138,8 @@ export const TransactionPatch = z
   .object({
     amount: PositiveMoneyString,
     categoryId: Uuid,
+    extraCategoryIds: ExtraCategoryIds,
+    tagIds: TagIds,
     date: IsoDate,
     note: Note,
     originalAmount: PositiveMoneyString.nullable(),
@@ -153,7 +185,9 @@ export type CryptoMoveCreate = z.infer<typeof CryptoMoveCreate>;
 export const TransactionsQuery = z.object({
   month: Month.optional(),
   accountId: Uuid.optional(),
+  /** Finds rows with this as their main category or one of their extra ones. */
   categoryId: Uuid.optional(),
+  tagId: Uuid.optional(),
   kind: z.enum(TX_KINDS).optional(),
   currency: DisplayCurrencyCode.optional(),
 });

@@ -76,6 +76,7 @@ describe('the Settings hub', () => {
       '/settings/region',
       '/settings/home',
       '/settings/categories',
+      '/settings/tags',
       '/settings/family',
     ]);
     expect(cards()[0]).toHaveTextContent('Profile');
@@ -97,6 +98,7 @@ describe('the Settings hub', () => {
       '/settings/home',
       '/settings/alpha',
       '/settings/categories',
+      '/settings/tags',
       '/settings/family',
     ]);
   });

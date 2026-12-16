@@ -4,7 +4,8 @@ import { AccountPage } from './accounts/AccountPage';
 import { AccountsPage } from './accounts/AccountsPage';
 import { AccountsIcon, SettingsIcon, TransactionsIcon } from './icons';
 import { CategoriesPage } from './settings/CategoriesPage';
-import { CategoriesIcon } from './settings/icons';
+import { CategoriesIcon, TagsIcon } from './settings/icons';
+import { TagsPage } from './tags/TagsPage';
 import { labels } from './labels';
 import { netWorthTile } from './tiles/NetWorthTile';
 import { TransactionsPage } from './transactions/TransactionsPage';
@@ -50,6 +51,18 @@ export const moneyModule: WebModule = {
       order: 20,
       icon: CategoriesIcon,
     },
+    {
+      id: 'tags',
+      get label() {
+        return textOf(labels.tags);
+      },
+      get description() {
+        return textOf(labels.tagsDescription);
+      },
+      to: '/settings/tags',
+      order: 22,
+      icon: TagsIcon,
+    },
   ],
   tiles: [netWorthTile],
   routes: [
@@ -57,5 +70,6 @@ export const moneyModule: WebModule = {
     { path: '/accounts/:id', element: <AccountPage /> },
     { path: '/transactions', element: <TransactionsPage /> },
     { path: '/settings/categories', element: <CategoriesPage /> },
+    { path: '/settings/tags', element: <TagsPage /> },
   ],
 };

@@ -96,11 +96,12 @@ function stubIds(...ids: string[]) {
 
 const findAmount = () => screen.findByLabelText('Amount');
 const save = () => screen.getByRole('button', { name: 'Save' });
-const chip = (name: string) => screen.getByRole('radio', { name });
+const chip = (name: string) => screen.getByRole('checkbox', { name });
 const chipNames = () =>
-  within(screen.getByRole('radiogroup', { name: 'Category' }))
-    .getAllByRole('radio')
-    .map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent);
+  within(screen.getByRole('group', { name: 'Category' }))
+    .getAllByRole('checkbox')
+    // The main category's chip also says Main, which is not part of its name.
+    .map((box) => (box as HTMLInputElement).labels?.[0]?.textContent?.replace(/Main$/, ''));
 
 /** A fresh answer each time: a Response body can only be read once. */
 const CREATED = () => jsonResponse(201, transaction());
@@ -343,29 +344,67 @@ describe('QuickAddSheet', () => {
       expect(chipNames()).toEqual(['Groceries', 'Eating out', 'Transport']);
     });
 
-    it('shows the first six categories and keeps the rest behind More categories, so Save stays in reach', async () => {
+    it('filters the categories as the search box is typed in, and Enter picks the one left', async () => {
       const user = userEvent.setup();
-      const many = Array.from({ length: 10 }, (_, n) => ({
-        ...GROCERIES,
-        id: `00000000-0000-4000-8000-0000000002${String(n).padStart(2, '0')}`,
-        name: `Category ${n + 1}`,
-        position: n,
-      }));
-      mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, many) }));
+      mockApi(quickAddRoutes());
       renderQuickAdd();
       await findAmount();
+      const search = screen.getByRole('searchbox', { name: 'Find or create a category' });
 
-      expect(chipNames()).toEqual(many.slice(0, 6).map((category) => category.name));
-      const more = screen.getByRole('button', { name: 'More categories' });
-      // The button goes away once pressed, so it has no expanded state to report.
-      expect(more).not.toHaveAttribute('aria-expanded');
+      await user.type(search, 'EAT');
 
-      await user.click(more);
+      expect(chipNames()).toEqual(['Eating out']);
+      await user.keyboard('{Enter}');
+      expect(chip('Eating out')).toBeChecked();
+      expect(search).toHaveValue('');
+      expect(chipNames()).toEqual(['Groceries', 'Eating out', 'Transport']);
+    });
 
-      expect(chipNames()).toEqual(many.map((category) => category.name));
-      expect(screen.queryByRole('button', { name: 'More categories' })).not.toBeInTheDocument();
-      // Focus lands on the first category that just appeared, not back at the top of the sheet.
-      expect(chip('Category 7')).toHaveFocus();
+    it('creates a category that does not exist yet with the sheet’s kind, picks it and saves the expense in it', async () => {
+      const user = userEvent.setup();
+      const TAXI = { ...TRANSPORT, id: '00000000-0000-4000-8000-000000000299', name: 'Taxi', position: 9 };
+      let created = false;
+      const fetchMock = mockApi(
+        quickAddRoutes({
+          [URLS.categories]: () => jsonResponse(200, created ? [...CATEGORIES, TAXI] : CATEGORIES),
+          'POST /api/money/categories': () => {
+            created = true;
+            return jsonResponse(201, TAXI);
+          },
+          [URLS.create]: CREATED,
+        }),
+      );
+      renderQuickAdd();
+      await user.type(await findAmount(), '8');
+      await user.type(screen.getByRole('searchbox', { name: 'Find or create a category' }), ' Taxi ');
+
+      expect(screen.queryByRole('group', { name: 'Category' })).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Create “Taxi”/ }));
+
+      expect(await screen.findByRole('checkbox', { name: 'Taxi' })).toBeChecked();
+      expect(requestsTo(fetchMock, 'POST /api/money/categories')).toEqual([{ name: 'Taxi', kind: 'expense' }]);
+      await user.click(save());
+
+      await screen.findByText('Expense added');
+      expect(requestsTo(fetchMock, URLS.create)[0]).toMatchObject({ amount: '8.00', categoryId: TAXI.id });
+    });
+
+    it('offers no create for a name that only differs in case, and explains a name already taken', async () => {
+      const user = userEvent.setup();
+      mockApi(quickAddRoutes({ 'POST /api/money/categories': jsonResponse(409, { error: 'duplicate_name' }) }));
+      renderQuickAdd();
+      await findAmount();
+      const search = screen.getByRole('searchbox', { name: 'Find or create a category' });
+
+      await user.type(search, 'groceries');
+      expect(screen.queryByRole('button', { name: /Create/ })).not.toBeInTheDocument();
+
+      await user.clear(search);
+      await user.type(search, 'Old rent{Enter}');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        'You already have a category called “Old rent”. If it’s archived, restore it in Settings.',
+      );
     });
 
     it('puts a recently used category among the first six even when it is last by position', async () => {
@@ -383,19 +422,19 @@ describe('QuickAddSheet', () => {
       expect(chipNames()[0]).toBe('Category 10');
     });
 
-    it('says to add a category in Settings when the chosen kind has none', async () => {
+    it('says how to make a category when the chosen kind has none', async () => {
       mockApi(quickAddRoutes({ [URLS.categories]: jsonResponse(200, [GROCERIES, UNRECORDED]) }));
       const view = renderQuickAdd();
       await findAmount();
 
-      expect(screen.queryByText('Add a category in Settings first.')).not.toBeInTheDocument();
+      expect(screen.queryByText('No categories yet. Type a name above to create one.')).not.toBeInTheDocument();
 
       view.unmount();
       renderQuickAdd({ kind: 'income' });
       await findAmount();
 
-      expect(screen.getByText('Add a category in Settings first.')).toBeInTheDocument();
-      expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+      expect(screen.getByText('No categories yet. Type a name above to create one.')).toBeInTheDocument();
+      expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
     });
   });
 
@@ -607,15 +646,27 @@ describe('QuickAddSheet', () => {
 
       await user.keyboard('7,5');
       await user.tab();
-      expect(within(screen.getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio')[0]).toHaveFocus();
+      expect(screen.getByRole('searchbox', { name: 'Find or create a category' })).toHaveFocus();
+      await user.tab();
+      expect(within(screen.getByRole('group', { name: 'Category' })).getAllByRole('checkbox')[0]).toHaveFocus();
       await user.keyboard('{ArrowRight}');
+      expect(chip('Eating out')).toHaveFocus();
+      await user.keyboard(' ');
       expect(chip('Eating out')).toBeChecked();
       await user.tab();
       expect(screen.getByLabelText('Paid from')).toHaveFocus();
-      await user.tab();
-      expect(screen.getByRole('button', { name: 'More' })).toHaveFocus();
-      await user.tab();
-      expect(save()).toHaveFocus();
+      for (const next of [
+        screen.getByLabelText('Date'),
+        screen.getByRole('button', { name: 'Today' }),
+        screen.getByRole('button', { name: 'Yesterday' }),
+        screen.getByLabelText('Note'),
+        screen.getByLabelText('Tags'),
+        screen.getByRole('button', { name: 'Paid in another currency' }),
+        save(),
+      ]) {
+        await user.tab();
+        expect(next).toHaveFocus();
+      }
       await user.keyboard('{Enter}');
 
       expect(await screen.findByText('Expense added')).toBeInTheDocument();
@@ -838,7 +889,6 @@ describe('QuickAddSheet', () => {
         );
         renderQuickAdd();
         await fill(user, '12.50', 'Groceries');
-        await user.click(screen.getByRole('button', { name: 'More' }));
         await user.type(screen.getByLabelText('Note'), 'lunch');
 
         await user.click(save());
@@ -848,13 +898,13 @@ describe('QuickAddSheet', () => {
         expect(note).toHaveAccessibleDescription('Too big: expected string to have <=500 characters');
       });
 
-      it('opens More when the server finds a problem with a field kept behind it', async () => {
+      it('opens the other currency when the server finds a problem with a field kept behind it', async () => {
         const user = userEvent.setup();
         mockApi(
           quickAddRoutes({
             [URLS.create]: jsonResponse(400, {
               error: 'validation',
-              issues: [{ path: ['date'], message: 'Invalid ISO date' }],
+              issues: [{ path: ['originalAmount'], message: 'Too big' }],
             }),
           }),
         );
@@ -863,9 +913,12 @@ describe('QuickAddSheet', () => {
 
         await user.click(save());
 
-        const date = await screen.findByLabelText('Date');
-        expect(date).toHaveAccessibleDescription('Invalid ISO date');
-        expect(screen.getByRole('button', { name: 'More' })).toHaveAttribute('aria-expanded', 'true');
+        const paid = await screen.findByLabelText('Amount paid');
+        expect(paid).toHaveAccessibleDescription('Too big');
+        expect(screen.getByRole('button', { name: 'Paid in another currency' })).toHaveAttribute(
+          'aria-expanded',
+          'true',
+        );
       });
 
       it('says it could not save when a validation answer names no field', async () => {
@@ -912,22 +965,23 @@ describe('QuickAddSheet', () => {
     });
   });
 
-  describe('more options', () => {
-    it('hides date, note and the other currency until More is opened', async () => {
+  describe('date, note and other currency', () => {
+    it('shows the date (today) and the note, and keeps the other currency behind its button', async () => {
       const user = userEvent.setup();
       mockApi(quickAddRoutes());
       renderQuickAdd();
       await findAmount();
-      const more = screen.getByRole('button', { name: 'More' });
+      const other = screen.getByRole('button', { name: 'Paid in another currency' });
 
-      expect(more).toHaveAttribute('aria-expanded', 'false');
-      expect(screen.queryByLabelText('Date')).not.toBeInTheDocument();
-
-      await user.click(more);
-
-      expect(more).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
+      expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByLabelText('Note')).toHaveValue('');
+      expect(other).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('group', { name: 'Paid in another currency' })).not.toBeInTheDocument();
+
+      await user.click(other);
+
+      expect(other).toHaveAttribute('aria-expanded', 'true');
       expect(screen.getByRole('group', { name: 'Paid in another currency' })).toBeInTheDocument();
     });
 
@@ -937,7 +991,7 @@ describe('QuickAddSheet', () => {
       renderQuickAdd({ kind: 'income' });
       await findAmount();
 
-      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('button', { name: 'Received in another currency' }));
 
       expect(screen.getByRole('group', { name: 'Received in another currency' })).toBeInTheDocument();
       expect(screen.getByLabelText('Amount received')).toBeDisabled();
@@ -949,7 +1003,6 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '12.50', 'Groceries');
-      await user.click(screen.getByRole('button', { name: 'More' }));
       fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-05' } });
       await user.type(screen.getByLabelText('Note'), '  fish and bread ');
 
@@ -967,7 +1020,6 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '12.50', 'Groceries');
-      await user.click(screen.getByRole('button', { name: 'More' }));
       fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
 
       await user.click(save());
@@ -981,7 +1033,7 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '17', 'Groceries');
-      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('button', { name: 'Paid in another currency' }));
 
       const currency = screen.getByLabelText('Currency');
       expect(screen.getByLabelText('Amount paid')).toBeDisabled();
@@ -1008,7 +1060,7 @@ describe('QuickAddSheet', () => {
       mockApi(quickAddRoutes());
       renderQuickAdd();
       await findAmount();
-      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('button', { name: 'Paid in another currency' }));
       await user.selectOptions(screen.getByLabelText('Currency'), 'AZN');
 
       await user.selectOptions(screen.getByLabelText('Paid from'), KAPITAL_AZN.id);
@@ -1031,7 +1083,7 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '17', 'Groceries');
-      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('button', { name: 'Paid in another currency' }));
       await user.selectOptions(screen.getByLabelText('Currency'), 'EUR');
 
       await user.click(save());
@@ -1047,7 +1099,7 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '17', 'Groceries');
-      await user.click(screen.getByRole('button', { name: 'More' }));
+      await user.click(screen.getByRole('button', { name: 'Paid in another currency' }));
       await user.selectOptions(screen.getByLabelText('Currency'), 'EUR');
       await user.click(screen.getByLabelText('Amount paid'));
       await user.paste(TOO_LARGE_AMOUNT);

@@ -31,6 +31,7 @@ import { EditAccountSheet } from './EditAccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
 import { messages } from './messages';
 import { NoteChip } from '../../../components/NoteChip';
+import { RowChips } from '../transactions/RowChips';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -315,8 +316,8 @@ function Day({
   );
 }
 
-/** What a row adds beside its headline: a correction's balance before and after, the note, the other currency. */
-function Details({ row }: { row: TransactionView }) {
+/** What a row adds beside its headline: a correction's balance before and after, the tags, the note, the other currency. */
+function Details({ row, lookups }: { row: TransactionView; lookups: Lookups }) {
   const t = useT(messages);
   return (
     <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
@@ -327,6 +328,7 @@ function Details({ row }: { row: TransactionView }) {
           {formatMoney(row.balanceBeforeMinor + row.amountMinor, row.currency)}
         </span>
       )}
+      <RowChips row={row} categories={lookups.categories} />
       {row.note && <NoteChip>{row.note}</NoteChip>}
       {row.originalAmountMinor !== null && row.originalCurrency !== null && (
         <span className="num">{t.paid(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>
@@ -352,7 +354,7 @@ function Row({
     >
       <span className="flex min-w-0 flex-col">
         <span className="truncate text-base font-semibold text-ink">{rowLabel(row, lookups)}</span>
-        <Details row={row} />
+        <Details row={row} lookups={lookups} />
       </span>
       <span className={`num shrink-0 text-base font-bold ${row.amountMinor > 0 ? 'text-teal' : 'text-ink'}`}>
         {formatMoney(row.amountMinor, row.currency)}

@@ -13,11 +13,22 @@ function useRefreshCategories() {
   };
 }
 
+/**
+ * The new category joins the cached lists at once (both the active one and the one with archived categories), so a
+ * sheet that made it can show it picked before the lists reload.
+ */
 export function useCreateCategory() {
+  const client = useQueryClient();
   const refresh = useRefreshCategories();
   return useMutation({
     mutationFn: (body: CategoryCreate) => api<CategoryView>('/api/money/categories', { method: 'POST', body }),
-    onSuccess: refresh,
+    onSuccess: (created) => {
+      const add = (list: CategoryView[] | undefined) =>
+        list === undefined || list.some((category) => category.id === created.id) ? list : [...list, created];
+      client.setQueryData<CategoryView[]>(queryKeys.categories, add);
+      client.setQueryData<CategoryView[]>([...queryKeys.categories, 'all'], add);
+      refresh();
+    },
   });
 }
 

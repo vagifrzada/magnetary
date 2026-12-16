@@ -18,3 +18,20 @@ export const CategoriesIcon: NavIcon = ({ className }) => (
     <circle cx="7.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
   </svg>
 );
+
+/** A hash sign, as tags are written. */
+export const TagsIcon: NavIcon = ({ className }) => (
+  <svg
+    width="20"
+    height="20"
+    viewBox="0 0 20 20"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="1.8"
+    strokeLinecap="round"
+    aria-hidden="true"
+    className={className}
+  >
+    <path d="M8 3.5 6.5 16.5M13.5 3.5 12 16.5M3.5 7.5h13M3 12.5h13" />
+  </svg>
+);

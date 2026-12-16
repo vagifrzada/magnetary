@@ -96,6 +96,8 @@ export function transaction(overrides: Partial<TransactionView> = {}): Transacti
     originalAmountMinor: null,
     originalCurrency: null,
     categoryId: GROCERIES.id,
+    extraCategoryIds: [],
+    tagIds: [],
     date: TODAY,
     note: '',
     transferGroupId: null,

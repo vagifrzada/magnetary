@@ -55,6 +55,8 @@ export function walletsList(wallets: WalletView[], totalMinor?: number): Respons
 
 /** What every session answers unless a test says otherwise: `POST /api/account/locate` (sent on every load) changes nothing. */
 const DEFAULT_ROUTES: Record<string, Route> = {
+  // The transaction sheets and lists ask for the tags; a test that is not about them sees none.
+  'GET /api/money/tags': jsonResponse(200, []),
   'POST /api/account/locate': jsonResponse(200, {
     settings: ME_FIXTURE.settings,
     timeZone: ME_FIXTURE.timeZone,

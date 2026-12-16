@@ -6,6 +6,7 @@ import { useCurrency } from '../../lib/currency';
 import { formatDayHeading, formatMonthName } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import {
+  RowChips,
   TransactionForm,
   transactionLabel,
   useAllAccounts,
@@ -369,6 +370,7 @@ function Row({ row, lookups, currency, onOpen }: { row: TransactionView } & Omit
         </span>
         <span className="flex min-w-0 flex-wrap gap-x-3 text-sm text-ink/72">
           <span>{account?.name ?? t.unknownAccount}</span>
+          <RowChips row={row} categories={lookups.categories} />
           {row.note && <NoteChip>{row.note}</NoteChip>}
           {row.originalAmountMinor !== null && row.originalCurrency !== null && (
             <span className="num">{t.paidIn(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>

@@ -28,6 +28,8 @@ function tx(
     originalAmountMinor: null,
     originalCurrency: null,
     categoryId: null,
+    extraCategoryIds: [],
+    tagIds: [],
     note: '',
     transferGroupId: null,
     billId: null,

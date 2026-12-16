@@ -288,6 +288,20 @@ jobs?, tiles? }`. The registry is `serverModules` in `server/src/modules/index.t
 - **The app never takes a private key or seed phrase.** `containsSecret` (`shared/src/modules/crypto/crypto.ts`) is
   checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
+- **Extra categories.** An expense or income has one main `category_id`, where its amount counts, and up to
+  `MAX_EXTRA_CATEGORIES` (10) more categories of its kind (`extra_category_ids uuid[]`, migrations `0023`/`0024`;
+  `extraCategoryIds` in `TransactionView`, the create and the patch). Spending, limits, analytics, Home and the Spending
+  page's category chips count the main one only. `GET /api/money/transactions?categoryId=` finds a row by either. An
+  array has no foreign key, so every write checks them (400 `unknown_category` / `category_kind_mismatch`; repeats and
+  the main one are dropped), a category's usage counts them, and deleting it with `moveTo` moves them too.
+- **Tags** are separate from categories: the user's own labels (`tags`, money's table, unique per user on
+  `lower(name)`; `/api/money/tags`: `GET` with each tag's `uses`, `POST`, `PATCH /:id`, `DELETE /:id` takes it off every
+  row; 409 `duplicate_name`), up to `MAX_TAGS` (10) per expense or income (`transactions.tag_ids uuid[]`, `tagIds`; 400
+  `unknown_tag`). `TagName` drops a leading `#`. `?tagId=` filters the transactions. The sheets pick them with
+  `TagPicker` (`money/transactions/fields.tsx`: Enter picks the tag the text names or the only match, or creates;
+  Backspace in an empty box removes the last), rows show extra categories and #tags through `RowChips` (money's
+  public), the Transactions page filters by tag, and Settings → Tags (`money/tags/TagsPage.tsx`, order 22) renames and
+  deletes them.
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
 - **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`; day, week,
@@ -323,7 +337,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `server/src/modules/index.t
   `/settings/appearance`), Region (12, `/settings/region`: the time zone, set from the device, and the weather city, found from the IP, with Choose a city instead and Use my location), Home (14, `/settings/home`: every tile with a switch, in a `ReorderList`) and, for the admin only, Family (30,
   `/settings/family`, `FamilyPage.tsx`: the members, Make invite link and Reset link with a copy box, the on/off switch;
   a member gets the not-found page there); money gives Categories and limits (20, `/settings/categories`,
-  `money/settings/CategoriesPage.tsx`). A new kind of setting is one entry in a module, never an edit to the hub.
+  `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`). A new kind of setting is one entry in a module, never an edit to the hub.
   Routes are children of the session gate, whose loader reads `GET /api/auth/me` and hands the user to everything
   inside through `MeProvider`, `useMe()`, `useSettings()` and `useSaveSettings()` (`web/src/lib/me.tsx`; a settings
   save shows at once and is undone if refused; reload `me` with the router's revalidator after a profile change; once
@@ -488,7 +502,17 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
 - **Adding money.** Add expense (solid teal) and Add income (white, teal text) are separate buttons: on a
   desktop compact pills in the top bar, left of the theme, privacy and currency controls; on a phone floating above
   the bottom nav. The sidebar holds navigation only. Each opens `QuickAddSheet` with a fixed
-  `kind`; the sheet has no Expense | Income switch. Only the income sheet lists wallets under Paid into.
+  `kind`; the sheet has no Expense | Income switch. Only the income sheet lists wallets under Paid into. It is a wide
+  dialog on a desktop (`BottomSheet wide`, two columns from `md`: the amount as a big figure on a mist (expense) or
+  mint (income) panel, Paid from, the date with Today and Yesterday, the note and the other currency behind its button
+  on the left; the categories on the right). Categories are picked with `CategoryPicker`
+  (`money/transactions/fields.tsx`, also in `TransactionForm`): a search box filters the chips, and a name no category
+  has yet offers Create "…", which posts a category of the sheet's kind and picks it (409 `duplicate_name` is
+  explained); Enter in the box picks the only match or creates. The chips are checkboxes (one tab stop, arrows move):
+  the first picked is the main category (marked Main), the rest are extra categories; unpicking the main one promotes
+  the first extra one. Opening an expense or income (`TransactionForm`) shows the same wide sheet from the same parts in `fields.tsx`
+  (`SHEET_GRID_CLASS`, `AmountHero`, `DateField`, `OtherCurrencySection`), with the account read-only
+  (`ReadOnlyField`) and Delete beside Save.
 - **Sidebar collapse.** The small round button on the sidebar's edge folds it to 72 px of icons (labels become
   tooltips and screen-reader text, sub-pages hide) and back; `useSidebarCollapsed` (`web/src/lib/sidebar.ts`) keeps
   the choice in localStorage as `magnetary.sidebar`. More entries carry an optional `icon` for it (money gives

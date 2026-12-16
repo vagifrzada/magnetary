@@ -594,7 +594,7 @@ describe('TransactionsPage', () => {
 
       const dialog = await screen.findByRole('dialog', { name: 'Edit expense' });
       expect(within(dialog).getByLabelText('Amount')).toHaveValue('12.50');
-      expect(within(dialog).getByRole('radio', { name: 'Groceries' })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Groceries' })).toBeChecked();
       expect(within(dialog).getByLabelText('Date')).toHaveValue(TODAY);
       expect(within(dialog).getByLabelText('Note')).toHaveValue('fish and bread');
       expect(within(dialog).getByText('Kapital AZN')).toBeInTheDocument();
@@ -659,7 +659,9 @@ describe('TransactionsPage', () => {
       await user.click(await row(/Groceries/));
       await screen.findByRole('dialog');
 
-      await user.click(screen.getByRole('radio', { name: 'Transport' }));
+      // The main category is unpicked first; otherwise Transport would join it as a tag.
+      await user.click(screen.getByRole('checkbox', { name: 'Groceries' }));
+      await user.click(screen.getByRole('checkbox', { name: 'Transport' }));
       fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-06' } });
       await user.clear(screen.getByLabelText('Note'));
       await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -718,8 +720,8 @@ describe('TransactionsPage', () => {
       await user.click(await row(/Salary/));
 
       const dialog = await screen.findByRole('dialog', { name: 'Edit income' });
-      const radios = within(within(dialog).getByRole('radiogroup', { name: 'Category' })).getAllByRole('radio');
-      expect(radios.map((radio) => (radio as HTMLInputElement).labels?.[0]?.textContent)).toEqual([
+      const boxes = within(within(dialog).getByRole('group', { name: 'Category' })).getAllByRole('checkbox');
+      expect(boxes.map((box) => (box as HTMLInputElement).labels?.[0]?.textContent?.replace(/Main$/, ''))).toEqual([
         'Salary',
         'Freelance',
       ]);
@@ -734,8 +736,8 @@ describe('TransactionsPage', () => {
       await user.click(await row(/Old hobby/));
 
       const dialog = await screen.findByRole('dialog');
-      expect(within(dialog).getByRole('radio', { name: 'Old hobby' })).toBeChecked();
-      expect(within(dialog).getByRole('radio', { name: 'Groceries' })).not.toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Old hobby' })).toBeChecked();
+      expect(within(dialog).getByRole('checkbox', { name: 'Groceries' })).not.toBeChecked();
     });
 
     it.each([
@@ -840,7 +842,8 @@ describe('TransactionsPage', () => {
       const fetchMock = mockApi(transactionsRoutes(ROWS));
       renderPage();
       await user.click(await row(/Groceries/));
-      await user.selectOptions(await screen.findByLabelText('Currency'), 'EUR');
+      await user.click(await screen.findByRole('button', { name: 'Paid in another currency' }));
+      await user.selectOptions(screen.getByLabelText('Currency'), 'EUR');
 
       await user.click(screen.getByRole('button', { name: 'Save' }));
 

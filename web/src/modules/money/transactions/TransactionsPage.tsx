@@ -12,7 +12,7 @@ import { Select, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useCurrency } from '../../../lib/currency';
 import { formatDayHeading, formatMonthName, formatMonthYear } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
-import { useAllAccounts, useAllCategories } from '../hooks';
+import { useAllAccounts, useAllCategories, useTags } from '../hooks';
 import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets } from '../../crypto/public';
@@ -21,6 +21,7 @@ import { useTransactions, type TransactionFilters } from './hooks';
 import { messages } from './messages';
 import { TransactionForm } from './TransactionForm';
 import { NoteChip } from '../../../components/NoteChip';
+import { RowChips } from './RowChips';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -37,11 +38,13 @@ function readFilters(params: URLSearchParams, currentMonth: string): Transaction
   const month = params.get('month');
   const accountId = params.get('accountId');
   const categoryId = params.get('categoryId');
+  const tagId = params.get('tagId');
   const kind = params.get('kind');
   return {
     month: month !== null && MONTH.test(month) ? month : currentMonth,
     accountId: accountId !== null && ID.test(accountId) ? accountId : undefined,
     categoryId: categoryId !== null && ID.test(categoryId) ? categoryId : undefined,
+    tagId: tagId !== null && ID.test(tagId) ? tagId : undefined,
     kind: TX_KINDS.find((candidate) => candidate === kind),
   };
 }
@@ -51,6 +54,7 @@ function writeFilters(filters: TransactionFilters, currentMonth: string): URLSea
   if (filters.month !== currentMonth) params.set('month', filters.month);
   if (filters.accountId) params.set('accountId', filters.accountId);
   if (filters.categoryId) params.set('categoryId', filters.categoryId);
+  if (filters.tagId) params.set('tagId', filters.tagId);
   if (filters.kind) params.set('kind', filters.kind);
   return params;
 }
@@ -67,10 +71,11 @@ export function TransactionsPage() {
   const accounts = useAllAccounts();
   const wallets = useWallets();
   const categories = useAllCategories();
+  const tags = useTags();
   const [selected, setSelected] = useState<TransactionView | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
 
-  const hasFilters = Boolean(filters.accountId || filters.categoryId || filters.kind);
+  const hasFilters = Boolean(filters.accountId || filters.categoryId || filters.tagId || filters.kind);
   const failed = [list, accounts, categories].filter((query) => query.isError);
   // Income can be filed into a wallet, which the accounts list leaves out. A wallets list that fails to load is
   // not worth an error here: its rows are then called "Unknown account".
@@ -126,6 +131,16 @@ export function TransactionsPage() {
             label: category.archived ? t.archivedSuffix(category.name) : category.name,
           }))}
         />
+        {/* Tags only once there are some, or while the address still names one. */}
+        {((tags.data?.length ?? 0) > 0 || filters.tagId) && (
+          <FilterSelect
+            label={t.tags}
+            value={filters.tagId ?? ''}
+            onChange={(tagId) => setFilters({ tagId: tagId || undefined })}
+            allLabel={t.allTags}
+            options={(tags.data ?? []).map((tag) => ({ value: tag.id, label: `#${tag.name}` }))}
+          />
+        )}
         <FilterSelect
           label={t.type}
           value={filters.kind ?? ''}
@@ -148,7 +163,7 @@ export function TransactionsPage() {
           month={filters.month}
           currentMonth={currentMonth}
           filtered={hasFilters}
-          onClear={() => setFilters({ accountId: undefined, categoryId: undefined, kind: undefined })}
+          onClear={() => setFilters({ accountId: undefined, categoryId: undefined, tagId: undefined, kind: undefined })}
         />
       ) : (
         <DayGroups rows={lookups.rows} lookups={lookups} currency={currency} onOpen={open} />
@@ -347,6 +362,7 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
           <span className="truncate text-base font-semibold text-ink">{transactionLabel(row, lookups)}</span>
           <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
             <span>{account?.name ?? t.unknownAccount}</span>
+            <RowChips row={row} categories={lookups.categories} />
             {row.note && <NoteChip>{row.note}</NoteChip>}
             {row.originalAmountMinor !== null && row.originalCurrency !== null && (
               <span className="num">{t.paid(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>

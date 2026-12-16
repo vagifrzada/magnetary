@@ -162,6 +162,20 @@
       "when": 1797344671034,
       "tag": "0022_sessions_devices",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797437134336,
+      "tag": "0023_money_transaction_tags",
+      "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1797439224326,
+      "tag": "0024_money_tags",
+      "breakpoints": true
     }
   ]
 }
