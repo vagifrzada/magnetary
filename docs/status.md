@@ -18,7 +18,7 @@ built; this file covers what state the work is in, what must not be broken and h
     in the commit after it, and in the commit after that (2026-12-15) the clock tile redesign (ink tile, the day as 24
     coins), the All bills total in the display currency, separate Add expense and Add income buttons (in the top bar on
     a desktop; the quick add sheet lost its Expense | Income switch), a collapsible desktop sidebar and kind emojis on
-    the Transactions rows. Nothing is uncommitted.
+    the Transactions rows. User accounts phases 1–3 (below) are in 80d8b12 (2026-12-16). Nothing is uncommitted.
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - There is no remote, so never push.
@@ -200,7 +200,7 @@ Spending. A one-off failure of `days.test.ts` "saves reorders of the same day th
 test runs sharing `magnetary_test` at once (an agent's background runs overlapped a full run); a run now locks the
 test database for its whole length, and a second one waits.
 
-## User accounts, phase 1 (built and live 2026-12-15, not committed)
+## User accounts, phase 1 (built 2026-12-15, committed in 80d8b12)
 
 - Family members get their own logins and fully separate data: one tenant per person, `user_id` on every personal
   table, invite links from the owner, email and password, no sharing. Design:
@@ -218,7 +218,7 @@ test database for its whole length, and a second one waits.
   its email and password, and every balance and December's expenses matched the figures taken before. The owner logs
   in with that email and their old password; sessions from before were ended.
 
-## User accounts, phase 2 (built 2026-12-15, not committed)
+## User accounts, phase 2 (built 2026-12-15, committed in 80d8b12)
 
 - Plan: `docs/superpowers/plans/2026-12-15-accounts-2-settings.md`. Each person's settings live on the server
   (`user_settings`): display currency, theme, time zone, weather city and Home's tiles (hidden and order). Profile
@@ -230,7 +230,7 @@ test database for its whole length, and a second one waits.
   city instead as a fallback. Profile has details and password side by side. Transaction notes show as a chip. A session
   from before 0022 fills in its browser on its next request.
 
-## User accounts, phase 3: Azerbaijani (built 2026-12-16, not committed)
+## User accounts, phase 3: Azerbaijani (built 2026-12-16, committed in 80d8b12)
 
 - Plan and word list: `docs/superpowers/plans/2026-12-16-accounts-3-azerbaijani.md`. Every screen in English or
   Azerbaijani (Settings → Appearance → Language; EN | AZ on the login page). New members start in English with
