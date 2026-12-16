@@ -24,7 +24,7 @@ built; this file covers what state the work is in, what must not be broken and h
     `transactions.tag_ids`, Settings → Tags; migrations `0023` and `0024`).
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
-  - There is no remote, so never push.
+  - The remote is `origin` on GitHub (since 2026-12-16); push only when the owner asks.
   - `main` is production; merge into it only when the owner asks.
 - **Keys**
   - `ALCHEMY_API_KEY` lives in the root `.env`. Never print it; check it only by its length and shape.

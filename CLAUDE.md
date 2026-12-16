@@ -539,5 +539,6 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
 
 - Write TypeScript in every package. This is the owner's explicit choice for this project and overrides their global
   "JavaScript only" rule. Strings use single quotes.
-- Git is local only: there is no remote, so never push. Commit messages are one plain sentence saying what changed and
+- The remote is `origin` (`git@github.com:vagifrzada/magnetary.git`, since 2026-12-16), tracking `main` and
+  `develop`. Push only when the owner asks. Commit messages are one plain sentence saying what changed and
   why (see `git log`), with no AI-attribution trailers.
