@@ -236,7 +236,7 @@ test database for its whole length, and a second one waits.
   Azerbaijani (Settings → Appearance → Language; EN | AZ on the login page). New members start in English with
   English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner still has to
   read the Azerbaijani in the app and point out wording to change.
-- Next: phase 4, LLM spending insights (its own brainstorm).
+- Phase 4, LLM spending insights, is postponed (owner, 2026-12-16): don't start it until they bring it back.
 
 ## Things worth knowing
 

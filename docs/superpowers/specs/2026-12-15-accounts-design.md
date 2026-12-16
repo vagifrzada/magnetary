@@ -246,7 +246,7 @@ translations in the app; a new member starts in English; default category names 
 follow the language (`Intl` `az`); numbers and money keep one format in both languages, because amounts are typed
 with a dot (my call).
 
-## Phase 4: LLM insights (later, own brainstorm)
+## Phase 4: LLM insights (postponed by the owner on 2026-12-16; own brainstorm when it comes back)
 
 What phases 1 and 2 give it:
 - Every read takes a `Scope`, so an insights module can only gather one person's data, through other modules'
