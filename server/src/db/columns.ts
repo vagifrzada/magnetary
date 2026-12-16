@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { date, timestamp } from 'drizzle-orm/pg-core';
+import { date, timestamp, uuid } from 'drizzle-orm/pg-core';
+import { users } from './auth';
 
 /** `'a', 'b'` for a check constraint, from a tuple of constants. */
 export const inList = (values: readonly string[]) => sql.raw(values.map((value) => `'${value}'`).join(', '));
@@ -17,3 +18,9 @@ export const deletedAt = () => timestamp('deleted_at', { withTimezone: true });
 export const droppedAt = () => timestamp('dropped_at', { withTimezone: true });
 /** The first day a templated item fills lists; null means switched off. */
 export const activeFrom = () => date('active_from', { mode: 'string' });
+
+/** The person a personal row belongs to. Deleting the user deletes the row. */
+export const ownerId = () =>
+  uuid('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' });

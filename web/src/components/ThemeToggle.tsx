@@ -1,9 +1,12 @@
+import { useT } from '../lib/i18n';
 import { setThemePreference, useResolvedTheme } from '../lib/theme';
+import { messages } from './messages';
 
 /** The sun or moon in the top bar: switches between the light and the dark theme (Settings has "Follow the device"). */
 export function ThemeToggle() {
+  const t = useT(messages);
   const dark = useResolvedTheme() === 'dark';
-  const label = dark ? 'Switch to light theme' : 'Switch to dark theme';
+  const label = dark ? t.switchToLight : t.switchToDark;
 
   return (
     <button

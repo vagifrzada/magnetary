@@ -1,15 +1,19 @@
+import { useT } from '../lib/i18n';
 import { usePrivacy } from '../lib/privacy';
+import { messages } from './messages';
 
 /** The eye in the top bar: hides every amount on the page, and shows them again. */
 export function PrivacyToggle() {
+  const t = useT(messages);
   const [hidden, setHidden] = usePrivacy();
+  const label = hidden ? t.showAmounts : t.hideAmounts;
 
   return (
     <button
       type="button"
-      aria-label={hidden ? 'Show amounts' : 'Hide amounts'}
+      aria-label={label}
       aria-pressed={hidden}
-      title={hidden ? 'Show amounts' : 'Hide amounts'}
+      title={label}
       onClick={() => setHidden(!hidden)}
       className="grid size-11 place-items-center rounded-full bg-white text-ink outline-offset-2 transition-colors hover:bg-white/60 focus-visible:outline-2 focus-visible:outline-teal"
     >

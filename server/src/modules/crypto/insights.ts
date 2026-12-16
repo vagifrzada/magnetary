@@ -10,10 +10,9 @@ import {
   type WorthPointView,
 } from '@magnetary/shared';
 import { and, asc, eq, inArray } from 'drizzle-orm';
-import type { Clock } from '../../clock';
-import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
 import type { RateBook } from '../money/public';
+import { mine, type Scope } from '../scope';
 import { priceId, type PriceClient } from './prices';
 import { cryptoDayPrices, tokenModes, walletTokens, walletTransfers, wallets } from './schema';
 import { rawToDecimal, usdMinorOf } from './units';
@@ -92,14 +91,23 @@ function nearestTransferPrice(transfers: Transfer[], day: string): number | null
   return before ?? after;
 }
 
-async function loadTokens(db: Db, clock: Clock, id: string): Promise<Token[]> {
-  const held = await db.select().from(walletTokens).where(eq(walletTokens.walletId, id));
+async function loadTokens(scope: Scope, id: string): Promise<Token[]> {
+  const { db, clock } = scope;
+  const held = await db
+    .select()
+    .from(walletTokens)
+    .where(and(eq(walletTokens.walletId, id), mine(walletTokens, scope)));
   const transfers = await db
     .select()
     .from(walletTransfers)
-    .where(eq(walletTransfers.walletId, id))
+    .where(and(eq(walletTransfers.walletId, id), mine(walletTransfers, scope)))
     .orderBy(asc(walletTransfers.at), asc(walletTransfers.seq));
-  const modes = new Map((await db.select().from(tokenModes)).map((row) => [keyOf(row.chain, row.token), row.mode]));
+  const modes = new Map(
+    (await db.select().from(tokenModes).where(mine(tokenModes, scope))).map((row) => [
+      keyOf(row.chain, row.token),
+      row.mode,
+    ]),
+  );
 
   const tokens = new Map<string, Token>();
   for (const row of held) {
@@ -148,7 +156,7 @@ async function loadTokens(db: Db, clock: Clock, id: string): Promise<Token[]> {
 
 /** Prices by `${priceId}\0${day}` for what `wanted` asks; looked up from DefiLlama once and kept, a failed lookup is not kept. */
 async function dayPrices(
-  db: Db,
+  db: Scope['db'],
   prices: PriceClient,
   wanted: { id: string; day: string }[],
 ): Promise<Map<string, number | null>> {
@@ -192,18 +200,20 @@ async function dayPrices(
  * ones above them. A token hidden by hand is left out everywhere. A missing wallet is a 404.
  */
 export async function walletInsights(
-  db: Db,
+  scope: Scope,
   prices: PriceClient,
   id: string,
   rates: RateBook,
   display: DisplayCurrency,
-  clock: Clock,
 ): Promise<WalletInsightsView> {
-  const [wallet] = await db.select({ id: wallets.accountId }).from(wallets).where(eq(wallets.accountId, id));
+  const [wallet] = await scope.db
+    .select({ id: wallets.accountId })
+    .from(wallets)
+    .where(and(eq(wallets.accountId, id), mine(wallets, scope)));
   if (!wallet) throw new HttpError(404, 'not_found');
-  const today = clock.today();
+  const today = scope.clock.today();
   const money = (usdMinor: number) => (usdMinor === 0 ? 0 : rates.convert(usdMinor, 'USD', display, today));
-  const tokens = (await loadTokens(db, clock, id)).filter((token) => token.mode !== 'hidden');
+  const tokens = (await loadTokens(scope, id)).filter((token) => token.mode !== 'hidden');
 
   // Each token's result.
   const results: (TokenResultView & { usdValue: number })[] = [];
@@ -317,7 +327,7 @@ export async function walletInsights(
         return { token, id: priceId(token.chain, token.token), heldOn };
       });
     const found = await dayPrices(
-      db,
+      scope.db,
       prices,
       tracked.flatMap(({ id, heldOn }) => past.flatMap((day, i) => (heldOn[i]! > 0n ? [{ id, day }] : []))),
     );

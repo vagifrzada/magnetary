@@ -1,6 +1,8 @@
 import { formatMoney, type DisplayCurrency, type TokenView } from '@magnetary/shared';
 import { donutSlices } from '../../../lib/chart';
+import { tr, useT } from '../../../lib/i18n';
 import { formatPercent } from '../format';
+import { messages } from './messages';
 import { InsightCard } from './parts';
 
 /** Slice tones in a fixed order picked so neighbors stay apart for color-blind eyes; the folded rest is slate. */
@@ -37,7 +39,7 @@ export function allocationSlices(tokens: TokenView[]): Slice[] {
   if (rest.length > 0)
     slices.push({
       key: 'other',
-      label: `${rest.length} others`,
+      label: tr(messages).others(rest.length),
       valueMinor: rest.reduce((sum, token) => sum + token.valueMinor!, 0),
       tone: OTHER_TONE,
     });
@@ -46,6 +48,7 @@ export function allocationSlices(tokens: TokenView[]): Slice[] {
 
 /** How the wallet's value splits across its tokens: a ring, and the same slices listed with their share. */
 export function Allocation({ tokens, currency }: { tokens: TokenView[]; currency: DisplayCurrency }) {
+  const t = useT(messages);
   const slices = allocationSlices(tokens);
   const total = slices.reduce((sum, slice) => sum + slice.valueMinor, 0);
   const arcs = donutSlices(
@@ -56,9 +59,9 @@ export function Allocation({ tokens, currency }: { tokens: TokenView[]; currency
   const top = slices[0];
 
   return (
-    <InsightCard id="wallet-allocation" title="What it holds">
+    <InsightCard id="wallet-allocation" title={t.allocationTitle}>
       {total === 0 || !top ? (
-        <p className="mt-2 text-sm">Nothing with a price yet.</p>
+        <p className="mt-2 text-sm">{t.noPrices}</p>
       ) : (
         <div className="mt-3 flex items-center gap-5">
           <div className="relative size-36 shrink-0">
@@ -82,7 +85,7 @@ export function Allocation({ tokens, currency }: { tokens: TokenView[]; currency
               <span className="text-xs text-ink/72">{top.label}</span>
             </p>
           </div>
-          <ul aria-label="Share of the wallet by token" className="min-w-0 flex-1 divide-y divide-ink/8">
+          <ul aria-label={t.shareLabel} className="min-w-0 flex-1 divide-y divide-ink/8">
             {slices.map((slice) => (
               <li key={slice.key} className="flex items-center gap-2 py-1.5 text-sm">
                 <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-[3px] ${slice.tone.swatch}`} />

@@ -1,8 +1,11 @@
 import type { AccountView, BillCreate, BillView, Currency, MonthBillView, MonthView } from '@magnetary/shared';
-import { asc, eq } from 'drizzle-orm';
+import { activeFromOnCreate } from '@magnetary/shared';
+import { and, asc, eq } from 'drizzle-orm';
 import type { Db } from '../src/db/client';
-import { monthBills } from '../src/modules/expenses/schema';
+import { scheduleColumns } from '../src/modules/expenses/bills/service';
+import { bills, monthBills } from '../src/modules/expenses/schema';
 import { categories } from '../src/modules/money/schema';
+import { mine, type Scope } from '../src/modules/scope';
 import type { loggedInAgent } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
@@ -12,6 +15,31 @@ export async function categoryId(db: Db, name: string): Promise<string> {
   const [row] = await db.select().from(categories).where(eq(categories.name, name));
   if (!row) throw new Error(`No category called ${name}`);
   return row.id;
+}
+
+/**
+ * Claude (100.00 USD) and Spotify (7.50 USD), monthly on the 1st in Subscriptions, switched on from this month. The
+ * app no longer seeds them, but many of these tests are written around them.
+ */
+export async function seedTestBills(scope: Scope): Promise<void> {
+  const [subscriptions] = await scope.db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(mine(categories, scope), eq(categories.name, 'Subscriptions')));
+  if (!subscriptions) throw new Error('No Subscriptions category');
+  await scope.db.insert(bills).values(
+    [
+      { name: 'Claude', amountMinor: 10000 },
+      { name: 'Spotify', amountMinor: 750 },
+    ].map((bill) => ({
+      ...bill,
+      userId: scope.userId,
+      currency: 'USD' as const,
+      categoryId: subscriptions.id,
+      ...scheduleColumns({ kind: 'monthly', day: 1 }),
+      activeFrom: activeFromOnCreate('month', scope.clock.today()),
+    })),
+  );
 }
 
 /** A monthly bill on the 1st; `overrides` replace any field. */

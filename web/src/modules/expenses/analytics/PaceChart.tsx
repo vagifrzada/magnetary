@@ -3,8 +3,10 @@ import { ChartTable } from '../../../components/ChartTable';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay, formatMonthName, formatMonthYear } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { spendingHref } from '../spendingLinks';
 import { PaceLines } from './PaceLines';
+import { messages } from './messages';
 import { comparisonLabel } from './text';
 
 /** The figure steps down a size past this many characters, so `$1,234,567.89` stays inside the tile. */
@@ -13,6 +15,7 @@ const NO_VALUE = '—';
 
 /** This month's running total against last month's, and where the month is heading. */
 export function PaceChart({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { month, currency, state, pace } = data;
   const name = formatMonthName(month);
   const lastName = formatMonthName(monthsBack(month, 2)[0]!);
@@ -25,7 +28,7 @@ export function PaceChart({ data }: { data: AnalyticsView }) {
   };
 
   return (
-    <TileFrame title={state === 'current' ? 'Spent so far' : `Spent in ${name}`} tone="teal">
+    <TileFrame title={state === 'current' ? t.spentSoFar : t.spentIn(name)} tone="teal">
       <RollingNumber
         minor={pace.spentMinor}
         currency={currency}
@@ -48,23 +51,25 @@ export function PaceChart({ data }: { data: AnalyticsView }) {
           const date = `${month}-${String(day).padStart(2, '0')}`;
           return {
             href: spendingHref({ month, day: date }),
-            label: `Open spending on ${formatDay(date)} in a new tab`,
+            label: t.openSpendingOn(formatDay(date)),
           };
         }}
       />
-      <ul aria-label="Legend" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/75">
+      <ul aria-label={t.legend} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-white/75">
         <LegendItem label={name} swatch="stroke-butter" />
         <LegendItem label={lastName} swatch="stroke-mint" dashed />
       </ul>
       {state === 'current' && pace.projectedMinor !== null && pace.spentMinor > 0 && (
         <p className="mt-3 text-sm">
-          At this pace, about <span className="num font-semibold">{formatMoney(pace.projectedMinor, currency)}</span> by{' '}
-          {formatDay(`${month}-${daysInMonth}`)}.
+          {t.atThisPace(
+            <span className="num font-semibold">{formatMoney(pace.projectedMinor, currency)}</span>,
+            formatDay(`${month}-${daysInMonth}`),
+          )}
         </p>
       )}
       <ChartTable
-        caption={`Spending pace, ${formatMonthYear(month)}`}
-        head={['Day', name, lastName]}
+        caption={t.paceCaption(formatMonthYear(month))}
+        head={[t.day, name, lastName]}
         rows={Array.from({ length: days }, (_, i) => [
           String(i + 1),
           amountOn(pace.thisMonth, i + 1),

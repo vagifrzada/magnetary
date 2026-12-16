@@ -2,13 +2,13 @@ import { readFileSync } from 'node:fs';
 import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixedClock } from '../src/clock';
-import { accounts, fxRates, networthSnapshots, transactions } from '../src/db/schema';
+import { accounts, fxRates, networthSnapshots, transactions, userSettings } from '../src/db/schema';
 import { startModuleJobs } from '../src/jobs';
 import { moneyModule } from '../src/modules/money';
 import { createRateBook } from '../src/modules/money/fx/ratebook';
 import { takeSnapshot } from '../src/modules/money/networth/snapshot';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { resetDb, testDeps } from './helpers';
+import { resetDb, testDeps, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const TODAY = '2026-12-08';
@@ -58,6 +58,7 @@ async function addAccount(
   const [row] = await db
     .insert(accounts)
     .values({
+      userId: (await testScope()).userId,
       name: 'Kapital',
       type: 'bank',
       currency: 'USD',
@@ -90,9 +91,15 @@ describe('takeSnapshot', () => {
     const { db } = await testDeps();
     await addAccount(db, { openingBalanceMinor: 12000 });
     await addAccount(db, { name: 'Cash AZN', currency: 'AZN', type: 'cash', openingBalanceMinor: 17000 });
-    await takeSnapshot(db, rates, TODAY);
+    await takeSnapshot(await testScope(), rates, TODAY);
     expect(await db.select().from(networthSnapshots)).toEqual([
-      { date: TODAY, totalUsdMinor: 22000, banksUsdMinor: 22000, cryptoUsdMinor: 0 },
+      {
+        userId: (await testScope()).userId,
+        date: TODAY,
+        totalUsdMinor: 22000,
+        banksUsdMinor: 22000,
+        cryptoUsdMinor: 0,
+      },
     ]);
   });
 
@@ -113,22 +120,36 @@ describe('takeSnapshot', () => {
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
     });
     // Income recorded against a wallet is not bank money.
-    await db
-      .insert(transactions)
-      .values({ accountId: walletId, kind: 'income', amountMinor: 50000, date: '2026-12-02' });
-    await takeSnapshot(db, rates, TODAY);
+    await db.insert(transactions).values({
+      userId: (await testScope()).userId,
+      accountId: walletId,
+      kind: 'income',
+      amountMinor: 50000,
+      date: '2026-12-02',
+    });
+    await takeSnapshot(await testScope(), rates, TODAY);
     expect(await db.select().from(networthSnapshots)).toEqual([
-      { date: TODAY, totalUsdMinor: 22000, banksUsdMinor: 12000, cryptoUsdMinor: 10000 },
+      {
+        userId: (await testScope()).userId,
+        date: TODAY,
+        totalUsdMinor: 22000,
+        banksUsdMinor: 12000,
+        cryptoUsdMinor: 10000,
+      },
     ]);
   });
 
   it('adds the transactions to the opening balance', async () => {
     const { db } = await testDeps();
     const account = await addAccount(db, { openingBalanceMinor: 0, currency: 'AZN' });
-    await db
-      .insert(transactions)
-      .values({ accountId: account.id, kind: 'income', amountMinor: 34000, date: '2026-12-02' });
-    await takeSnapshot(db, rates, TODAY);
+    await db.insert(transactions).values({
+      userId: (await testScope()).userId,
+      accountId: account.id,
+      kind: 'income',
+      amountMinor: 34000,
+      date: '2026-12-02',
+    });
+    await takeSnapshot(await testScope(), rates, TODAY);
     const [row] = await db.select().from(networthSnapshots);
     expect(row.totalUsdMinor).toBe(20000);
   });
@@ -137,7 +158,7 @@ describe('takeSnapshot', () => {
     const { db } = await testDeps();
     await addAccount(db, { openingBalanceMinor: 5000 });
     await addAccount(db, { name: 'Old', openingBalanceMinor: 99999, archived: true });
-    await takeSnapshot(db, rates, TODAY);
+    await takeSnapshot(await testScope(), rates, TODAY);
     const [row] = await db.select().from(networthSnapshots);
     expect([row.totalUsdMinor, row.banksUsdMinor]).toEqual([5000, 5000]);
   });
@@ -145,9 +166,9 @@ describe('takeSnapshot', () => {
   it('twice on the same day leaves one row holding the latest value', async () => {
     const { db } = await testDeps();
     const account = await addAccount(db, { openingBalanceMinor: 5000 });
-    await takeSnapshot(db, rates, TODAY);
+    await takeSnapshot(await testScope(), rates, TODAY);
     await db.update(accounts).set({ openingBalanceMinor: 7000 }).where(eq(accounts.id, account.id));
-    await takeSnapshot(db, rates, TODAY);
+    await takeSnapshot(await testScope(), rates, TODAY);
     const rows = await db.select().from(networthSnapshots);
     expect(rows).toHaveLength(1);
     expect(rows[0].totalUsdMinor).toBe(7000);
@@ -156,36 +177,36 @@ describe('takeSnapshot', () => {
   it('keeps earlier days and adds one row per day', async () => {
     const { db } = await testDeps();
     await addAccount(db);
-    await takeSnapshot(db, rates, '2026-12-07');
-    await takeSnapshot(db, rates, TODAY);
+    await takeSnapshot(await testScope(), rates, '2026-12-07');
+    await takeSnapshot(await testScope(), rates, TODAY);
     expect((await db.select().from(networthSnapshots)).map((r) => r.date).sort()).toEqual(['2026-12-07', TODAY]);
   });
 
   it('stores 0 when there are no accounts', async () => {
     const { db } = await testDeps();
-    await takeSnapshot(db, createRateBook([]), TODAY);
+    await takeSnapshot(await testScope(), createRateBook([]), TODAY);
     expect(await db.select().from(networthSnapshots)).toEqual([
-      { date: TODAY, totalUsdMinor: 0, banksUsdMinor: 0, cryptoUsdMinor: 0 },
+      { userId: (await testScope()).userId, date: TODAY, totalUsdMinor: 0, banksUsdMinor: 0, cryptoUsdMinor: 0 },
     ]);
   });
 
   it('rejects with rates_missing and writes nothing when an account needs a rate that is missing', async () => {
     const { db } = await testDeps();
     await addAccount(db, { currency: 'EUR' });
-    await expect(takeSnapshot(db, rates, TODAY)).rejects.toMatchObject({ code: 'rates_missing' });
+    await expect(takeSnapshot(await testScope(), rates, TODAY)).rejects.toMatchObject({ code: 'rates_missing' });
     expect(await db.select().from(networthSnapshots)).toEqual([]);
   });
 });
 
 describe('the money jobs', () => {
-  it('registers the rates sync, the rates retry and the snapshot in Asia/Baku, in that order', async () => {
+  it('registers the rates sync, the rates retry and the snapshot check in Asia/Baku, in that order', async () => {
     const deps = await testDeps({ fetchImpl: valyutaFetch() });
     const { registered, schedule } = recorder();
     await startMoneyJobs(deps, schedule);
     expect(registered.map(({ expression, options }) => [expression, options])).toEqual([
       ['15 10 * * *', { timezone: 'Asia/Baku' }],
       ['*/5 * * * *', { timezone: 'Asia/Baku' }],
-      ['55 23 * * *', { timezone: 'Asia/Baku' }],
+      ['*/5 * * * *', { timezone: 'Asia/Baku' }],
     ]);
   });
 
@@ -197,7 +218,13 @@ describe('the money jobs', () => {
     expect(stored).toHaveLength(6);
     expect(stored.every((row) => row.date === TODAY)).toBe(true);
     expect(await deps.db.select().from(networthSnapshots)).toEqual([
-      { date: TODAY, totalUsdMinor: 10000, banksUsdMinor: 10000, cryptoUsdMinor: 0 },
+      {
+        userId: (await testScope()).userId,
+        date: TODAY,
+        totalUsdMinor: 10000,
+        banksUsdMinor: 10000,
+        cryptoUsdMinor: 0,
+      },
     ]);
   });
 
@@ -256,7 +283,10 @@ describe('the money jobs', () => {
     await deps.db.insert(fxRates).values({ date: TODAY, code: 'USD', aznPerUnit: 1.7 });
     await addAccount(deps.db, { currency: 'EUR' });
     await expect(startMoneyJobs(deps, recorder().schedule)).resolves.toBeUndefined();
-    expect(errorLog).toHaveBeenCalledWith('[jobs] money/snapshot failed:', expect.any(Error));
+    expect(errorLog).toHaveBeenCalledWith(
+      expect.stringMatching(/^\[jobs\] money\/snapshot failed for user /),
+      expect.any(Error),
+    );
     expect(await deps.db.select().from(networthSnapshots)).toEqual([]);
   });
 
@@ -377,15 +407,34 @@ describe('the money jobs', () => {
       expect(log).toHaveBeenCalledWith(expect.stringMatching(/\[jobs\].*rates.*valyuta/));
     });
 
-    it('the snapshot job writes the snapshot for the date it fires on', async () => {
+    it("the snapshot job waits for each user's own 23:55 and snapshots a day once", async () => {
       const clock = fixedClock(TODAY);
       const deps = await testDeps({ clock, fetchImpl: valyutaFetch() });
       await addAccount(deps.db, { openingBalanceMinor: 4000 });
       const { registered, schedule } = recorder();
       await startMoneyJobs(deps, schedule);
+      const snapshotDates = async () => (await deps.db.select().from(networthSnapshots)).map((r) => r.date).sort();
+
+      // 16:00 in Baku on the 9th: nothing is due yet.
       clock.advance(24 * 60 * 60 * 1000);
       await registered[2].fn();
-      expect((await deps.db.select().from(networthSnapshots)).map((r) => r.date).sort()).toEqual([TODAY, '2026-12-09']);
+      expect(await snapshotDates()).toEqual([TODAY]);
+
+      // 23:55 in Baku, which is still 14:55 in New York: only the Baku user is due.
+      const other = await testScope('ny@test.local', clock);
+      await deps.db.insert(userSettings).values({ userId: other.userId, data: { timeZone: 'America/New_York' } });
+      await addAccount(deps.db, { userId: other.userId, openingBalanceMinor: 900 });
+      clock.advance(7 * 60 * 60 * 1000 + 55 * 60 * 1000);
+      await registered[2].fn();
+      await registered[2].fn();
+      expect(await snapshotDates()).toEqual([TODAY, '2026-12-09']);
+      expect((await deps.db.select().from(networthSnapshots)).some((r) => r.userId === other.userId)).toBe(false);
+
+      // 23:55 in New York.
+      clock.advance(9 * 60 * 60 * 1000);
+      await registered[2].fn();
+      const ny = (await deps.db.select().from(networthSnapshots)).filter((r) => r.userId === other.userId);
+      expect(ny.map((r) => [r.date, r.totalUsdMinor])).toEqual([['2026-12-09', 900]]);
     });
 
     it('the rates job logs a failure and resolves', async () => {
@@ -401,14 +450,19 @@ describe('the money jobs', () => {
     });
 
     it('the snapshot job logs a failure and resolves', async () => {
-      const deps = await testDeps({ fetchImpl: valyutaFetch() });
+      const clock = fixedClock(TODAY);
+      const deps = await testDeps({ clock, fetchImpl: valyutaFetch() });
       const { registered, schedule } = recorder();
       await startMoneyJobs(deps, schedule);
       await addAccount(deps.db, { currency: 'EUR', openingBalanceMinor: 100 });
       await deps.db.delete(fxRates).where(eq(fxRates.code, 'EUR'));
+      clock.advance(7 * 60 * 60 * 1000 + 55 * 60 * 1000); // 23:55 in Baku
       errorLog.mockClear();
       await expect(registered[2].fn()).resolves.toBeUndefined();
-      expect(errorLog).toHaveBeenCalledWith('[jobs] money/snapshot failed:', expect.any(Error));
+      expect(errorLog).toHaveBeenCalledWith(
+        expect.stringMatching(/^\[jobs\] money\/snapshot failed for user /),
+        expect.any(Error),
+      );
     });
   });
 });

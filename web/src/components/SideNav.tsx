@@ -1,7 +1,10 @@
 import { Link, NavLink, useLocation, type Location } from 'react-router';
+import { useT } from '../lib/i18n';
+import { useMe } from '../lib/me';
 import { moreEntries, navEntries, useModules } from '../modules/context';
 import type { MoreEntry, NavChild } from '../modules/types';
 import { Logo } from './Logo';
+import { messages } from './messages';
 
 const linkClass =
   'flex items-center gap-3 rounded-2xl py-2.5 text-base font-semibold whitespace-nowrap outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal';
@@ -30,6 +33,32 @@ function MoreEntryIcon({ entry }: { entry: MoreEntry }) {
   );
 }
 
+/** Who is logged in: a coin with their initials, then their name (just the coin, named in a tooltip, when folded). */
+function Identity({ collapsed }: { collapsed: boolean }) {
+  const { name } = useMe();
+  const initials = name
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((word) => word.charAt(0).toUpperCase())
+    .join('');
+
+  return (
+    <div
+      title={collapsed ? name : undefined}
+      className={`flex items-center gap-3 py-1 ${collapsed ? 'justify-center' : 'px-3'}`}
+    >
+      {/* tile-dark keeps the ink text dark in dark mode, where the coin stays yellow. */}
+      <span
+        aria-hidden="true"
+        className="tile-dark grid size-8 shrink-0 place-items-center rounded-full bg-coin text-xs font-bold text-ink"
+      >
+        {initials}
+      </span>
+      <span className={`min-w-0 truncate text-sm font-semibold text-ink ${collapsed ? 'sr-only' : ''}`}>{name}</span>
+    </div>
+  );
+}
+
 type SideNavProps = { collapsed: boolean; onCollapsedChange: (collapsed: boolean) => void };
 
 /**
@@ -37,6 +66,7 @@ type SideNavProps = { collapsed: boolean; onCollapsedChange: (collapsed: boolean
  * round button on its edge folds it down to its icons (each named in a tooltip) and back.
  */
 export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
+  const t = useT(messages);
   const location = useLocation();
   const modules = useModules();
   const mainLinks = navEntries(modules);
@@ -46,7 +76,7 @@ export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.mainNav}
       className={`fixed inset-y-0 left-0 z-40 flex flex-col gap-6 overflow-x-hidden overflow-y-auto bg-white py-6 transition-[width] duration-200 ${collapsed ? 'w-18 px-3' : 'w-60 px-4'}`}
     >
       <Link
@@ -61,8 +91,8 @@ export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
       <button
         type="button"
         onClick={() => onCollapsedChange(!collapsed)}
-        aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-        title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={collapsed ? t.expandSidebar : t.collapseSidebar}
+        title={collapsed ? t.expandSidebar : t.collapseSidebar}
         className={`fixed top-[1.625rem] z-50 grid size-7 place-items-center rounded-full bg-white text-ink/72 ring-1 ring-track outline-offset-2 transition-[left] duration-200 before:absolute before:-inset-2 before:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-teal ${collapsed ? 'left-[calc(4.5rem-0.875rem)]' : 'left-[calc(15rem-0.875rem)]'}`}
       >
         <svg
@@ -117,22 +147,25 @@ export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
           );
         })}
       </ul>
-      <ul className="flex flex-col gap-1 border-t border-track pt-4">
-        {moreLinks.map((link) => (
-          <li key={link.to}>
-            <NavLink
-              to={link.to}
-              title={collapsed ? link.label : undefined}
-              className={({ isActive }) =>
-                `${linkClass} ${shape} ${isActive ? 'bg-mist text-ink' : 'text-ink/72 hover:bg-mist hover:text-ink'}`
-              }
-            >
-              <MoreEntryIcon entry={link} />
-              <span className={label}>{link.label}</span>
-            </NavLink>
-          </li>
-        ))}
-      </ul>
+      <div className="flex flex-col gap-1 border-t border-track pt-4">
+        <Identity collapsed={collapsed} />
+        <ul className="flex flex-col gap-1">
+          {moreLinks.map((link) => (
+            <li key={link.to}>
+              <NavLink
+                to={link.to}
+                title={collapsed ? link.label : undefined}
+                className={({ isActive }) =>
+                  `${linkClass} ${shape} ${isActive ? 'bg-mist text-ink' : 'text-ink/72 hover:bg-mist hover:text-ink'}`
+                }
+              >
+                <MoreEntryIcon entry={link} />
+                <span className={label}>{link.label}</span>
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </div>
     </nav>
   );
 }

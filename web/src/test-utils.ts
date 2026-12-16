@@ -11,17 +11,27 @@ import {
   QUOTES_TILES,
   TILE_IDS,
   WEATHER_TILES,
+  DEFAULT_SETTINGS,
   type DisplayCurrency,
   type HomeView,
+  type MeView,
   type TileId,
   type WalletsView,
   type WalletView,
 } from '@magnetary/shared';
 import { vi } from 'vitest';
-import { bakuDate } from './lib/today';
+import { zoneDate } from './lib/today';
 
 /** 16 digits pasted into an amount field: more cents than a number holds exactly, so it is no amount. */
 export const TOO_LARGE_AMOUNT = '1234567890123456';
+
+/** The logged-in owner as `GET /api/auth/me` answers it. */
+export const ME_FIXTURE: MeView = {
+  user: { id: 'user-owner', email: 'owner@test.local', name: 'Owner', role: 'admin' },
+  settings: DEFAULT_SETTINGS,
+  timeZone: 'Asia/Baku',
+  defaults: { timeZone: 'Asia/Baku', weatherPlace: 'Baku' },
+};
 
 export function jsonResponse(status: number, body?: unknown): Response {
   if (body === undefined) return new Response(null, { status });
@@ -43,6 +53,15 @@ export function walletsList(wallets: WalletView[], totalMinor?: number): Respons
   return jsonResponse(200, body);
 }
 
+/** What every session answers unless a test says otherwise: `POST /api/account/locate` (sent on every load) changes nothing. */
+const DEFAULT_ROUTES: Record<string, Route> = {
+  'POST /api/account/locate': jsonResponse(200, {
+    settings: ME_FIXTURE.settings,
+    timeZone: ME_FIXTURE.timeZone,
+    defaults: ME_FIXTURE.defaults,
+  }),
+};
+
 /**
  * Replaces the global fetch with a mock that answers by `METHOD /path`.
  * An unrouted request fails the test loudly instead of hitting the network.
@@ -50,7 +69,7 @@ export function walletsList(wallets: WalletView[], totalMinor?: number): Respons
 export function mockApi(routes: Record<string, Route>) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const key = `${init?.method ?? 'GET'} ${String(input)}`;
-    const route = routes[key];
+    const route = routes[key] ?? DEFAULT_ROUTES[key];
     if (route === undefined) throw new Error(`unmocked request: ${key}`);
     if (route instanceof Error) throw route;
     return typeof route === 'function' ? route() : route.clone();
@@ -102,7 +121,7 @@ const emptyTileData = (date: string) =>
 
 /** Home as an empty install sees it: every tile ok and empty. */
 export function emptyHomeView(currency: DisplayCurrency): HomeView {
-  const today = bakuDate();
+  const today = zoneDate();
   const data = emptyTileData(today);
   return {
     today,

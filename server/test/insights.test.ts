@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { cryptoDayPrices, fxRates, tokenModes, walletTransfers } from '../src/db/schema';
 import { worthDays } from '../src/modules/crypto/insights';
-import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const SOL_ID = 'solana:So11111111111111111111111111111111111111112';
@@ -29,7 +29,7 @@ async function setup(byDay: Record<string, number> = {}) {
   const prices = fakePrices(byDay);
   const deps = await testDeps();
   const app = createApp(deps, testModules({ crypto: { prices } }));
-  return { deps, prices, agent: await loggedInAgent(app) };
+  return { deps, prices, agent: await loggedInAgent(app), scope: await testScope() };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -49,6 +49,7 @@ async function transfer(
 ) {
   seq += 1;
   await ctx.deps.db.insert(walletTransfers).values({
+    userId: ctx.scope.userId,
     walletId,
     chain: 'solana',
     txId: `tx${seq}`,
@@ -118,7 +119,9 @@ async function seedHistory(ctx: Ctx) {
     usdMinor: 300,
     at: '2026-12-03T08:00:00Z',
   });
-  await ctx.deps.db.insert(tokenModes).values({ chain: 'solana', token: BONK, mode: 'hidden' });
+  await ctx.deps.db
+    .insert(tokenModes)
+    .values({ userId: ctx.scope.userId, chain: 'solana', token: BONK, mode: 'hidden' });
   return id;
 }
 

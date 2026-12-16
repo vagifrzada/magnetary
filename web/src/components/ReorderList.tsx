@@ -1,5 +1,7 @@
 import { AnimatePresence, LayoutGroup, Reorder, useDragControls, useReducedMotion } from 'motion/react';
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react';
+import { useT } from '../lib/i18n';
+import { messages } from './messages';
 
 /** How long a finger has to rest on a row before it lifts; moving sooner is a scroll. */
 const HOLD_MS = 250;
@@ -130,6 +132,7 @@ function ReorderRow({
   trailingButtons,
   children,
 }: ReorderRowProps) {
+  const t = useT(messages);
   const controls = useDragControls();
   const press = useRef<{ event: PointerEvent<HTMLLIElement>; timer: number | null } | null>(null);
   // Set once the row has lifted, so the click that ends the press does not also tick or open what is under it.
@@ -219,8 +222,8 @@ function ReorderRow({
         style={{ right: trailingButtons * BUTTON_PX + 4 }}
         className="absolute top-5.5 flex -translate-y-1/2 gap-1 rounded-full bg-white p-0.5 ring-1 ring-ink/10 not-focus-within:sr-only"
       >
-        <MoveButton label="Move up" direction="up" disabled={!canMoveUp} onClick={() => onMove(-1)} />
-        <MoveButton label="Move down" direction="down" disabled={!canMoveDown} onClick={() => onMove(1)} />
+        <MoveButton label={t.moveUp} direction="up" disabled={!canMoveUp} onClick={() => onMove(-1)} />
+        <MoveButton label={t.moveDown} direction="down" disabled={!canMoveDown} onClick={() => onMove(1)} />
       </div>
     </Reorder.Item>
   );

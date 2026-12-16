@@ -6,9 +6,10 @@ import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-rout
 import { CurrencySwitch } from '../../../components/CurrencySwitch';
 import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
+import { MeProvider } from '../../../lib/me';
 import { createQueryClient } from '../../../lib/queryClient';
-import { bakuDate } from '../../../lib/today';
-import { jsonResponse, walletsList, type Route } from '../../../test-utils';
+import { zoneDate } from '../../../lib/today';
+import { jsonResponse, ME_FIXTURE, walletsList, type Route } from '../../../test-utils';
 
 // Shared fixtures for the quick add and transactions tests. "Now" is Tuesday 2026-12-08, 13:00 in Baku.
 
@@ -168,7 +169,7 @@ export function transactionsRoutes(
 
 /** The transactions page's requests answered with an empty current month, for tests of the shell around it. */
 export function emptyTransactionsRoutes(): Record<string, Route> {
-  const month = bakuDate().slice(0, 7);
+  const month = zoneDate().slice(0, 7);
   return {
     [listUrl({ month })]: jsonResponse(200, []),
     [listUrl({ month, currency: 'AZN' })]: jsonResponse(200, []),
@@ -185,16 +186,18 @@ export function renderWithApp(routes: RouteObject[], path: string) {
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const view = render(
-    <QueryClientProvider client={client}>
-      <CurrencyProvider>
-        <MotionConfig reducedMotion="user">
-          <ToastProvider>
-            <CurrencySwitch />
-            <RouterProvider router={router} />
-          </ToastProvider>
-        </MotionConfig>
-      </CurrencyProvider>
-    </QueryClientProvider>,
+    <MeProvider me={ME_FIXTURE}>
+      <QueryClientProvider client={client}>
+        <CurrencyProvider>
+          <MotionConfig reducedMotion="user">
+            <ToastProvider>
+              <CurrencySwitch />
+              <RouterProvider router={router} />
+            </ToastProvider>
+          </MotionConfig>
+        </CurrencyProvider>
+      </QueryClientProvider>
+    </MeProvider>,
   );
   return { ...view, router, client };
 }

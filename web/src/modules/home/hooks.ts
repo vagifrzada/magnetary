@@ -4,7 +4,7 @@ import { api } from '../../lib/api';
 import { queryKeys } from '../../lib/queries';
 
 /**
- * Home's tiles for the Baku date `today`, with every amount in `currency`. The numbers roll from one currency's
+ * Home's tiles for the date `today` in the app’s time zone, with every amount in `currency`. The numbers roll from one currency's
  * answer to the other instead of blanking, but only within the same day: another day's tiles never stand in for
  * today's.
  */

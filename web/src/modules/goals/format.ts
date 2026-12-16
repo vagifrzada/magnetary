@@ -8,6 +8,8 @@ import {
   type GoalView,
 } from '@magnetary/shared';
 import { formatDay, formatMonthYear } from '../../lib/format';
+import { appLocale, tr } from '../../lib/i18n';
+import { messages } from './messages';
 
 /** '2500.00' → '2,500', '1240.50' → '1,240.50': a whole number shows no decimals, any other shows two. */
 export function formatGoalNumber(value: string): string {
@@ -29,8 +31,9 @@ export function formatGoalAmount(value: string, unit: string): string {
 /** '$1,240.50 of $2,500', '1 of 4 books': the unit is written once, and a goal without a target shows only so far. */
 export function formatGoalProgress({ current, target, unit }: Pick<GoalView, 'current' | 'target' | 'unit'>): string {
   if (target === null) return formatGoalAmount(current, unit);
-  if (PREFIX_UNITS.includes(unit)) return `${formatGoalAmount(current, unit)} of ${formatGoalAmount(target, unit)}`;
-  return `${formatGoalNumber(current)} of ${formatGoalAmount(target, unit)}`;
+  const { progressOf } = tr(messages);
+  if (PREFIX_UNITS.includes(unit)) return progressOf(formatGoalAmount(current, unit), formatGoalAmount(target, unit));
+  return progressOf(formatGoalNumber(current), formatGoalAmount(target, unit));
 }
 
 /** 'Dec 7 – 13, 2026', 'Nov 30 – Dec 6, 2026', 'Dec 28, 2026 – Jan 3, 2027', 'December 2026', '2026'. */
@@ -39,6 +42,13 @@ export function formatPeriod(kind: GoalKind, key: string): string {
   if (kind === 'year') return key;
   const start = periodStart(kind, key);
   const end = periodEnd(kind, key);
+  // Azerbaijani puts the year after the whole range ('7 – 13 dek 2026'), English after each end or the last one.
+  if (appLocale() === 'az') {
+    if (start.slice(0, 4) !== end.slice(0, 4))
+      return `${formatDay(start)} ${start.slice(0, 4)} – ${formatDay(end)} ${end.slice(0, 4)}`;
+    const startDay = start.slice(0, 7) === end.slice(0, 7) ? String(Number(start.slice(8))) : formatDay(start);
+    return `${startDay} – ${formatDay(end)} ${end.slice(0, 4)}`;
+  }
   if (start.slice(0, 4) !== end.slice(0, 4))
     return `${formatDay(start)}, ${start.slice(0, 4)} – ${formatDay(end)}, ${end.slice(0, 4)}`;
   const endDay = start.slice(0, 7) === end.slice(0, 7) ? String(Number(end.slice(8))) : formatDay(end);
@@ -47,17 +57,18 @@ export function formatPeriod(kind: GoalKind, key: string): string {
 
 /** 'This week', 'Last week' or 'Next week' (month, year) for the current period and its neighbors; else null. */
 export function relativePeriod(kind: GoalKind, key: string, today: string): string | null {
+  const t = tr(messages);
   const current = periodKey(kind, today);
-  if (key === current) return `This ${kind}`;
-  if (key === previousPeriod(kind, current)) return `Last ${kind}`;
-  if (key === nextPeriod(kind, current)) return `Next ${kind}`;
+  if (key === current) return t.thisPeriod[kind];
+  if (key === previousPeriod(kind, current)) return t.lastPeriod[kind];
+  if (key === nextPeriod(kind, current)) return t.nextPeriod[kind];
   return null;
 }
 
 /** 'Add goal for this week', 'Add goal for next month'; a period further away is named by its dates. */
 export function addGoalHeading(kind: GoalKind, key: string, today: string): string {
   const relative = relativePeriod(kind, key, today);
-  return `Add goal for ${relative === null ? formatPeriod(kind, key) : relative.toLowerCase()}`;
+  return tr(messages).addGoalFor(relative === null ? formatPeriod(kind, key) : relative.toLocaleLowerCase(appLocale()));
 }
 
 /**
@@ -65,7 +76,8 @@ export function addGoalHeading(kind: GoalKind, key: string, today: string): stri
  * relates to today ('this week', 'next month', 'that year').
  */
 export function emptyGoalsLine(kind: GoalKind, key: string, today: string): string {
-  if (periodEnd(kind, key) < today) return `No goals were set for that ${kind}.`;
+  const t = tr(messages);
+  if (periodEnd(kind, key) < today) return t.noGoalsWereSet(t.thatPeriod[kind]);
   const relative = relativePeriod(kind, key, today);
-  return `No goals for ${relative === null ? `that ${kind}` : relative.toLowerCase()} yet. Add the first one.`;
+  return t.noGoalsYet(relative === null ? t.thatPeriod[kind] : relative.toLocaleLowerCase(appLocale()));
 }

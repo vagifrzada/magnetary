@@ -9,11 +9,11 @@ import { cryptoTotalMinor, walletViews } from './service';
  */
 const walletsTile: TileProvider<CryptoTile> = {
   id: CRYPTO_TILES.wallets,
-  async load({ db }, { today, currency }) {
+  async load({ db }, { today, currency, scope }) {
     const rates = await loadRateBook(db);
-    const wallets = await walletViews(db, rates, currency, today);
+    const wallets = await walletViews(scope, rates, currency, today);
     return {
-      totalMinor: await cryptoTotalMinor(db, rates, currency, today),
+      totalMinor: await cryptoTotalMinor(scope, rates, currency, today),
       wallets: wallets.map((wallet) => ({ id: wallet.id, label: wallet.label, roiPct: wallet.roi.roiPct })),
     };
   },

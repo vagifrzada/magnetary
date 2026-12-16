@@ -2,6 +2,8 @@ import { formatMoney, type DisplayCurrency, type MonthFlowView } from '@magnetar
 import { useState } from 'react';
 import { ChartTable } from '../../../components/ChartTable';
 import { formatMonthYear, formatShortMonth } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
+import { messages } from './messages';
 import { InsightCard, Key } from './parts';
 
 /** The height, in px, of the tallest bar. */
@@ -9,24 +11,25 @@ const BAR_MAX = 132;
 
 /** Money in and out of the wallet in each of the last twelve months, side by side; pointing at a month shows its figures. */
 export function MonthFlows({ months, currency }: { months: MonthFlowView[]; currency: DisplayCurrency }) {
+  const t = useT(messages);
   const [active, setActive] = useState<number | null>(null);
   const high = Math.max(0, ...months.flatMap((month) => [month.inMinor, month.outMinor]));
   const height = (minor: number) => (high === 0 || minor === 0 ? 0 : Math.max(2, (minor / high) * BAR_MAX));
   const picked = active === null ? null : months[active]!;
-  const label = picked ? formatMonthYear(picked.month) : 'Last 12 months';
+  const label = picked ? formatMonthYear(picked.month) : t.last12;
   const inMinor = picked ? picked.inMinor : months.reduce((sum, month) => sum + month.inMinor, 0);
   const outMinor = picked ? picked.outMinor : months.reduce((sum, month) => sum + month.outMinor, 0);
 
   return (
-    <InsightCard id="wallet-months" title="In and out by month">
+    <InsightCard id="wallet-months" title={t.monthsTitle}>
       {high === 0 ? (
-        <p className="mt-2 text-sm">Nothing came in or went out in the last twelve months.</p>
+        <p className="mt-2 text-sm">{t.noFlows}</p>
       ) : (
         <>
           <div role="status" className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
             <span className="text-xs font-semibold text-ink/72">{label}</span>
-            <Key swatch="bg-teal" label="In" value={formatMoney(inMinor, currency)} />
-            <Key swatch="bg-blush-deep" label="Out" value={formatMoney(outMinor, currency)} />
+            <Key swatch="bg-teal" label={t.in} value={formatMoney(inMinor, currency)} />
+            <Key swatch="bg-blush-deep" label={t.out} value={formatMoney(outMinor, currency)} />
           </div>
           <div
             data-chart="month-flows"
@@ -57,8 +60,8 @@ export function MonthFlows({ months, currency }: { months: MonthFlowView[]; curr
             ))}
           </div>
           <ChartTable
-            caption="Money in and out by month"
-            head={['Month', 'In', 'Out']}
+            caption={t.monthsCaption}
+            head={t.monthsHead}
             rows={months.map((month) => [
               formatMonthYear(month.month),
               formatMoney(month.inMinor, currency),

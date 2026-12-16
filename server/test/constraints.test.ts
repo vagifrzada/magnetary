@@ -10,17 +10,19 @@ import {
   walletTransfers,
   wallets,
 } from '../src/db/schema';
-import { resetDb, testDeps } from './helpers';
+import { createUser } from '../src/auth/users';
+import { resetDb, TEST_EMAIL, testDeps } from './helpers';
 
 async function setup() {
   const { db } = await testDeps();
   await resetDb(db);
-  const [category] = await db.insert(categories).values({ name: 'Food', kind: 'expense' }).returning();
+  const { id: userId } = await createUser(db, { email: TEST_EMAIL, name: 'Owner', passwordHash: '', role: 'admin' });
+  const [category] = await db.insert(categories).values({ userId, name: 'Food', kind: 'expense' }).returning();
   const [account] = await db
     .insert(accounts)
-    .values({ name: 'Cash', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
+    .values({ userId, name: 'Cash', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
     .returning();
-  return { db, category: category!, account: account! };
+  return { db, userId, category: category!, account: account! };
 }
 
 /** Drizzle wraps the driver error, so the constraint name sits in the cause. */
@@ -40,27 +42,31 @@ describe('categories limit constraints', () => {
   });
 
   it('accepts a category with a limit and its currency, or with neither', async () => {
-    await ctx.db.insert(categories).values({ name: 'Rent', kind: 'expense', limitMinor: 50000, limitCurrency: 'AZN' });
-    await ctx.db.insert(categories).values({ name: 'Fun', kind: 'expense' });
+    await ctx.db
+      .insert(categories)
+      .values({ userId: ctx.userId, name: 'Rent', kind: 'expense', limitMinor: 50000, limitCurrency: 'AZN' });
+    await ctx.db.insert(categories).values({ userId: ctx.userId, name: 'Fun', kind: 'expense' });
   });
 
   it('rejects a limit amount without a currency', async () => {
     await rejects(
-      ctx.db.insert(categories).values({ name: 'A', kind: 'expense', limitMinor: 100 }),
+      ctx.db.insert(categories).values({ userId: ctx.userId, name: 'A', kind: 'expense', limitMinor: 100 }),
       'categories_limit_pair',
     );
   });
 
   it('rejects a limit currency without an amount', async () => {
     await rejects(
-      ctx.db.insert(categories).values({ name: 'A', kind: 'expense', limitCurrency: 'USD' }),
+      ctx.db.insert(categories).values({ userId: ctx.userId, name: 'A', kind: 'expense', limitCurrency: 'USD' }),
       'categories_limit_pair',
     );
   });
 
   it('rejects a limit currency other than USD or AZN', async () => {
     await rejects(
-      ctx.db.insert(categories).values({ name: 'A', kind: 'expense', limitMinor: 100, limitCurrency: 'EUR' as 'USD' }),
+      ctx.db
+        .insert(categories)
+        .values({ userId: ctx.userId, name: 'A', kind: 'expense', limitMinor: 100, limitCurrency: 'EUR' as 'USD' }),
       'categories_limit_currency',
     );
   });
@@ -73,6 +79,7 @@ describe('transactions original-amount constraint', () => {
   });
 
   const base = () => ({
+    userId: ctx.userId,
     accountId: ctx.account.id,
     categoryId: ctx.category.id,
     kind: 'expense' as const,
@@ -107,6 +114,7 @@ describe('bills due-date constraints', () => {
   });
 
   const base = () => ({
+    userId: ctx.userId,
     name: 'Internet',
     amountMinor: 2500,
     currency: 'AZN' as const,
@@ -145,6 +153,7 @@ describe('month bill constraints', () => {
   });
 
   const base = (overrides: Partial<typeof monthBills.$inferInsert> = {}) => ({
+    userId: ctx.userId,
     month: '2026-12',
     name: 'Internet',
     amountMinor: 2500,
@@ -158,6 +167,7 @@ describe('month bill constraints', () => {
     const [bill] = await ctx.db
       .insert(bills)
       .values({
+        userId: ctx.userId,
         name: 'Internet',
         amountMinor: 2500,
         currency: 'AZN',
@@ -198,6 +208,7 @@ describe('month bill constraints', () => {
   it('rejects a second payment for one row', async () => {
     const [row] = await ctx.db.insert(monthBills).values(base()).returning();
     const payment = () => ({
+      userId: ctx.userId,
       accountId: ctx.account.id,
       categoryId: ctx.category.id,
       kind: 'expense' as const,
@@ -214,10 +225,13 @@ describe('wallet constraints', () => {
   let ctx: Awaited<ReturnType<typeof setup>>;
   beforeEach(async () => {
     ctx = await setup();
-    await ctx.db.insert(wallets).values({ accountId: ctx.account.id, family: 'solana', address: 'addr' });
+    await ctx.db
+      .insert(wallets)
+      .values({ userId: ctx.userId, accountId: ctx.account.id, family: 'solana', address: 'addr' });
   });
 
   const transfer = (overrides: Partial<typeof walletTransfers.$inferInsert> = {}) => ({
+    userId: ctx.userId,
     walletId: ctx.account.id,
     chain: 'solana' as const,
     txId: 'tx1',
@@ -267,11 +281,18 @@ describe('wallet constraints', () => {
   it('rejects a second wallet with the same family and address', async () => {
     const [other] = await ctx.db
       .insert(accounts)
-      .values({ name: 'Other', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
+      .values({
+        userId: ctx.userId,
+        name: 'Other',
+        type: 'cash',
+        currency: 'USD',
+        openingBalanceMinor: 0,
+        openedOn: '2026-12-01',
+      })
       .returning();
     const error = await ctx.db
       .insert(wallets)
-      .values({ accountId: other!.id, family: 'solana', address: 'addr' })
+      .values({ userId: ctx.userId, accountId: other!.id, family: 'solana', address: 'addr' })
       .then(
         () => undefined,
         (e: unknown) => e as { cause?: { code?: string } },
@@ -282,18 +303,29 @@ describe('wallet constraints', () => {
   it('rejects a wallet family that is not solana or evm', async () => {
     const [other] = await ctx.db
       .insert(accounts)
-      .values({ name: 'Other', type: 'cash', currency: 'USD', openingBalanceMinor: 0, openedOn: '2026-12-01' })
+      .values({
+        userId: ctx.userId,
+        name: 'Other',
+        type: 'cash',
+        currency: 'USD',
+        openingBalanceMinor: 0,
+        openedOn: '2026-12-01',
+      })
       .returning();
     await rejects(
-      ctx.db.insert(wallets).values({ accountId: other!.id, family: 'bitcoin' as 'evm', address: 'x' }),
+      ctx.db
+        .insert(wallets)
+        .values({ userId: ctx.userId, accountId: other!.id, family: 'bitcoin' as 'evm', address: 'x' }),
       'wallets_family',
     );
   });
 
   it('rejects a token mode of auto, since no row means auto', async () => {
-    await ctx.db.insert(tokenModes).values({ chain: 'solana', token: 'native', mode: 'hidden' });
+    await ctx.db.insert(tokenModes).values({ userId: ctx.userId, chain: 'solana', token: 'native', mode: 'hidden' });
     await rejects(
-      ctx.db.insert(tokenModes).values({ chain: 'solana', token: 'mint', mode: 'auto' as 'hidden' }),
+      ctx.db
+        .insert(tokenModes)
+        .values({ userId: ctx.userId, chain: 'solana', token: 'mint', mode: 'auto' as 'hidden' }),
       'token_modes_mode',
     );
   });
@@ -301,11 +333,12 @@ describe('wallet constraints', () => {
 
 describe('goals constraints', () => {
   let db: Awaited<ReturnType<typeof setup>>['db'];
+  let base: { userId: string; kind: 'week'; period: string; title: string };
   beforeEach(async () => {
-    ({ db } = await setup());
+    const ctx = await setup();
+    db = ctx.db;
+    base = { userId: ctx.userId, kind: 'week', period: '2026-W50', title: 'Run' };
   });
-
-  const base = { kind: 'week' as const, period: '2026-W50', title: 'Run' };
 
   it('accepts a goal without a target and one with a target, a unit and progress', async () => {
     await db.insert(goals).values(base);

@@ -19,18 +19,21 @@ import {
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { accountLabel } from '../../../lib/format';
-import { AMOUNT_MESSAGE, parseAmountInput } from '../../../lib/moneyInput';
+import { useT } from '../../../lib/i18n';
+import { useMe } from '../../../lib/me';
+import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
 import { useAccounts, useCategories } from '../hooks';
 import { describeSaveError } from '../../../lib/sheetErrors';
-import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../../lib/storage';
+import { lastAccountKey, readStorage, writeStorage } from '../../../lib/storage';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets, walletLabel } from '../../crypto/public';
-import { CREATE_ERRORS } from './errors';
+import { createErrors } from './errors';
 import { CategoryChips, OtherCurrency } from './fields';
 import { useCreateTransaction } from './hooks';
+import { messages } from './messages';
 import { readRecentCategories, rememberCategory } from './remember';
 
 export type QuickAddKind = Extract<TransactionCreate['kind'], 'expense' | 'income'>;
@@ -51,6 +54,7 @@ type QuickAddSheetProps = { open: boolean; kind: Kind; onClose: () => void };
  * it for their own kind; it never switches between them.
  */
 export function QuickAddSheet({ open, kind, onClose }: QuickAddSheetProps) {
+  const t = useT(messages);
   // Each opening is a new expense or income: its form, its choices and its request id start over.
   const [wasOpen, setWasOpen] = useState(open);
   const [opening, setOpening] = useState(0);
@@ -60,7 +64,7 @@ export function QuickAddSheet({ open, kind, onClose }: QuickAddSheetProps) {
   }
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? 'Add expense' : 'Add income'}>
+    <BottomSheet open={open} onClose={onClose} title={kind === 'expense' ? t.addExpense : t.addIncome}>
       <QuickAddBody key={`${kind}-${opening}`} kind={kind} onClose={onClose} />
     </BottomSheet>
   );
@@ -70,6 +74,7 @@ type BodyProps = { kind: Kind; onClose: () => void };
 
 /** Waits for the accounts and categories, then shows the form (or says what is missing). */
 function QuickAddBody({ kind, onClose }: BodyProps) {
+  const t = useT(messages);
   const accounts = useAccounts();
   const categories = useCategories();
   // Only income can go into a wallet, so the wallets are not asked for while an expense is typed.
@@ -80,7 +85,7 @@ function QuickAddBody({ kind, onClose }: BodyProps) {
     if (failed.isError) {
       return (
         <LoadError
-          message={accounts.data === undefined ? 'Couldn’t load your accounts.' : 'Couldn’t load your categories.'}
+          message={accounts.data === undefined ? t.loadAccountsFailed : t.loadCategoriesFailed}
           onRetry={() => void failed.refetch()}
           retrying={failed.isFetching}
         />
@@ -88,7 +93,7 @@ function QuickAddBody({ kind, onClose }: BodyProps) {
     }
     return (
       <p aria-busy="true" className="py-2 text-base text-ink/72">
-        Loading…
+        {t.loading}
       </p>
     );
   }
@@ -96,13 +101,13 @@ function QuickAddBody({ kind, onClose }: BodyProps) {
   if (accounts.data.length === 0) {
     return (
       <div className="flex flex-col items-start gap-3 py-2">
-        <p className="text-base text-ink">Add an account first.</p>
+        <p className="text-base text-ink">{t.addAccountFirst}</p>
         <Link
           to="/accounts"
           onClick={onClose}
           className="inline-flex min-h-11 items-center rounded-full bg-teal px-5 text-base font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
         >
-          Go to Accounts
+          {t.goToAccounts}
         </Link>
       </div>
     );
@@ -129,8 +134,8 @@ function chipsFor(categories: CategoryView[], kind: Kind, recent: string[]): Cat
 }
 
 /** The account used last time if it is still there, else the first. */
-function startingAccount(accounts: AccountView[]): AccountView {
-  const lastId = readStorage(LAST_ACCOUNT_KEY);
+function startingAccount(accounts: AccountView[], userId: string): AccountView {
+  const lastId = readStorage(lastAccountKey(userId));
   return accounts.find((account) => account.id === lastId) ?? accounts[0]!;
 }
 
@@ -148,13 +153,15 @@ type FormProps = BodyProps & {
 };
 
 function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProps) {
+  const t = useT(messages);
   const toast = useToast();
+  const userId = useMe().id;
   const today = useToday().date;
   const create = useCreateTransaction();
   const [recent] = useState(readRecentCategories);
   // The id belongs to this entry, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
-  const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts).id);
+  const [accountChoice, setAccountChoice] = useState(() => startingAccount(accounts, userId).id);
   const [amount, setAmount] = useState('');
   const [categoryId, setCategoryId] = useState<string | null>(null);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -181,15 +188,15 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
 
   useEffect(() => amountInput.current?.focus(), []);
 
-  const errors = useFormErrors(create, FIELDS, CREATE_ERRORS);
+  const errors = useFormErrors(create, FIELDS, createErrors());
 
   const amountError =
-    (attempted || amountLeft) && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
-  const categoryError = attempted && categoryId === null ? 'Pick a category.' : null;
-  const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
+    (attempted || amountLeft) && parseAmountInput(amount) === null ? amountMessage() : errors.fieldError('amount');
+  const categoryError = attempted && categoryId === null ? t.pickCategory : null;
+  const dateError = attempted && date === '' ? t.pickDate : errors.fieldError('date');
   const paidError =
     attempted && currency !== '' && parseAmountInput(paid) === null
-      ? AMOUNT_MESSAGE
+      ? amountMessage()
       : errors.fieldError('originalAmount');
 
   function changeAccount(next: string) {
@@ -238,13 +245,13 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         },
         onSuccess: () => {
           // A wallet only takes income, so it is never the account the next expense starts on.
-          if (accounts.some((option) => option.id === account.id)) writeStorage(LAST_ACCOUNT_KEY, account.id);
+          if (accounts.some((option) => option.id === account.id)) writeStorage(lastAccountKey(userId), account.id);
           rememberCategory(categoryId);
-          toast(kind === 'expense' ? 'Expense added' : 'Income added');
+          toast(kind === 'expense' ? t.expenseAdded : t.incomeAdded);
           onClose();
         },
         onError: (error) => {
-          const { fields } = describeSaveError(error, FIELDS, CREATE_ERRORS);
+          const { fields } = describeSaveError(error, FIELDS, createErrors());
           // A problem with a field behind "More" must not stay out of sight.
           if (MORE_FIELDS.some((name) => name in fields)) setMoreOpen(true);
           // The server knows this id with other contents: the next save is a new entry.
@@ -263,7 +270,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
       noValidate
       className="flex flex-col gap-4"
     >
-      <Field label="Amount" error={amountError}>
+      <Field label={t.amount} error={amountError}>
         {(a11y) => (
           <AmountInput
             {...a11y}
@@ -281,11 +288,11 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         value={categoryId}
         onChange={setCategoryId}
         error={categoryError}
-        emptyMessage="Add a category in Settings first."
+        emptyMessage={t.addCategoryFirst}
         limit={QUICK_CHIPS}
       />
 
-      <Field label={kind === 'expense' ? 'Paid from' : 'Paid into'}>
+      <Field label={kind === 'expense' ? t.paidFrom : t.paidInto}>
         {(a11y) => (
           <Select {...a11y} value={account.id} onChange={(event) => changeAccount(event.target.value)}>
             {destinations.map((option) => (
@@ -305,7 +312,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
           onClick={() => setMoreOpen((value) => !value)}
           className="inline-flex min-h-11 items-center gap-1.5 rounded-full text-base font-medium text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
         >
-          More
+          {t.more}
           <svg
             aria-hidden="true"
             viewBox="0 0 20 20"
@@ -323,10 +330,10 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         </button>
         {moreOpen && (
           <div id={moreId} className="mt-3 flex flex-col gap-5">
-            <Field label="Date" error={dateError}>
+            <Field label={t.date} error={dateError}>
               {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
             </Field>
-            <Field label="Note" error={errors.fieldError('note')}>
+            <Field label={t.note} error={errors.fieldError('note')}>
               {(a11y) => (
                 <TextInput
                   {...a11y}
@@ -357,7 +364,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
       */}
       <div className="sticky bottom-0 -mx-5 flex flex-col gap-3 bg-white px-5 pt-2 after:absolute after:inset-x-0 after:top-full after:h-[calc(1.5rem+env(safe-area-inset-bottom))] after:bg-white">
         <button type="submit" disabled={create.isPending} className={PRIMARY_BUTTON_CLASS}>
-          {create.isPending ? 'Saving…' : 'Save'}
+          {create.isPending ? t.saving : t.save}
         </button>
         <SaveAlert message={errors.general} />
       </div>

@@ -91,12 +91,12 @@ describe('api', () => {
   it('does not call the handler for a wrong password at login', async () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
-    stubFetch(jsonResponse(401, { error: 'invalid_password' }));
+    stubFetch(jsonResponse(401, { error: 'invalid_credentials' }));
 
     const error = await failureOf(api('/api/auth/login', { method: 'POST', body: { password: 'nope' } }));
 
     expect(error.status).toBe(401);
-    expect(error.code).toBe('invalid_password');
+    expect(error.code).toBe('invalid_credentials');
     expect(handler).not.toHaveBeenCalled();
   });
 

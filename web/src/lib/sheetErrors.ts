@@ -1,8 +1,20 @@
 import { ApiError } from './api';
+import { appLocale, tr } from './i18n';
+import { messages } from './messages';
 
-export const GENERIC_SAVE_ERROR = 'Couldn’t save. Try again.';
-export const OFFLINE_ERROR = 'You’re offline. Try again when you’re back online.';
-export const RATES_MISSING_ERROR = 'Exchange rates aren’t loaded yet. Try again in a minute.';
+/** The lines a failed save or load shows, in the language in effect. Read them when the failure happens. */
+export const offlineError = (): string => tr(messages).offline;
+export const ratesMissingError = (): string => tr(messages).ratesMissing;
+
+
+/** A server validation message in the language in effect: English as it comes, Azerbaijani from the known ones. */
+export function issueText(message: string): string {
+  if (appLocale() === 'en') return message;
+  const t = tr(messages);
+  const address = /^Enter a valid (.+) address\.$/.exec(message);
+  if (address) return t.addressIssue(address[1]!);
+  return t.issues[message] ?? t.invalidValue;
+}
 
 /** What to say for a server error code that a sheet knows about; `field` puts it next to that field. */
 export type KnownErrors = Record<string, { message: string; field?: string }>;
@@ -25,7 +37,7 @@ export function fieldIssues(error: unknown): Record<string, string> {
     const { path, message } = issue as { path?: unknown; message?: unknown };
     if (!Array.isArray(path) || path.length === 0 || typeof message !== 'string') continue;
     const field = String(path[0]);
-    if (!(field in fields)) fields[field] = message;
+    if (!(field in fields)) fields[field] = issueText(message);
   }
   return fields;
 }
@@ -53,15 +65,13 @@ export function describeSaveError(
       }
       return { fields: {}, general: match.message };
     }
-    if (error.status === 0) return { fields: {}, general: OFFLINE_ERROR };
-    if (error.code === 'rates_missing') return { fields: {}, general: RATES_MISSING_ERROR };
+    if (error.status === 0) return { fields: {}, general: offlineError() };
+    if (error.code === 'rates_missing') return { fields: {}, general: ratesMissingError() };
   }
-  return { fields: {}, general: GENERIC_SAVE_ERROR };
+  return { fields: {}, general: tr(messages).saveFailed };
 }
 
 /** The line under a sheet's Delete button after a failed delete. */
 export function describeDeleteError(error: unknown): string {
-  return error instanceof ApiError && error.status === 0
-    ? OFFLINE_ERROR
-    : 'Couldn’t delete. Try again.';
+  return error instanceof ApiError && error.status === 0 ? offlineError() : tr(messages).deleteFailed;
 }

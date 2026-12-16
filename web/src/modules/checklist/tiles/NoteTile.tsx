@@ -1,12 +1,15 @@
 import { CHECKLIST_TILES, type NoteTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
+import { textOf, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
+import { messages } from '../messages';
 
 function NoteTileView({ data }: TileProps<NoteTile>) {
+  const t = useT(messages);
   return (
-    <TileFrame title="Today’s note" to="/checklist" tone="white">
+    <TileFrame title={t.noteTitle} to="/checklist" tone="white">
       {data.excerpt === '' ? (
-        <p className="mt-2 text-sm">No note yet. Write one on the Checklist page.</p>
+        <p className="mt-2 text-sm">{t.noNote}</p>
       ) : (
         <p className="mt-2 text-sm break-words whitespace-pre-line">
           {data.excerpt}
@@ -20,7 +23,9 @@ function NoteTileView({ data }: TileProps<NoteTile>) {
 
 export const noteTile = defineTile<NoteTile>({
   id: CHECKLIST_TILES.note,
-  title: 'Today’s note',
+  get title() {
+    return textOf({ en: 'Today’s note', az: 'Bu günün qeydi' });
+  },
   order: 90,
   size: 'half',
   Component: NoteTileView,

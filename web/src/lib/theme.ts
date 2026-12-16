@@ -1,11 +1,12 @@
+import type { ThemePreference } from '@magnetary/shared';
 import { useSyncExternalStore } from 'react';
 import { readStorage, writeStorage } from './storage';
 
-/** The color theme the owner chose: follow the device, or force light or dark. */
-export type ThemePreference = 'system' | 'light' | 'dark';
+/** The color theme the person chose: follow the device, or force light or dark. */
+export type { ThemePreference };
 export type ResolvedTheme = 'light' | 'dark';
 
-/** Kept in localStorage; `index.html` reads the same key to set the theme before the first paint. */
+/** The local copy of the choice, which `index.html` reads to set the theme before the first paint; the server's value overwrites it once `me` arrives. */
 const KEY = 'magnetary.theme';
 const DARK_QUERY = '(prefers-color-scheme: dark)';
 /** The browser bar: the teal of the light theme's tiles, the page of the dark one. */
@@ -39,9 +40,29 @@ export function applyStoredTheme(): void {
   }
 }
 
+let persist: ((theme: ThemePreference) => void) | null = null;
+
+/** Where a theme the person chooses is sent to be saved with their settings; `MeProvider` registers it. */
+export function setThemePersister(next: ((theme: ThemePreference) => void) | null): void {
+  persist = next;
+}
+
 export function setThemePreference(next: ThemePreference): void {
   writeStorage(KEY, next);
   apply(next);
+  persist?.(next);
+}
+
+/** Takes the theme the server has saved: the local copy and the page follow it, and nothing is sent back. */
+export function adoptTheme(theme: ThemePreference): void {
+  if (stored() === theme) return;
+  writeStorage(KEY, theme);
+  apply(theme);
+}
+
+/** The theme saved in this browser, `system` when none. */
+export function storedTheme(): ThemePreference {
+  return stored();
 }
 
 function subscribe(listener: () => void): () => void {

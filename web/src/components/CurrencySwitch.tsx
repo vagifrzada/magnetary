@@ -1,12 +1,15 @@
 import { DISPLAY_CURRENCIES } from '@magnetary/shared';
 import { motion } from 'motion/react';
 import { useCurrency } from '../lib/currency';
+import { useT } from '../lib/i18n';
+import { messages } from './messages';
 
 export function CurrencySwitch() {
+  const t = useT(messages);
   const { currency, setCurrency } = useCurrency();
 
   return (
-    <div role="group" aria-label="Display currency" className="inline-flex rounded-full bg-white p-0.5">
+    <div role="group" aria-label={t.displayCurrency} className="inline-flex rounded-full bg-white p-0.5">
       {DISPLAY_CURRENCIES.map((option) => {
         const active = option === currency;
         return (

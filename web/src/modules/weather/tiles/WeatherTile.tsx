@@ -1,7 +1,9 @@
 import { WEATHER_TILES, type WeatherSummary, type WeatherTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
+import { textOf, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
 import { clock24, degrees, weekdayOf } from '../format';
+import { messages } from '../messages';
 import { WeatherIcon } from '../WeatherIcon';
 
 function Fact({ label, value }: { label: string; value: string }) {
@@ -14,6 +16,7 @@ function Fact({ label, value }: { label: string; value: string }) {
 }
 
 function Report({ weather }: { weather: WeatherSummary }) {
+  const t = useT(messages);
   return (
     <div className="flex flex-1 flex-col justify-between gap-4 pt-1">
       <div className="flex items-center gap-3">
@@ -23,20 +26,20 @@ function Report({ weather }: { weather: WeatherSummary }) {
             {degrees(weather.temperature)}
             <span className="text-2xl">C</span>
           </p>
-          <p className="mt-1 text-base font-bold">{weather.label}</p>
+          <p className="mt-1 text-base font-bold">{t.condition(weather.label)}</p>
         </div>
       </div>
 
       <p className="num num-public text-sm text-ink/72">
-        Feels like {degrees(weather.feelsLike)} · High {degrees(weather.high)} · Low {degrees(weather.low)}
+        {t.summary(degrees(weather.feelsLike), degrees(weather.high), degrees(weather.low))}
       </p>
 
       <dl className="flex flex-wrap gap-x-5 gap-y-2">
-        <Fact label="Wind" value={`${weather.windKmh} km/h`} />
-        <Fact label="Humidity" value={`${weather.humidity}%`} />
-        {weather.rainChance !== null && <Fact label="Chance of rain" value={`${weather.rainChance}%`} />}
-        <Fact label="Sunrise" value={clock24(weather.sunrise)} />
-        <Fact label="Sunset" value={clock24(weather.sunset)} />
+        <Fact label={t.wind} value={t.windSpeed(weather.windKmh)} />
+        <Fact label={t.humidity} value={`${weather.humidity}%`} />
+        {weather.rainChance !== null && <Fact label={t.chanceOfRain} value={`${weather.rainChance}%`} />}
+        <Fact label={t.sunrise} value={clock24(weather.sunrise)} />
+        <Fact label={t.sunset} value={clock24(weather.sunset)} />
       </dl>
 
       {weather.days.length > 0 && (
@@ -45,7 +48,7 @@ function Report({ weather }: { weather: WeatherSummary }) {
             <li key={day.date} className="flex flex-col items-center gap-0.5 rounded-2xl bg-mist px-1 py-2">
               <span className="text-xs font-semibold text-ink/72">{weekdayOf(day.date)}</span>
               <WeatherIcon kind={day.kind} isDay className="size-8" />
-              <span className="sr-only">{day.label}</span>
+              <span className="sr-only">{t.condition(day.label)}</span>
               <span className="num num-public text-sm font-bold">
                 {degrees(day.high)} <span className="font-semibold text-ink/72">{degrees(day.low)}</span>
               </span>
@@ -55,7 +58,7 @@ function Report({ weather }: { weather: WeatherSummary }) {
       )}
 
       {weather.stale && (
-        <p className="num num-public text-xs text-ink/72">Updated {Math.floor(weather.ageMinutes / 60)} h ago</p>
+        <p className="num num-public text-xs text-ink/72">{t.updated(Math.floor(weather.ageMinutes / 60))}</p>
       )}
     </div>
   );
@@ -63,16 +66,19 @@ function Report({ weather }: { weather: WeatherSummary }) {
 
 /** The weather now and the next three days, from the stored forecast. It opens no page. */
 function WeatherTileView({ data: { weather } }: TileProps<WeatherTile>) {
+  const t = useT(messages);
   return (
-    <TileFrame title="Weather" tone="white" aside={weather?.place} className="flex flex-col">
-      {weather ? <Report weather={weather} /> : <p className="mt-2 text-sm text-ink/72">Weather is on its way.</p>}
+    <TileFrame title={t.title} tone="white" aside={weather?.place} className="flex flex-col">
+      {weather ? <Report weather={weather} /> : <p className="mt-2 text-sm text-ink/72">{t.onItsWay}</p>}
     </TileFrame>
   );
 }
 
 export const weatherTile = defineTile<WeatherTile>({
   id: WEATHER_TILES.now,
-  title: 'Weather',
+  get title() {
+    return textOf({ en: 'Weather', az: 'Hava' });
+  },
   order: 24,
   size: 'panel',
   Component: WeatherTileView,

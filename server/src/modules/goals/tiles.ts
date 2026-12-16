@@ -8,6 +8,7 @@ import {
   type GoalsWeekTile,
 } from '@magnetary/shared';
 import { and, eq, isNull, or } from 'drizzle-orm';
+import { mine } from '../scope';
 import type { TileProvider } from '../types';
 import { goals } from './schema';
 
@@ -20,13 +21,14 @@ const KIND_RANK = Object.fromEntries(GOAL_KINDS.map((kind, rank) => [kind, rank]
  */
 export const goalsWeekTile: TileProvider<GoalsWeekTile> = {
   id: GOALS_TILES.week,
-  async load({ db }, { today }) {
+  async load(_deps, { today, scope }) {
     const week = periodKey('week', today);
-    const rows = await db
+    const rows = await scope.db
       .select()
       .from(goals)
       .where(
         and(
+          mine(goals, scope),
           isNull(goals.archivedAt),
           or(
             and(eq(goals.kind, 'week'), eq(goals.period, week)),

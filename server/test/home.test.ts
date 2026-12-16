@@ -19,17 +19,31 @@ import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { userByEmail } from '../src/auth/users';
 import { fixedClock } from '../src/clock';
 import { accounts, categories, fxRates, networthSnapshots, transactions, walletTransfers } from '../src/db/schema';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import {
+  loggedInAgent,
+  resetDb,
+  seedDefaults,
+  TEST_EMAIL,
+  TEST_TODAY,
+  testDeps,
+  testModules,
+  testScope,
+  testUser,
+} from './helpers';
 import { addTemplate, forgetStoredDays, MORNING } from './checklist-helpers';
-import { addBill, billBody } from './expenses-helpers';
+import { addBill, billBody, seedTestBills } from './expenses-helpers';
 import { seedWallet } from './wallet-fixtures';
 
+/** The owner starts with no categories, so each test sets up only what it counts; `seedDefaults` adds them. */
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
   const app = createApp(deps, testModules());
-  return { deps, app, agent: await loggedInAgent(app) };
+  if (!(await userByEmail(deps.db, TEST_EMAIL))) await testUser(deps.db, { seed: false, clock: deps.clock });
+  const agent = await loggedInAgent(app);
+  return { deps, app, agent, scope: await testScope(TEST_EMAIL, deps.clock) };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -52,7 +66,7 @@ async function addRates(
 async function snapshot(ctx: Ctx, date: string, totalUsdMinor: number) {
   await ctx.deps.db
     .insert(networthSnapshots)
-    .values({ date, totalUsdMinor, banksUsdMinor: totalUsdMinor, cryptoUsdMinor: 0 });
+    .values({ userId: ctx.scope.userId, date, totalUsdMinor, banksUsdMinor: totalUsdMinor, cryptoUsdMinor: 0 });
 }
 
 type CategoryValues = {
@@ -71,6 +85,7 @@ async function createCategory(
   const [row] = await ctx.deps.db
     .insert(categories)
     .values({
+      userId: ctx.scope.userId,
       name,
       kind,
       limitMinor: values.limitMinor ?? null,
@@ -224,6 +239,7 @@ describe('GET /api/home', () => {
       tokens: [{ token: 'usdc', symbol: 'USDC', valueUsdMinor: 12000 }],
     });
     await ctx.deps.db.insert(walletTransfers).values({
+      userId: ctx.scope.userId,
       walletId: gain,
       chain: 'solana',
       txId: 'in',
@@ -695,10 +711,11 @@ describe('the bills tile', () => {
     });
   });
 
-  it('counts the seeded default bills as unpaid until they are paid', async () => {
+  it('counts bills as unpaid until they are paid', async () => {
     const ctx = await setup();
     await addRates(ctx);
-    await seedAll();
+    await seedDefaults(ctx.scope);
+    await seedTestBills(ctx.scope);
 
     expect(await billsTile(ctx)).toEqual({
       month: '2026-12',
@@ -890,7 +907,7 @@ describe('the spent tile', () => {
   it('never counts income, corrections, transfers or crypto moves as spending', async () => {
     const ctx = await setup();
     await addRates(ctx);
-    await seedAll(); // set balance files its correction under the seeded Unrecorded category
+    await seedDefaults(ctx.scope); // set balance files its correction under the seeded Unrecorded category
     const account = await createAccount(ctx);
     const other = await createAccount(ctx, { name: 'Cash', type: 'cash' });
     const food = await createCategory(ctx, 'Food', 'expense', { limitMinor: 100000, limitCurrency: 'AZN' });
@@ -939,9 +956,14 @@ describe('the spent tile', () => {
     await spend(ctx, account, food, '12.50', '2026-12-02');
     const [stored] = await ctx.deps.db.select().from(transactions);
     expect(stored!.amountMinor).toBe(-1250);
-    await ctx.deps.db
-      .insert(transactions)
-      .values({ accountId: account, kind: 'expense', amountMinor: -300, categoryId: null, date: '2026-12-03' });
+    await ctx.deps.db.insert(transactions).values({
+      userId: ctx.scope.userId,
+      accountId: account,
+      kind: 'expense',
+      amountMinor: -300,
+      categoryId: null,
+      date: '2026-12-03',
+    });
 
     const tile = await spentTile(ctx, 'AZN');
     expect(tile.totalMinor).toBe(1550);

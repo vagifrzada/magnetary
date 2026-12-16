@@ -1,6 +1,8 @@
 import { formatMoney, type ActivityView, type Chain, type DisplayCurrency } from '@magnetary/shared';
 import { useState } from 'react';
+import { useT } from '../../../lib/i18n';
 import { formatTokenAmount } from '../format';
+import { messages } from './messages';
 import { formatMoment, InsightCard } from './parts';
 
 /** How many transfers show before Show all. */
@@ -24,19 +26,18 @@ export function Activity({
   total: number;
   currency: DisplayCurrency;
 }) {
+  const t = useT(messages);
   const [all, setAll] = useState(false);
   const shown = all ? rows : rows.slice(0, FIRST);
 
   return (
     <InsightCard
       id="wallet-activity"
-      title="Activity"
-      aside={
-        total > 0 && <span className="text-xs text-ink/72">{total === 1 ? '1 transfer' : `${total} transfers`}</span>
-      }
+      title={t.activityTitle}
+      aside={total > 0 && <span className="text-xs text-ink/72">{t.transfers(total)}</span>}
     >
       {rows.length === 0 ? (
-        <p className="mt-2 text-sm">No transfers yet.</p>
+        <p className="mt-2 text-sm">{t.noTransfers}</p>
       ) : (
         <>
           <ul className="mt-1 divide-y divide-ink/8">
@@ -54,7 +55,7 @@ export function Activity({
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">
-                      {into ? 'Received' : 'Sent'} <span className="num">{what}</span>
+                      {into ? t.received : t.sent} <span className="num">{what}</span>
                     </p>
                     <p className="text-xs text-ink/72">{formatMoment(row.at)}</p>
                   </div>
@@ -63,17 +64,17 @@ export function Activity({
                       {row.thenMinor === null ? '—' : formatMoney(row.thenMinor, currency)}
                     </p>
                     {row.nowMinor !== null && (
-                      <p className="num text-xs text-ink/72">Now {formatMoney(row.nowMinor, currency)}</p>
+                      <p className="num text-xs text-ink/72">{t.now(formatMoney(row.nowMinor, currency))}</p>
                     )}
                   </div>
                   <a
                     href={explorer.url(row.txId)}
                     target="_blank"
                     rel="noreferrer"
-                    aria-label={`View ${into ? 'received' : 'sent'} ${what}, ${formatMoment(row.at)}, on ${explorer.name}`}
+                    aria-label={t.viewLabel(into, what, formatMoment(row.at), explorer.name)}
                     className={LINK_CLASS}
                   >
-                    View
+                    {t.view}
                   </a>
                 </li>
               );
@@ -81,14 +82,10 @@ export function Activity({
           </ul>
           {rows.length > FIRST && (
             <button type="button" onClick={() => setAll(!all)} className={`mt-1 ${LINK_CLASS}`}>
-              {all ? 'Show fewer' : `Show all ${rows.length}`}
+              {all ? t.showFewer : t.showAll(rows.length)}
             </button>
           )}
-          {all && total > rows.length && (
-            <p className="mt-1 text-xs text-ink/72">
-              The latest {rows.length} of {total}.
-            </p>
-          )}
+          {all && total > rows.length && <p className="mt-1 text-xs text-ink/72">{t.latest(rows.length, total)}</p>}
         </>
       )}
     </InsightCard>

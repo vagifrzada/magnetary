@@ -2,10 +2,12 @@ import { CHAIN_NAMES, type Currency, type TokenView } from '@magnetary/shared';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { TILE_PILL_CLASS } from '../../components/formControls';
 import { RollingNumber } from '../../components/RollingNumber';
+import { useT } from '../../lib/i18n';
 import { describeSaveError } from '../../lib/sheetErrors';
 import { formatTokenAmount, tokenTitle } from './format';
 import { TokenIcon } from './TokenIcon';
 import { useTokenMode } from './hooks';
+import { messages } from './messages';
 
 type TokenListProps = {
   tokens: TokenView[];
@@ -15,6 +17,7 @@ type TokenListProps = {
 
 /** The tokens a wallet shows, then a closed fold with the ones it hides. */
 export function TokenList({ tokens, currency }: TokenListProps) {
+  const t = useT(messages);
   const setMode = useTokenMode();
   const shown = tokens.filter((token) => token.visible);
   const hidden = tokens.filter((token) => !token.visible);
@@ -39,10 +42,10 @@ export function TokenList({ tokens, currency }: TokenListProps) {
       {shown.length > 0 ? (
         <ul className="divide-y divide-ink/10">{shown.map(row)}</ul>
       ) : (
-        <p className="py-2 text-base text-ink/72">No tokens to show yet.</p>
+        <p className="py-2 text-base text-ink/72">{t.noTokens}</p>
       )}
       {hidden.length > 0 && (
-        <ArchivedGroup count={hidden.length} label="Hidden tokens" listClassName="divide-y divide-ink/10">
+        <ArchivedGroup count={hidden.length} label={t.hiddenTokens} listClassName="divide-y divide-ink/10">
           {hidden.map(row)}
         </ArchivedGroup>
       )}
@@ -59,6 +62,7 @@ type TokenRowProps = {
 };
 
 function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
+  const t = useT(messages);
   const title = tokenTitle(token);
   return (
     <li aria-label={title} className="py-2">
@@ -76,12 +80,12 @@ function TokenRow({ token, currency, busy, failure, onChange }: TokenRowProps) {
         </div>
         <button
           type="button"
-          aria-label={`${token.visible ? 'Hide' : 'Show'} ${title}`}
+          aria-label={token.visible ? t.hideNamed(title) : t.showNamed(title)}
           disabled={busy}
           onClick={() => onChange(token.visible ? 'hidden' : 'shown')}
           className={`shrink-0 ${TILE_PILL_CLASS}`}
         >
-          {token.visible ? 'Hide' : 'Show'}
+          {token.visible ? t.hide : t.show}
         </button>
       </div>
       {failure && (

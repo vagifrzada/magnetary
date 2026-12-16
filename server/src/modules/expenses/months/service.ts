@@ -9,7 +9,6 @@ import {
   type OneOffBillCreate,
 } from '@magnetary/shared';
 import { and, asc, eq, gt, isNull, sql } from 'drizzle-orm';
-import type { Db } from '../../../db/client';
 import { HttpError, isUniqueViolation } from '../../../errors';
 import { amountToMinor, optionalAmountToMinor } from '../../../money';
 import {
@@ -21,8 +20,8 @@ import {
   requireManualAccount,
   requireOpenAccount,
   type BillPayment,
-  type DbExecutor,
 } from '../../money/public';
+import { mine, type Scope } from '../../scope';
 import { toMonthSchedule } from '../bills/schedule';
 import { bills, monthBills, monthNotes } from '../schema';
 import { ensureMonth } from './lists';
@@ -49,12 +48,15 @@ function toMonthBillView(row: MonthBillRow, paid: BillPayment | null): MonthBill
  * month only previews the bills due then that have no row yet (a dropped row counts as one), and a past month shows
  * what was stored. By due date, name and id. `note` is '' when the month has none.
  */
-export async function monthFor(db: DbExecutor, month: string, today: string): Promise<MonthView> {
-  const { state, due } = await ensureMonth(db, month, today, 'read');
-  const rows = await db.select().from(monthBills).where(eq(monthBills.month, month));
+export async function monthFor(scope: Scope, month: string, today: string): Promise<MonthView> {
+  const { state, due } = await ensureMonth(scope, month, today, 'read');
+  const rows = await scope.db
+    .select()
+    .from(monthBills)
+    .where(and(mine(monthBills, scope), eq(monthBills.month, month)));
   const kept = rows.filter((row) => row.droppedAt === null);
   const payments = await monthBillPayments(
-    db,
+    scope,
     kept.map((row) => row.id),
   );
   const bills = kept.map((row) => toMonthBillView(row, payments.get(row.id) ?? null));
@@ -76,7 +78,10 @@ export async function monthFor(db: DbExecutor, month: string, today: string): Pr
       });
     }
   }
-  const [note] = await db.select({ body: monthNotes.body }).from(monthNotes).where(eq(monthNotes.month, month));
+  const [note] = await scope.db
+    .select({ body: monthNotes.body })
+    .from(monthNotes)
+    .where(and(mine(monthNotes, scope), eq(monthNotes.month, month)));
   return { month, state, bills: bills.sort(byDueDateNameId), note: note?.body ?? '' };
 }
 
@@ -84,17 +89,19 @@ export async function monthFor(db: DbExecutor, month: string, today: string): Pr
  * The month's stored row for a bill, storing the month's list first: this is how a preview is paid. 404 when the bill
  * is not on that month's list, or was dropped from it.
  */
-export async function storedBillRow(
-  db: DbExecutor,
-  month: string,
-  today: string,
-  billId: string,
-): Promise<MonthBillRow> {
-  await ensureMonth(db, month, today, 'act');
-  const [row] = await db
+export async function storedBillRow(scope: Scope, month: string, today: string, billId: string): Promise<MonthBillRow> {
+  await ensureMonth(scope, month, today, 'act');
+  const [row] = await scope.db
     .select()
     .from(monthBills)
-    .where(and(eq(monthBills.month, month), eq(monthBills.billId, billId), isNull(monthBills.droppedAt)));
+    .where(
+      and(
+        mine(monthBills, scope),
+        eq(monthBills.month, month),
+        eq(monthBills.billId, billId),
+        isNull(monthBills.droppedAt),
+      ),
+    );
   if (!row) throw new HttpError(404, 'not_found');
   return row;
 }
@@ -104,18 +111,19 @@ export async function storedBillRow(
  * that has already ended keeps its due date, so a late payment still counts in the bill's own month. The amount defaults to the row's amount converted into the account currency on that date; `original*`
  * keeps the row's amount whenever the currencies differ.
  */
-export async function payMonthBill(db: Db, id: string, body: BillPay, today: string): Promise<MonthBillView> {
-  const rates = await loadRateBook(db);
+export async function payMonthBill(scope: Scope, id: string, body: BillPay, today: string): Promise<MonthBillView> {
+  const rates = await loadRateBook(scope.db);
   try {
-    return await db.transaction(async (tx) => {
+    return await scope.db.transaction(async (tx) => {
+      const inTx = { ...scope, db: tx };
       // Locked, so a drop of the same row waits for this payment, or this one sees the drop and answers 404.
       const [row] = await tx
         .select()
         .from(monthBills)
-        .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)))
+        .where(and(eq(monthBills.id, id), mine(monthBills, scope), isNull(monthBills.droppedAt)))
         .for('update');
       if (!row) throw new HttpError(404, 'not_found');
-      const account = requireManualAccount(await requireOpenAccount(tx, body.accountId));
+      const account = requireManualAccount(await requireOpenAccount(inTx, body.accountId));
       const date = body.date ?? (monthOf(row.dueDate) < monthOf(today) ? row.dueDate : today);
       // A bill whose amount changes every month has none stored, so the payment must say it.
       if (body.amount === undefined && row.amountMinor === null) {
@@ -126,7 +134,7 @@ export async function payMonthBill(db: Db, id: string, body: BillPay, today: str
           ? rates.convert(row.amountMinor!, row.currency, account.currency, date)
           : amountToMinor(body.amount, 'amount');
       const converted = account.currency !== row.currency && row.amountMinor !== null;
-      const expense = await insertTransaction(tx, {
+      const expense = await insertTransaction(inTx, {
         accountId: account.id,
         kind: 'expense',
         amountMinor: -amountMinor,
@@ -154,22 +162,25 @@ export async function payMonthBill(db: Db, id: string, body: BillPay, today: str
 }
 
 /** Deletes the expense that paid a row. 404 `not_found` for an unknown row, `not_paid` for one with no payment. */
-export async function unpayMonthBill(db: Db, id: string): Promise<void> {
-  const [row] = await db
+export async function unpayMonthBill(scope: Scope, id: string): Promise<void> {
+  const [row] = await scope.db
     .select({ id: monthBills.id })
     .from(monthBills)
-    .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)));
+    .where(and(eq(monthBills.id, id), mine(monthBills, scope), isNull(monthBills.droppedAt)));
   if (!row) throw new HttpError(404, 'not_found');
-  if (!(await deleteMonthBillPayment(db, id))) throw new HttpError(404, 'not_paid');
+  if (!(await deleteMonthBillPayment(scope, id))) throw new HttpError(404, 'not_paid');
 }
 
 /**
  * What a repeated create with a known id answers: the stored row if the body and month match it, else 409
  * `id_conflict`. Null when the body has no id or nothing is stored under it.
  */
-async function replayOneOff(db: DbExecutor, month: string, input: OneOffBillCreate): Promise<MonthBillView | null> {
+async function replayOneOff(scope: Scope, month: string, input: OneOffBillCreate): Promise<MonthBillView | null> {
   if (!input.id) return null;
-  const [row] = await db.select().from(monthBills).where(eq(monthBills.id, input.id));
+  const [row] = await scope.db
+    .select()
+    .from(monthBills)
+    .where(and(eq(monthBills.id, input.id), mine(monthBills, scope)));
   if (!row) return null;
   const same =
     row.billId === null &&
@@ -182,7 +193,7 @@ async function replayOneOff(db: DbExecutor, month: string, input: OneOffBillCrea
     row.accountId === (input.accountId ?? null) &&
     row.dueDate === input.dueDate;
   if (!same) throw new HttpError(409, 'id_conflict');
-  const payments = await monthBillPayments(db, [row.id]);
+  const payments = await monthBillPayments(scope, [row.id]);
   return toMonthBillView(row, payments.get(row.id) ?? null);
 }
 
@@ -191,21 +202,22 @@ async function replayOneOff(db: DbExecutor, month: string, input: OneOffBillCrea
  * stored first, even a future month's. `created` is false when the same id was posted before with the same body.
  */
 export async function addOneOffBill(
-  db: Db,
+  scope: Scope,
   month: string,
   today: string,
   input: OneOffBillCreate,
 ): Promise<{ view: MonthBillView; created: boolean }> {
-  const repeated = await replayOneOff(db, month, input);
+  const repeated = await replayOneOff(scope, month, input);
   if (repeated) return { view: repeated, created: false };
   if (monthOf(input.dueDate) !== month) throw new HttpError(400, 'not_in_month');
-  await requireCategoryOfKind(db, input.categoryId, 'expense');
-  if (input.accountId) requireManualAccount(await requireOpenAccount(db, input.accountId));
-  await ensureMonth(db, month, today, 'act');
-  const [row] = await db
+  await requireCategoryOfKind(scope, input.categoryId, 'expense');
+  if (input.accountId) requireManualAccount(await requireOpenAccount(scope, input.accountId));
+  await ensureMonth(scope, month, today, 'act');
+  const [row] = await scope.db
     .insert(monthBills)
     .values({
       id: input.id,
+      userId: scope.userId,
       month,
       billId: null,
       name: input.name,
@@ -219,7 +231,7 @@ export async function addOneOffBill(
     .returning();
   if (row) return { view: toMonthBillView(row, null), created: true };
   // A twin request with the same id won the race between the check above and the insert.
-  const twin = await replayOneOff(db, month, input);
+  const twin = await replayOneOff(scope, month, input);
   if (twin) return { view: twin, created: false };
   throw new HttpError(409, 'id_conflict');
 }
@@ -228,22 +240,22 @@ export async function addOneOffBill(
  * Takes a row off its month: a one-off is deleted and a bill's row is marked dropped, so the bill never fills that
  * month again. 404 `not_found` for a missing or dropped row, 409 `bill_paid` for a paid one.
  */
-export async function removeMonthBill(db: Db, id: string): Promise<void> {
+export async function removeMonthBill(scope: Scope, id: string): Promise<void> {
   // The row is locked, so a payment of it either finished before the check below or waits and finds the drop.
-  await db.transaction(async (tx) => {
+  await scope.db.transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(monthBills)
-      .where(and(eq(monthBills.id, id), isNull(monthBills.droppedAt)))
+      .where(and(eq(monthBills.id, id), mine(monthBills, scope), isNull(monthBills.droppedAt)))
       .for('update');
     if (!row) throw new HttpError(404, 'not_found');
-    if ((await monthBillPayments(tx, [id])).has(id)) throw new HttpError(409, 'bill_paid');
-    if (row.billId === null) await tx.delete(monthBills).where(eq(monthBills.id, id));
+    if ((await monthBillPayments({ ...scope, db: tx }, [id])).has(id)) throw new HttpError(409, 'bill_paid');
+    if (row.billId === null) await tx.delete(monthBills).where(and(eq(monthBills.id, id), mine(monthBills, scope)));
     else
       await tx
         .update(monthBills)
         .set({ droppedAt: sql`now()` })
-        .where(eq(monthBills.id, id));
+        .where(and(eq(monthBills.id, id), mine(monthBills, scope)));
   });
 }
 
@@ -256,18 +268,26 @@ export async function removeMonthBill(db: Db, id: string): Promise<void> {
  * that changed the bill: the rows are locked, so a payment of one either finished first or waits and pays the new copy.
  */
 export async function followBillInLaterMonths(
-  tx: DbExecutor,
+  scope: Scope,
   bill: typeof bills.$inferSelect,
   today: string,
 ): Promise<void> {
+  const tx = scope.db;
   const rows = await tx
     .select()
     .from(monthBills)
-    .where(and(eq(monthBills.billId, bill.id), gt(monthBills.month, monthOf(today)), isNull(monthBills.droppedAt)))
+    .where(
+      and(
+        mine(monthBills, scope),
+        eq(monthBills.billId, bill.id),
+        gt(monthBills.month, monthOf(today)),
+        isNull(monthBills.droppedAt),
+      ),
+    )
     .orderBy(asc(monthBills.id))
     .for('update');
   const payments = await monthBillPayments(
-    tx,
+    scope,
     rows.map((row) => row.id),
   );
   const schedule = toMonthSchedule(bill);
@@ -276,25 +296,25 @@ export async function followBillInLaterMonths(
     const fills = bill.archivedAt === null && isActiveIn(bill.activeFrom, 'month', row.month);
     const dueDate = fills ? occurrenceIn(schedule, row.month) : null;
     if (dueDate === null) {
-      await tx.delete(monthBills).where(eq(monthBills.id, row.id));
+      await tx.delete(monthBills).where(and(eq(monthBills.id, row.id), mine(monthBills, scope)));
       continue;
     }
     const { name, amountMinor, currency, categoryId, accountId } = bill;
     await tx
       .update(monthBills)
       .set({ name, amountMinor, currency, categoryId, accountId, dueDate })
-      .where(eq(monthBills.id, row.id));
+      .where(and(eq(monthBills.id, row.id), mine(monthBills, scope)));
   }
 }
 
 /** An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. */
-export async function saveMonthNote(db: Db, month: string, body: string): Promise<void> {
+export async function saveMonthNote(scope: Scope, month: string, body: string): Promise<void> {
   if (body === '') {
-    await db.delete(monthNotes).where(eq(monthNotes.month, month));
+    await scope.db.delete(monthNotes).where(and(mine(monthNotes, scope), eq(monthNotes.month, month)));
     return;
   }
-  await db
+  await scope.db
     .insert(monthNotes)
-    .values({ month, body })
-    .onConflictDoUpdate({ target: monthNotes.month, set: { body, updatedAt: sql`now()` } });
+    .values({ userId: scope.userId, month, body })
+    .onConflictDoUpdate({ target: [monthNotes.userId, monthNotes.month], set: { body, updatedAt: sql`now()` } });
 }

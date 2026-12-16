@@ -6,8 +6,17 @@ import { fixedClock } from '../src/clock';
 import { bills } from '../src/db/schema';
 import { expensesModule } from '../src/modules/expenses';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { addAccount, addBill, billBody, categoryId, monthOn, payRow, storedRows } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, testDeps, testModules } from './helpers';
+import {
+  addAccount,
+  addBill,
+  billBody,
+  categoryId,
+  monthOn,
+  payRow,
+  storedRows,
+  seedTestBills,
+} from './expenses-helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, testModules, testScope } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -31,6 +40,7 @@ beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
   await seedAll();
+  await seedTestBills(await testScope());
 });
 
 describe('GET /api/expenses/months/:month', () => {

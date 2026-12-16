@@ -1,3 +1,4 @@
+import { textOf } from '../../lib/i18n';
 import type { WebModule } from '../types';
 import { ChecklistPage } from './ChecklistPage';
 import { TickedBoxIcon } from './icons';
@@ -10,13 +11,25 @@ import { TemplatesPage } from './templates/TemplatesPage';
 export const checklistModule: WebModule = {
   id: 'checklist',
   nav: {
-    label: 'Checklist',
+    get label() {
+      return textOf({ en: 'Checklist', az: 'Gündəlik' });
+    },
     to: '/checklist',
     order: 30,
     icon: TickedBoxIcon,
     children: [
-      { label: 'To-dos', to: '/checklist' },
-      { label: 'Templates', to: '/checklist/templates' },
+      {
+        get label() {
+          return textOf({ en: 'To-dos', az: 'Tapşırıqlar' });
+        },
+        to: '/checklist',
+      },
+      {
+        get label() {
+          return textOf({ en: 'Templates', az: 'Şablonlar' });
+        },
+        to: '/checklist/templates',
+      },
     ],
   },
   tiles: [greetingTile, todayTile, noteTile],

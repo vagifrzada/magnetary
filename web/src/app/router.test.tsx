@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { api, setUnauthorizedHandler } from '../lib/api';
 import { SOL_WALLET, walletsServer } from '../modules/crypto/cryptoFixtures';
 import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
-import { emptyHomeRoutes, jsonResponse, mockApi } from '../test-utils';
+import { emptyHomeRoutes, ME_FIXTURE, jsonResponse, mockApi } from '../test-utils';
 import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS, NO_CATEGORIES } from './emptyPageRoutes';
 import { redirectToLoginOnUnauthorized, routes } from './router';
 
@@ -56,7 +56,7 @@ describe('router', () => {
     ['/settings/appearance', 'Appearance', []],
   ])('shows %s as a page headed %s when logged in', async (path, heading, emptyLines) => {
     mockApi({
-      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
       ...emptyHomeRoutes(),
       ...emptyTransactionsRoutes(),
       ...emptyAccountsAndSettingsRoutes(),
@@ -70,7 +70,7 @@ describe('router', () => {
 
   it('shows the categories page under /settings/categories, with a link back to the hub', async () => {
     mockApi({
-      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
       ...emptyHomeRoutes(),
       ...emptyAccountsAndSettingsRoutes(),
     });
@@ -87,7 +87,7 @@ describe('router', () => {
     async (path) => {
       const user = userEvent.setup();
       mockApi({
-        'GET /api/auth/me': jsonResponse(200, { ok: true }),
+        'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
         ...emptyHomeRoutes(),
       });
       const router = renderAt(path);
@@ -106,7 +106,7 @@ describe('router', () => {
   it('shows a wallet’s page under /accounts/wallets/:id inside the app shell', async () => {
     const wallets = walletsServer([SOL_WALLET]);
     mockApi({
-      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
       ...emptyHomeRoutes(),
       ...wallets.routes,
     });
@@ -161,8 +161,7 @@ describe('router', () => {
     const user = userEvent.setup();
     let calls = 0;
     mockApi({
-      'GET /api/auth/me': () =>
-        ++calls === 1 ? jsonResponse(503, { error: 'down' }) : jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': () => (++calls === 1 ? jsonResponse(503, { error: 'down' }) : jsonResponse(200, ME_FIXTURE)),
     });
     renderAt('/accounts');
 
@@ -201,7 +200,7 @@ describe('router', () => {
 
   it('goes to the login page when a later request is rejected with a 401', async () => {
     mockApi({
-      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
       ...emptyHomeRoutes(),
       'GET /api/ping': jsonResponse(401, { error: 'unauthorized' }),
     });

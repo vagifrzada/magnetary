@@ -16,12 +16,21 @@ function readCurrency(): DisplayCurrency {
   return DISPLAY_CURRENCIES.find((currency) => currency === stored) ?? 'USD';
 }
 
-export function CurrencyProvider({ children }: { children: ReactNode }) {
-  const [currency, setCurrencyState] = useState(readCurrency);
+type CurrencyProviderProps = {
+  children: ReactNode;
+  /** The currency to start in (the person's saved one); this browser's own choice when left out. */
+  initial?: DisplayCurrency;
+  /** Told of every change, to save it with the person's settings. */
+  onChange?: (currency: DisplayCurrency) => void;
+};
+
+export function CurrencyProvider({ children, initial, onChange }: CurrencyProviderProps) {
+  const [currency, setCurrencyState] = useState(() => initial ?? readCurrency());
 
   function setCurrency(next: DisplayCurrency) {
     setCurrencyState(next);
     writeStorage(CURRENCY_STORAGE_KEY, next);
+    onChange?.(next);
   }
 
   return <CurrencyContext value={{ currency, setCurrency }}>{children}</CurrencyContext>;

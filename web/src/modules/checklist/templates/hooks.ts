@@ -11,7 +11,9 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useRef } from 'react';
 import { useToast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
+import { tr } from '../../../lib/i18n';
 import { afterLastMutation, changeCache } from '../../../lib/queries';
+import { messages } from '../messages';
 
 export const checklistKeys = {
   templates: (all: boolean) => ['templates', all ? 'all' : 'active'] as const,
@@ -125,7 +127,7 @@ export function useReorderTemplate(id: string) {
       before.current ??= previous;
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.', 'error');
+      toast(tr(messages).saveOrderFailed, 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {

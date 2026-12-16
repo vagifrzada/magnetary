@@ -2,9 +2,11 @@ import { formatMoney, type MonthBillView } from '@magnetary/shared';
 import { useRef, type RefObject } from 'react';
 import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { useAsked } from '../../../lib/useAsked';
 import { useRemoveMonthBill, useUnpayBill } from '../hooks';
 import { formatBillAmount } from '../BillFields';
+import { messages } from './messages';
 
 type MonthBillRowProps = {
   bill: MonthBillView;
@@ -19,6 +21,7 @@ type MonthBillRowProps = {
 
 /** One bill of the month: ticking it opens the pay sheet (or undoes the payment), and an unpaid one can be removed. */
 export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }: MonthBillRowProps) {
+  const t = useT(messages);
   const unpay = useUnpayBill(month);
   const { paid } = bill;
   // A stored row that is unpaid and past its due date; a preview is not due yet.
@@ -30,9 +33,9 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
     : formatBillAmount(bill.amountMinor, bill.currency);
   const detail = paid
     ? paidFrom === undefined
-      ? `Paid ${formatDay(paid.date)}`
-      : `Paid from ${paidFrom}`
-    : `Due ${formatDay(bill.dueDate)}`;
+      ? t.paidOn(formatDay(paid.date))
+      : t.paidFrom(paidFrom)
+    : t.dueOn(formatDay(bill.dueDate));
 
   return (
     <div className="flex items-center">
@@ -42,13 +45,13 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
           onToggle={() => (paid === null ? onPay(bill) : unpay.mutate(bill))}
           label={bill.name}
           truncate
-          tag={bill.preview ? 'Preview' : bill.billId === null ? 'One-off' : undefined}
+          tag={bill.preview ? t.previewTag : bill.billId === null ? t.oneOff : undefined}
           meta={
             // One line, like a to-do's count: the detail is cut when it is long, so a row is never taller than a to-do.
             <span className="flex items-center gap-3">
               {overdue ? (
                 <span className="rounded-full bg-pomegranate/10 px-2 py-0.5 text-xs font-semibold text-pomegranate">
-                  Overdue
+                  {t.overdue}
                 </span>
               ) : (
                 <span className="max-w-28 truncate text-ink/72 sm:max-w-44">{detail}</span>
@@ -93,6 +96,7 @@ function RemoveBill({
   month: string;
   addButton: RefObject<HTMLElement | null>;
 }) {
+  const t = useT(messages);
   const remove = useRemoveMonthBill(month);
   const [asked, setAsked] = useAsked();
   const button = useRef<HTMLButtonElement>(null);
@@ -114,7 +118,7 @@ function RemoveBill({
       ref={button}
       type="button"
       onClick={press}
-      aria-label={asked ? `Tap again to remove ${bill.name}` : `Remove ${bill.name} from ${formatMonthName(month)}`}
+      aria-label={asked ? t.tapAgainTo(bill.name) : t.removeFrom(bill.name, formatMonthName(month))}
       className={`shrink-0 rounded-full outline-offset-2 focus-visible:outline-2 ${
         asked
           ? 'min-h-11 bg-pomegranate px-3 text-sm font-semibold text-white focus-visible:outline-pomegranate'
@@ -122,7 +126,7 @@ function RemoveBill({
       }`}
     >
       {asked ? (
-        'Tap again'
+        t.tapAgain
       ) : (
         <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
           <path d="M5.5 5.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" />

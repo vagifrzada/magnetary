@@ -5,16 +5,18 @@ import * as schema from '../src/db/schema';
 import { dayNotes, fxRates } from '../src/db/schema';
 import { createCryptoModule } from '../src/modules/crypto';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { resetDb, testDeps, testModules } from './helpers';
+import { resetDb, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 it('resetDb empties every table', async () => {
   const { db } = await testDeps();
+  await resetDb(db);
+  const { userId } = await testScope();
   await db.insert(fxRates).values({ date: '2026-12-04', code: 'USD', aznPerUnit: 1.7 });
-  await db.insert(dayNotes).values({ date: '2026-12-08', body: 'Hello' });
+  await db.insert(dayNotes).values({ userId, date: '2026-12-08', body: 'Hello' });
   await resetDb(db);
   const tables = Object.values<unknown>(schema).filter((value): value is PgTable => is(value, PgTable));
-  expect(tables).toHaveLength(23);
+  expect(tables).toHaveLength(26);
   for (const table of tables) expect(await db.select().from(table), getTableName(table)).toEqual([]);
 });
 

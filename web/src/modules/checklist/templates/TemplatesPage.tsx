@@ -14,9 +14,11 @@ import { PAGE_ACTION_CLASS, PAGE_TITLE_CLASS, PlusIcon } from '../../../componen
 import { AddCard, BackLink, CARD_GRID, LoadError, SkeletonRows } from '../../../components/parts';
 import { Switch } from '../../../components/Switch';
 import { useToast } from '../../../components/Toast';
+import { useT } from '../../../lib/i18n';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { useDeleteTemplate, usePatchTemplate, useTemplate, useTemplates } from './hooks';
+import { messages } from './messages';
 import { useSwitchTemplate } from './switching';
 import { TemplateSheet } from './TemplateSheet';
 
@@ -27,6 +29,7 @@ const PREVIEW_ITEMS = 3;
 
 /** The checklist templates as cards: what each repeats on, whether it is on and its first items, archived ones folded away. */
 export function TemplatesPage() {
+  const t = useT(messages);
   const templates = useTemplates(true);
   const [adding, setAdding] = useState(false);
 
@@ -35,20 +38,24 @@ export function TemplatesPage() {
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink to="/checklist">Checklist</BackLink>
+      <BackLink to="/checklist">{t.backToChecklist}</BackLink>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className={`${PAGE_TITLE_CLASS} pl-1`}>Templates</h1>
+        <h1 className={`${PAGE_TITLE_CLASS} pl-1`}>{t.title}</h1>
         <button type="button" onClick={() => setAdding(true)} className={PAGE_ACTION_CLASS}>
           <PlusIcon />
-          Add template
+          {t.addTemplate}
         </button>
       </div>
 
-      <section aria-label="Your templates" aria-busy={templates.isPending || undefined} className="flex flex-col gap-3">
+      <section
+        aria-label={t.yourTemplates}
+        aria-busy={templates.isPending || undefined}
+        className="flex flex-col gap-3"
+      >
         {active === undefined ? (
           templates.isError ? (
             <LoadError
-              message="Couldn’t load your templates."
+              message={t.loadTemplatesFailed}
               onRetry={() => void templates.refetch()}
               retrying={templates.isFetching}
             />
@@ -57,15 +64,13 @@ export function TemplatesPage() {
           )
         ) : (
           <>
-            {active.length === 0 && (
-              <p className="px-1 text-base text-ink">No templates yet. Add one for the things you do on a schedule.</p>
-            )}
+            {active.length === 0 && <p className="px-1 text-base text-ink">{t.noTemplates}</p>}
             <ul className={CARD_GRID}>
               {active.map((template) => (
                 <TemplateCard key={template.id} template={template} />
               ))}
               <li>
-                <AddCard onClick={() => setAdding(true)}>Add template</AddCard>
+                <AddCard onClick={() => setAdding(true)}>{t.addTemplate}</AddCard>
               </li>
             </ul>
           </>
@@ -87,9 +92,10 @@ export function TemplatesPage() {
 
 /** The first items of a template, from its own page's data; nothing shows until that has loaded. */
 function ItemsPreview({ template }: { template: TemplateView }) {
+  const t = useT(messages);
   const detail = useTemplate(template.id);
 
-  if (template.itemCount === 0) return <p className="text-sm text-ink/72">No items yet</p>;
+  if (template.itemCount === 0) return <p className="text-sm text-ink/72">{t.noItemsYet}</p>;
   const items = detail.data?.items.filter((item) => !item.archived);
   if (items === undefined) return null;
 
@@ -104,15 +110,16 @@ function ItemsPreview({ template }: { template: TemplateView }) {
           </li>
         ))}
       </ul>
-      {more > 0 && <p className="mt-1 text-xs font-semibold text-ink/72">+{more} more</p>}
+      {more > 0 && <p className="mt-1 text-xs font-semibold text-ink/72">{t.more(more)}</p>}
     </div>
   );
 }
 
 /** One template: butter while it is on, white while it is off, gray when archived. The whole card opens its page. */
 function TemplateCard({ template }: { template: TemplateView }) {
+  const t = useT(messages);
   const today = useToday().date;
-  const count = `${template.itemCount} ${template.itemCount === 1 ? 'item' : 'items'}`;
+  const count = t.itemCount(template.itemCount);
   const surface = template.archived ? 'bg-track' : template.on ? 'bg-butter' : 'bg-white';
 
   return (
@@ -139,9 +146,9 @@ function TemplateCard({ template }: { template: TemplateView }) {
       <ItemsPreview template={template} />
       <div className="relative z-10 mt-auto flex min-h-12 items-center">
         {template.archived ? (
-          <p className="text-sm text-ink/72">Archived. Restore it to use it again.</p>
+          <p className="text-sm text-ink/72">{t.archivedCard}</p>
         ) : template.schedule.kind === 'none' ? (
-          <p className="text-sm text-ink/72">Doesn’t fill days on its own.</p>
+          <p className="text-sm text-ink/72">{t.doesntFill}</p>
         ) : (
           <div className="w-full">
             <CardSwitch template={template} starts={startsLabel(template.activeFrom, today)} />
@@ -154,6 +161,7 @@ function TemplateCard({ template }: { template: TemplateView }) {
 
 /** Edit (name and schedule) and Delete at the card's top right; an archived card has Restore and Delete instead. */
 function CardActions({ template }: { template: TemplateView }) {
+  const t = useT(messages);
   const [editing, setEditing] = useState(false);
   const [asking, setAsking] = useState(false);
   const patch = usePatchTemplate(template.id);
@@ -164,8 +172,8 @@ function CardActions({ template }: { template: TemplateView }) {
     patch.mutate(
       { archived: false },
       {
-        onSuccess: () => toast('Template restored'),
-        onError: () => toast('Couldn’t restore the template. Try again.', 'error'),
+        onSuccess: () => toast(t.templateRestored),
+        onError: () => toast(t.restoreFailed, 'error'),
       },
     );
   }
@@ -174,27 +182,27 @@ function CardActions({ template }: { template: TemplateView }) {
   return (
     <div className={`${CARD_ACTIONS_CLASS} -mb-3`}>
       {template.archived ? (
-        <CardIconButton label={`Restore ${template.name}`} disabled={patch.isPending} onClick={restore}>
+        <CardIconButton label={t.restore(template.name)} disabled={patch.isPending} onClick={restore}>
           <RestoreIcon />
         </CardIconButton>
       ) : (
-        <CardIconButton label={`Edit ${template.name}`} onClick={() => setEditing(true)}>
+        <CardIconButton label={t.edit(template.name)} onClick={() => setEditing(true)}>
           <PencilIcon />
         </CardIconButton>
       )}
-      <CardIconButton label={`Delete ${template.name}`} onClick={() => setAsking(true)}>
+      <CardIconButton label={t.delete(template.name)} onClick={() => setAsking(true)}>
         <TrashIcon />
       </CardIconButton>
       <TemplateSheet open={editing} template={template} onClose={() => setEditing(false)} />
       <ConfirmDialog
         open={asking}
-        title={`Delete ${template.name}?`}
-        message="The template and its items will be deleted for good. To-dos it already put on your checklist stay there."
-        confirmLabel="Delete template"
-        pendingLabel="Deleting…"
+        title={t.deleteTitle(template.name)}
+        message={t.deleteMessage}
+        confirmLabel={t.deleteTemplate}
+        pendingLabel={t.deleting}
         pending={remove.isPending}
-        error={remove.isError ? 'Couldn’t delete the template. Try again.' : null}
-        onConfirm={() => remove.mutate(undefined, { onSuccess: () => toast('Template deleted') })}
+        error={remove.isError ? t.deleteFailed : null}
+        onConfirm={() => remove.mutate(undefined, { onSuccess: () => toast(t.templateDeleted) })}
         onCancel={() => {
           if (remove.isPending) return;
           remove.reset();
@@ -206,10 +214,11 @@ function CardActions({ template }: { template: TemplateView }) {
 }
 
 function CardSwitch({ template, starts }: { template: TemplateView; starts: string | null }) {
+  const t = useT(messages);
   const { switchTo, pending } = useSwitchTemplate(template.id);
   return (
     <Switch
-      label="Fills Checklist"
+      label={t.fillsChecklist}
       hint={template.on ? starts : null}
       checked={template.on}
       onChange={switchTo}

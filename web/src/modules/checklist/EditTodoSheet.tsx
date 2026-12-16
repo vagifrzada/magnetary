@@ -3,8 +3,10 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
+import { useT } from '../../lib/i18n';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useEditDayItem } from './hooks';
+import { messages } from './messages';
 import { SubItemsField } from './SubItemsField';
 
 type EditTodoSheetProps = {
@@ -16,22 +18,23 @@ type EditTodoSheetProps = {
 
 /** Edits one to-do of the day and its sub-items. A template is only a blueprint: this day's copy changes, it does not. */
 export function EditTodoSheet({ open, date, item, onClose }: EditTodoSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Edit to-do">
+    <BottomSheet open={open} onClose={onClose} title={t.editTodoTitle}>
       <EditForm date={date} item={item} onDone={onClose} />
     </BottomSheet>
   );
 }
 
 const FIELDS = ['text', 'subItems'];
-const KNOWN = { not_found: { message: 'That to-do no longer exists.' } };
 
 function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onDone: () => void }) {
+  const t = useT(messages);
   const [before] = useState(() => subItemNodesOf(item.subItems));
   const [text, setText] = useState(item.text);
   const [subItems, setSubItems] = useState<SubItemNode[]>(before);
   const edit = useEditDayItem(date);
-  const errors = useFormErrors(edit, FIELDS, KNOWN);
+  const errors = useFormErrors(edit, FIELDS, { not_found: { message: t.todoGone } });
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -40,7 +43,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
     event.preventDefault();
     if (sending.current) return;
     const trimmed = text.trim();
-    if (!errors.check(trimmed === '' ? { text: 'Write what the to-do is.' } : {})) return;
+    if (!errors.check(trimmed === '' ? { text: t.writeTodo } : {})) return;
     const patch: { text?: string; subItems?: SubItemNode[] } = {};
     if (trimmed !== item.text) patch.text = trimmed;
     if (!sameSubItems(subItems, before)) patch.subItems = subItems;
@@ -57,7 +60,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
           sending.current = false;
         },
         onSuccess: () => {
-          toast('To-do saved');
+          toast(t.todoSaved);
           onDone();
         },
       },
@@ -66,7 +69,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <Field label="To-do" error={errors.fieldError('text')}>
+      <Field label={t.todo} error={errors.fieldError('text')}>
         {(control) => (
           <TextInput
             {...control}
@@ -90,7 +93,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
         }}
         error={errors.fieldError('subItems')}
       />
-      <SubmitButton pending={edit.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={edit.isPending} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );

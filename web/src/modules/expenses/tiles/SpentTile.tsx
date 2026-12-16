@@ -4,8 +4,10 @@ import { LimitBar } from '../../../components/LimitBar';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthName, formatSpentOfLimit } from '../../../lib/format';
+import { tr, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
 import { comparisonLabel } from '../analytics/text';
+import { messages } from './messages';
 
 /*
  * The spent and limit amounts are written out beside each bar, so the state never rests on color alone. The bar
@@ -33,10 +35,11 @@ function LimitRows({ limits }: { limits: SpentTile['limits'] }) {
 }
 
 function SpentTileView({ data, currency }: TileProps<SpentTile>) {
+  const t = useT(messages);
   const compared = comparisonLabel(data.totalMinor, data.lastMonthToDateMinor, data.comparedTo);
 
   return (
-    <TileFrame title={`Spent in ${formatMonthName(data.month)}`} to="/expenses" tone="mint">
+    <TileFrame title={t.spentIn(formatMonthName(data.month))} to="/expenses" tone="mint">
       <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <RollingNumber
           minor={data.totalMinor}
@@ -49,15 +52,15 @@ function SpentTileView({ data, currency }: TileProps<SpentTile>) {
       </div>
       {data.limits.length === 0 ? (
         <p className="mt-3 text-sm">
-          No limits set. Add one in{' '}
-          <Link
-            to="/settings/categories"
-            // 44 px tall as a thumb needs, with the extra height folded into the line by the negative margin.
-            className="relative z-10 -my-3 inline-flex min-h-11 items-center font-semibold underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-current"
-          >
-            Settings
-          </Link>
-          .
+          {t.noLimits(
+            <Link
+              to="/settings/categories"
+              // 44 px tall as a thumb needs, with the extra height folded into the line by the negative margin.
+              className="relative z-10 -my-3 inline-flex min-h-11 items-center font-semibold underline outline-offset-2 focus-visible:outline-2 focus-visible:outline-current"
+            >
+              {t.settings}
+            </Link>,
+          )}
         </p>
       ) : (
         <LimitRows limits={data.limits} />
@@ -68,7 +71,9 @@ function SpentTileView({ data, currency }: TileProps<SpentTile>) {
 
 export const spentTile = defineTile<SpentTile>({
   id: EXPENSES_TILES.spent,
-  title: 'Spent this month',
+  get title() {
+    return tr(messages).spentThisMonth;
+  },
   order: 70,
   size: 'wide',
   Component: SpentTileView,

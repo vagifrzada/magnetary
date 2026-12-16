@@ -1,15 +1,18 @@
 import { formatMoney, type AnalyticsExpense, type AnalyticsView } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay, formatMonthName } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { NEW_TAB, spendingHref } from '../spendingLinks';
+import { messages } from './messages';
 import { nothingSpent } from './text';
 
 /** The month's largest expenses, each with its category, date and account, and the account's own amount if it differs. */
 export function BiggestList({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { month, currency, state, biggest } = data;
   return (
     <TileFrame
-      title={state === 'current' ? 'Biggest this month' : `Biggest in ${formatMonthName(month)}`}
+      title={state === 'current' ? t.biggestThisMonth : t.biggestIn(formatMonthName(month))}
       titleStyle="heading"
       tone="white"
     >
@@ -23,7 +26,7 @@ export function BiggestList({ data }: { data: AnalyticsView }) {
               <a
                 href={spendingHref({ month, day: expense.date, tx: expense.transactionId })}
                 {...NEW_TAB}
-                aria-label={`Open ${expense.title} from ${formatDay(expense.date)} in a new tab`}
+                aria-label={t.openExpense(expense.title, formatDay(expense.date))}
                 className="-mx-2 flex min-h-11 items-baseline justify-between gap-3 rounded-lg px-2 py-2 outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal"
               >
                 <div className="min-w-0">

@@ -1,7 +1,9 @@
 import { MAX_SUB_DEPTH, type TemplateItemInput } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useT } from '../../../lib/i18n';
 import { nodesOfRows, settleLevels, shiftRow, type OutlineRow } from '../outline';
 import { IndentIcon, ROW_BUTTON_CLASS } from '../SubItemsField';
+import { messages } from './messages';
 
 const MAX_ITEM_LENGTH = 200;
 
@@ -37,6 +39,7 @@ function pastedLevel(line: string): number {
  * empty row moves it out, then removes it, and pasting several lines adds a row per line, indented lines as sub-items.
  */
 export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
+  const t = useT(messages);
   const labelId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -134,26 +137,19 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
     counts.length = row.level + 1;
     counts[row.level] = (counts[row.level] ?? 0) + 1;
     if (index === rows.length - 1 && row.text === '') {
-      return row.level === 0 ? 'New item' : row.level === 1 ? 'New sub-item' : 'New nested sub-item';
+      return row.level === 0 ? t.newItem : row.level === 1 ? t.newSubItem : t.newNestedSubItem;
     }
-    return counts
-      .slice(0, row.level + 1)
-      .reverse()
-      .map((n, i) => {
-        const kind = i === row.level ? 'item' : 'sub-item';
-        return i === 0 ? `${kind === 'item' ? 'Item' : 'Sub-item'} ${n}` : `of ${kind} ${n}`;
-      })
-      .join(' ');
+    return t.rowName(counts.slice(0, row.level + 1));
   });
 
   return (
     <div>
       <div className="flex items-baseline justify-between gap-3">
         <p id={labelId} className="text-sm font-medium text-ink">
-          Items
+          {t.itemsLabel}
         </p>
         <span id={hintId} className="text-sm text-ink/72">
-          Enter adds the next one, Tab makes a sub-item.
+          {t.itemsHint}
         </span>
       </div>
       <ul
@@ -166,7 +162,7 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
         {rows.map((row, index) => {
           const isNew = index === rows.length - 1 && row.text === '';
           const name = names[index]!;
-          const label = row.text.trim() || 'this row';
+          const label = row.text.trim() || t.thisRow;
           const canIndent = shiftRow(rows, index, 1, MAX_SUB_DEPTH) !== null;
           return (
             <li
@@ -196,13 +192,7 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
                 aria-label={name}
                 aria-invalid={error ? true : undefined}
                 placeholder={
-                  isNew
-                    ? index === 0
-                      ? 'Add the first item'
-                      : row.level > 0
-                        ? 'Add a sub-item'
-                        : 'Add another item'
-                    : undefined
+                  isNew ? (index === 0 ? t.addFirstItem : row.level > 0 ? t.addSubItem : t.addAnotherItem) : undefined
                 }
                 onChange={(event) => change(index, { text: event.target.value })}
                 onKeyDown={(event) => keyDown(event, index)}
@@ -212,8 +202,8 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
               {canIndent && (
                 <button
                   type="button"
-                  aria-label={`Indent ${label}`}
-                  title="Make it a sub-item (Tab)"
+                  aria-label={t.indent(label)}
+                  title={t.indentTitle}
                   onClick={() => shift(index, 1)}
                   className={ROW_BUTTON_CLASS}
                 >
@@ -223,8 +213,8 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
               {row.level > 0 && (
                 <button
                   type="button"
-                  aria-label={`Outdent ${label}`}
-                  title="Move it out a level (Shift+Tab)"
+                  aria-label={t.outdent(label)}
+                  title={t.outdentTitle}
                   onClick={() => shift(index, -1)}
                   className={ROW_BUTTON_CLASS}
                 >
@@ -234,7 +224,7 @@ export function ItemsEditor({ onChange, error }: ItemsEditorProps) {
               {!isNew && (
                 <button
                   type="button"
-                  aria-label={`Remove ${row.text.trim() || name.toLowerCase()}`}
+                  aria-label={t.remove(row.text.trim() || name.toLowerCase())}
                   onClick={() => remove(index)}
                   className={ROW_BUTTON_CLASS}
                 >

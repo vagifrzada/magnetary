@@ -1,56 +1,63 @@
 import { formatMoney, type AccountView, type Currency, type DisplayCurrency } from '@magnetary/shared';
+import { appLocale, dateLocale } from './i18n';
 
 // Calendar dates are 'YYYY-MM-DD' strings and months 'YYYY-MM', so they are read and written in UTC to
 // keep the day as stored.
 
-const dayFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-const dayHeadingFormatter = new Intl.DateTimeFormat('en-US', {
-  weekday: 'short',
-  month: 'short',
-  day: 'numeric',
-  timeZone: 'UTC',
-});
-const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
-const monthFormatter = new Intl.DateTimeFormat('en-US', { month: 'long', timeZone: 'UTC' });
-const shortMonthFormatter = new Intl.DateTimeFormat('en-US', { month: 'short', timeZone: 'UTC' });
-const monthYearFormatter = new Intl.DateTimeFormat('en-US', {
-  month: 'long',
-  year: 'numeric',
-  timeZone: 'UTC',
-});
+/** Date formatters per language and options, made once each. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
 
-/** '2026-12-07' → 'Dec 7' */
+function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const tag = dateLocale();
+  const key = `${tag} ${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(tag, { ...options, timeZone: 'UTC' });
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
+
+/** Azerbaijani month and weekday names are lowercase; one that starts a label is capitalized ('Dekabr 2026'). */
+function capitalized(text: string): string {
+  return appLocale() === 'az' ? text.charAt(0).toLocaleUpperCase('az') + text.slice(1) : text;
+}
+
+const dayOf = (date: string) => new Date(`${date}T00:00:00Z`);
+const monthOf = (month: string) => new Date(`${month}-01T00:00:00Z`);
+
+/** '2026-12-07' → 'Dec 7' ('7 dek') */
 export function formatDay(date: string): string {
-  return dayFormatter.format(new Date(`${date}T00:00:00Z`));
+  return dateFormat({ month: 'short', day: 'numeric' }).format(dayOf(date));
 }
 
-/** '2026-12-12' → 'Sat' */
+/** '2026-12-12' → 'Sat' ('Ş.') */
 export function formatWeekday(date: string): string {
-  return weekdayFormatter.format(new Date(`${date}T00:00:00Z`));
+  return dateFormat({ weekday: 'short' }).format(dayOf(date));
 }
 
-/** '2026-12-08' → 'Tue, Dec 8' */
+/** '2026-12-08' → 'Tue, Dec 8' ('8 dekabr, çərşənbə axşamı') */
 export function formatDayHeading(date: string): string {
-  return dayHeadingFormatter.format(new Date(`${date}T00:00:00Z`));
+  const options: Intl.DateTimeFormatOptions =
+    appLocale() === 'az'
+      ? { weekday: 'long', day: 'numeric', month: 'long' }
+      : { weekday: 'short', month: 'short', day: 'numeric' };
+  return dateFormat(options).format(dayOf(date));
 }
 
-/** '2026-12' → 'December' */
+/** '2026-12' → 'December' ('Dekabr') */
 export function formatMonthName(month: string): string {
-  return monthFormatter.format(new Date(`${month}-01T00:00:00Z`));
+  return capitalized(dateFormat({ month: 'long' }).format(monthOf(month)));
 }
 
-/** '2026-12' → 'Dec' */
+/** '2026-12' → 'Dec' ('Dek') */
 export function formatShortMonth(month: string): string {
-  return shortMonthFormatter.format(new Date(`${month}-01T00:00:00Z`));
+  return capitalized(dateFormat({ month: 'short' }).format(monthOf(month)));
 }
 
-/** '2026-12' → 'December 2026' */
+/** '2026-12' → 'December 2026' ('Dekabr 2026') */
 export function formatMonthYear(month: string): string {
-  return monthYearFormatter.format(new Date(`${month}-01T00:00:00Z`));
+  return capitalized(dateFormat({ month: 'long', year: 'numeric' }).format(monthOf(month)));
 }
 
 /** '420.00 / 500.00 ₼' or '$50.00 / $200.00': the ₼ sign trails, so it is written once, after the limit. */

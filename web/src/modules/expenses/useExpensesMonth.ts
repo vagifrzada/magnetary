@@ -3,8 +3,8 @@ import { useSearchParams } from 'react-router';
 import { useToday } from '../../lib/useToday';
 
 /**
- * The month both Expenses tabs show, kept in `?month=`. A missing or invalid month means the current Baku month,
- * which is never written to the address.
+ * The month both Expenses tabs show, kept in `?month=`. A missing or invalid month means the current month in the
+ * app’s time zone, which is never written to the address.
  */
 export function useExpensesMonth(): {
   month: string;

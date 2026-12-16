@@ -2,6 +2,7 @@ import { WEATHER_TILES, type WeatherSummary } from '@magnetary/shared';
 import { render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it } from 'vitest';
+import { LocaleProvider } from '../../../lib/i18n';
 import { weatherTile } from './WeatherTile';
 
 const WEATHER: WeatherSummary = {
@@ -107,5 +108,26 @@ describe('WeatherTile', () => {
 
     expect(within(tile()).getByText('64%')).toHaveClass('num-public');
     expect(within(tile()).getByText('Feels like 5° · High 9° · Low −2°')).toHaveClass('num-public');
+  });
+});
+
+describe('WeatherTile in Azerbaijani', () => {
+  it('names the conditions, the facts and the next days in Azerbaijani', () => {
+    const { Component } = weatherTile;
+    render(
+      <LocaleProvider locale="az">
+        <MemoryRouter>
+          <Component data={{ weather: WEATHER }} currency="USD" today="2026-12-14" />
+        </MemoryRouter>
+      </LocaleProvider>,
+    );
+    const panel = within(screen.getByRole('region', { name: 'Hava' }));
+
+    expect(panel.getByText('Qismən buludlu')).toBeInTheDocument();
+    expect(panel.getByText('Hiss olunan 5° · Ən yüksək 9° · Ən aşağı −2°')).toBeInTheDocument();
+    expect(panel.getByText('18 km/saat')).toBeInTheDocument();
+    expect(panel.getByText('Yağış ehtimalı')).toBeInTheDocument();
+    expect(panel.getByText('Ç.A.')).toBeInTheDocument();
+    expect(panel.getByText('Yağış')).toBeInTheDocument();
   });
 });

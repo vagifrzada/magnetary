@@ -6,11 +6,12 @@ import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
 import { formatMonthName } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { newId } from '../../../lib/newId';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
 import {
-  BILL_FIELD_FAILURES,
+  billFieldFailures,
   BillFields,
   billFieldErrors,
   parseBillAmount,
@@ -18,6 +19,7 @@ import {
   type BillFieldValues,
 } from '../BillFields';
 import { useAddOneOffBill } from '../hooks';
+import { messages } from './messages';
 
 type OneOffBillSheetProps = {
   month: string;
@@ -27,8 +29,9 @@ type OneOffBillSheetProps = {
 
 /** Adds a bill that belongs to one month only: what it costs, where it is filed and the day it falls due. */
 export function OneOffBillSheet({ month, open, onClose }: OneOffBillSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title={`Add a bill for ${formatMonthName(month)}`}>
+    <BottomSheet open={open} onClose={onClose} title={t.addFor(formatMonthName(month))}>
       <WithCategories>
         {(categories) => <OneOffForm month={month} categories={categories} onDone={onClose} />}
       </WithCategories>
@@ -39,8 +42,9 @@ export function OneOffBillSheet({ month, open, onClose }: OneOffBillSheetProps) 
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDate'];
 
 function OneOffForm({ month, categories, onDone }: { month: string; categories: CategoryView[]; onDone: () => void }) {
+  const t = useT(messages);
   const monthName = formatMonthName(month);
-  const dayMessage = `Pick a day in ${monthName}.`;
+  const dayMessage = t.pickDay(monthName);
   const today = useToday().date;
   const { currency: displayCurrency } = useCurrency();
   const [values, setValues] = useState<BillFieldValues>({
@@ -56,7 +60,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
   const [id, setId] = useState(newId);
   const add = useAddOneOffBill(month);
   const errors = useFormErrors(add, FIELDS, {
-    ...BILL_FIELD_FAILURES,
+    ...billFieldFailures(),
     not_in_month: { message: dayMessage, field: 'dueDate' },
   });
   const toast = useToast();
@@ -81,7 +85,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
           sending.current = false;
         },
         onSuccess: () => {
-          toast(`Bill added to ${monthName}`);
+          toast(t.billAdded(monthName));
           onDone();
         },
         onError: (error) => {
@@ -101,7 +105,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
         categories={categories}
         bill={null}
       />
-      <Field label="Due date" error={errors.fieldError('dueDate')}>
+      <Field label={t.dueDate} error={errors.fieldError('dueDate')}>
         {(a11y) => (
           <TextInput
             {...a11y}
@@ -116,7 +120,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
           />
         )}
       </Field>
-      <SubmitButton pending={add.isPending} label="Add bill" pendingLabel="Adding bill…" />
+      <SubmitButton pending={add.isPending} label={t.addBill} pendingLabel={t.addingBill} />
       <SaveAlert message={errors.general} />
     </form>
   );

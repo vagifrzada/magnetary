@@ -12,27 +12,26 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { SaveAlert, SelectField, Segmented, SubmitButton, TextField } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
+import { tr, useT } from '../../../lib/i18n';
 import { parseSignedAmountInput } from '../../../lib/moneyInput';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useSaveAccount } from './hooks';
+import { messages } from './messages';
 
 type EditAccountSheetProps = { account: AccountView | null; onClose: () => void };
 
-const TYPES = [
-  { value: 'bank', label: 'Bank' },
-  { value: 'cash', label: 'Cash' },
-];
 const CURRENCY_OPTIONS = CURRENCIES.map((code) => ({ value: code, label: code }));
 const FIELDS = ['name', 'balance'];
-const KNOWN = {
-  account_archived: { message: 'This account is archived.' },
-  not_found: { message: 'That account no longer exists.' },
-};
+const known = () => ({
+  account_archived: { message: tr(messages).accountArchivedError },
+  not_found: { message: tr(messages).accountGone },
+});
 
 /** Edits a bank or cash account's name, type, currency and balance. */
 export function EditAccountSheet({ account, onClose }: EditAccountSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={account !== null} onClose={onClose} title="Edit account">
+    <BottomSheet open={account !== null} onClose={onClose} title={t.editAccount}>
       {account && <EditAccountForm key={account.id} account={account} onSaved={onClose} />}
     </BottomSheet>
   );
@@ -45,16 +44,21 @@ function previewFor(balanceMinor: number, typed: string, currency: Currency): st
   const difference = toMinor(target) - balanceMinor;
   if (difference === 0) return null;
   const sign = difference < 0 ? '−' : '+';
-  return `Records ${sign}${formatMoney(Math.abs(difference), currency)} as Unrecorded`;
+  return tr(messages).records(sign, formatMoney(Math.abs(difference), currency));
 }
 
 function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: () => void }) {
+  const t = useT(messages);
+  const types = [
+    { value: 'bank', label: t.typeOptionBank },
+    { value: 'cash', label: t.typeOptionCash },
+  ];
   const [name, setName] = useState(account.name);
   const [type, setType] = useState<AccountCreate['type']>(account.type === 'cash' ? 'cash' : 'bank');
   const [currency, setCurrency] = useState<Currency>(account.currency);
   const [balance, setBalance] = useState(fromMinor(account.balanceMinor));
   const save = useSaveAccount();
-  const errors = useFormErrors(save, FIELDS, KNOWN);
+  const errors = useFormErrors(save, FIELDS, known());
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -66,9 +70,9 @@ function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: 
     const trimmed = name.trim();
     const target = parseSignedAmountInput(balance);
     const found: Record<string, string> = {};
-    if (trimmed === '') found.name = 'Enter a name.';
-    else if (trimmed.length > 60) found.name = 'Use 60 characters or fewer.';
-    if (target === null) found.balance = 'Enter an amount like 1450.00.';
+    if (trimmed === '') found.name = t.enterName;
+    else if (trimmed.length > 60) found.name = t.nameTooLong;
+    if (target === null) found.balance = t.balanceInvalid;
     if (!errors.check(found) || target === null) return;
 
     // Only what changed, so a save never undoes something changed elsewhere meanwhile.
@@ -90,7 +94,7 @@ function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: 
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Account saved');
+          toast(t.accountSaved);
           onSaved();
         },
       },
@@ -100,7 +104,7 @@ function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <TextField
-        label="Name"
+        label={t.name}
         value={name}
         onChange={(value) => {
           setName(value);
@@ -109,25 +113,21 @@ function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: 
         error={errors.fieldError('name')}
       />
       <Segmented
-        legend="Type"
+        legend={t.type}
         value={type}
         onChange={(value) => setType(value as AccountCreate['type'])}
-        options={TYPES}
+        options={types}
       />
       <SelectField
-        label="Currency"
+        label={t.currency}
         value={currency}
         onChange={(value) => setCurrency(value as Currency)}
         options={CURRENCY_OPTIONS}
-        hint={
-          currency !== account.currency
-            ? `Every amount on this account keeps its number and becomes ${currency}. Nothing is converted.`
-            : undefined
-        }
+        hint={currency !== account.currency ? t.currencyChange(currency) : undefined}
       />
       <div className="flex flex-col gap-1.5">
         <TextField
-          label="Balance"
+          label={t.balance}
           value={balance}
           onChange={(value) => {
             setBalance(value);
@@ -140,7 +140,7 @@ function EditAccountForm({ account, onSaved }: { account: AccountView; onSaved: 
           {preview}
         </p>
       </div>
-      <SubmitButton pending={save.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={save.isPending} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );

@@ -12,10 +12,12 @@ import { SaveAlert, Segmented, SelectField, SubmitButton, TextField, type Option
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
+import { formatMonthName } from '../../lib/format';
+import { tr, useT } from '../../lib/i18n';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
 import {
-  BILL_FIELD_FAILURES,
+  billFieldFailures,
   BillFields,
   billFieldErrors,
   parseBillAmount,
@@ -23,6 +25,7 @@ import {
   type BillFieldValues,
 } from './BillFields';
 import { useCreateBill, usePatchBill } from './hooks';
+import { messages } from './messages';
 
 type BillSheetProps = {
   open: boolean;
@@ -35,8 +38,9 @@ type BillSheetProps = {
 
 /** Adds a recurring bill or edits one: what it costs, where it is filed and when it falls due. */
 export function BillSheet({ open, bill, categoryId, onClose }: BillSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title={bill === null ? 'Add bill' : 'Edit bill'}>
+    <BottomSheet open={open} onClose={onClose} title={bill === null ? t.addBill : t.editBill}>
       <WithCategories>
         {(categories) => <BillForm bill={bill} categoryId={categoryId} categories={categories} onDone={onClose} />}
       </WithCategories>
@@ -44,31 +48,17 @@ export function BillSheet({ open, bill, categoryId, onClose }: BillSheetProps) {
   );
 }
 
-const CADENCES = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'yearly', label: 'Yearly' },
-];
-const MONTH_OPTIONS: Option[] = [
-  { value: '', label: 'Pick a month' },
-  ...[
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ].map((label, index) => ({ value: String(index + 1), label })),
+const monthOptions = (): Option[] => [
+  { value: '', label: tr(messages).pickMonth },
+  ...Array.from({ length: 12 }, (_, index) => ({
+    value: String(index + 1),
+    label: formatMonthName(`2026-${String(index + 1).padStart(2, '0')}`),
+  })),
 ];
 const FIELDS = ['name', 'amount', 'categoryId', 'accountId', 'dueDay', 'dueMonth'];
 const SCHEDULE_FIELDS: Record<string, string> = { day: 'dueDay', month: 'dueMonth' };
-export const BILL_ARCHIVED = 'This bill is archived. Restore it to change it.';
-const KNOWN = { ...BILL_FIELD_FAILURES, bill_archived: { message: BILL_ARCHIVED } };
+/** The server's own reason when a bill was archived meanwhile (on another device). */
+export const billArchivedMessage = () => tr(messages).billArchived;
 
 /** The server names the schedule's day and month; the form's Due day and Due month fields hold them. */
 function renameScheduleIssues(error: unknown): unknown {
@@ -88,6 +78,7 @@ type BillFormProps = {
 };
 
 function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillFormProps) {
+  const t = useT(messages);
   const { currency: displayCurrency } = useCurrency();
   const [values, setValues] = useState<BillFieldValues>({
     name: bill?.name ?? '',
@@ -107,7 +98,7 @@ function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillF
   const errors = useFormErrors(
     { isError: save.isError, error: renameScheduleIssues(save.error), reset: save.reset },
     FIELDS,
-    KNOWN,
+    { ...billFieldFailures(), bill_archived: { message: t.billArchived } },
   );
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -121,8 +112,8 @@ function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillF
     const parsedAmount = parseBillAmount(values.amount);
     const day = /^\d{1,2}$/.test(dueDay.trim()) ? Number(dueDay.trim()) : 0;
     const found = billFieldErrors(values);
-    if (day < 1 || day > 31) found.dueDay = 'Enter a day from 1 to 31.';
-    if (cadence === 'yearly' && dueMonth === '') found.dueMonth = 'Pick the month it’s due.';
+    if (day < 1 || day > 31) found.dueDay = t.dayRange;
+    if (cadence === 'yearly' && dueMonth === '') found.dueMonth = t.pickDueMonth;
     if (!errors.check(found) || parsedAmount === undefined) return;
     const schedule: MonthSchedule =
       cadence === 'yearly' ? { kind: 'yearly', month: Number(dueMonth), day } : { kind: 'monthly', day };
@@ -133,7 +124,7 @@ function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillF
         sending.current = false;
       },
       onSuccess: () => {
-        toast(bill ? 'Bill saved' : 'Bill added');
+        toast(bill ? t.billSaved : t.billAdded);
         onDone();
       },
       onError: (error: Error) => {
@@ -185,17 +176,20 @@ function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillF
         bill={bill}
       />
       <Segmented
-        legend="Repeats"
+        legend={t.repeats}
         value={cadence}
         onChange={(value) => {
           setCadence(value as MonthSchedule['kind']);
           errors.changed('dueMonth');
         }}
-        options={CADENCES}
+        options={[
+          { value: 'monthly', label: t.monthly },
+          { value: 'yearly', label: t.yearly },
+        ]}
       />
       <div className="grid grid-cols-2 items-start gap-3">
         <TextField
-          label="Due day"
+          label={t.dueDay}
           value={dueDay}
           onChange={edit('dueDay', setDueDay)}
           error={errors.fieldError('dueDay')}
@@ -204,18 +198,18 @@ function BillForm({ bill, categoryId: startCategory, categories, onDone }: BillF
         />
         {cadence === 'yearly' && (
           <SelectField
-            label="Due month"
+            label={t.dueMonth}
             value={dueMonth}
             onChange={edit('dueMonth', setDueMonth)}
-            options={MONTH_OPTIONS}
+            options={monthOptions()}
             error={errors.fieldError('dueMonth')}
           />
         )}
       </div>
       <SubmitButton
         pending={save.isPending}
-        label={bill === null ? 'Add bill' : 'Save'}
-        pendingLabel={bill === null ? 'Adding bill…' : 'Saving…'}
+        label={bill === null ? t.addBill : t.save}
+        pendingLabel={bill === null ? t.addingBill : t.saving}
       />
       <SaveAlert message={errors.general} />
     </form>

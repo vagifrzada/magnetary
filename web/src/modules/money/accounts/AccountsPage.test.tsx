@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { setAppLocale } from '../../../lib/i18n';
 import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT, walletsList } from '../../../test-utils';
 import {
   accountsServer,
@@ -55,6 +56,21 @@ async function openSheet(user: User, button: string, dialog: string) {
   await user.click(await screen.findByRole('button', { name: button }));
   return screen.findByRole('dialog', { name: dialog });
 }
+
+describe('AccountsPage in Azerbaijani', () => {
+  it('draws the page, the account type and the add card in Azerbaijani, and leaves the account name alone', async () => {
+    setAppLocale('az');
+    mockApi({ [URLS.listUsd]: jsonResponse(200, [KAPITAL_USD]), [URLS.walletsUsd]: walletsList([]) });
+    renderAccounts();
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Hesablar' })).toBeInTheDocument();
+    const row = await findRow('Kapital USD');
+    expect(within(row).getByText('Bank hesabı')).toBeInTheDocument();
+    expect(within(row).getByRole('button', { name: 'Redaktə et: Kapital USD' })).toBeInTheDocument();
+    expect(screen.getByText('Yeni hesab')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pul köçür' })).toBeInTheDocument();
+  });
+});
 
 describe('AccountsPage states', () => {
   it('shows a quiet skeleton with the page marked busy while accounts load', async () => {

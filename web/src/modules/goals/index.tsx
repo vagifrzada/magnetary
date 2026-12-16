@@ -1,3 +1,4 @@
+import { textOf } from '../../lib/i18n';
 import type { WebModule } from '../types';
 import { GoalsPage } from './GoalsPage';
 import { GoalsIcon } from './icons';
@@ -5,7 +6,14 @@ import { goalsTile } from './tiles/GoalsTile';
 
 export const goalsModule: WebModule = {
   id: 'goals',
-  nav: { label: 'Goals', to: '/goals', order: 40, icon: GoalsIcon },
+  nav: {
+    get label() {
+      return textOf({ en: 'Goals', az: 'Hədəflər' });
+    },
+    to: '/goals',
+    order: 40,
+    icon: GoalsIcon,
+  },
   tiles: [goalsTile],
   routes: [{ path: '/goals', element: <GoalsPage /> }],
 };

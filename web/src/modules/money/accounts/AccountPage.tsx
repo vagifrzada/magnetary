@@ -16,6 +16,7 @@ import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { PeriodSwitcher } from '../../../components/PeriodSwitcher';
 import { useToast } from '../../../components/Toast';
 import { useCurrency } from '../../../lib/currency';
+import { tr, useT } from '../../../lib/i18n';
 import { formatDayHeading, formatMonthName, formatMonthYear, formatSignedMoney } from '../../../lib/format';
 import { useToday } from '../../../lib/useToday';
 import { useAllCategories } from '../hooks';
@@ -24,10 +25,12 @@ import { useAccountTransactions, useTransactions } from '../transactions/hooks';
 import { TransactionForm } from '../transactions/TransactionForm';
 import { dayBalances, groupByDay, monthTotals, rowsOfMonth, type DayGroup } from './activity';
 import { BalanceChart } from './BalanceChart';
-import { archiveError, TYPE_LABEL } from './describe';
+import { archiveError, typeLabel } from './describe';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { EditAccountSheet } from './EditAccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
+import { messages } from './messages';
+import { NoteChip } from '../../../components/NoteChip';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
@@ -36,6 +39,7 @@ const LONG_BALANCE = 11;
 
 /** One bank or cash account: its balance, the month's money in and out, the balance day by day and the month's rows. */
 export function AccountPage() {
+  const t = useT(messages);
   const { id = '' } = useParams();
   const { currency } = useCurrency();
   const list = useAccountsList(currency);
@@ -43,19 +47,15 @@ export function AccountPage() {
 
   return (
     <div aria-busy={list.isPending || undefined} className="flex flex-col gap-3">
-      <BackLink to="/accounts">Accounts</BackLink>
+      <BackLink to="/accounts">{t.accounts}</BackLink>
       {list.data === undefined ? (
         list.isError ? (
-          <LoadError
-            message="Couldn’t load this account."
-            onRetry={() => void list.refetch()}
-            retrying={list.isFetching}
-          />
+          <LoadError message={t.loadAccountFailed} onRetry={() => void list.refetch()} retrying={list.isFetching} />
         ) : (
           <SkeletonRows count={3} />
         )
       ) : account === undefined ? (
-        <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">There’s no such account.</p>
+        <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">{t.noSuchAccount}</p>
       ) : (
         <AccountBody account={account} accounts={list.data.accounts} displayCurrency={list.data.currency} />
       )}
@@ -72,6 +72,7 @@ type AccountBodyProps = {
 };
 
 function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
+  const t = useT(messages);
   const today = useToday().date;
   const currentMonth = monthOf(today);
   const [params, setParams] = useSearchParams();
@@ -116,8 +117,8 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
       <div className="flex justify-end">
         <PeriodSwitcher
           label={formatMonthYear(month)}
-          previousLabel="Previous month"
-          nextLabel="Next month"
+          previousLabel={t.previousMonth}
+          nextLabel={t.nextMonth}
           onPrevious={() => setMonth(previousPeriod('month', month))}
           onNext={() => setMonth(nextPeriod('month', month))}
           nextDisabled={month >= currentMonth}
@@ -126,7 +127,7 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
 
       {failed.length > 0 ? (
         <LoadError
-          message="Couldn’t load this account’s transactions."
+          message={t.loadTransactionsFailed}
           onRetry={() => failed.forEach((query) => void query.refetch())}
           retrying={failed.some((query) => query.isFetching)}
         />
@@ -136,13 +137,13 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
         <>
           <section aria-labelledby="account-month" className="rounded-[26px] bg-white p-3.5">
             <h2 id="account-month" className="text-xs font-semibold text-ink/72">
-              {formatMonthName(month)} in numbers
+              {t.monthInNumbers(formatMonthName(month))}
             </h2>
             <dl className="mt-2 grid grid-cols-3 gap-x-3">
-              <Figure name="Money in" minor={totals.inMinor} account={account} tone="text-teal" />
-              <Figure name="Money out" minor={totals.outMinor} account={account} tone="text-ink" />
+              <Figure name={t.moneyIn} minor={totals.inMinor} account={account} tone="text-teal" />
+              <Figure name={t.moneyOut} minor={totals.outMinor} account={account} tone="text-ink" />
               <Figure
-                name="Net change"
+                name={t.netChange}
                 minor={totals.netMinor}
                 account={account}
                 tone={totals.netMinor < 0 ? 'text-pomegranate' : 'text-ink'}
@@ -155,8 +156,7 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
 
           {groups.length === 0 ? (
             <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">
-              No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add an expense
-              or move money to see it here.
+              {t.noTransactions(month === currentMonth ? null : formatMonthName(month))}
             </p>
           ) : (
             <div className="flex flex-col gap-4">
@@ -182,7 +182,7 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
 
 /** A row's headline: the Transactions page's, except that a correction is the balance being set. */
 function rowLabel(row: TransactionView, lookups: Lookups): string {
-  return row.kind === 'correction' ? 'Balance set' : transactionLabel(row, lookups);
+  return row.kind === 'correction' ? tr(messages).balanceSet : transactionLabel(row, lookups);
 }
 
 function Figure({
@@ -210,6 +210,7 @@ function Figure({
 
 /** The name and the balance, with the same pencil, trash and Archive as the account's card on Accounts. */
 function AccountHeader({ account, displayCurrency }: { account: AccountView; displayCurrency: DisplayCurrency }) {
+  const t = useT(messages);
   const navigate = useNavigate();
   const toast = useToast();
   const archive = useArchiveAccount();
@@ -224,7 +225,7 @@ function AccountHeader({ account, displayCurrency }: { account: AccountView; dis
   function changeArchived(archivedNow: boolean) {
     archive.mutate(
       { id: account.id, archived: archivedNow },
-      { onSuccess: () => toast(archivedNow ? 'Account archived' : 'Account unarchived') },
+      { onSuccess: () => toast(archivedNow ? t.accountArchived : t.accountUnarchived) },
     );
   }
 
@@ -234,18 +235,18 @@ function AccountHeader({ account, displayCurrency }: { account: AccountView; dis
         <div className="min-w-0">
           <h1 className="text-xl leading-tight font-extrabold break-words">{account.name}</h1>
           <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-ink/72">
-            {TYPE_LABEL[account.type]}
+            {typeLabel(account.type)}
             <span className="rounded-full bg-mist px-2 py-0.5 font-bold text-ink">{account.currency}</span>
-            {account.archived && <span>Archived</span>}
+            {account.archived && <span>{t.archived}</span>}
           </p>
         </div>
         <div className={CARD_ACTIONS_CLASS}>
           {!account.archived && (
-            <CardIconButton label={`Edit ${account.name}`} onClick={() => setEditOpen(true)}>
+            <CardIconButton label={t.edit(account.name)} onClick={() => setEditOpen(true)}>
               <PencilIcon />
             </CardIconButton>
           )}
-          <CardIconButton label={`Delete ${account.name}`} onClick={() => setDeleteOpen(true)}>
+          <CardIconButton label={t.remove(account.name)} onClick={() => setDeleteOpen(true)}>
             <TrashIcon />
           </CardIconButton>
         </div>
@@ -266,7 +267,7 @@ function AccountHeader({ account, displayCurrency }: { account: AccountView; dis
             onClick={() => changeArchived(!account.archived)}
             className={TILE_PILL_CLASS}
           >
-            {account.archived ? 'Unarchive' : 'Archive'}
+            {account.archived ? t.unarchive : t.archive}
           </button>
         </div>
       )}
@@ -316,20 +317,19 @@ function Day({
 
 /** What a row adds beside its headline: a correction's balance before and after, the note, the other currency. */
 function Details({ row }: { row: TransactionView }) {
+  const t = useT(messages);
   return (
     <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
-      {row.billId !== null && <span>Bill</span>}
+      {row.billId !== null && <span>{t.bill}</span>}
       {row.kind === 'correction' && row.balanceBeforeMinor !== undefined && (
         <span className="num">
           {formatMoney(row.balanceBeforeMinor, row.currency)} →{' '}
           {formatMoney(row.balanceBeforeMinor + row.amountMinor, row.currency)}
         </span>
       )}
-      {row.note && <span className="truncate">{row.note}</span>}
+      {row.note && <NoteChip>{row.note}</NoteChip>}
       {row.originalAmountMinor !== null && row.originalCurrency !== null && (
-        <span className="num">
-          paid {fromMinor(Math.abs(row.originalAmountMinor))} {row.originalCurrency}
-        </span>
+        <span className="num">{t.paid(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>
       )}
     </span>
   );

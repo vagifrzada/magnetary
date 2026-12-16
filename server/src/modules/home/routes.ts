@@ -1,6 +1,8 @@
 import { HomeQuery, type HomeView, type TileResult } from '@magnetary/shared';
 import { Router } from 'express';
+import { effectiveTimeZone, loadSettings } from '../../auth/settings';
 import { HttpError } from '../../errors';
+import { scopeOf } from '../scope';
 import type { ModuleDeps, TileContext } from '../types';
 
 /** How long a tile may take before it answers `timeout` and the others go on without it. */
@@ -22,12 +24,13 @@ async function withinLimit<T>(work: Promise<T>): Promise<T | typeof TIMED_OUT> {
 }
 
 /**
- * Asks every registered tile provider for its data, all at once. A provider that fails costs only its own tile: a
+ * Asks every registered tile provider the user has not hidden for its data, all at once. A provider that fails costs only its own tile: a
  * coded error (such as rates_missing) is the tile's answer, one that takes over 5 seconds reads as `timeout`, and
  * anything else is logged and reads as `failed`.
  */
 export async function loadTiles(deps: ModuleDeps, ctx: TileContext): Promise<Record<string, TileResult>> {
-  const providers = deps.modules.flatMap((module) => module.tiles ?? []);
+  const hidden = new Set<string>(ctx.settings.home.hidden);
+  const providers = deps.modules.flatMap((module) => module.tiles ?? []).filter((provider) => !hidden.has(provider.id));
   const results = await Promise.all(
     providers.map(async (provider): Promise<[string, TileResult]> => {
       try {
@@ -53,8 +56,15 @@ export function homeRouter(deps: ModuleDeps): Router {
 
   router.get('/', async (req, res) => {
     const { currency } = HomeQuery.parse(req.query);
-    const today = deps.clock.today();
-    const view: HomeView = { today, currency, tiles: await loadTiles(deps, { today, currency }) };
+    const scope = scopeOf(req, deps);
+    const today = scope.clock.today();
+    const settings = await loadSettings(deps.db, scope.userId);
+    const timeZone = effectiveTimeZone(settings, deps.env);
+    const view: HomeView = {
+      today,
+      currency,
+      tiles: await loadTiles(deps, { today, currency, scope, settings, timeZone }),
+    };
     res.json(view);
   });
 

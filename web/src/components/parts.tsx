@@ -1,6 +1,8 @@
 import { useId, type ReactNode } from 'react';
-import { RETRY_PILL_CLASS } from './formControls';
 import { Link } from 'react-router';
+import { useT } from '../lib/i18n';
+import { RETRY_PILL_CLASS } from './formControls';
+import { messages } from './messages';
 
 type SectionProps = {
   title: string;
@@ -51,11 +53,12 @@ type LoadErrorProps = {
 
 /** Says what didn't load and offers to ask again. */
 export function LoadError({ message, onRetry, retrying }: LoadErrorProps) {
+  const t = useT(messages);
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-3 px-2 py-3">
       <p className="text-base text-ink">{message}</p>
       <button type="button" onClick={onRetry} disabled={retrying} className={RETRY_PILL_CLASS}>
-        {retrying ? 'Trying…' : 'Try again'}
+        {retrying ? t.trying : t.tryAgain}
       </button>
     </div>
   );

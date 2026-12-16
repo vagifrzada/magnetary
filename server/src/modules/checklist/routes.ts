@@ -11,6 +11,7 @@ import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError } from '../../errors';
+import { mine, scopeOf } from '../scope';
 import type { ModuleDeps } from '../types';
 import { fillFromTemplate } from './fill';
 import { dayItems, dayNotes } from './schema';
@@ -21,40 +22,43 @@ const Uuid = z.uuid();
 
 /** Mounted at /api/checklist; owns /days/... and /day-items/..., and mounts the template routes. */
 export function checklistRouter(deps: ModuleDeps): Router {
-  const { db, clock } = deps;
   const router = Router();
   router.use(templateRoutes(deps));
 
   router.get('/days/:date', async (req, res) => {
+    const scope = scopeOf(req, deps);
     const date = IsoDate.parse(req.params.date);
-    res.json(await dayFor(db, date, clock.today()));
+    res.json(await dayFor(scope, date, scope.clock.today()));
   });
 
   router.post('/days/:date/items', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { text } = DayItemCreate.parse(req.body);
-    res.status(201).json(await addOneOff(db, date, clock.today(), text));
+    const scope = scopeOf(req, deps);
+    res.status(201).json(await addOneOff(scope, date, scope.clock.today(), text));
   });
 
   router.post('/days/:date/fill', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { templateId } = FillBody.parse(req.body);
-    const today = clock.today();
-    const added = await fillFromTemplate(db, date, today, templateId);
-    const result: FillResult = { added, day: await dayFor(db, date, today) };
+    const scope = scopeOf(req, deps);
+    const today = scope.clock.today();
+    const added = await fillFromTemplate(scope, date, today, templateId);
+    const result: FillResult = { added, day: await dayFor(scope, date, today) };
     res.json(result);
   });
 
   router.post('/days/:date/reorder', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { ids } = ReorderBody.parse(req.body);
-    await db.transaction(async (tx) => {
+    const scope = scopeOf(req, deps);
+    await scope.db.transaction(async (tx) => {
       // The day's rows are locked first, in one order, so reorders that overlap wait for each other instead of
       // deadlocking on rows they update in different orders.
       const own = await tx
         .select({ id: dayItems.id })
         .from(dayItems)
-        .where(and(eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)))
+        .where(and(mine(dayItems, scope), eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)))
         .orderBy(asc(dayItems.id))
         .for('update');
       const ownIds = new Set(own.map((item) => item.id));
@@ -62,7 +66,10 @@ export function checklistRouter(deps: ModuleDeps): Router {
         throw new HttpError(400, 'invalid_reorder');
       }
       for (const [position, id] of ids.entries()) {
-        await tx.update(dayItems).set({ position }).where(eq(dayItems.id, id));
+        await tx
+          .update(dayItems)
+          .set({ position })
+          .where(and(mine(dayItems, scope), eq(dayItems.id, id)));
       }
     });
     res.status(204).end();
@@ -71,24 +78,26 @@ export function checklistRouter(deps: ModuleDeps): Router {
   router.put('/days/:date/note', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const { body } = NoteBody.parse(req.body);
+    const scope = scopeOf(req, deps);
     if (body === '') {
-      await db.delete(dayNotes).where(eq(dayNotes.date, date));
+      await scope.db.delete(dayNotes).where(and(mine(dayNotes, scope), eq(dayNotes.date, date)));
     } else {
-      await db
+      await scope.db
         .insert(dayNotes)
-        .values({ date, body })
-        .onConflictDoUpdate({ target: dayNotes.date, set: { body, updatedAt: sql`now()` } });
+        .values({ userId: scope.userId, date, body })
+        .onConflictDoUpdate({ target: [dayNotes.userId, dayNotes.date], set: { body, updatedAt: sql`now()` } });
     }
     res.status(204).end();
   });
 
   router.patch('/day-items/:id', async (req, res) => {
     const id = Uuid.parse(req.params.id);
-    res.json(await patchDayItem(db, id, DayItemPatch.parse(req.body), clock.today()));
+    const scope = scopeOf(req, deps);
+    res.json(await patchDayItem(scope, id, DayItemPatch.parse(req.body), scope.clock.today()));
   });
 
   router.delete('/day-items/:id', async (req, res) => {
-    await removeDayItem(db, Uuid.parse(req.params.id));
+    await removeDayItem(scopeOf(req, deps), Uuid.parse(req.params.id));
     res.status(204).end();
   });
 
@@ -97,20 +106,24 @@ export function checklistRouter(deps: ModuleDeps): Router {
     const date = IsoDate.parse(req.params.date);
     const templateItemId = Uuid.parse(req.params.templateItemId);
     const patch = DayItemPatch.parse(req.body);
-    const id = await storedTemplateRow(db, date, clock.today(), templateItemId);
-    res.json(await patchDayItem(db, id, { ...patch, on: patch.on ?? date }, clock.today()));
+    const scope = scopeOf(req, deps);
+    const today = scope.clock.today();
+    const id = await storedTemplateRow(scope, date, today, templateItemId);
+    res.json(await patchDayItem(scope, id, { ...patch, on: patch.on ?? date }, today));
   });
 
   router.delete('/days/:date/template-items/:templateItemId', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
     const templateItemId = Uuid.parse(req.params.templateItemId);
-    await removeDayItem(db, await storedTemplateRow(db, date, clock.today(), templateItemId));
+    const scope = scopeOf(req, deps);
+    await removeDayItem(scope, await storedTemplateRow(scope, date, scope.clock.today(), templateItemId));
     res.status(204).end();
   });
 
   /** Deletes every to-do of the day from that day: as the trash on each row does, all at once. */
   router.delete('/days/:date/items', async (req, res) => {
-    await clearDay(db, IsoDate.parse(req.params.date), clock.today());
+    const scope = scopeOf(req, deps);
+    await clearDay(scope, IsoDate.parse(req.params.date), scope.clock.today());
     res.status(204).end();
   });
 

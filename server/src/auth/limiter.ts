@@ -1,33 +1,31 @@
-import type { Request } from 'express';
 import type { Clock } from '../clock';
 
 export type LoginLimiter = {
-  /** True once `max` failures from this IP fall inside the window. */
-  isBlocked(req: Request): boolean;
-  recordFailure(req: Request): void;
-  reset(req: Request): void;
+  /** True once `max` failures for this key fall inside the window. */
+  isBlocked(key: string): boolean;
+  recordFailure(key: string): void;
+  reset(key: string): void;
 };
 
-/** Counts failed logins per `req.ip` in a sliding window, in memory. */
+/** Counts failed logins per key (an IP or an email) in a sliding window, in memory. */
 export function createLoginLimiter(clock: Clock, max = 5, windowMs = 15 * 60_000): LoginLimiter {
   const failures = new Map<string, number[]>();
-  const key = (req: Request) => req.ip ?? '';
 
-  function recent(ip: string): number[] {
+  function recent(key: string): number[] {
     const since = clock.now().getTime() - windowMs;
-    const kept = (failures.get(ip) ?? []).filter((at) => at > since);
-    if (kept.length > 0) failures.set(ip, kept);
-    else failures.delete(ip);
+    const kept = (failures.get(key) ?? []).filter((at) => at > since);
+    if (kept.length > 0) failures.set(key, kept);
+    else failures.delete(key);
     return kept;
   }
 
   return {
-    isBlocked: (req) => recent(key(req)).length >= max,
-    recordFailure(req) {
-      failures.set(key(req), [...recent(key(req)), clock.now().getTime()]);
+    isBlocked: (key) => recent(key).length >= max,
+    recordFailure(key) {
+      failures.set(key, [...recent(key), clock.now().getTime()]);
     },
-    reset(req) {
-      failures.delete(key(req));
+    reset(key) {
+      failures.delete(key);
     },
   };
 }

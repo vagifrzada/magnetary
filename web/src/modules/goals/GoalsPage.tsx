@@ -3,15 +3,13 @@ import { useId, useRef, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { PAGE_TITLE_CLASS, SEGMENTED_CLASS, segmentClass } from '../../components/formControls';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
+import { useT } from '../../lib/i18n';
 import { useToday } from '../../lib/useToday';
 import { formatPeriod, relativePeriod } from './format';
 import { GoalList } from './GoalList';
+import { messages } from './messages';
 
-const TABS = [
-  { kind: 'week', label: 'This week' },
-  { kind: 'month', label: 'This month' },
-  { kind: 'year', label: 'This year' },
-] as const satisfies readonly { kind: GoalKind; label: string }[];
+const TABS = [{ kind: 'week' }, { kind: 'month' }, { kind: 'year' }] as const satisfies readonly { kind: GoalKind }[];
 
 /** The tab in `?tab=`; week has no parameter, and anything unknown is week too. */
 function tabOf(value: string | null): GoalKind {
@@ -23,6 +21,7 @@ function tabOf(value: string | null): GoalKind {
  * missing or invalid period, or one of another kind, means the current period. `period` is dropped when it is the current one.
  */
 export function GoalsPage() {
+  const t = useT(messages);
   const [params, setParams] = useSearchParams();
   const today = useToday().date;
   const kind = tabOf(params.get('tab'));
@@ -66,9 +65,9 @@ export function GoalsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <h1 className={PAGE_TITLE_CLASS}>Goals</h1>
+      <h1 className={PAGE_TITLE_CLASS}>{t.title}</h1>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label="Goal period" onKeyDown={onKeyDown} className={SEGMENTED_CLASS}>
+        <div role="tablist" aria-label={t.goalPeriod} onKeyDown={onKeyDown} className={SEGMENTED_CLASS}>
           {TABS.map((tab, index) => {
             const active = tab.kind === kind;
             return (
@@ -86,14 +85,14 @@ export function GoalsPage() {
                 onClick={() => select(index)}
                 className={segmentClass(active)}
               >
-                {tab.label}
+                {t.tabs[tab.kind]}
               </button>
             );
           })}
         </div>
         <PeriodSwitcher
-          previousLabel={`Previous ${kind}`}
-          nextLabel={`Next ${kind}`}
+          previousLabel={t.previous[kind]}
+          nextLabel={t.next[kind]}
           onPrevious={() => go(kind, previousPeriod(kind, period))}
           onNext={() => go(kind, nextPeriod(kind, period))}
           label={

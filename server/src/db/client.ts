@@ -5,6 +5,8 @@ import { Pool } from 'pg';
 import * as schema from './schema';
 
 export type Db = NodePgDatabase<typeof schema>;
+/** The database or a transaction handle, so functions compose inside `db.transaction`. */
+export type DbExecutor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 
 /** `server/drizzle`, resolved from this source file. A bundled build must pass its own folder. */
 export const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));

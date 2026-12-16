@@ -5,8 +5,10 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ReorderList } from '../../components/ReorderList';
 import { useToast } from '../../components/Toast';
 import { formatDay, formatDayHeading } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { EditTodoSheet } from './EditTodoSheet';
 import { useAddDayItem, useClearDay, useDeleteDayItem, useReorderSubItems, useToggleDayItem } from './hooks';
+import { messages } from './messages';
 
 /**
  * Acting on a preview stores the day, so once it reloads the preview comes back as a stored row with a new id. If
@@ -29,6 +31,7 @@ function useKeepFocusWhenStored(row: RefObject<HTMLElement | null>, item: DayIte
 }
 
 export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
+  const t = useT(messages);
   const toggle = useToggleDayItem(date);
   const row = useRef<HTMLDivElement>(null);
   useKeepFocusWhenStored(row, item);
@@ -50,7 +53,7 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
           <CheckRow
             checked={item.done}
             label={item.text}
-            tag={item.preview ? 'Preview' : item.carriedFrom ? `from ${formatDay(item.carriedFrom)}` : undefined}
+            tag={item.preview ? t.preview : item.carriedFrom ? t.from(formatDay(item.carriedFrom)) : undefined}
             meta={subItems.length > 0 ? `${doneSubs}/${subItems.length}` : undefined}
             onToggle={() => toggle.mutate({ item, done: !item.done })}
           />
@@ -114,7 +117,7 @@ function SubItemList({
   onReorder?: (path: number[], list: SubItemView[]) => Promise<unknown>;
   className?: string;
 }) {
-  const listLabel = `${label}: sub-items`;
+  const listLabel = useT(messages).subItemsOf(label);
   const listClass = `border-l-2 border-ink/10 pl-2 ${className}`;
 
   function renderRow(sub: SubItemView, index: number) {
@@ -177,13 +180,14 @@ function SubItemList({
 
 /** A quiet pencil before the delete: opens Edit to-do for this day's copy of the to-do. */
 function EditTodo({ item, date }: { item: DayItemView; date: string }) {
+  const t = useT(messages);
   const [open, setOpen] = useState(false);
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={`Edit ${item.text}`}
+        aria-label={t.editTodo(item.text)}
         className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
       >
         <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
@@ -216,13 +220,13 @@ function focusNeighbor(deleteButton: HTMLElement | null) {
   const boxes = [...section.querySelectorAll<HTMLElement>('[role="checkbox"]')];
   const first = boxes.findIndex((box) => row.contains(box));
   const after = boxes.slice(first + 1).find((box) => !row.contains(box));
-  const target =
-    after ?? boxes[first - 1] ?? section.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]');
+  const target = after ?? boxes[first - 1] ?? section.querySelector<HTMLInputElement>('input[data-add-todo]');
   target?.focus();
 }
 
 /** A quiet delete at the end of a to-do: one tap deletes it from the day. */
 function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
+  const t = useT(messages);
   const remove = useDeleteDayItem(date);
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
@@ -235,9 +239,9 @@ function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
     remove.mutate(item, {
       onSuccess: () => {
         focusNeighbor(button.current);
-        toast('To-do deleted');
+        toast(t.todoDeleted);
       },
-      onError: () => toast('Couldn’t delete the to-do. Try again.', 'error'),
+      onError: () => toast(t.deleteTodoFailed, 'error'),
       onSettled: () => {
         sending.current = false;
       },
@@ -250,7 +254,7 @@ function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
       type="button"
       onClick={press}
       disabled={remove.isPending}
-      aria-label={`Delete ${item.text}`}
+      aria-label={t.deleteTodo(item.text)}
       className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
     >
       <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
@@ -268,6 +272,7 @@ function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
 }
 
 export function AddTodo({ date }: { date: string }) {
+  const t = useT(messages);
   const [text, setText] = useState('');
   const add = useAddDayItem(date);
   const toast = useToast();
@@ -281,7 +286,7 @@ export function AddTodo({ date }: { date: string }) {
     sending.current = true;
     add.mutate(trimmed, {
       onSuccess: () => setText(''),
-      onError: () => toast('Couldn’t add the to-do. Try again.', 'error'),
+      onError: () => toast(t.addTodoFailed, 'error'),
       onSettled: () => {
         sending.current = false;
       },
@@ -304,8 +309,9 @@ export function AddTodo({ date }: { date: string }) {
       </span>
       <input
         type="text"
-        aria-label="Add a to-do"
-        placeholder="Add a to-do…"
+        aria-label={t.addTodo}
+        data-add-todo=""
+        placeholder={t.addTodoPlaceholder}
         value={text}
         onChange={(event) => setText(event.target.value)}
         maxLength={200}
@@ -317,7 +323,7 @@ export function AddTodo({ date }: { date: string }) {
         disabled={empty}
         className="min-h-11 shrink-0 rounded-xl bg-teal px-4 text-sm font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal disabled:opacity-40"
       >
-        Add
+        {t.add}
       </button>
     </form>
   );
@@ -328,6 +334,7 @@ export function AddTodo({ date }: { date: string }) {
  * template's to-dos still come on the other days.
  */
 export function ClearDay({ date, count }: { date: string; count: number }) {
+  const t = useT(messages);
   const clear = useClearDay(date);
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -338,9 +345,9 @@ export function ClearDay({ date, count }: { date: string; count: number }) {
     clear.mutate(undefined, {
       onSuccess: () => {
         setOpen(false);
-        toast('Checklist deleted');
+        toast(t.checklistDeleted);
         // The button goes with the to-dos, so focus moves on to adding one.
-        button.current?.closest('section')?.querySelector<HTMLInputElement>('input[aria-label="Add a to-do"]')?.focus();
+        button.current?.closest('section')?.querySelector<HTMLInputElement>('input[data-add-todo]')?.focus();
       },
     });
   }
@@ -354,7 +361,7 @@ export function ClearDay({ date, count }: { date: string; count: number }) {
           clear.reset();
           setOpen(true);
         }}
-        aria-label="Delete this day’s checklist"
+        aria-label={t.deleteChecklistAria}
         className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
       >
         <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
@@ -367,16 +374,16 @@ export function ClearDay({ date, count }: { date: string; count: number }) {
             strokeLinejoin="round"
           />
         </svg>
-        Delete checklist
+        {t.deleteChecklist}
       </button>
       <ConfirmDialog
         open={open}
-        title="Delete this checklist?"
-        message={`${count === 1 ? 'The one to-do' : `All ${count} to-dos`} on ${formatDayHeading(date)} will be deleted. Are you sure?`}
-        confirmLabel="Delete checklist"
-        pendingLabel="Deleting…"
+        title={t.deleteChecklistTitle}
+        message={t.deleteChecklistMessage(count, formatDayHeading(date))}
+        confirmLabel={t.deleteChecklist}
+        pendingLabel={t.deleting}
         pending={clear.isPending}
-        error={clear.isError ? 'Couldn’t delete the checklist. Try again.' : null}
+        error={clear.isError ? t.deleteChecklistFailed : null}
         onConfirm={confirm}
         onCancel={() => setOpen(false)}
       />

@@ -16,7 +16,9 @@ import { useEffect, useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
 import { formatMonthName } from '../../lib/format';
+import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
+import { messages } from './messages';
 
 export const expensesKeys = {
   analytics: (month: string, currency: DisplayCurrency) => [...queryKeys.analytics, month, currency] as const,
@@ -190,9 +192,9 @@ export function useUnpayBill(month: string) {
         key,
         (view) => view && withRow(view, bill.id, (row) => ({ ...row, paid: bill.paid })),
       );
-      toast('Couldn’t undo the payment. Try again.', 'error');
+      toast(tr(messages).undoFailed, 'error');
     },
-    onSuccess: () => toast('Marked unpaid'),
+    onSuccess: () => toast(tr(messages).markedUnpaid),
     onSettled: () => {
       invalidateMoney(client);
       refresh(client, queryKeys.bill);
@@ -238,7 +240,7 @@ export function useRemoveMonthBill(month: string) {
         ...view,
         bills: view.bills.filter((row) => row.id !== bill.id),
       })),
-    onSuccess: () => toast(`Removed from ${formatMonthName(month)}`),
+    onSuccess: () => toast(tr(messages).removedFrom(formatMonthName(month))),
     onError: (error, bill) => {
       client.setQueryData<MonthView>(
         key,
@@ -247,9 +249,7 @@ export function useRemoveMonthBill(month: string) {
       );
       // A bill paid since the list was loaded can't be removed; the reload shows it paid.
       toast(
-        error instanceof ApiError && error.code === 'bill_paid'
-          ? 'That bill is paid. Mark it unpaid first.'
-          : 'Couldn’t remove the bill. Try again.',
+        error instanceof ApiError && error.code === 'bill_paid' ? tr(messages).billIsPaid : tr(messages).removeFailed,
         'error',
       );
     },
@@ -269,6 +269,6 @@ export function useSaveMonthNote(month: string) {
       refreshMonth(client, month);
     },
     // Here, not per call: a save sent as the note goes away has no component left to report it.
-    onError: () => toast('Couldn’t save the note. Try again.', 'error'),
+    onError: () => toast(tr(messages).noteFailed, 'error'),
   });
 }

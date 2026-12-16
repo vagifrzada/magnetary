@@ -1,9 +1,10 @@
-import { eq } from 'drizzle-orm';
+import { and, eq } from 'drizzle-orm';
 import { withTimeout } from '../../fetch';
+import { forEachUser, mine } from '../scope';
 import type { JobSpec, ModuleDeps } from '../types';
 import { loadRateBook, syncRates } from './fx/store';
 import { takeSnapshot } from './networth/snapshot';
-import { fxRates } from './schema';
+import { fxRates, networthSnapshots } from './schema';
 
 const RATES_FETCH_TIMEOUT_MS = 10_000;
 
@@ -23,14 +24,38 @@ async function hasRates({ db }: ModuleDeps, date?: string): Promise<boolean> {
   return rows.length > 0;
 }
 
-async function snapshotToday({ db, clock }: ModuleDeps): Promise<void> {
-  await takeSnapshot(db, await loadRateBook(db), clock.today());
+async function snapshotToday(deps: ModuleDeps): Promise<void> {
+  const rates = await loadRateBook(deps.db);
+  await forEachUser(deps, (scope) => takeSnapshot(scope, rates, scope.clock.today()), 'money/snapshot');
+}
+
+const SNAPSHOT_FROM_MINUTE = 23 * 60 + 55;
+
+/** Snapshots the users whose own clock has reached 23:55 and who have none for their today yet. */
+async function snapshotDue(deps: ModuleDeps): Promise<void> {
+  let rates: ReturnType<typeof loadRateBook> | undefined;
+  await forEachUser(
+    deps,
+    async (scope) => {
+      if (scope.clock.minuteOfDay() < SNAPSHOT_FROM_MINUTE) return;
+      const date = scope.clock.today();
+      const [done] = await scope.db
+        .select({ date: networthSnapshots.date })
+        .from(networthSnapshots)
+        .where(and(mine(networthSnapshots, scope), eq(networthSnapshots.date, date)));
+      if (done) return;
+      rates ??= loadRateBook(deps.db);
+      await takeSnapshot(scope, await rates, date);
+    },
+    'money/snapshot',
+  );
 }
 
 /**
  * The rates sync runs at 10:15 and once at start when today has no rate row. The retry covers a first run that started
  * offline: every 5 minutes it syncs while no rate row exists at all, and is a cheap no-op once one does. The net worth
- * snapshot runs at 23:55 and once at start.
+ * snapshot checks every 5 minutes which users' own clocks have reached 23:55 without a snapshot for their today, and
+ * runs for every user once at start.
  */
 export const MONEY_JOBS: readonly JobSpec[] = [
   {
@@ -48,5 +73,5 @@ export const MONEY_JOBS: readonly JobSpec[] = [
       if (!(await hasRates(deps))) await syncTodaysRates(deps);
     },
   },
-  { name: 'snapshot', cron: '55 23 * * *', run: snapshotToday, atStart: snapshotToday },
+  { name: 'snapshot', cron: '*/5 * * * *', run: snapshotDue, atStart: snapshotToday },
 ];

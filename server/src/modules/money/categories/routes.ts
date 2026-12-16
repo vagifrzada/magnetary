@@ -1,12 +1,12 @@
 import { CategoryCreate, CategoryDeleteQuery, CategoryPatch, type CategoryUsage } from '@magnetary/shared';
-import { asc, count, eq, max } from 'drizzle-orm';
+import { and, asc, count, eq, max } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, isUniqueViolation } from '../../../errors';
 import { amountToMinor } from '../../../money';
+import { mine, scopeOf, type Scope } from '../../scope';
 import type { ModuleDeps } from '../../types';
 import { bills, monthBills } from '../../expenses/schema';
-import type { DbExecutor } from '../accounts/service';
 import { categories, transactions } from '../schema';
 import { toCategoryView } from './view';
 
@@ -23,48 +23,72 @@ async function nameUnique<T>(query: Promise<T>): Promise<T> {
 }
 
 /** How many transactions and bills (recurring ones and month rows) point at the category. */
-async function usageOf(db: DbExecutor, id: string): Promise<CategoryUsage> {
+async function usageOf(scope: Scope, id: string): Promise<CategoryUsage> {
+  const { db } = scope;
   const [[spent], [recurring], [rows]] = await Promise.all([
-    db.select({ n: count() }).from(transactions).where(eq(transactions.categoryId, id)),
-    db.select({ n: count() }).from(bills).where(eq(bills.categoryId, id)),
-    db.select({ n: count() }).from(monthBills).where(eq(monthBills.categoryId, id)),
+    db
+      .select({ n: count() })
+      .from(transactions)
+      .where(and(eq(transactions.categoryId, id), mine(transactions, scope))),
+    db
+      .select({ n: count() })
+      .from(bills)
+      .where(and(eq(bills.categoryId, id), mine(bills, scope))),
+    db
+      .select({ n: count() })
+      .from(monthBills)
+      .where(and(eq(monthBills.categoryId, id), mine(monthBills, scope))),
   ]);
   return { transactions: spent?.n ?? 0, bills: (recurring?.n ?? 0) + (rows?.n ?? 0) };
 }
 
 /** Mounted at /api/money/categories. */
 export function categoriesRouter(deps: ModuleDeps): Router {
-  const { db } = deps;
   const router = Router();
 
   router.get('/', async (req, res) => {
-    const rows = await db
+    const scope = scopeOf(req, deps);
+    const rows = await scope.db
       .select()
       .from(categories)
-      .where(req.query.all === '1' ? undefined : eq(categories.archived, false))
+      .where(and(mine(categories, scope), req.query.all === '1' ? undefined : eq(categories.archived, false)))
       .orderBy(asc(categories.position));
     res.json(rows.map(toCategoryView));
   });
 
   router.post('/', async (req, res) => {
+    const scope = scopeOf(req, deps);
     const body = CategoryCreate.parse(req.body);
     const limit =
       body.limitAmount != null && body.limitCurrency != null
         ? { limitMinor: amountToMinor(body.limitAmount, 'limitAmount'), limitCurrency: body.limitCurrency }
         : {};
-    const [last] = await db.select({ position: max(categories.position) }).from(categories);
+    const [last] = await scope.db
+      .select({ position: max(categories.position) })
+      .from(categories)
+      .where(mine(categories, scope));
     const [row] = await nameUnique(
-      db
+      scope.db
         .insert(categories)
-        .values({ name: body.name, kind: body.kind, ...limit, position: (last?.position ?? -1) + 1 })
+        .values({
+          userId: scope.userId,
+          name: body.name,
+          kind: body.kind,
+          ...limit,
+          position: (last?.position ?? -1) + 1,
+        })
         .returning(),
     );
     res.status(201).json(toCategoryView(row!));
   });
 
   router.patch('/:id', async (req, res) => {
+    const scope = scopeOf(req, deps);
     const id = IdParam.parse(req.params.id);
-    const [existing] = await db.select().from(categories).where(eq(categories.id, id));
+    const [existing] = await scope.db
+      .select()
+      .from(categories)
+      .where(and(eq(categories.id, id), mine(categories, scope)));
     if (!existing) throw new HttpError(404, 'not_found');
     if (existing.kind === 'system') throw new HttpError(400, 'system_category');
 
@@ -80,15 +104,25 @@ export function categoriesRouter(deps: ModuleDeps): Router {
       res.json(toCategoryView(existing));
       return;
     }
-    const [row] = await nameUnique(db.update(categories).set(changes).where(eq(categories.id, id)).returning());
+    const [row] = await nameUnique(
+      scope.db
+        .update(categories)
+        .set(changes)
+        .where(and(eq(categories.id, id), mine(categories, scope)))
+        .returning(),
+    );
     res.json(toCategoryView(row!));
   });
 
   router.get('/:id/usage', async (req, res) => {
+    const scope = scopeOf(req, deps);
     const id = IdParam.parse(req.params.id);
-    const [existing] = await db.select({ id: categories.id }).from(categories).where(eq(categories.id, id));
+    const [existing] = await scope.db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.id, id), mine(categories, scope)));
     if (!existing) throw new HttpError(404, 'not_found');
-    res.json(await usageOf(db, id));
+    res.json(await usageOf(scope, id));
   });
 
   /**
@@ -96,26 +130,43 @@ export function categoriesRouter(deps: ModuleDeps): Router {
    * category of the same kind, in the same database transaction; without one the answer is 409 `in_use`.
    */
   router.delete('/:id', async (req, res) => {
+    const scope = scopeOf(req, deps);
     const id = IdParam.parse(req.params.id);
     const { moveTo } = CategoryDeleteQuery.parse(req.query);
-    await db.transaction(async (tx) => {
-      const [existing] = await tx.select().from(categories).where(eq(categories.id, id)).for('update');
+    await scope.db.transaction(async (tx) => {
+      const [existing] = await tx
+        .select()
+        .from(categories)
+        .where(and(eq(categories.id, id), mine(categories, scope)))
+        .for('update');
       if (!existing) throw new HttpError(404, 'not_found');
       if (existing.kind === 'system') throw new HttpError(400, 'system_category');
       if (!existing.archived) throw new HttpError(409, 'not_archived');
 
-      const usage = await usageOf(tx, id);
+      const usage = await usageOf({ ...scope, db: tx }, id);
       if (usage.transactions + usage.bills > 0) {
         if (moveTo === undefined) throw new HttpError(409, 'in_use');
-        const [target] = await tx.select().from(categories).where(eq(categories.id, moveTo));
+        const [target] = await tx
+          .select()
+          .from(categories)
+          .where(and(eq(categories.id, moveTo), mine(categories, scope)));
         if (!target || target.id === id || target.archived || target.kind !== existing.kind) {
           throw new HttpError(400, 'bad_move_target');
         }
-        await tx.update(transactions).set({ categoryId: moveTo }).where(eq(transactions.categoryId, id));
-        await tx.update(bills).set({ categoryId: moveTo }).where(eq(bills.categoryId, id));
-        await tx.update(monthBills).set({ categoryId: moveTo }).where(eq(monthBills.categoryId, id));
+        await tx
+          .update(transactions)
+          .set({ categoryId: moveTo })
+          .where(and(eq(transactions.categoryId, id), mine(transactions, scope)));
+        await tx
+          .update(bills)
+          .set({ categoryId: moveTo })
+          .where(and(eq(bills.categoryId, id), mine(bills, scope)));
+        await tx
+          .update(monthBills)
+          .set({ categoryId: moveTo })
+          .where(and(eq(monthBills.categoryId, id), mine(monthBills, scope)));
       }
-      await tx.delete(categories).where(eq(categories.id, id));
+      await tx.delete(categories).where(and(eq(categories.id, id), mine(categories, scope)));
     });
     res.status(204).end();
   });

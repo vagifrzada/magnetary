@@ -1,4 +1,11 @@
-import { HOME_TILES, WEATHER_TILES, type HomeView, type TileResult } from '@magnetary/shared';
+import {
+  HOME_TILES,
+  WEATHER_TILES,
+  type HomeLayout,
+  type HomeView,
+  type TileId,
+  type TileResult,
+} from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -10,9 +17,10 @@ import { RollingNumber } from '../../components/RollingNumber';
 import { TileFrame } from '../../components/Tile';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
+import { MeProvider } from '../../lib/me';
 import { createQueryClient } from '../../lib/queryClient';
-import { RATES_MISSING_ERROR } from '../../lib/sheetErrors';
-import { deferred, emptyHomeView, jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { ratesMissingError } from '../../lib/sheetErrors';
+import { deferred, emptyHomeView, jsonResponse, ME_FIXTURE, mockApi, requestsTo } from '../../test-utils';
 import { ModulesProvider, tileSpecs } from '../context';
 import { webModules } from '../index';
 import { defineTile, type TileSpec, type WebModule } from '../types';
@@ -66,25 +74,27 @@ function view(over: Partial<HomeView> = {}): HomeView {
   };
 }
 
-function renderHome(modules: readonly WebModule[] = MODULES) {
+function renderHome(modules: readonly WebModule[] = MODULES, home: HomeLayout = ME_FIXTURE.settings.home) {
   const client = createQueryClient();
   // Retries would only slow the error tests down.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   return render(
-    <QueryClientProvider client={client}>
-      <CurrencyProvider>
-        <MotionConfig reducedMotion="user">
-          <ModulesProvider modules={modules}>
-            <ToastProvider>
-              <MemoryRouter>
-                <CurrencySwitch />
-                <HomePage />
-              </MemoryRouter>
-            </ToastProvider>
-          </ModulesProvider>
-        </MotionConfig>
-      </CurrencyProvider>
-    </QueryClientProvider>,
+    <MeProvider me={{ ...ME_FIXTURE, settings: { ...ME_FIXTURE.settings, home } }}>
+      <QueryClientProvider client={client}>
+        <CurrencyProvider>
+          <MotionConfig reducedMotion="user">
+            <ModulesProvider modules={modules}>
+              <ToastProvider>
+                <MemoryRouter>
+                  <CurrencySwitch />
+                  <HomePage />
+                </MemoryRouter>
+              </ToastProvider>
+            </ModulesProvider>
+          </MotionConfig>
+        </CurrencyProvider>
+      </QueryClientProvider>
+    </MeProvider>,
   );
 }
 
@@ -107,6 +117,26 @@ describe('HomePage', () => {
     expect(cell('Gamma')).toHaveClass('row-span-2');
     expect(within(screen.getByRole('region', { name: 'Alpha' })).getByLabelText('$1,000.00')).toBeInTheDocument();
     expect(screen.queryByText('Delta')).not.toBeInTheDocument();
+  });
+
+  it('leaves out the tiles the person turned off and puts the ones they placed first, in their order', async () => {
+    // Gamma is placed first and Beta off; Alpha was never placed, so it follows by its own order.
+    const home: HomeLayout = { hidden: ['beta-tile' as TileId], order: ['gamma-tile' as TileId] };
+    mockApi({
+      [URL_USD]: jsonResponse(200, view()),
+      // The server answers the locate call with the settings it holds, this layout included.
+      'POST /api/account/locate': jsonResponse(200, {
+        settings: { ...ME_FIXTURE.settings, home },
+        timeZone: ME_FIXTURE.timeZone,
+        defaults: ME_FIXTURE.defaults,
+      }),
+    });
+    renderHome(MODULES, home);
+
+    await tile('Alpha');
+    expect(
+      screen.getAllByRole('region').map((region) => within(region).getAllByRole('heading')[0]!.textContent),
+    ).toEqual(['Gamma', 'Alpha']);
   });
 
   it('shows plain placeholder tiles at each size, and the page busy, while Home loads', async () => {
@@ -231,7 +261,7 @@ describe('HomePage', () => {
     });
     renderHome();
 
-    expect(within(await tile('Beta')).getByText(RATES_MISSING_ERROR)).toBeInTheDocument();
+    expect(within(await tile('Beta')).getByText(ratesMissingError())).toBeInTheDocument();
     expect(screen.queryByText('Couldn’t load this tile.')).not.toBeInTheDocument();
   });
 

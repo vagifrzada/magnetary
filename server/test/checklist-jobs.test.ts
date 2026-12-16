@@ -21,13 +21,13 @@ beforeEach(async () => {
 });
 
 describe('the checklist module jobs', () => {
-  it('registers ensure today at 00:05 in the time zone', async () => {
+  it('registers ensure today every 15 minutes', async () => {
     const registered: { expression: string; options: { timezone: string } }[] = [];
     const schedule: Schedule = (expression, _fn, options) => {
       registered.push({ expression, options });
     };
     await startModuleJobs(moduleDepsOf(deps, [checklistModule]), { timezone: 'Asia/Baku', schedule });
-    expect(registered).toEqual([{ expression: '5 0 * * *', options: { timezone: 'Asia/Baku' } }]);
+    expect(registered).toEqual([{ expression: '*/15 * * * *', options: { timezone: 'Asia/Baku' } }]);
   });
 
   it('stores the new day’s list when it runs and at start, once', async () => {

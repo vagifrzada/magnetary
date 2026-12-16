@@ -1,10 +1,12 @@
-const COUNT_WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+import { tr } from '../../lib/i18n';
+import { messages } from './messages';
 
-/** What Home says to open the day: a hello for the hour in Baku, and how many to-dos are left. */
-export function greeting(hour: number, open: number, total: number): { hello: string; line: string } {
-  const hello = hour >= 5 && hour <= 11 ? 'Morning.' : hour >= 12 && hour <= 17 ? 'Afternoon.' : 'Evening.';
-  if (total === 0) return { hello, line: 'Nothing on today’s list yet.' };
-  if (open === 0) return { hello, line: 'All done for today.' };
-  if (open === 1) return { hello, line: 'One thing left today.' };
-  return { hello, line: `${COUNT_WORDS[open - 1] ?? open} things left today.` };
+/** What Home says to open the day: a hello by name for the hour in the app’s time zone, and how many to-dos are left. */
+export function greeting(hour: number, open: number, total: number, name: string): { hello: string; line: string } {
+  const t = tr(messages);
+  const part = hour >= 5 && hour <= 11 ? 'morning' : hour >= 12 && hour <= 17 ? 'afternoon' : 'evening';
+  const hello = t.hello(part, name);
+  if (total === 0) return { hello, line: t.nothingOnList };
+  if (open === 0) return { hello, line: t.allDone };
+  return { hello, line: t.thingsLeft(open) };
 }

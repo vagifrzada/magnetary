@@ -3,7 +3,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
+import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, refresh } from '../../lib/queries';
+import { messages } from './messages';
 
 export const goalKeys = {
   all: ['goals'] as const,
@@ -45,7 +47,7 @@ export function useTickGoal(kind: GoalKind, period: string) {
     onMutate: ({ id, done }) => changeCache<GoalView[]>(client, key, (goals) => withDone(goals, id, done)),
     onError: (_error, { id, done }) => {
       client.setQueryData<GoalView[]>(key, (goals) => goals && withDone(goals, id, !done));
-      toast('Couldn’t update the goal. Try again.', 'error');
+      toast(tr(messages).tickFailed, 'error');
     },
     onSettled: () =>
       afterLastMutation(client, mutationKey, () => {
@@ -119,7 +121,7 @@ export function useReorderGoals(kind: GoalKind, period: string) {
       before.current ??= previous?.filter((goal) => !goal.archived).map((goal) => goal.id);
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.', 'error');
+      toast(tr(messages).orderFailed, 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       const order = before.current;

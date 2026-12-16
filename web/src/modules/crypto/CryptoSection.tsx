@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { RollingNumber } from '../../components/RollingNumber';
 import { ApiError } from '../../lib/api';
-import { RATES_MISSING_ERROR } from '../../lib/sheetErrors';
+import { useT } from '../../lib/i18n';
+import { ratesMissingError } from '../../lib/sheetErrors';
 import { AddCard, CARD_GRID, LoadError, SkeletonRows } from '../../components/parts';
 import { PAGE_ACTION_CLASS } from '../../components/formControls';
 import {
@@ -19,9 +20,11 @@ import { AddWalletSheet } from './AddWalletSheet';
 import { formatRoi, walletStatusLine } from './format';
 import { DeleteWalletDialog, RenameSheet } from './WalletActions';
 import { anySyncing, useRefreshAllWallets, useWallets } from './hooks';
+import { messages } from './messages';
 
 /** The wallets under the manual accounts, each a tile linking to its page, and the way to add one. */
 export function CryptoSection() {
+  const t = useT(messages);
   const list = useWallets();
   const [addOpen, setAddOpen] = useState(false);
   const titleId = useId();
@@ -38,7 +41,7 @@ export function CryptoSection() {
       <div className="flex items-center justify-between gap-3 px-1">
         <div className="flex items-center gap-3">
           <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
-            Crypto
+            {t.crypto}
           </h2>
           {active.length > 0 && <RefreshAll syncing={anySyncing(wallets)} count={active.length} />}
         </div>
@@ -55,8 +58,8 @@ export function CryptoSection() {
           <LoadError
             message={
               list.error instanceof ApiError && list.error.code === 'rates_missing'
-                ? RATES_MISSING_ERROR
-                : 'Couldn’t load your wallets.'
+                ? ratesMissingError()
+                : t.loadWalletsFailed
             }
             onRetry={() => void list.refetch()}
             retrying={list.isFetching}
@@ -66,13 +69,11 @@ export function CryptoSection() {
         )
       ) : (
         <>
-          {wallets.length === 0 && (
-            <p className="px-1 text-base text-ink">No wallets yet. Add a public address to follow its balance.</p>
-          )}
+          {wallets.length === 0 && <p className="px-1 text-base text-ink">{t.noWallets}</p>}
           <ul className={CARD_GRID}>
             {active.map(card)}
             <li>
-              <AddCard onClick={() => setAddOpen(true)}>Add wallet</AddCard>
+              <AddCard onClick={() => setAddOpen(true)}>{t.addWallet}</AddCard>
             </li>
           </ul>
           {archived.length > 0 && (
@@ -89,6 +90,7 @@ export function CryptoSection() {
 
 /** Refreshes every active wallet at once; while any of them syncs it says so and waits. */
 function RefreshAll({ syncing, count }: { syncing: boolean; count: number }) {
+  const t = useT(messages);
   const refresh = useRefreshAllWallets();
   const toast = useToast();
   const busy = syncing || refresh.isPending;
@@ -96,10 +98,8 @@ function RefreshAll({ syncing, count }: { syncing: boolean; count: number }) {
     <button
       type="button"
       disabled={busy}
-      aria-label={busy ? 'Refreshing your wallets' : `Refresh all ${count === 1 ? 'the wallet' : `${count} wallets`}`}
-      onClick={() =>
-        refresh.mutate(undefined, { onError: () => toast('Couldn’t refresh the wallets. Try again.', 'error') })
-      }
+      aria-label={busy ? t.refreshingAll : t.refreshAllLabel(count)}
+      onClick={() => refresh.mutate(undefined, { onError: () => toast(t.refreshFailed, 'error') })}
       className={`${PAGE_ACTION_CLASS} disabled:opacity-60`}
     >
       <svg
@@ -116,7 +116,7 @@ function RefreshAll({ syncing, count }: { syncing: boolean; count: number }) {
           strokeLinejoin="round"
         />
       </svg>
-      {busy ? 'Refreshing…' : 'Refresh all'}
+      {busy ? t.refreshing : t.refreshAll}
     </button>
   );
 }
@@ -145,6 +145,7 @@ export function cardNumber(address: string): string {
  * Delete at the right, the address as its number, its value and return below.
  */
 function WalletCard({ wallet, currency }: { wallet: WalletView; currency: DisplayCurrency }) {
+  const t = useT(messages);
   const [renameOpen, setRenameOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const roi = formatRoi(wallet.roi, currency);
@@ -186,8 +187,8 @@ function WalletCard({ wallet, currency }: { wallet: WalletView; currency: Displa
         <div className={CARD_ACTIONS_CLASS}>
           <button
             type="button"
-            aria-label={`Rename ${wallet.label}`}
-            title={`Rename ${wallet.label}`}
+            aria-label={t.renameNamed(wallet.label)}
+            title={t.renameNamed(wallet.label)}
             onClick={() => setRenameOpen(true)}
             className={iconButton}
           >
@@ -195,8 +196,8 @@ function WalletCard({ wallet, currency }: { wallet: WalletView; currency: Displa
           </button>
           <button
             type="button"
-            aria-label={`Delete ${wallet.label}`}
-            title={`Delete ${wallet.label}`}
+            aria-label={t.deleteNamed(wallet.label)}
+            title={t.deleteNamed(wallet.label)}
             onClick={() => setDeleteOpen(true)}
             className={iconButton}
           >

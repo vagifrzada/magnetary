@@ -2,7 +2,10 @@ import { formatMoney, MONEY_TILES, type NetWorthTile } from '@magnetary/shared';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { formatSignedMoney, formatSignedPercent } from '../../../lib/format';
+import { textOf, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
+import { labels } from '../labels';
+import { messages } from './messages';
 
 /** The total steps down a size past this many characters, so `1,234,567.89 ₼` still fits a 390 px phone. */
 const LONG_TOTAL = 11;
@@ -32,12 +35,13 @@ function linePoints(line: NetWorthTile['line']): string {
 }
 
 function NetWorthTileView({ data, currency }: TileProps<NetWorthTile>) {
+  const t = useT(messages);
   const change = data.changeMonthMinor;
   const big = formatMoney(data.totalMinor, currency).length <= LONG_TOTAL;
   const { line } = data;
 
   return (
-    <TileFrame title="Net worth" to="/accounts" tone="teal" className="rounded-[30px]! px-[18px]! py-4!">
+    <TileFrame title={t.netWorth} to="/accounts" tone="teal" className="rounded-[30px]! px-[18px]! py-4!">
       <RollingNumber
         minor={data.totalMinor}
         currency={currency}
@@ -48,23 +52,27 @@ function NetWorthTileView({ data, currency }: TileProps<NetWorthTile>) {
           <span
             className={`num rounded-full px-2.5 py-1 font-bold ${change < 0 ? 'bg-blush text-ink' : 'bg-mint text-teal'}`}
           >
-            {data.changeMonthPct === null
-              ? formatSignedMoney(change, currency)
-              : formatSignedPercent(data.changeMonthPct)}{' '}
-            this month
+            {t.thisMonth(
+              data.changeMonthPct === null
+                ? formatSignedMoney(change, currency)
+                : formatSignedPercent(data.changeMonthPct),
+            )}
           </span>
         )}
         <span>
-          Banks <RollingNumber minor={data.banksMinor} currency={currency} className="font-semibold text-white" />
+          {t.banks} <RollingNumber minor={data.banksMinor} currency={currency} className="font-semibold text-white" />
         </span>
         <span>
-          Crypto <RollingNumber minor={data.cryptoMinor} currency={currency} className="font-semibold text-white" />
+          {t.crypto} <RollingNumber minor={data.cryptoMinor} currency={currency} className="font-semibold text-white" />
         </span>
       </div>
       {line.length >= 2 && (
         <svg
           role="img"
-          aria-label={`Net worth over the last 30 days, from ${formatMoney(line[0]!.totalMinor, currency)} to ${formatMoney(line[line.length - 1]!.totalMinor, currency)}`}
+          aria-label={t.line(
+            formatMoney(line[0]!.totalMinor, currency),
+            formatMoney(line[line.length - 1]!.totalMinor, currency),
+          )}
           viewBox={`0 0 ${LINE_WIDTH} ${LINE_HEIGHT}`}
           preserveAspectRatio="none"
           fill="none"
@@ -85,7 +93,9 @@ function NetWorthTileView({ data, currency }: TileProps<NetWorthTile>) {
 
 export const netWorthTile = defineTile<NetWorthTile>({
   id: MONEY_TILES.netWorth,
-  title: 'Net worth',
+  get title() {
+    return textOf(labels.netWorth);
+  },
   order: 20,
   size: 'hero',
   Component: NetWorthTileView,

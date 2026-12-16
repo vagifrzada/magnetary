@@ -1,9 +1,12 @@
 import { containsSecret } from '@magnetary/shared';
 import { useState } from 'react';
+import { tr } from '../../lib/i18n';
+import { messages } from './messages';
 
 /** What a field shows when a private key or seed phrase was typed or pasted into it. */
-export const SECRET_ERROR =
-  'That looks like a private key or seed phrase. Never share it. Paste the public address instead.';
+export function secretError(): string {
+  return tr(messages).secret;
+}
 
 /**
  * A wallet label that never holds a secret. A value with a private key or seed phrase in it empties the field and

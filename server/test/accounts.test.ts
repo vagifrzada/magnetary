@@ -5,7 +5,7 @@ import { balanceOf } from '../src/modules/money/accounts/service';
 import { createApp } from '../src/app';
 import { accounts, fxRates, transactions } from '../src/db/schema';
 import { getUnrecordedId } from '../src/modules/money/seed';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -13,7 +13,7 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 async function setup() {
   const deps = await testDeps();
   const app = createApp(deps, testModules());
-  return { deps, app, agent: await loggedInAgent(app) };
+  return { deps, app, agent: await loggedInAgent(app), scope: await testScope() };
 }
 
 type Agent = Awaited<ReturnType<typeof setup>>['agent'];
@@ -110,22 +110,29 @@ describe('POST /api/money/accounts', () => {
 
 describe('balance', () => {
   it('is the opening balance plus every transaction', async () => {
-    const { deps, agent } = await setup();
+    const { deps, agent, scope } = await setup();
     const account = await createAccount(agent);
-    const categoryId = await getUnrecordedId(deps.db);
+    const categoryId = await getUnrecordedId(scope);
     await deps.db.insert(transactions).values([
-      { accountId: account.id, kind: 'expense', amountMinor: -2000, categoryId, date: TEST_TODAY },
-      { accountId: account.id, kind: 'income', amountMinor: 5000, categoryId, date: TEST_TODAY },
+      {
+        userId: scope.userId,
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -2000,
+        categoryId,
+        date: TEST_TODAY,
+      },
+      { userId: scope.userId, accountId: account.id, kind: 'income', amountMinor: 5000, categoryId, date: TEST_TODAY },
     ]);
-    expect(await balanceOf(deps.db, account.id)).toBe(153000);
+    expect(await balanceOf(scope, account.id)).toBe(153000);
     const list = await agent.get('/api/money/accounts');
     expect(list.body[0].balanceMinor).toBe(153000);
   });
 
   it('is the opening balance for an account with no transactions', async () => {
-    const { deps, agent } = await setup();
+    const { agent, scope } = await setup();
     const account = await createAccount(agent);
-    expect(await balanceOf(deps.db, account.id)).toBe(150000);
+    expect(await balanceOf(scope, account.id)).toBe(150000);
   });
 });
 
@@ -248,7 +255,7 @@ describe('PATCH /api/money/accounts/:id', () => {
 
 describe('POST /api/money/accounts/:id/set-balance', () => {
   it('records a correction in Unrecorded when the balance differs', async () => {
-    const { deps, agent } = await setup();
+    const { deps, agent, scope } = await setup();
     const account = await createAccount(agent);
     const res = await agent
       .post(`/api/money/accounts/${account.id}/set-balance`)
@@ -263,7 +270,7 @@ describe('POST /api/money/accounts/:id/set-balance', () => {
       currency: 'AZN',
       originalAmountMinor: null,
       originalCurrency: null,
-      categoryId: await getUnrecordedId(deps.db),
+      categoryId: await getUnrecordedId(scope),
       date: '2026-12-07',
       note: '',
       transferGroupId: null,
@@ -273,8 +280,8 @@ describe('POST /api/money/accounts/:id/set-balance', () => {
     const rows = await deps.db.select().from(transactions).where(eq(transactions.accountId, account.id));
     expect(rows).toHaveLength(1);
     expect(rows[0]?.kind).toBe('correction');
-    expect(rows[0]?.categoryId).toBe(await getUnrecordedId(deps.db));
-    expect(await balanceOf(deps.db, account.id)).toBe(145000);
+    expect(rows[0]?.categoryId).toBe(await getUnrecordedId(scope));
+    expect(await balanceOf(scope, account.id)).toBe(145000);
   });
 
   it('records a positive correction when the balance goes up', async () => {
@@ -300,11 +307,11 @@ describe('POST /api/money/accounts/:id/set-balance', () => {
   });
 
   it('works from existing transactions and to a negative target', async () => {
-    const { deps, agent } = await setup();
+    const { deps, agent, scope } = await setup();
     const account = await createAccount(agent);
     await deps.db
       .insert(transactions)
-      .values({ accountId: account.id, kind: 'expense', amountMinor: -2000, date: TEST_TODAY });
+      .values({ userId: scope.userId, accountId: account.id, kind: 'expense', amountMinor: -2000, date: TEST_TODAY });
     const res = await agent
       .post(`/api/money/accounts/${account.id}/set-balance`)
       .send({ balance: '-10.00', date: TEST_TODAY });
@@ -437,7 +444,7 @@ describe('DELETE /api/money/accounts/:id', () => {
   });
 
   it('keeps a transfer’s other side as a correction so the other balance stays', async () => {
-    const { deps, agent } = await setup();
+    const { deps, agent, scope } = await setup();
     const gone = await createAccount(agent, { name: 'Old bank' });
     const kept = await createAccount(agent, { name: 'Cash', type: 'cash', openingBalance: '0.00' });
     const moved = await agent.post('/api/money/transfers').send({
@@ -449,12 +456,12 @@ describe('DELETE /api/money/accounts/:id', () => {
     });
     expect(moved.status).toBe(201);
     expect((await agent.delete(`/api/money/accounts/${gone.id}`)).status).toBe(204);
-    expect(await balanceOf(deps.db, kept.id)).toBe(10000);
+    expect(await balanceOf(scope, kept.id)).toBe(10000);
     const [row] = await deps.db.select().from(transactions).where(eq(transactions.accountId, kept.id));
     expect(row).toMatchObject({
       kind: 'correction',
       transferGroupId: null,
-      categoryId: await getUnrecordedId(deps.db),
+      categoryId: await getUnrecordedId(scope),
       note: 'Transfer from Old bank',
     });
   });

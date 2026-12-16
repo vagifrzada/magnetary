@@ -3,10 +3,12 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../components/BottomSheet';
 import { SaveAlert, SubmitButton, TextField } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
+import { useT } from '../../lib/i18n';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { formatGoalAmount } from './format';
 import { useUpdateGoal } from './hooks';
-import { goalNumberError, goalNumberInput, readGoalNumber, TARGET_FIRST_ERROR } from './numberInput';
+import { messages } from './messages';
+import { goalNumberError, goalNumberInput, readGoalNumber, targetFirstError } from './numberInput';
 
 type ProgressSheetProps = {
   open: boolean;
@@ -18,25 +20,26 @@ type ProgressSheetProps = {
 
 /** Sets how far a numeric goal has come; reaching the target ticks it on the server. */
 export function ProgressSheet({ open, kind, period, goal, onClose }: ProgressSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Update progress">
+    <BottomSheet open={open} onClose={onClose} title={t.updateProgress}>
       <ProgressForm kind={kind} period={period} goal={goal} onDone={onClose} />
     </BottomSheet>
   );
 }
 
 const FIELDS = ['current'];
-const KNOWN = {
-  goal_has_no_target: { message: TARGET_FIRST_ERROR, field: 'current' },
-  goal_archived: { message: 'This goal is archived. Restore it first.' },
-};
 
 type ProgressFormProps = { kind: GoalKind; period: string; goal: GoalView; onDone: () => void };
 
 function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
+  const t = useT(messages);
   const [current, setCurrent] = useState(goalNumberInput(goal.current));
   const update = useUpdateGoal(kind, period);
-  const errors = useFormErrors(update, FIELDS, KNOWN);
+  const errors = useFormErrors(update, FIELDS, {
+    goal_has_no_target: { message: targetFirstError(), field: 'current' },
+    goal_archived: { message: t.goalArchived },
+  });
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -55,7 +58,7 @@ function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Progress updated');
+          toast(t.progressUpdated);
           onDone();
         },
       },
@@ -66,8 +69,8 @@ function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <p className="text-base text-ink/72 [overflow-wrap:anywhere]">{goal.title}</p>
       <TextField
-        label="So far"
-        hint={goal.target === null ? undefined : `of ${formatGoalAmount(goal.target, goal.unit)}`}
+        label={t.soFar}
+        hint={goal.target === null ? undefined : t.ofTarget(formatGoalAmount(goal.target, goal.unit))}
         value={current}
         onChange={(value) => {
           setCurrent(value);
@@ -77,7 +80,7 @@ function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
         inputMode="decimal"
         numeric
       />
-      <SubmitButton pending={update.isPending} label="Update progress" pendingLabel="Updating progress…" />
+      <SubmitButton pending={update.isPending} label={t.updateProgress} pendingLabel={t.updatingProgress} />
       <SaveAlert message={errors.general} />
     </form>
   );

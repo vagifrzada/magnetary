@@ -12,14 +12,16 @@ import { BottomSheet } from '../../../components/BottomSheet';
 import { AmountInput, Field, PRIMARY_BUTTON_CLASS, SaveAlert, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
-import { AMOUNT_MESSAGE, parseAmountInput } from '../../../lib/moneyInput';
+import { useT } from '../../../lib/i18n';
+import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { describeDeleteError } from '../../../lib/sheetErrors';
 import { useAsked } from '../../../lib/useAsked';
 import { useFormErrors } from '../../../lib/useFormErrors';
-import { capitalize, isEditable, KIND_NOUN } from './describe';
-import { EDIT_ERRORS } from './errors';
+import { isEditable } from './describe';
+import { editErrors } from './errors';
 import { CategoryChips, OtherCurrency } from './fields';
 import { useDeleteTransaction, usePatchTransaction } from './hooks';
+import { messages } from './messages';
 
 /** The fields a server message can be shown next to. */
 const FIELDS = ['amount', 'date', 'note', 'originalAmount'];
@@ -38,8 +40,9 @@ type TransactionFormProps = {
 
 /** Opens a row of the list: its fields to change for an expense or income, only Delete for the rest. */
 export function TransactionForm({ open, transaction, label, account, categories, onClose }: TransactionFormProps) {
+  const t = useT(messages);
   const editable = transaction !== null && isEditable(transaction);
-  const title = transaction === null ? '' : editable ? `Edit ${KIND_NOUN[transaction.kind]}` : label;
+  const title = transaction === null ? '' : editable ? t.kinds[transaction.kind].edit : label;
 
   return (
     <BottomSheet open={open} onClose={onClose} title={title}>
@@ -54,10 +57,11 @@ export function TransactionForm({ open, transaction, label, account, categories,
 }
 
 function AccountLine({ account }: { account: AccountView | undefined }) {
+  const t = useT(messages);
   return (
     <div>
-      <p className="text-sm font-medium text-ink">Account</p>
-      <p className="mt-1.5 text-base text-ink">{account?.name ?? 'Unknown account'}</p>
+      <p className="text-sm font-medium text-ink">{t.account}</p>
+      <p className="mt-1.5 text-base text-ink">{account?.name ?? t.unknownAccount}</p>
     </div>
   );
 }
@@ -72,17 +76,18 @@ function BalanceChange({
   afterMinor: number;
   currency: Currency;
 }) {
+  const t = useT(messages);
   return (
     <div className="grid grid-cols-[1fr_auto_1fr] items-end gap-3">
       <div>
-        <p className="text-sm font-medium text-ink">Balance before</p>
+        <p className="text-sm font-medium text-ink">{t.balanceBefore}</p>
         <p className="num mt-1.5 text-base text-ink wrap-anywhere">{formatMoney(beforeMinor, currency)}</p>
       </div>
       <span aria-hidden="true" className="pb-0.5 text-ink/72">
         →
       </span>
       <div>
-        <p className="text-sm font-medium text-ink">Balance after</p>
+        <p className="text-sm font-medium text-ink">{t.balanceAfter}</p>
         <p className="num mt-1.5 text-base font-semibold text-ink wrap-anywhere">{formatMoney(afterMinor, currency)}</p>
       </div>
     </div>
@@ -99,6 +104,7 @@ function Summary({
   account: AccountView | undefined;
   onClose: () => void;
 }) {
+  const t = useT(messages);
   return (
     <div className="flex flex-col gap-5">
       <p className="num text-[26px] leading-none font-extrabold wrap-anywhere">
@@ -114,18 +120,16 @@ function Summary({
       )}
       <AccountLine account={account} />
       <div>
-        <p className="text-sm font-medium text-ink">Date</p>
+        <p className="text-sm font-medium text-ink">{t.date}</p>
         <p className="mt-1.5 text-base text-ink">{formatDay(transaction.date)}</p>
       </div>
       {transaction.note && (
         <div>
-          <p className="text-sm font-medium text-ink">Note</p>
+          <p className="text-sm font-medium text-ink">{t.note}</p>
           <p className="mt-1.5 text-base text-ink">{transaction.note}</p>
         </div>
       )}
-      {transaction.kind === 'transfer' && (
-        <p className="text-base text-ink/72">Both sides of a transfer are deleted together.</p>
-      )}
+      {transaction.kind === 'transfer' && <p className="text-base text-ink/72">{t.transferTogether}</p>}
       <DeleteAction transaction={transaction} onDeleted={onClose} />
     </div>
   );
@@ -174,6 +178,7 @@ function EditFields({
   categories: CategoryView[];
   onClose: () => void;
 }) {
+  const t = useT(messages);
   const toast = useToast();
   const patch = usePatchTransaction();
   const [amount, setAmount] = useState(fromMinor(Math.abs(transaction.amountMinor)));
@@ -191,13 +196,13 @@ function EditFields({
         category.kind === transaction.kind && (!category.archived || category.id === transaction.categoryId),
     )
     .sort((a, b) => a.position - b.position);
-  const errors = useFormErrors(patch, FIELDS, EDIT_ERRORS);
+  const errors = useFormErrors(patch, FIELDS, editErrors());
 
-  const amountError = attempted && parseAmountInput(amount) === null ? AMOUNT_MESSAGE : errors.fieldError('amount');
-  const dateError = attempted && date === '' ? 'Pick a date.' : errors.fieldError('date');
+  const amountError = attempted && parseAmountInput(amount) === null ? amountMessage() : errors.fieldError('amount');
+  const dateError = attempted && date === '' ? t.pickDate : errors.fieldError('date');
   const paidError =
     attempted && currency !== '' && parseAmountInput(paid) === null
-      ? AMOUNT_MESSAGE
+      ? amountMessage()
       : errors.fieldError('originalAmount');
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -228,7 +233,7 @@ function EditFields({
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Changes saved');
+          toast(t.changesSaved);
           onClose();
         },
       },
@@ -244,19 +249,19 @@ function EditFields({
         className="flex flex-col gap-5"
       >
         <AccountLine account={account} />
-        <Field label="Amount" error={amountError}>
+        <Field label={t.amount} error={amountError}>
           {(a11y) => <AmountInput {...a11y} value={amount} onChange={setAmount} currency={transaction.currency} />}
         </Field>
         <CategoryChips
           categories={chips}
           value={categoryId}
           onChange={setCategoryId}
-          emptyMessage="Add a category in Settings first."
+          emptyMessage={t.addCategoryFirst}
         />
-        <Field label="Date" error={dateError}>
+        <Field label={t.date} error={dateError}>
           {(a11y) => <TextInput {...a11y} type="date" value={date} onChange={(e) => setDate(e.target.value)} />}
         </Field>
-        <Field label="Note" error={errors.fieldError('note')}>
+        <Field label={t.note} error={errors.fieldError('note')}>
           {(a11y) => (
             <TextInput
               {...a11y}
@@ -282,7 +287,7 @@ function EditFields({
         />
         <div className="flex flex-col gap-3">
           <button type="submit" disabled={patch.isPending} className={PRIMARY_BUTTON_CLASS}>
-            {patch.isPending ? 'Saving…' : 'Save'}
+            {patch.isPending ? t.saving : t.save}
           </button>
           <SaveAlert message={errors.general} />
         </div>
@@ -294,12 +299,13 @@ function EditFields({
 
 /** Deleting takes two taps: the first asks, the second deletes, and the question lapses after 3 seconds. */
 function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView; onDeleted: () => void }) {
+  const t = useT(messages);
   const toast = useToast();
   const remove = useDeleteTransaction();
   const [asked, setAsked] = useAsked();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
-  const noun = KIND_NOUN[transaction.kind];
+  const words = t.kinds[transaction.kind];
 
   function press() {
     if (sending.current) return;
@@ -315,7 +321,7 @@ function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView
         sending.current = false;
       },
       onSuccess: () => {
-        toast(`${capitalize(noun)} deleted`);
+        toast(words.deleted);
         onDeleted();
       },
     });
@@ -333,7 +339,7 @@ function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView
             : 'border-pomegranate/60 text-pomegranate active:bg-pomegranate/10'
         }`}
       >
-        {remove.isPending ? 'Deleting…' : asked ? 'Tap again to delete' : `Delete ${noun}`}
+        {remove.isPending ? t.deleting : asked ? t.tapAgain : words.remove}
       </button>
       <SaveAlert message={remove.isError ? describeDeleteError(remove.error) : null} />
     </div>

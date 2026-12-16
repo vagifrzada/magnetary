@@ -3,5 +3,7 @@ export * from './dates';
 export * from './periods';
 export * from './schedules';
 export * from './notes';
+export * from './auth';
+export * from './settings';
 export * from './schemas';
 export * from './modules';

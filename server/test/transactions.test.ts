@@ -8,7 +8,7 @@ import { accounts, bills, categories, fxRates, transactions } from '../src/db/sc
 import { getUnrecordedId } from '../src/modules/money/seed';
 import { insertTransaction } from '../src/modules/money/transactions/service';
 import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -16,7 +16,7 @@ const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 async function setup() {
   const deps = await testDeps();
   const app = createApp(deps, testModules());
-  return { deps, app, agent: await loggedInAgent(app) };
+  return { deps, app, agent: await loggedInAgent(app), scope: await testScope() };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -193,7 +193,7 @@ describe('POST /api/money/transactions', () => {
   it('rejects the system category on an expense and on income', async () => {
     const ctx = await setup();
     const account = await createAccount(ctx.agent);
-    const unrecorded = await getUnrecordedId(ctx.deps.db);
+    const unrecorded = await getUnrecordedId(ctx.scope);
     for (const kind of ['expense', 'income']) {
       const res = await ctx.agent.post('/api/money/transactions').send(expenseBody(account.id, unrecorded, { kind }));
       expect(res.status).toBe(400);
@@ -273,13 +273,16 @@ describe('insertTransaction', () => {
     const groceries = await categoryId(ctx, 'Groceries');
     await expect(
       ctx.deps.db.transaction(async (tx) => {
-        const view = await insertTransaction(tx, {
-          accountId: account.id,
-          kind: 'expense',
-          amountMinor: -500,
-          categoryId: groceries,
-          date: TEST_TODAY,
-        });
+        const view = await insertTransaction(
+          { ...ctx.scope, db: tx },
+          {
+            accountId: account.id,
+            kind: 'expense',
+            amountMinor: -500,
+            categoryId: groceries,
+            date: TEST_TODAY,
+          },
+        );
         expect(view).toMatchObject({ amountMinor: -500, currency: 'AZN', note: '' });
         throw new Error('roll back');
       }),
@@ -292,7 +295,7 @@ describe('insertTransaction', () => {
     const account = await createAccount(ctx.agent);
     await archive(ctx, account.id);
     await expect(
-      insertTransaction(ctx.deps.db, {
+      insertTransaction(ctx.scope, {
         accountId: account.id,
         kind: 'expense',
         amountMinor: -500,
@@ -337,12 +340,12 @@ describe('POST /api/money/transfers', () => {
     expect(out.transferGroupId).toEqual(expect.any(String));
     expect(incoming.transferGroupId).toBe(out.transferGroupId);
 
-    expect(await balanceOf(ctx.deps.db, azn.id)).toBe(150000 - 17000);
-    expect(await balanceOf(ctx.deps.db, usd.id)).toBe(10000);
+    expect(await balanceOf(ctx.scope, azn.id)).toBe(150000 - 17000);
+    expect(await balanceOf(ctx.scope, usd.id)).toBe(10000);
 
     await ctx.agent.delete(`/api/money/transactions/${out.id}`).expect(204);
     expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
-    expect(await balanceOf(ctx.deps.db, usd.id)).toBe(0);
+    expect(await balanceOf(ctx.scope, usd.id)).toBe(0);
   });
 
   it('deletes both rows when the incoming side is deleted', async () => {
@@ -476,7 +479,7 @@ describe('POST /api/money/transfers with a client id', () => {
     expect(second.status).toBe(200);
     expect(second.body).toEqual(first.body);
     expect(await ctx.deps.db.select().from(transactions)).toHaveLength(2);
-    expect(await balanceOf(ctx.deps.db, azn.id)).toBe(150000 - 17000);
+    expect(await balanceOf(ctx.scope, azn.id)).toBe(150000 - 17000);
   });
 
   it('answers 200 for a repeat even after an account was archived', async () => {
@@ -564,7 +567,7 @@ describe('POST /api/money/crypto-moves', () => {
       note: 'cash out',
       transferGroupId: null,
     });
-    expect(await balanceOf(ctx.deps.db, account.id)).toBe(169000);
+    expect(await balanceOf(ctx.scope, account.id)).toBe(169000);
   });
 
   it('records to_crypto as a negative amount', async () => {
@@ -575,7 +578,7 @@ describe('POST /api/money/crypto-moves', () => {
       .send({ accountId: account.id, direction: 'to_crypto', amount: '300.00', date: TEST_TODAY });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ kind: 'to_crypto', amountMinor: -30000, categoryId: null });
-    expect(await balanceOf(ctx.deps.db, account.id)).toBe(150000 - 30000);
+    expect(await balanceOf(ctx.scope, account.id)).toBe(150000 - 30000);
   });
 
   it('answers 409 account_archived and stores nothing for an archived account', async () => {
@@ -643,7 +646,7 @@ describe('POST /api/money/crypto-moves with a client id', () => {
     expect(second.status).toBe(200);
     expect(second.body).toEqual(first.body);
     expect(await ctx.deps.db.select().from(transactions)).toHaveLength(1);
-    expect(await balanceOf(ctx.deps.db, account.id)).toBe(150000 - 30000);
+    expect(await balanceOf(ctx.scope, account.id)).toBe(150000 - 30000);
   });
 
   it('answers 200 for a repeat even after the account was archived', async () => {
@@ -975,7 +978,7 @@ describe('PATCH /api/money/transactions/:id', () => {
       .send({ date: '2026-11-15', note: 'Bolt ride', categoryId: transport, amount: '3.00' });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ date: '2026-11-15', note: 'Bolt ride', categoryId: transport, amountMinor: -300 });
-    expect(await balanceOf(ctx.deps.db, account.id)).toBe(150000 - 300);
+    expect(await balanceOf(ctx.scope, account.id)).toBe(150000 - 300);
   });
 
   it('sets and clears the original amount and currency together', async () => {
@@ -1016,7 +1019,7 @@ describe('PATCH /api/money/transactions/:id', () => {
     expect(wrong.body.error).toBe('category_kind_mismatch');
     const system = await ctx.agent
       .patch(`/api/money/transactions/${row.id}`)
-      .send({ categoryId: await getUnrecordedId(ctx.deps.db) });
+      .send({ categoryId: await getUnrecordedId(ctx.scope) });
     expect(system.status).toBe(400);
     const unknown = await ctx.agent.patch(`/api/money/transactions/${row.id}`).send({ categoryId: MISSING_ID });
     expect(unknown.status).toBe(400);
@@ -1098,6 +1101,7 @@ describe('PATCH /api/money/transactions/:id', () => {
     const [bill] = await ctx.deps.db
       .insert(bills)
       .values({
+        userId: ctx.scope.userId,
         name: 'Internet',
         amountMinor: 1250,
         currency: 'AZN',
@@ -1153,7 +1157,7 @@ describe('DELETE /api/money/transactions/:id', () => {
     expect(res.status).toBe(204);
     expect(res.text).toBe('');
     expect((await ctx.agent.get('/api/money/transactions')).body).toEqual([]);
-    expect(await balanceOf(ctx.deps.db, account.id)).toBe(150000);
+    expect(await balanceOf(ctx.scope, account.id)).toBe(150000);
   });
 
   it('leaves unrelated rows alone', async () => {
@@ -1204,8 +1208,8 @@ describe('balances', () => {
       .send({ accountId: usd.id, direction: 'from_crypto', amount: '25.00', date: TEST_TODAY })
       .expect(201);
 
-    expect(await balanceOf(ctx.deps.db, azn.id)).toBe(100000 - 1250 - 17000);
-    expect(await balanceOf(ctx.deps.db, usd.id)).toBe(5000 + 10000 + 2500);
+    expect(await balanceOf(ctx.scope, azn.id)).toBe(100000 - 1250 - 17000);
+    expect(await balanceOf(ctx.scope, usd.id)).toBe(5000 + 10000 + 2500);
     const list = await ctx.agent.get('/api/money/accounts');
     expect(list.body.map((a: { balanceMinor: number }) => a.balanceMinor)).toEqual([81750, 17500]);
   });
@@ -1234,7 +1238,7 @@ describe('wallet accounts', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ accountId: walletId, kind: 'income', amountMinor: 25000, currency: 'USD' });
-    expect(await cryptoUsdMinor(ctx.deps.db)).toBe(10000);
+    expect(await cryptoUsdMinor(ctx.scope)).toBe(10000);
     expect((await ctx.agent.get(`/api/crypto/wallets/${walletId}`)).body.wallet.valueMinor).toBe(10000);
   });
 

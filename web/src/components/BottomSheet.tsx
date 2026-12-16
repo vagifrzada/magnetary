@@ -1,7 +1,9 @@
 import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'motion/react';
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../lib/i18n';
 import { useMediaQuery } from '../lib/useMediaQuery';
+import { messages } from './messages';
 
 /** Wider than a sheet (max-w-lg plus room around it): from here on a sheet opens as a centered dialog. */
 const SHEET_AS_DIALOG = '(min-width: 640px)';
@@ -67,6 +69,7 @@ export function BottomSheet({ open, onClose, title, children }: BottomSheetProps
 }
 
 function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
+  const t = useT(messages);
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const dragControls = useDragControls();
@@ -165,7 +168,7 @@ function Sheet({ onClose, title, children }: Omit<BottomSheetProps, 'open'>) {
           </h2>
           <button
             type="button"
-            aria-label="Close"
+            aria-label={t.close}
             onClick={onClose}
             className="-mr-2 grid size-11 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal hover:bg-mist active:bg-teal/10"
           >

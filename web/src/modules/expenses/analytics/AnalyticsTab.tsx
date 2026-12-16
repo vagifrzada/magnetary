@@ -4,13 +4,15 @@ import { TileFrame, type TileTone } from '../../../components/Tile';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
 import { formatMonthName, formatMonthYear } from '../../../lib/format';
-import { RATES_MISSING_ERROR } from '../../../lib/sheetErrors';
+import { useT } from '../../../lib/i18n';
+import { ratesMissingError } from '../../../lib/sheetErrors';
 import { useAnalytics } from '../hooks';
 import { BiggestList } from './BiggestList';
 import { BillsSplit } from './BillsSplit';
 import { CategoryDonut } from './CategoryDonut';
 import { DayByDay } from './DayByDay';
 import { IncomeChart } from './IncomeChart';
+import { messages } from './messages';
 import { PaceChart } from './PaceChart';
 import { SixMonths } from './SixMonths';
 
@@ -21,13 +23,14 @@ type AnalyticsTabProps = {
 
 /** Where the month went: its pace, categories, six months, each day, bills, income and the biggest expenses. */
 export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
+  const t = useT(messages);
   const { currency } = useCurrency();
   const analytics = useAnalytics(month, currency, state !== 'future');
 
   if (state === 'future') {
     return (
-      <TileFrame title="Analytics" hideTitle>
-        <p className="text-base">{formatMonthYear(month)} hasn’t started yet.</p>
+      <TileFrame title={t.analytics} hideTitle>
+        <p className="text-base">{t.notStarted(formatMonthYear(month))}</p>
       </TileFrame>
     );
   }
@@ -49,9 +52,9 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
   if (analytics.isError) {
     const ratesMissing = analytics.error instanceof ApiError && analytics.error.code === 'rates_missing';
     return (
-      <TileFrame title="Analytics" hideTitle>
+      <TileFrame title={t.analytics} hideTitle>
         <LoadError
-          message={ratesMissing ? RATES_MISSING_ERROR : 'Couldn’t load analytics.'}
+          message={ratesMissing ? ratesMissingError() : t.loadFailed}
           onRetry={() => void analytics.refetch()}
           retrying={analytics.isFetching}
         />
@@ -60,17 +63,17 @@ export function AnalyticsTab({ month, state }: AnalyticsTabProps) {
   }
 
   // Plain tiles at the charts' heights, so the page doesn't jump when they arrive.
-  const paceTitle = state === 'current' ? 'Spent so far' : `Spent in ${formatMonthName(month)}`;
+  const paceTitle = state === 'current' ? t.spentSoFar : t.spentIn(formatMonthName(month));
   return (
     <div className="flex flex-col gap-2.5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-4">
       <LoadingTile title={paceTitle} tone="teal" height="h-72" />
-      <LoadingTile title="Where it went" tone="white" height="h-44" heading />
-      <LoadingTile title="Last six months" tone="mint" height="h-48" heading />
-      <LoadingTile title="Day by day" tone="butter" height="h-72" heading />
-      <LoadingTile title="Bills against everyday spending" tone="blush" height="h-14" heading />
-      <LoadingTile title="Income against spending" tone="lilac" height="h-36" heading />
+      <LoadingTile title={t.whereItWent} tone="white" height="h-44" heading />
+      <LoadingTile title={t.lastSixMonths} tone="mint" height="h-48" heading />
+      <LoadingTile title={t.dayByDay} tone="butter" height="h-72" heading />
+      <LoadingTile title={t.billsAgainstEveryday} tone="blush" height="h-14" heading />
+      <LoadingTile title={t.incomeAgainstSpending} tone="lilac" height="h-36" heading />
       <LoadingTile
-        title={state === 'current' ? 'Biggest this month' : `Biggest in ${formatMonthName(month)}`}
+        title={state === 'current' ? t.biggestThisMonth : t.biggestIn(formatMonthName(month))}
         tone="white"
         height="h-48"
         heading

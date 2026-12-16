@@ -1,7 +1,10 @@
 import { parseMoneyInput } from '@magnetary/shared';
+import { tr } from './i18n';
+import { messages } from './messages';
 
-/** What an amount field says when its text is no amount. */
-export const AMOUNT_MESSAGE = 'Enter an amount like 12.50.';
+/** What an amount field says when its text is no amount, in the language in effect. */
+export const amountMessage = (): string => tr(messages).amountMessage;
+
 
 /** Whatever `parseMoneyInput` makes of the text, with an amount too large to store counted as invalid. */
 function parseUnsigned(raw: string): string | null {

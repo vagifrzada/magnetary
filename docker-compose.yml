@@ -3,7 +3,8 @@ name: magnetary
 # The whole app: Postgres, the API and the web app.
 #   docker compose up -d --build     everything, on http://localhost:8080
 #   docker compose up -d postgres    only the database, for npm run dev and the tests
-# Settings come from the root .env (copy .env.example); MAGNETARY_PASSWORD_HASH is required.
+# Settings come from the root .env (copy .env.example). MAGNETARY_OWNER_EMAIL and MAGNETARY_PASSWORD_HASH set up the
+# owner account on the first boot after the users migration (or a fresh install); after that the database holds it.
 
 services:
   postgres:
@@ -30,6 +31,8 @@ services:
     environment:
       DATABASE_URL: postgres://magnetary:magnetary@postgres:5432/magnetary
       MAGNETARY_PASSWORD_HASH: ${MAGNETARY_PASSWORD_HASH:-}
+      MAGNETARY_OWNER_EMAIL: ${MAGNETARY_OWNER_EMAIL:-}
+      MAGNETARY_OWNER_NAME: ${MAGNETARY_OWNER_NAME:-}
       APP_TZ: ${APP_TZ:-Asia/Baku}
       PORT: 4000
       COOKIE_SECURE: ${COOKIE_SECURE:-false}

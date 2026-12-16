@@ -5,14 +5,16 @@ import { ArchivedGroup } from '../../../components/ArchivedGroup';
 import { SECONDARY_BUTTON_CLASS, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { useCurrency } from '../../../lib/currency';
+import { useT } from '../../../lib/i18n';
 import { RollingNumber } from '../../../components/RollingNumber';
 import { AddCard, CARD_GRID, LoadError, SkeletonRows } from '../../../components/parts';
 import { CryptoSection } from '../../crypto/public';
 import { AccountSheet } from './AccountSheet';
-import { archiveError, TYPE_LABEL } from './describe';
+import { archiveError, typeLabel } from './describe';
 import { DeleteAccountDialog } from './DeleteAccountDialog';
 import { EditAccountSheet } from './EditAccountSheet';
 import { useAccountsList, useArchiveAccount } from './hooks';
+import { messages } from './messages';
 import { MoveMoneySheet } from './MoveMoneySheet';
 import { CARD_ICON_BUTTON_CLASS, PencilIcon, TrashIcon } from '../../../components/CardActions';
 
@@ -31,6 +33,7 @@ function banksTotal(active: AccountView[], displayCurrency: DisplayCurrency): nu
 }
 
 export function AccountsPage() {
+  const t = useT(messages);
   const { currency } = useCurrency();
   const list = useAccountsList(currency);
   const archive = useArchiveAccount();
@@ -50,7 +53,7 @@ export function AccountsPage() {
   function changeArchived(account: AccountView, archivedNow: boolean) {
     archive.mutate(
       { id: account.id, archived: archivedNow },
-      { onSuccess: () => toast(archivedNow ? 'Account archived' : 'Account unarchived') },
+      { onSuccess: () => toast(archivedNow ? t.accountArchived : t.accountUnarchived) },
     );
   }
 
@@ -77,10 +80,10 @@ export function AccountsPage() {
   return (
     <div aria-busy={list.isPending || undefined} className="flex flex-col gap-7">
       <div className="flex flex-wrap items-end justify-between gap-3 px-1">
-        <h1 className="text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">Accounts</h1>
+        <h1 className="text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">{t.accounts}</h1>
         {active.length > 0 && (
           <button type="button" onClick={() => setMoveOpen(true)} className={SECONDARY_BUTTON_CLASS}>
-            Move money
+            {t.moveMoney}
           </button>
         )}
       </div>
@@ -88,7 +91,7 @@ export function AccountsPage() {
       <section aria-labelledby="accounts-banks" className="flex flex-col gap-3">
         <div className="flex items-center justify-between gap-3 px-1">
           <h2 id="accounts-banks" className="text-xl font-extrabold tracking-[-0.01em] text-ink">
-            Bank and cash
+            {t.bankAndCash}
           </h2>
           {list.data !== undefined &&
             active.length > 0 &&
@@ -99,28 +102,22 @@ export function AccountsPage() {
                 className="min-w-0 truncate text-xl font-extrabold tracking-[-0.01em] text-ink"
               />
             ) : (
-              <p className="text-sm font-semibold text-ink/72">Total unavailable without exchange rates</p>
+              <p className="text-sm font-semibold text-ink/72">{t.totalUnavailable}</p>
             ))}
         </div>
         {accounts === undefined ? (
           list.isError ? (
-            <LoadError
-              message="Couldn’t load your accounts."
-              onRetry={() => void list.refetch()}
-              retrying={list.isFetching}
-            />
+            <LoadError message={t.loadAccountsFailed} onRetry={() => void list.refetch()} retrying={list.isFetching} />
           ) : (
             <SkeletonRows count={3} />
           )
         ) : (
           <>
-            {active.length === 0 && (
-              <p className="px-1 text-base text-ink">No accounts yet. Add your first bank account or cash.</p>
-            )}
+            {active.length === 0 && <p className="px-1 text-base text-ink">{t.noAccounts}</p>}
             <ul className={CARD_GRID}>
               {active.map(row)}
               <li>
-                <AddCard onClick={() => setNewOpen(true)}>New account</AddCard>
+                <AddCard onClick={() => setNewOpen(true)}>{t.newAccount}</AddCard>
               </li>
             </ul>
             {archived.length > 0 && (
@@ -166,6 +163,7 @@ function AccountRow({
   onArchive,
   onUnarchive,
 }: AccountRowProps) {
+  const t = useT(messages);
   const converted =
     account.currency !== displayCurrency && account.displayMinor !== undefined
       ? formatMoney(account.displayMinor, displayCurrency)
@@ -187,19 +185,19 @@ function AccountRow({
             </Link>
           </p>
           <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-ink/72">
-            {TYPE_LABEL[account.type]}
+            {typeLabel(account.type)}
             <span className="rounded-full bg-mist px-2 py-0.5 font-bold text-ink">{account.currency}</span>
           </p>
         </div>
         <div className="-mt-2.5 -mr-2.5 flex shrink-0">
           {!account.archived && (
-            <button type="button" aria-label={`Edit ${account.name}`} onClick={onEdit} className={ICON_BUTTON_CLASS}>
+            <button type="button" aria-label={t.edit(account.name)} onClick={onEdit} className={ICON_BUTTON_CLASS}>
               <PencilIcon />
             </button>
           )}
           <button
             type="button"
-            aria-label={`Delete ${account.name}`}
+            aria-label={t.remove(account.name)}
             disabled={busy}
             onClick={onDelete}
             className={ICON_BUTTON_CLASS}
@@ -222,22 +220,22 @@ function AccountRow({
             {account.archived ? (
               <button
                 type="button"
-                aria-label={`Unarchive ${account.name}`}
+                aria-label={t.unarchiveNamed(account.name)}
                 disabled={busy}
                 onClick={onUnarchive}
                 className={`relative z-10 ${TILE_PILL_CLASS}`}
               >
-                Unarchive
+                {t.unarchive}
               </button>
             ) : (
               <button
                 type="button"
-                aria-label={`Archive ${account.name}`}
+                aria-label={t.archiveNamed(account.name)}
                 disabled={busy}
                 onClick={onArchive}
                 className={`relative z-10 ${TILE_PILL_CLASS}`}
               >
-                Archive
+                {t.archive}
               </button>
             )}
           </div>

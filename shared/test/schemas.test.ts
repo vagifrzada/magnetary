@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { IsoDate, LoginBody, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
+import { LoginBody } from '../src/auth';
+import { IsoDate, MoneyString, Month, PositiveMoneyString } from '../src/schemas';
 import { HomeQuery } from '../src/modules/home';
 import { DayItemCreate, DayItemPatch, ReorderBody } from '../src/modules/checklist';
 import { BillCreate, BillPatch, BillPay, BillsQuery } from '../src/modules/expenses';
@@ -65,10 +66,11 @@ describe('Month', () => {
 });
 
 describe('LoginBody', () => {
-  it('needs a non-empty password', () => {
-    expect(ok(LoginBody, { password: 'secret' })).toBe(true);
-    expect(ok(LoginBody, { password: '' })).toBe(false);
-    expect(ok(LoginBody, {})).toBe(false);
+  it('needs a valid email and a non-empty password', () => {
+    expect(ok(LoginBody, { email: 'me@example.com', password: 'secret' })).toBe(true);
+    expect(ok(LoginBody, { email: 'me@example.com', password: '' })).toBe(false);
+    expect(ok(LoginBody, { password: 'secret' })).toBe(false);
+    expect(ok(LoginBody, { email: 'not an email', password: 'secret' })).toBe(false);
   });
 });
 

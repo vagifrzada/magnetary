@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from './api';
+import { setAppLocale } from './i18n';
 import { describeDeleteError, describeSaveError, fieldIssues } from './sheetErrors';
 
 const FIELDS = ['name', 'amount'] as const;
@@ -89,5 +90,25 @@ describe('describeDeleteError', () => {
       'You’re offline. Try again when you’re back online.',
     );
     expect(describeDeleteError(new ApiError(500, 'internal'))).toBe('Couldn’t delete. Try again.');
+  });
+});
+
+describe('in Azerbaijani', () => {
+  it('translates the server’s validation messages, the unknown ones to a general line', () => {
+    setAppLocale('az');
+    const error = new ApiError(400, 'validation', [
+      { path: ['name'], message: 'Enter a name.' },
+      { path: ['amount'], message: 'Too small' },
+      { path: ['address'], message: 'Enter a valid Solana address.' },
+    ]);
+    expect(fieldIssues(error)).toEqual({
+      name: 'Ad daxil edin.',
+      amount: 'Düzgün dəyər daxil edin.',
+      address: 'Düzgün Solana ünvanı daxil edin.',
+    });
+    expect(describeSaveError(new ApiError(500, 'internal'), FIELDS).general).toBe(
+      'Yadda saxlamaq alınmadı. Yenidən cəhd edin.',
+    );
+    expect(describeDeleteError(new ApiError(0, 'network'))).toContain('İnternetə');
   });
 });

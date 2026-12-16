@@ -4,24 +4,27 @@ import { NavLink, useSearchParams } from 'react-router';
 import { PAGE_TITLE_CLASS, SEGMENTED_CLASS, segmentClass } from '../../components/formControls';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { formatMonthYear } from '../../lib/format';
+import { useT } from '../../lib/i18n';
+import { messages } from './messages';
 
 /** The three month pages of Expenses. On a desktop the sidebar lists them, so the switcher is for smaller screens. */
 const PAGES = [
-  { to: '/expenses', label: 'Spending' },
-  { to: '/expenses/monthly-bills', label: 'Bills' },
-  { to: '/expenses/analytics', label: 'Analytics' },
+  { to: '/expenses', label: 'pageSpending' },
+  { to: '/expenses/monthly-bills', label: 'pageBills' },
+  { to: '/expenses/analytics', label: 'analytics' },
 ] as const;
 
 /** The month's name, with This month, Last month or Next month under it when one applies. */
 function MonthLabel({ month, today }: { month: string; today: string }) {
+  const t = useT(messages);
   const current = monthOf(today);
   const note =
     month === current
-      ? 'This month'
+      ? t.thisMonth
       : month === previousPeriod('month', current)
-        ? 'Last month'
+        ? t.lastMonth
         : month === nextPeriod('month', current)
-          ? 'Next month'
+          ? t.nextMonth
           : null;
   return (
     <>
@@ -42,6 +45,7 @@ type ExpensesHeaderProps = {
 
 /** A month page's title, the way to the other two (on a phone) and the month switcher. The month goes along. */
 export function ExpensesHeader({ title, month, today, setMonth, action }: ExpensesHeaderProps) {
+  const t = useT(messages);
   const [params] = useSearchParams();
   const asked = params.get('month');
   const keepMonth = asked === null ? '' : `?month=${asked}`;
@@ -53,7 +57,7 @@ export function ExpensesHeader({ title, month, today, setMonth, action }: Expens
       <h1 className={`mr-auto ${PAGE_TITLE_CLASS}`}>{title}</h1>
       {action}
       <div className="basis-full lg:hidden">
-        <nav aria-label="Expenses pages" className={SEGMENTED_CLASS}>
+        <nav aria-label={t.pagesLabel} className={SEGMENTED_CLASS}>
           {PAGES.map((page) => (
             <NavLink
               key={page.to}
@@ -61,7 +65,7 @@ export function ExpensesHeader({ title, month, today, setMonth, action }: Expens
               end
               className={({ isActive }) => `inline-flex items-center ${segmentClass(isActive)}`}
             >
-              {page.label}
+              {t[page.label]}
             </NavLink>
           ))}
         </nav>
@@ -69,8 +73,8 @@ export function ExpensesHeader({ title, month, today, setMonth, action }: Expens
       <div className="ml-auto lg:ml-0">
         <PeriodSwitcher
           label={<MonthLabel month={month} today={today} />}
-          previousLabel="Previous month"
-          nextLabel="Next month"
+          previousLabel={t.previousMonth}
+          nextLabel={t.nextMonth}
           onPrevious={() => setMonth(previousPeriod('month', month))}
           onNext={() => setMonth(nextPeriod('month', month))}
         />

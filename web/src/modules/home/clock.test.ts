@@ -30,7 +30,11 @@ describe('clockParts', () => {
   it('gives the time and the date of the zone asked for, not of the browser', () => {
     const instant = new Date('2026-12-14T22:00:00Z');
 
-    expect(clockParts(instant, BAKU)).toMatchObject({ hourMinute: '02:00', weekday: 'Tuesday', monthDay: 'December 15' });
+    expect(clockParts(instant, BAKU)).toMatchObject({
+      hourMinute: '02:00',
+      weekday: 'Tuesday',
+      monthDay: 'December 15',
+    });
     expect(clockParts(instant, 'America/New_York')).toMatchObject({
       hourMinute: '17:00',
       weekday: 'Monday',

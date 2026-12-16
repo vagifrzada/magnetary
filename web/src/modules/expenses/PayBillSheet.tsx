@@ -5,10 +5,13 @@ import { SaveAlert, SelectField, SubmitButton, TextField } from '../../component
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
 import { accountLabel, formatDay } from '../../lib/format';
-import { AMOUNT_MESSAGE, parseAmountInput } from '../../lib/moneyInput';
+import { tr, useT } from '../../lib/i18n';
+import { useMe } from '../../lib/me';
+import { amountMessage, parseAmountInput } from '../../lib/moneyInput';
 import { useAccounts } from '../money/public';
 import { usePayBill } from './hooks';
-import { LAST_ACCOUNT_KEY, readStorage, writeStorage } from '../../lib/storage';
+import { messages } from './messages';
+import { lastAccountKey, readStorage, writeStorage } from '../../lib/storage';
 import { LoadError } from '../../components/parts';
 import { useToday } from '../../lib/useToday';
 
@@ -31,27 +34,30 @@ export function PayBillSheet({ bill, month, onClose }: PayBillSheetProps) {
 type PayBillBodyProps = { bill: MonthBillView; month: string; onPaid: () => void };
 
 function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
+  const t = useT(messages);
   const accounts = useAccounts();
 
   return (
     <>
       <p className="num text-base text-ink/72">
-        {bill.amountMinor === null ? 'The amount varies' : formatMoney(bill.amountMinor, bill.currency)}, due{' '}
-        {formatDay(bill.dueDate)}
+        {t.dueLine(
+          bill.amountMinor === null ? t.amountVaries : formatMoney(bill.amountMinor, bill.currency),
+          formatDay(bill.dueDate),
+        )}
       </p>
       <div className="mt-5">
         {accounts.data === undefined ? (
           accounts.isError ? (
             <LoadError
-              message="Couldn’t load your accounts."
+              message={t.accountsFailed}
               onRetry={() => void accounts.refetch()}
               retrying={accounts.isFetching}
             />
           ) : (
-            <p className="text-base text-ink/72">Loading your accounts…</p>
+            <p className="text-base text-ink/72">{t.accountsLoading}</p>
           )
         ) : accounts.data.length === 0 ? (
-          <p className="text-base text-ink">Add an account in Accounts first.</p>
+          <p className="text-base text-ink">{t.addAccountFirst}</p>
         ) : (
           <PayForm bill={bill} month={month} accounts={accounts.data} onPaid={onPaid} />
         )}
@@ -61,8 +67,8 @@ function PayBillBody({ bill, month, onPaid }: PayBillBodyProps) {
 }
 
 /** The bill's own account, else the one used last, else the first. */
-function startingAccount(bill: MonthBillView, accounts: AccountView[]): AccountView {
-  const preferred = [bill.accountId, readStorage(LAST_ACCOUNT_KEY)];
+function startingAccount(bill: MonthBillView, accounts: AccountView[], userId: string): AccountView {
+  const preferred = [bill.accountId, readStorage(lastAccountKey(userId))];
   for (const id of preferred) {
     const account = accounts.find((candidate) => candidate.id === id);
     if (account) return account;
@@ -78,23 +84,22 @@ function amountFor(bill: MonthBillView, account: AccountView): string {
   return account.currency === bill.currency && bill.amountMinor !== null ? fromMinor(bill.amountMinor) : '';
 }
 
-const PAY_ERRORS: Record<string, string> = {
-  already_paid: 'This bill is already marked paid.',
-  amount_required: 'Enter the amount paid.',
-  rates_missing: 'Exchange rates aren’t loaded yet. Enter the amount yourself.',
-  not_found: 'This bill isn’t on this month’s list any more.',
-  account_archived: 'That account is archived. Pick another.',
-};
-
 function payErrorMessage(error: Error): string {
-  return (error instanceof ApiError && PAY_ERRORS[error.code]) || 'Couldn’t mark it paid. Try again.';
+  const t = tr(messages);
+  const known: Record<string, string> = {
+    already_paid: t.alreadyPaid,
+    amount_required: t.amountRequired,
+    rates_missing: t.ratesMissing,
+    not_found: t.notOnList,
+    account_archived: t.payAccountArchived,
+  };
+  return (error instanceof ApiError && known[error.code]) || t.payFailed;
 }
 
 /** The expense is dated today, or on the due day once the bill's month has ended, and converted at that day's rate. */
 function convertedAt(bill: MonthBillView, today: string): string {
-  return monthOf(bill.dueDate) < monthOf(today)
-    ? `Converted at the rate on ${formatDay(bill.dueDate)}`
-    : 'Converted at today’s rate';
+  const t = tr(messages);
+  return monthOf(bill.dueDate) < monthOf(today) ? t.convertedOn(formatDay(bill.dueDate)) : t.convertedToday;
 }
 
 type PayFormProps = {
@@ -105,7 +110,9 @@ type PayFormProps = {
 };
 
 function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
-  const [account, setAccount] = useState(() => startingAccount(bill, accounts));
+  const t = useT(messages);
+  const userId = useMe().id;
+  const [account, setAccount] = useState(() => startingAccount(bill, accounts, userId));
   const [amount, setAmount] = useState(() => amountFor(bill, account));
   const [amountError, setAmountError] = useState<string | null>(null);
   const pay = usePayBill(month);
@@ -134,13 +141,13 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     if (sending.current) return;
     let typed: string | undefined;
     if (amount.trim() === '' && bill.amountMinor === null) {
-      setAmountError('Enter the amount paid.');
+      setAmountError(t.amountRequired);
       return;
     }
     if (amount.trim() !== '') {
       const parsed = parseAmountInput(amount);
       if (parsed === null) {
-        setAmountError(AMOUNT_MESSAGE);
+        setAmountError(amountMessage());
         return;
       }
       typed = parsed;
@@ -153,8 +160,8 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
           sending.current = false;
         },
         onSuccess: () => {
-          writeStorage(LAST_ACCOUNT_KEY, account.id);
-          toast('Marked paid');
+          writeStorage(lastAccountKey(userId), account.id);
+          toast(t.markedPaid);
           onPaid();
         },
       },
@@ -164,13 +171,13 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <SelectField
-        label="Paid from"
+        label={t.paidFrom}
         value={account.id}
         onChange={pickAccount}
         options={accounts.map((option) => ({ value: option.id, label: accountLabel(option) }))}
       />
       <TextField
-        label={`Amount in ${account.currency}`}
+        label={t.amountIn(account.currency)}
         value={amount}
         onChange={typeAmount}
         error={amountError}
@@ -180,7 +187,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
         }
         numeric
       />
-      <SubmitButton pending={pay.isPending} label="Mark paid" pendingLabel="Marking paid…" />
+      <SubmitButton pending={pay.isPending} label={t.markPaid} pendingLabel={t.markingPaid} />
       <SaveAlert message={pay.isError ? payErrorMessage(pay.error) : null} />
     </form>
   );

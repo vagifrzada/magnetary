@@ -23,19 +23,22 @@ import {
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
+import { tr, useT } from '../../../lib/i18n';
 import { parseAmountInput } from '../../../lib/moneyInput';
 import { useAllCategories } from '../hooks';
-import { OFFLINE_ERROR } from '../../../lib/sheetErrors';
+import { offlineError } from '../../../lib/sheetErrors';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { LoadError, SkeletonRows } from '../../../components/parts';
 import { DeleteCategoryDialog } from './DeleteCategoryDialog';
 import { useCreateCategory, useUpdateCategory } from './hooks';
+import { messages } from './messages';
 
 /** What to change in the category sheet: a category to edit, or 'new'. */
 type Target = CategoryView | 'new';
 
 /** Expense and income categories, with the monthly limit of each expense one. */
 export function CategoryLimitsList() {
+  const t = useT(messages);
   const categories = useAllCategories();
   const update = useUpdateCategory();
   const toast = useToast();
@@ -55,7 +58,7 @@ export function CategoryLimitsList() {
   }
 
   function unarchive(category: CategoryView) {
-    update.mutate({ id: category.id, patch: { archived: false } }, { onSuccess: () => toast('Category unarchived') });
+    update.mutate({ id: category.id, patch: { archived: false } }, { onSuccess: () => toast(t.categoryUnarchived) });
   }
 
   const failureOf = (category: CategoryView): string | null =>
@@ -69,19 +72,19 @@ export function CategoryLimitsList() {
     >
       <div className="flex min-h-10 items-center justify-between gap-3">
         <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.01em] text-ink">
-          Categories & limits
+          {t.categoriesAndLimits}
         </h2>
         {categories.data !== undefined && (
           <button type="button" onClick={() => openSheet('new')} className={TILE_PILL_CLASS}>
             <PlusIcon />
-            New category
+            {t.newCategory}
           </button>
         )}
       </div>
       {categories.data === undefined ? (
         categories.isError ? (
           <LoadError
-            message="Couldn’t load your categories."
+            message={t.loadFailed}
             onRetry={() => void categories.refetch()}
             retrying={categories.isFetching}
           />
@@ -90,14 +93,14 @@ export function CategoryLimitsList() {
         )
       ) : (
         <>
-          {active.length === 0 && <p className="py-3 text-base text-ink/72">No categories yet.</p>}
+          {active.length === 0 && <p className="py-3 text-base text-ink/72">{t.noCategories}</p>}
           <CategoryGroup
-            title="Expenses"
+            title={t.expenses}
             categories={active.filter((category) => category.kind === 'expense')}
             onEdit={openSheet}
           />
           <CategoryGroup
-            title="Income"
+            title={t.income}
             categories={active.filter((category) => category.kind === 'income')}
             onEdit={openSheet}
           />
@@ -110,20 +113,20 @@ export function CategoryLimitsList() {
                     <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
-                        aria-label={`Unarchive ${category.name}`}
+                        aria-label={t.unarchiveNamed(category.name)}
                         disabled={update.isPending && update.variables?.id === category.id}
                         onClick={() => unarchive(category)}
                         className={TILE_PILL_CLASS}
                       >
-                        Unarchive
+                        {t.unarchive}
                       </button>
                       <button
                         type="button"
-                        aria-label={`Delete ${category.name}`}
+                        aria-label={t.deleteNamed(category.name)}
                         onClick={() => setDeleting(category)}
                         className={DANGER_PILL_CLASS}
                       >
-                        Delete
+                        {t.delete}
                       </button>
                     </div>
                   </div>
@@ -138,11 +141,7 @@ export function CategoryLimitsList() {
           )}
         </>
       )}
-      <BottomSheet
-        open={open}
-        onClose={() => setOpen(false)}
-        title={target === 'new' ? 'New category' : 'Edit category'}
-      >
+      <BottomSheet open={open} onClose={() => setOpen(false)} title={target === 'new' ? t.newCategory : t.editCategory}>
         <CategoryForm category={target === 'new' ? null : target} onDone={() => setOpen(false)} />
       </BottomSheet>
       <DeleteCategoryDialog category={deleting} categories={categories.data ?? []} onClose={() => setDeleting(null)} />
@@ -151,7 +150,7 @@ export function CategoryLimitsList() {
 }
 
 function unarchiveError(error: unknown): string {
-  return error instanceof ApiError && error.status === 0 ? OFFLINE_ERROR : 'Couldn’t unarchive. Try again.';
+  return error instanceof ApiError && error.status === 0 ? offlineError() : tr(messages).unarchiveFailed;
 }
 
 type CategoryGroupProps = {
@@ -161,6 +160,7 @@ type CategoryGroupProps = {
 };
 
 function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
+  const t = useT(messages);
   const titleId = useId();
   if (categories.length === 0) return null;
 
@@ -174,7 +174,7 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
           <li key={category.id} aria-label={category.name}>
             <button
               type="button"
-              aria-label={`Edit ${category.name}`}
+              aria-label={t.editNamed(category.name)}
               onClick={() => onEdit(category)}
               className="block min-h-12 w-full rounded-[16px] px-1 py-2 text-left outline-offset-0 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist"
             >
@@ -183,8 +183,8 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
                 {category.kind === 'expense' && (
                   <span className="num shrink-0 text-xs font-semibold text-ink/72">
                     {category.limitMinor === null || category.limitCurrency === null
-                      ? 'No limit'
-                      : `Limit ${formatMoney(category.limitMinor, category.limitCurrency)}`}
+                      ? t.noLimit
+                      : t.limitOf(formatMoney(category.limitMinor, category.limitCurrency))}
                   </span>
                 )}
               </span>
@@ -196,17 +196,13 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
   );
 }
 
-const KINDS = [
-  { value: 'expense', label: 'Expense' },
-  { value: 'income', label: 'Income' },
-];
 const LIMIT_CURRENCIES = DISPLAY_CURRENCIES.map((code) => ({ value: code, label: code }));
 const FIELDS = ['name', 'limitAmount'];
-const KNOWN = {
-  duplicate_name: { message: 'A category with that name already exists.', field: 'name' },
-  system_category: { message: 'That category can’t be changed.' },
-  not_found: { message: 'That category no longer exists.' },
-};
+const known = () => ({
+  duplicate_name: { message: tr(messages).duplicateName, field: 'name' },
+  system_category: { message: tr(messages).systemCategory },
+  not_found: { message: tr(messages).categoryGone },
+});
 
 /** True when the change takes the limit away and nothing else, so the toast can say so. */
 function onlyRemovesLimit(change: CategoryPatch): boolean {
@@ -220,6 +216,11 @@ type CategoryFormProps = {
 };
 
 function CategoryForm({ category, onDone }: CategoryFormProps) {
+  const t = useT(messages);
+  const kinds = [
+    { value: 'expense', label: t.kindExpense },
+    { value: 'income', label: t.kindIncome },
+  ];
   const { currency: displayCurrency } = useCurrency();
   const [name, setName] = useState(category?.name ?? '');
   const [kind, setKind] = useState<CategoryCreate['kind']>(category?.kind === 'income' ? 'income' : 'expense');
@@ -227,7 +228,7 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
   const [limitCurrency, setLimitCurrency] = useState<DisplayCurrency>(category?.limitCurrency ?? displayCurrency);
   const create = useCreateCategory();
   const update = useUpdateCategory();
-  const errors = useFormErrors(category ? update : create, FIELDS, KNOWN);
+  const errors = useFormErrors(category ? update : create, FIELDS, known());
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -258,9 +259,9 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
     const withLimit = kind === 'expense' && limit.trim() !== '';
     const limitAmount = withLimit ? parseAmountInput(limit) : null;
     const found: Record<string, string> = {};
-    if (trimmed === '') found.name = 'Enter a name.';
-    else if (trimmed.length > 40) found.name = 'Use 40 characters or fewer.';
-    if (withLimit && limitAmount === null) found.limitAmount = 'Enter an amount like 500.00.';
+    if (trimmed === '') found.name = t.enterName;
+    else if (trimmed.length > 40) found.name = t.nameTooLong;
+    if (withLimit && limitAmount === null) found.limitAmount = t.limitInvalid;
     if (!errors.check(found)) return;
 
     if (category === null) {
@@ -272,7 +273,7 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Category added');
+          toast(t.categoryAdded);
           onDone();
         },
       });
@@ -291,13 +292,13 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
       }
     }
     if (Object.keys(change).length === 0) onDone();
-    else patch(change, onlyRemovesLimit(change) ? 'Limit removed' : 'Category saved');
+    else patch(change, onlyRemovesLimit(change) ? t.limitRemoved : t.categorySaved);
   }
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <TextField
-        label="Name"
+        label={t.name}
         value={name}
         onChange={(value) => {
           setName(value);
@@ -307,16 +308,16 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
       />
       {category === null && (
         <Segmented
-          legend="Kind"
+          legend={t.kind}
           value={kind}
           onChange={(value) => setKind(value as CategoryCreate['kind'])}
-          options={KINDS}
+          options={kinds}
         />
       )}
       {kind === 'expense' && (
         <>
           <TextField
-            label="Limit"
+            label={t.limit}
             value={limit}
             onChange={(value) => {
               setLimit(value);
@@ -324,11 +325,11 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
             }}
             error={errors.fieldError('limitAmount')}
             inputMode="decimal"
-            placeholder="No limit"
+            placeholder={t.noLimit}
             numeric
           />
           <Segmented
-            legend="Limit currency"
+            legend={t.limitCurrency}
             value={limitCurrency}
             onChange={(value) => setLimitCurrency(value as DisplayCurrency)}
             options={LIMIT_CURRENCIES}
@@ -337,8 +338,8 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
       )}
       <SubmitButton
         pending={create.isPending || update.isPending}
-        label={category === null ? 'Add category' : 'Save'}
-        pendingLabel={category === null ? 'Adding category…' : 'Saving…'}
+        label={category === null ? t.addCategory : t.save}
+        pendingLabel={category === null ? t.addingCategory : t.saving}
       />
       {category !== null && (
         <div className="flex flex-wrap gap-3">
@@ -346,19 +347,19 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
             <button
               type="button"
               disabled={update.isPending}
-              onClick={() => patch({ limitAmount: null, limitCurrency: null }, 'Limit removed')}
+              onClick={() => patch({ limitAmount: null, limitCurrency: null }, t.limitRemoved)}
               className={SECONDARY_BUTTON_CLASS}
             >
-              Remove limit
+              {t.removeLimit}
             </button>
           )}
           <button
             type="button"
             disabled={update.isPending}
-            onClick={() => patch({ archived: true }, 'Category archived')}
+            onClick={() => patch({ archived: true }, t.categoryArchived)}
             className={SECONDARY_BUTTON_CLASS}
           >
-            Archive category
+            {t.archiveCategory}
           </button>
         </div>
       )}

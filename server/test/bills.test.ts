@@ -5,9 +5,9 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
-import { accounts, bills, categories, transactions } from '../src/db/schema';
-import { addAccount, addBill, billBody, categoryId } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import { accounts, bills, transactions } from '../src/db/schema';
+import { addAccount, addBill, billBody, categoryId, seedTestBills } from './expenses-helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -67,70 +67,7 @@ beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
   await seedAll();
-});
-
-describe('the default bills', () => {
-  it('seeds Claude and Spotify once, in Subscriptions, with no account', async () => {
-    const ctx = await setup();
-    await seedAll();
-    const rows = await ctx.deps.db.select().from(bills).orderBy(bills.name);
-    const subscriptions = await categoryId(ctx.deps.db, 'Subscriptions');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({
-      name: 'Claude',
-      amountMinor: 10000,
-      currency: 'USD',
-      cadence: 'monthly',
-      dueDay: 1,
-      dueMonth: null,
-      categoryId: subscriptions,
-      accountId: null,
-      activeFrom: '2026-12-01',
-      archivedAt: null,
-    });
-    expect(rows[1]).toMatchObject({
-      name: 'Spotify',
-      amountMinor: 750,
-      currency: 'USD',
-      dueDay: 1,
-      categoryId: subscriptions,
-    });
-  });
-
-  it('keeps a seeded bill the owner edited instead of recreating it', async () => {
-    const ctx = await setup();
-    await ctx.deps.db.update(bills).set({ amountMinor: 12000 }).where(eq(bills.name, 'Claude'));
-    await seedAll();
-    const rows = await ctx.deps.db.select().from(bills).where(eq(bills.name, 'Claude'));
-    expect(rows).toHaveLength(1);
-    expect(rows[0]?.amountMinor).toBe(12000);
-  });
-});
-
-describe('the default bills after a rename or a delete', () => {
-  it('does not bring a renamed default bill back', async () => {
-    const ctx = await setup();
-    await ctx.deps.db.update(bills).set({ name: 'Claude Pro' }).where(eq(bills.name, 'Claude'));
-    await seedAll();
-    const rows = await ctx.deps.db.select({ name: bills.name }).from(bills).orderBy(bills.name);
-    expect(rows.map((r) => r.name)).toEqual(['Claude Pro', 'Spotify']);
-  });
-
-  it('does not bring a deleted default bill back', async () => {
-    const ctx = await setup();
-    await ctx.deps.db.delete(bills).where(eq(bills.name, 'Spotify'));
-    await seedAll();
-    const rows = await ctx.deps.db.select({ name: bills.name }).from(bills);
-    expect(rows.map((r) => r.name)).toEqual(['Claude']);
-  });
-
-  it('does not seed bills into a database that already has categories', async () => {
-    const { db } = await testDeps();
-    await resetDb(db);
-    await db.insert(categories).values({ name: 'Mine', kind: 'expense' });
-    await seedAll();
-    expect(await db.select().from(bills)).toEqual([]);
-  });
+  await seedTestBills(await testScope());
 });
 
 describe('GET /api/expenses/bills', () => {

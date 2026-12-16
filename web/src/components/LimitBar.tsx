@@ -1,4 +1,6 @@
 import { limitState, type LimitState } from '@magnetary/shared';
+import { useT } from '../lib/i18n';
+import { messages } from './messages';
 
 type LimitBarProps = {
   spentMinor: number;
@@ -12,23 +14,19 @@ const FILL: Record<LimitState, string> = {
   over: 'bg-pomegranate',
 };
 
-/* Color alone must not carry the state, so the screen reader text says it in words. */
-const STATE_NOTE: Record<LimitState, string> = {
-  ok: '',
-  warn: ', close to the limit',
-  over: ', over the limit',
-};
-
 /**
  * A category limit as a plain bar: the spent part is filled in the state's color, full once over the limit. Made of
  * spans, so it is valid phrasing content inside a button.
  */
 export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
+  const t = useT(messages);
   const state = limitState(spentMinor, limitMinor);
   const ratio = limitMinor > 0 ? spentMinor / limitMinor : spentMinor > 0 ? 1 : 0;
   const filled = Math.min(1, Math.max(0, ratio));
   const percent = Math.round(Math.max(0, ratio) * 100);
-  const valueText = limitMinor <= 0 && state === 'over' ? 'Over the limit' : `${percent}% used${STATE_NOTE[state]}`;
+  // Color alone must not carry the state, so the screen reader text says it in words.
+  const stateNote = { ok: '', warn: t.limitClose, over: t.limitOver }[state];
+  const valueText = limitMinor <= 0 && state === 'over' ? t.overTheLimit : `${t.percentUsed(percent)}${stateNote}`;
 
   return (
     <span

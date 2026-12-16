@@ -13,7 +13,3 @@ export const Uuid = z.uuid();
 export const CurrencyCode = z.enum(CURRENCIES);
 export const DisplayCurrencyCode = z.enum(DISPLAY_CURRENCIES);
 
-// Auth
-
-export const LoginBody = z.object({ password: z.string().min(1) });
-export type LoginBody = z.infer<typeof LoginBody>;

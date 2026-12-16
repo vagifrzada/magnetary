@@ -3,9 +3,11 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { PAGE_ACTION_CLASS, PAGE_TITLE_CLASS } from '../../components/formControls';
 import { ReorderList } from '../../components/ReorderList';
-import { formatDayHeading, formatMonthYear } from '../../lib/format';
+import { formatDayHeading, formatMonthYear, formatWeekday } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import { FillSheet } from './FillSheet';
 import { useDay, useReorderDay, useSaveNote } from './hooks';
+import { messages } from './messages';
 import { useToday } from '../../lib/useToday';
 import { AddTodo, ClearDay, TodoRow } from './todos';
 import { NoteEditor } from '../../components/NoteEditor';
@@ -24,6 +26,7 @@ function validDate(value: string | null): string | null {
 
 /** Past, present and future days: their to-dos (the day's own ones can be reordered) and their note. */
 export function ChecklistPage() {
+  const t = useT(messages);
   const [params, setParams] = useSearchParams();
   const today = useToday().date;
   const date = validDate(params.get('date')) ?? today;
@@ -42,19 +45,19 @@ export function ChecklistPage() {
 
   const relative =
     date === today
-      ? 'Today'
+      ? t.today
       : date === addDays(today, -1)
-        ? 'Yesterday'
+        ? t.yesterday
         : date === addDays(today, 1)
-          ? 'Tomorrow'
+          ? t.tomorrow
           : null;
 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE_CLASS}>Checklist</h1>
+        <h1 className={PAGE_TITLE_CLASS}>{t.title}</h1>
         <Link to="/checklist/templates" className={`${PAGE_ACTION_CLASS} lg:hidden`}>
-          Templates
+          {t.templatesLink}
         </Link>
       </div>
       <div className="flex flex-col gap-3">
@@ -68,13 +71,13 @@ export function ChecklistPage() {
           <div className="flex items-center gap-2">
             {date !== today && (
               <button type="button" onClick={() => go(today)} className={PAGE_ACTION_CLASS}>
-                Back to today
+                {t.backToToday}
               </button>
             )}
             {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
             <input
               type="date"
-              aria-label="Go to date"
+              aria-label={t.goToDate}
               value={typed}
               onChange={(event) => {
                 setTyped(event.target.value);
@@ -93,16 +96,15 @@ export function ChecklistPage() {
   );
 }
 
-const weekdayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
-
 /** The seven days, Monday to Sunday, of the week the shown day is in: the shown one in ink, today marked with a dot. */
 function WeekStrip({ date, today, onPick }: { date: string; today: string; onPick: (day: string) => void }) {
+  const t = useT(messages);
   const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
   const monday = addDays(date, -weekday);
   const days = Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 
   return (
-    <ol aria-label="Days of the week" className="grid grid-cols-7 gap-1.5">
+    <ol aria-label={t.daysOfTheWeek} className="grid grid-cols-7 gap-1.5">
       {days.map((day) => {
         const shown = day === date;
         const isToday = day === today;
@@ -110,7 +112,7 @@ function WeekStrip({ date, today, onPick }: { date: string; today: string; onPic
           <li key={day}>
             <button
               type="button"
-              aria-label={isToday ? `${formatDayHeading(day)}, today` : formatDayHeading(day)}
+              aria-label={isToday ? t.todayAria(formatDayHeading(day)) : formatDayHeading(day)}
               aria-current={shown ? 'date' : undefined}
               onClick={() => onPick(day)}
               className={`flex w-full flex-col items-center gap-0.5 rounded-2xl py-2 outline-offset-2 transition-colors focus-visible:outline-2 focus-visible:outline-teal ${
@@ -118,7 +120,7 @@ function WeekStrip({ date, today, onPick }: { date: string; today: string; onPic
               }`}
             >
               <span className={`text-xs font-semibold ${shown ? 'text-white/75' : 'text-ink/72'}`}>
-                {weekdayFormatter.format(new Date(`${day}T00:00:00Z`))}
+                {formatWeekday(day)}
               </span>
               <span className="num num-public text-lg leading-tight font-bold">{Number(day.slice(8))}</span>
               <span
@@ -134,6 +136,7 @@ function WeekStrip({ date, today, onPick }: { date: string; today: string; onPic
 }
 
 function DayList({ date, today }: { date: string; today: string }) {
+  const t = useT(messages);
   const day = useDay(date);
   const saveNote = useSaveNote(date);
   const items = day.data?.items.filter((item) => !item.preview);
@@ -141,13 +144,11 @@ function DayList({ date, today }: { date: string; today: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <TileFrame title="To-dos" titleStyle="heading" tone="white" busy={day.isPending} className="!p-5">
+      <TileFrame title={t.todos} titleStyle="heading" tone="white" busy={day.isPending} className="!p-5">
         {day.data && day.data.items.length > 0 && (
           <div className="absolute top-3.5 right-3.5 flex items-center gap-2">
             {items && items.length > 0 && (
-              <p className="num num-public text-xs font-semibold text-ink/72">
-                {done} of {items.length} done
-              </p>
+              <p className="num num-public text-xs font-semibold text-ink/72">{t.doneCount(done, items.length)}</p>
             )}
             <ClearDay date={date} count={day.data.items.length} />
           </div>
@@ -157,18 +158,18 @@ function DayList({ date, today }: { date: string; today: string }) {
           {day.data ? (
             <DayContent date={date} today={today} items={day.data.items} />
           ) : day.isError ? (
-            <LoadError message="Couldn’t load this day." onRetry={() => void day.refetch()} retrying={day.isFetching} />
+            <LoadError message={t.loadDayError} onRetry={() => void day.refetch()} retrying={day.isFetching} />
           ) : (
             <SkeletonRows count={3} />
           )}
         </div>
       </TileFrame>
       {day.data && (
-        <section aria-label="Note" className="rounded-[26px] bg-white p-5">
+        <section aria-label={t.note} className="rounded-[26px] bg-white p-5">
           <NoteEditor
             key={date}
             saved={day.data.note}
-            heading={<h2 className="text-base font-extrabold text-ink">Note</h2>}
+            heading={<h2 className="text-base font-extrabold text-ink">{t.note}</h2>}
             onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
           />
         </section>
@@ -178,18 +179,13 @@ function DayList({ date, today }: { date: string; today: string }) {
 }
 
 function DayContent({ date, today, items }: { date: string; today: string; items: DayItemView[] }) {
+  const t = useT(messages);
   const [filling, setFilling] = useState(false);
   const carried = items.filter((item) => item.carriedFrom !== null);
   const own = items.filter((item) => item.carriedFrom === null && !item.preview);
   const previews = items.filter((item) => item.preview);
   const hint =
-    items.length > 0
-      ? null
-      : date < today
-        ? 'Nothing was planned for this day.'
-        : date === today
-          ? 'No to-dos yet. Add the first one for today.'
-          : 'Nothing planned yet. Add a to-do or fill from a template.';
+    items.length > 0 ? null : date < today ? t.nothingPlanned : date === today ? t.noTodosToday : t.nothingPlannedYet;
 
   return (
     <>
@@ -206,7 +202,7 @@ function DayContent({ date, today, items }: { date: string; today: string; items
       <OwnItems date={date} items={own} />
       {previews.length > 0 && (
         <>
-          <p className="px-2 pt-3 pb-1 text-sm text-ink/72">Preview: templates add these when the day starts.</p>
+          <p className="px-2 pt-3 pb-1 text-sm text-ink/72">{t.previewLine}</p>
           <ul>
             {previews.map((item) => (
               <li key={item.id}>
@@ -223,7 +219,7 @@ function DayContent({ date, today, items }: { date: string; today: string; items
         {date >= today && (
           <>
             <button type="button" onClick={() => setFilling(true)} className={`mr-2 ${PAGE_ACTION_CLASS}`}>
-              Fill from template
+              {t.fillFromTemplate}
             </button>
             <FillSheet date={date} open={filling} onClose={() => setFilling(false)} />
           </>

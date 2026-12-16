@@ -1,3 +1,4 @@
+import type { WeatherPlace } from '@magnetary/shared';
 import type { ModuleEnv } from '../types';
 
 export type WeatherConfig = {
@@ -5,7 +6,7 @@ export type WeatherConfig = {
   longitude: number;
   /** The name the tile shows. */
   place: string;
-  /** Open-Meteo's `timezone`: the app's zone, so its days are the app's days. */
+  /** Open-Meteo's `timezone`: the place's own zone, so its days are the place's days (the app's for the default). */
   timeZone: string;
   /** What a stored forecast is filed under, so a changed place never shows another place's weather. */
   placeKey: string;
@@ -30,5 +31,16 @@ export function weatherConfig(env: ModuleEnv): WeatherConfig {
     place: env.WEATHER_PLACE?.trim() || 'Baku',
     timeZone: env.APP_TZ || 'Asia/Baku',
     placeKey: `${latitude},${longitude}`,
+  };
+}
+
+/** The forecast settings of a place a user picked: the key is built the same way as the default place's. */
+export function placeConfig(place: WeatherPlace): WeatherConfig {
+  return {
+    latitude: place.latitude,
+    longitude: place.longitude,
+    place: place.name,
+    timeZone: place.timeZone,
+    placeKey: `${place.latitude},${place.longitude}`,
   };
 }

@@ -1,23 +1,27 @@
 import { useEffect, useState } from 'react';
-import { bakuDate, formatToday, msUntilBakuMidnight } from './today';
+import { formatToday, getAppTimeZone, msUntilMidnight, zoneDate } from './today';
 
-/** The current Baku date and its top bar label. It rolls over at midnight and when the page returns to the foreground. */
+/**
+ * The current date in the app's zone and its top bar label. It rolls over at midnight, when the page returns to the
+ * foreground and when the zone changes (the zone is set before the page that uses this draws).
+ */
 export function useToday(): { date: string; label: string } {
   const [now, setNow] = useState(() => new Date());
+  const zone = getAppTimeZone();
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
 
     const refresh = () => {
       const current = new Date();
-      setNow((previous) => (bakuDate(previous) === bakuDate(current) ? previous : current));
+      setNow((previous) => (zoneDate(previous) === zoneDate(current) ? previous : current));
     };
     const schedule = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         refresh();
         schedule();
-      }, msUntilBakuMidnight());
+      }, msUntilMidnight());
     };
     const onVisibilityChange = () => {
       if (document.visibilityState !== 'visible') return;
@@ -31,7 +35,7 @@ export function useToday(): { date: string; label: string } {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, []);
+  }, [zone]);
 
-  return { date: bakuDate(now), label: formatToday(now) };
+  return { date: zoneDate(now), label: formatToday(now) };
 }

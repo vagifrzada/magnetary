@@ -1,17 +1,11 @@
 import { isoWeekday, WEEKDAYS, type DaySchedule, type Weekday } from '@magnetary/shared';
 import { useId } from 'react';
 import { SelectField } from '../../../components/formControls';
-import { WEEKDAY_SHORT } from '../../../lib/schedule';
+import { useT } from '../../../lib/i18n';
 import { useToday } from '../../../lib/useToday';
+import { messages } from './messages';
 
-const KINDS = [
-  { value: 'none', label: 'No repeat' },
-  { value: 'daily', label: 'Every day' },
-  { value: 'weekdays', label: 'Weekdays' },
-  { value: 'weekends', label: 'Weekends' },
-  { value: 'days', label: 'Chosen days' },
-];
-const WEEKDAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+const KIND_VALUES = ['none', 'daily', 'weekdays', 'weekends', 'days'] as const;
 
 type DaySchedulePickerProps = {
   value: DaySchedule;
@@ -21,6 +15,7 @@ type DaySchedulePickerProps = {
 
 /** Which days a template fills: none (filled by hand only), every day, weekdays, weekends or the days picked one by one. */
 export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerProps) {
+  const t = useT(messages);
   const today = useToday().date;
   const groupId = useId();
   const errorId = useId();
@@ -41,11 +36,16 @@ export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerP
 
   return (
     <div className="flex flex-col gap-3">
-      <SelectField label="Repeats" value={value.kind} onChange={pickKind} options={KINDS} />
+      <SelectField
+        label={t.repeats}
+        value={value.kind}
+        onChange={pickKind}
+        options={KIND_VALUES.map((kind) => ({ value: kind, label: t.kinds[kind] }))}
+      />
       {value.kind === 'days' && (
         <div>
           <p id={groupId} className="sr-only">
-            Days
+            {t.days}
           </p>
           <div
             role="group"
@@ -60,13 +60,13 @@ export function DaySchedulePicker({ value, onChange, error }: DaySchedulePickerP
                   key={day}
                   type="button"
                   aria-pressed={pressed}
-                  aria-label={WEEKDAY_NAMES[day - 1]}
+                  aria-label={t.weekdayNames[day - 1]}
                   onClick={() => toggle(day)}
                   className={`h-11 min-w-11 flex-1 rounded-full border text-sm font-semibold outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
                     pressed ? 'border-ink bg-ink text-white' : 'border-teal/55 bg-white text-ink'
                   }`}
                 >
-                  {WEEKDAY_SHORT[day - 1]}
+                  {t.weekdayShort[day - 1]}
                 </button>
               );
             })}

@@ -53,8 +53,8 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
 
   if (!response.ok) {
     const error = await errorFrom(response);
-    // A wrong password at login is also a 401, but the user is already on the login page.
-    if (error.status === 401 && error.code !== 'invalid_password') unauthorizedHandler?.();
+    // A wrong email or password at login is also a 401, but the user is already on the login page.
+    if (error.status === 401 && error.code !== 'invalid_credentials') unauthorizedHandler?.();
     throw error;
   }
 

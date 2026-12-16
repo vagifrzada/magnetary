@@ -1,8 +1,10 @@
 import type { TokenView, WalletView } from '@magnetary/shared';
 import { LoadError, SkeletonRows } from '../../../components/parts';
+import { useT } from '../../../lib/i18n';
 import { useWalletInsights } from '../hooks';
 import { Activity } from './Activity';
 import { Allocation } from './Allocation';
+import { messages } from './messages';
 import { MonthFlows } from './MonthFlows';
 import { TokenResults } from './TokenResults';
 import { WorthChart } from './WorthChart';
@@ -13,12 +15,13 @@ const isSyncing = (wallet: WalletView) =>
 
 /** The wallet's worth over time, what it holds, its money by month, each token's result and its latest transfers. */
 export function WalletInsights({ wallet, tokens }: { wallet: WalletView; tokens: TokenView[] }) {
+  const t = useT(messages);
   const query = useWalletInsights(wallet.id, isSyncing(wallet));
   const data = query.data;
 
   if (data === undefined) {
     return query.isError ? (
-      <LoadError message="Couldn’t load the charts." onRetry={() => void query.refetch()} retrying={query.isFetching} />
+      <LoadError message={t.loadFailed} onRetry={() => void query.refetch()} retrying={query.isFetching} />
     ) : (
       <SkeletonRows count={2} />
     );

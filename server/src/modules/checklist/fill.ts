@@ -1,7 +1,7 @@
 import { untickedSubItems } from '@magnetary/shared';
 import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
-import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
+import { mine, type Scope } from '../scope';
 import { ensureDay, insertMissingDayRows } from './lists';
 import { checklistTemplateItems as items, checklistTemplates as templates, dayItems } from './schema';
 
@@ -10,25 +10,29 @@ import { checklistTemplateItems as items, checklistTemplates as templates, dayIt
  * archived, in their order. Items already on the day are skipped; dropped ones come back where they were, unticked.
  * Answers how many to-dos were added or brought back. The day is stored first, so a future day is stored too.
  */
-export async function fillFromTemplate(db: Db, date: string, today: string, templateId: string): Promise<number> {
+export async function fillFromTemplate(scope: Scope, date: string, today: string, templateId: string): Promise<number> {
   if (date < today) throw new HttpError(400, 'day_in_past');
-  const [template] = await db.select().from(templates).where(eq(templates.id, templateId));
+  const [template] = await scope.db
+    .select()
+    .from(templates)
+    .where(and(mine(templates, scope), eq(templates.id, templateId)));
   if (!template || template.deletedAt !== null) throw new HttpError(404, 'not_found');
   if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
 
-  await ensureDay(db, date, today, 'act');
-  const rows = await db
+  await ensureDay(scope, date, today, 'act');
+  const rows = await scope.db
     .select({ templateItemId: items.id, text: items.text, subItems: items.subItems })
     .from(items)
-    .where(and(eq(items.templateId, templateId), isNull(items.archivedAt), isNull(items.deletedAt)))
+    .where(and(mine(items, scope), eq(items.templateId, templateId), isNull(items.archivedAt), isNull(items.deletedAt)))
     .orderBy(asc(items.position), asc(items.id));
-  const added = await insertMissingDayRows(db, date, rows);
+  const added = await insertMissingDayRows(scope, date, rows);
   if (rows.length === 0) return added;
-  const dropped = await db
+  const dropped = await scope.db
     .select({ id: dayItems.id, templateItemId: dayItems.templateItemId })
     .from(dayItems)
     .where(
       and(
+        mine(dayItems, scope),
         eq(dayItems.createdFor, date),
         isNotNull(dayItems.droppedAt),
         inArray(
@@ -42,10 +46,10 @@ export async function fillFromTemplate(db: Db, date: string, today: string, temp
   let restored = 0;
   for (const row of dropped) {
     const subItems = untickedSubItems(subsOf.get(row.templateItemId!));
-    const back = await db
+    const back = await scope.db
       .update(dayItems)
       .set({ droppedAt: null, completedOn: null, subItems })
-      .where(and(eq(dayItems.id, row.id), isNotNull(dayItems.droppedAt)))
+      .where(and(mine(dayItems, scope), eq(dayItems.id, row.id), isNotNull(dayItems.droppedAt)))
       .returning({ id: dayItems.id });
     restored += back.length;
   }

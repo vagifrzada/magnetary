@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
-import type { AccountView, CategoryView, MonthBillView, MonthView } from '@magnetary/shared';
+import type { AccountView, CategoryView, Locale, MonthBillView, MonthView } from '@magnetary/shared';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import { MotionConfig } from 'motion/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
+import { MeProvider } from '../../lib/me';
 import { createQueryClient } from '../../lib/queryClient';
-import { jsonResponse, mockApi, type Route } from '../../test-utils';
+import { jsonResponse, ME_FIXTURE, mockApi, type Route } from '../../test-utils';
 import { CATEGORIES } from '../money/settings/settingsFixtures';
 import { AnalyticsPage } from './AnalyticsPage';
 import { ExpensesPage } from './ExpensesPage';
@@ -147,19 +148,34 @@ export function monthServer(initial: MonthView) {
 }
 
 /** The Expenses pages under their real addresses, with the providers the app shell gives them. Monthly bills first. */
-export function renderExpenses(entry = '/expenses/monthly-bills', routes: Record<string, Route> = monthRoutes()) {
-  const fetchMock = mockApi(routes);
+export function renderExpenses(
+  entry = '/expenses/monthly-bills',
+  routes: Record<string, Route> = monthRoutes(),
+  locale: Locale = 'en',
+) {
+  const me = { ...ME_FIXTURE, settings: { ...ME_FIXTURE.settings, locale } };
+  // The sign-in's location lookup answers with the same settings, so the language is not undone.
+  const fetchMock = mockApi({
+    'POST /api/account/locate': jsonResponse(200, {
+      settings: me.settings,
+      timeZone: me.timeZone,
+      defaults: me.defaults,
+    }),
+    ...routes,
+  });
   const client = createQueryClient();
   // Retries would only slow the error tests down, so they are off unless a test is about them.
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   const wrap = (page: ReactNode) => (
-    <QueryClientProvider client={client}>
-      <CurrencyProvider>
-        <MotionConfig reducedMotion="user">
-          <ToastProvider>{page}</ToastProvider>
-        </MotionConfig>
-      </CurrencyProvider>
-    </QueryClientProvider>
+    <MeProvider me={me}>
+      <QueryClientProvider client={client}>
+        <CurrencyProvider>
+          <MotionConfig reducedMotion="user">
+            <ToastProvider>{page}</ToastProvider>
+          </MotionConfig>
+        </CurrencyProvider>
+      </QueryClientProvider>
+    </MeProvider>
   );
   const router = createMemoryRouter(
     [

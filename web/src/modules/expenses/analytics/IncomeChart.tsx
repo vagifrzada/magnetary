@@ -3,8 +3,10 @@ import type { ReactNode } from 'react';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthYear, formatShortMonth } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { incomeHref, NEW_TAB, spendingHref } from '../spendingLinks';
 import { barHeights } from './geometry';
+import { messages } from './messages';
 import { keptSentence } from './text';
 
 /** The height, in px, of the tallest bar. */
@@ -12,6 +14,7 @@ const BAR_MAX = 80;
 
 /** Each month's income beside what was spent, scaled together, and the share the last month kept. */
 export function IncomeChart({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { currency, income } = data;
   const sentence = keptSentence(income);
   const heights = barHeights(
@@ -20,9 +23,9 @@ export function IncomeChart({ data }: { data: AnalyticsView }) {
   );
 
   return (
-    <TileFrame title="Income against spending" titleStyle="heading" tone="lilac">
+    <TileFrame title={t.incomeAgainstSpending} titleStyle="heading" tone="lilac">
       {sentence === null ? (
-        <p className="mt-2 text-sm">No income or spending in these months.</p>
+        <p className="mt-2 text-sm">{t.noIncomeOrSpending}</p>
       ) : (
         <>
           <p className="mt-1 text-sm">{sentence}</p>
@@ -33,14 +36,14 @@ export function IncomeChart({ data }: { data: AnalyticsView }) {
                   {/* Income opens the month's income on Transactions, spending the month's expenses, both in a new tab. */}
                   <Bar
                     href={incomeHref(month.month)}
-                    label={`Open income in ${formatMonthYear(month.month)} in a new tab`}
+                    label={t.openIncomeIn(formatMonthYear(month.month))}
                     shown={month.incomeMinor > 0}
                   >
                     <div data-bar="income" className="w-8 rounded-t-lg bg-ink/18" style={{ height: heights[index] }} />
                   </Bar>
                   <Bar
                     href={spendingHref({ month: month.month })}
-                    label={`Open spending in ${formatMonthYear(month.month)} in a new tab`}
+                    label={t.openSpendingIn(formatMonthYear(month.month))}
                     shown={month.spentMinor > 0}
                   >
                     <div
@@ -54,19 +57,19 @@ export function IncomeChart({ data }: { data: AnalyticsView }) {
               </div>
             ))}
           </div>
-          <ul aria-label="Legend" className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+          <ul aria-label={t.legend} className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
             <li className="flex items-center gap-1.5">
               <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-ink/18" />
-              Income
+              {t.income}
             </li>
             <li className="flex items-center gap-1.5">
               <span aria-hidden="true" className="size-2.5 rounded-[3px] bg-ink" />
-              Spent
+              {t.spent}
             </li>
           </ul>
           <ChartTable
-            caption="Income and spending by month"
-            head={['Month', 'Income', 'Spent', 'Kept']}
+            caption={t.incomeCaption}
+            head={[t.month, t.income, t.spent, t.kept]}
             rows={income.map((month) => [
               formatMonthYear(month.month),
               formatMoney(month.incomeMinor, currency),

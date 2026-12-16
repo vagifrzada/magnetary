@@ -1,7 +1,6 @@
 import type { CategoryView } from '@magnetary/shared';
-
-/** What a bill whose category can't be found is listed under. */
-export const NO_CATEGORY_LABEL = 'Other';
+import { tr } from '../../lib/i18n';
+import { messages } from './messages';
 
 export type Grouped<T> = { categoryId: string; label: string; items: T[] };
 
@@ -24,7 +23,7 @@ export function groupByCategory<T extends { categoryId: string }>(
     .sort(([a], [b]) => rank(a) - rank(b) || (byId.get(a)?.name ?? '').localeCompare(byId.get(b)?.name ?? ''))
     .map(([categoryId, grouped]) => ({
       categoryId,
-      label: byId.get(categoryId)?.name ?? NO_CATEGORY_LABEL,
+      label: byId.get(categoryId)?.name ?? tr(messages).other,
       items: grouped,
     }));
 }

@@ -1,12 +1,22 @@
+import { forEachUser } from '../scope';
 import type { JobSpec, ModuleDeps } from '../types';
 import { ensureDay } from './lists';
 
-async function ensureToday({ db, clock }: ModuleDeps): Promise<void> {
-  const today = clock.today();
-  await ensureDay(db, today, today, 'read');
+async function ensureToday(deps: ModuleDeps): Promise<void> {
+  await forEachUser(
+    deps,
+    async (scope) => {
+      const today = scope.clock.today();
+      await ensureDay(scope, today, today, 'read');
+    },
+    'checklist/ensure today',
+  );
 }
 
-/** Stores the new day's template to-dos just after midnight, and at start for a server that was down at midnight. */
+/**
+ * Stores each user's current day from their templates, by their own clock: every 15 minutes, so a new day is filled
+ * within 15 minutes of that user's midnight wherever they are, and at start. Repeating it is a read that stores nothing new.
+ */
 export const CHECKLIST_JOBS: readonly JobSpec[] = [
-  { name: 'ensure today', cron: '5 0 * * *', run: ensureToday, atStart: ensureToday },
+  { name: 'ensure today', cron: '*/15 * * * *', run: ensureToday, atStart: ensureToday },
 ];

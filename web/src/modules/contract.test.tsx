@@ -8,7 +8,7 @@ import type { RouteObject } from 'react-router';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoutes } from '../app/router';
-import { emptyHomeRoutes, emptyHomeView, jsonResponse, mockApi } from '../test-utils';
+import { emptyHomeRoutes, ME_FIXTURE, emptyHomeView, jsonResponse, mockApi } from '../test-utils';
 import { settingsSections, tileSpecs } from './context';
 import { webModules } from './index';
 import { defineTile, type WebModule } from './types';
@@ -197,7 +197,7 @@ describe('web module contract', () => {
     };
     const view = emptyHomeView('USD');
     mockApi({
-      'GET /api/auth/me': jsonResponse(200, { ok: true }),
+      'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
       ...emptyHomeRoutes(),
       'GET /api/home?currency=USD': jsonResponse(200, {
         ...view,
@@ -224,7 +224,7 @@ describe('web module contract', () => {
       more: [{ label: 'Dummy more', to: '/dummy', order: 25 }],
       routes: [{ path: '/dummy', element: <h1>Dummy page</h1> }],
     };
-    mockApi({ 'GET /api/auth/me': jsonResponse(200, { ok: true }), ...emptyHomeRoutes() });
+    mockApi({ 'GET /api/auth/me': jsonResponse(200, ME_FIXTURE), ...emptyHomeRoutes() });
     // The dummy stands in for Goals, the fourth nav entry: a fifth would not fit the bar.
     const router = createMemoryRouter(createRoutes([...webModules.filter((module) => module.id !== 'goals'), dummy]), {
       initialEntries: ['/'],

@@ -11,10 +11,12 @@ import {
 } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
+import { useT } from '../../lib/i18n';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useAddGoal, useMoveGoal, useUpdateGoal } from './hooks';
-import { goalNumberError, goalNumberInput, readGoalNumber, TARGET_FIRST_ERROR, ZERO_TARGET_ERROR } from './numberInput';
+import { messages } from './messages';
+import { goalNumberError, goalNumberInput, readGoalNumber, targetFirstError, zeroTargetError } from './numberInput';
 
 type GoalSheetProps = {
   open: boolean;
@@ -40,11 +42,6 @@ export function GoalSheet({ open, title, kind, period, goal, onClose }: GoalShee
 }
 
 const FIELDS = ['title', 'target', 'unit', 'current'];
-const KNOWN = {
-  goal_has_no_target: { message: TARGET_FIRST_ERROR },
-  id_conflict: { message: 'An earlier try may have been saved. Check the list, then add the goal again.' },
-  goal_archived: { message: 'This goal is archived. Restore it first.' },
-};
 
 type GoalFormProps = { kind: GoalKind; period: string; goal: GoalView | null; onDone: () => void };
 
@@ -70,6 +67,7 @@ function editPatch(
 }
 
 function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
+  const t = useT(messages);
   // The goal as the sheet opened with it: the list hands over a newer one whenever its cache changes.
   const [opened] = useState(goal);
   const [title, setTitle] = useState(goal?.title ?? '');
@@ -84,7 +82,11 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
   // Archiving has its own mutation, so its failure is a toast and not the form's message.
   const archive = useUpdateGoal(kind, period);
   const moveOn = useMoveGoal(kind, period);
-  const errors = useFormErrors(save, FIELDS, KNOWN);
+  const errors = useFormErrors(save, FIELDS, {
+    goal_has_no_target: { message: targetFirstError() },
+    id_conflict: { message: t.earlierTry },
+    goal_archived: { message: t.goalArchived },
+  });
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -97,19 +99,19 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
     if (sending.current || busy) return;
     const trimmed = title.trim();
     const found: Record<string, string> = {};
-    if (trimmed === '') found.title = 'Give the goal a title.';
+    if (trimmed === '') found.title = t.giveTitle;
     let numbers: { target: string; unit: string; current: string } | null = null;
     if (hasTarget) {
       const targetRead = readGoalNumber(target);
       if (!targetRead.ok) found.target = goalNumberError(targetRead.reason);
-      else if (!/[1-9]/.test(targetRead.value)) found.target = ZERO_TARGET_ERROR;
+      else if (!/[1-9]/.test(targetRead.value)) found.target = zeroTargetError();
       // An empty So far means 0.
       const currentRead = current.trim() === '' ? ({ ok: true, value: '0.00' } as const) : readGoalNumber(current);
       if (!currentRead.ok) found.current = goalNumberError(currentRead.reason);
       if (targetRead.ok && currentRead.ok)
         numbers = { target: targetRead.value, unit: unit.trim(), current: currentRead.value };
     } else if (unit.trim() !== '') {
-      found.unit = TARGET_FIRST_ERROR;
+      found.unit = targetFirstError();
     }
     if (!errors.check(found)) return;
     const patch = opened === null ? null : editPatch(opened, trimmed, numbers);
@@ -125,7 +127,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         sending.current = false;
       },
       onSuccess: () => {
-        toast(patch === null ? 'Goal added' : 'Goal saved');
+        toast(patch === null ? t.goalAdded : t.goalSaved);
         onDone();
       },
       onError: (error: Error) => {
@@ -175,20 +177,20 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       onClick={() =>
         void act(
           () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),
-          'Goal archived',
-          'Couldn’t archive the goal. Try again.',
+          t.goalArchivedToast,
+          t.archiveFailed,
         )
       }
       className={SECONDARY_BUTTON_CLASS}
     >
-      Archive goal
+      {t.archiveGoal}
     </button>
   );
 
   if (goal?.moved) {
     return (
       <div className="flex flex-col gap-4">
-        <p className="text-base text-ink">{`Moved to next ${kind}. Update the copy there; this one stays as it was.`}</p>
+        <p className="text-base text-ink">{t.movedNote[kind]}</p>
         {archiveButton}
       </div>
     );
@@ -196,7 +198,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <Field label="Title" error={errors.fieldError('title')}>
+      <Field label={t.titleLabel} error={errors.fieldError('title')}>
         {(control) => (
           <TextInput
             {...control}
@@ -209,15 +211,15 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         )}
       </Field>
       <TextField
-        label="Target (optional)"
-        hint="A number to reach, like 2500 or 4."
+        label={t.target}
+        hint={t.targetHint}
         value={target}
         onChange={editTarget}
         error={errors.fieldError('target')}
         inputMode="decimal"
         numeric
       />
-      <Field label="Unit (optional)" hint="Like $ or books." error={errors.fieldError('unit')}>
+      <Field label={t.unit} hint={t.unitHint} error={errors.fieldError('unit')}>
         {(control) => (
           <TextInput
             {...control}
@@ -231,7 +233,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       </Field>
       {hasTarget && (
         <TextField
-          label="So far"
+          label={t.soFar}
           value={current}
           onChange={edit('current', setCurrent)}
           error={errors.fieldError('current')}
@@ -241,8 +243,8 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       )}
       <SubmitButton
         pending={save.isPending}
-        label={goal === null ? 'Add goal' : 'Save goal'}
-        pendingLabel={goal === null ? 'Adding goal…' : 'Saving goal…'}
+        label={goal === null ? t.addGoal : t.saveGoal}
+        pendingLabel={goal === null ? t.addingGoal : t.savingGoal}
         disabled={busy}
       />
       <SaveAlert message={errors.general} />
@@ -250,12 +252,10 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         <button
           type="button"
           disabled={busy}
-          onClick={() =>
-            void act(() => moveOn.mutateAsync(goal.id), `Moved to next ${kind}`, 'Couldn’t move the goal. Try again.')
-          }
+          onClick={() => void act(() => moveOn.mutateAsync(goal.id), t.movedToast[kind], t.moveFailed)}
           className={SECONDARY_BUTTON_CLASS}
         >
-          {`Move to next ${kind}`}
+          {t.moveToNext[kind]}
         </button>
       )}
       {archiveButton}

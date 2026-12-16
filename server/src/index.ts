@@ -1,27 +1,23 @@
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app';
+import { bootstrapOwner } from './auth/users';
 import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createDb, runMigrations } from './db/client';
 import { startModuleJobs } from './jobs';
 import { serverModules } from './modules';
-import { bootModules, moduleDepsOf, seedModules } from './modules/runtime';
+import { bootModules, moduleDepsOf, seedAllUsers, seedModules } from './modules/runtime';
 
 const config = loadConfig();
-if (!config.passwordHash) {
-  throw new Error(
-    "MAGNETARY_PASSWORD_HASH is not set. Run npm run hash-password -w server -- '<password>' and put the hash in .env.",
-  );
-}
 
 const { db } = createDb(config.databaseUrl);
 // server/drizzle, from both src/index.ts and the bundled dist/index.js.
 await runMigrations(db, fileURLToPath(new URL('../drizzle', import.meta.url)));
+await bootstrapOwner(db, { email: config.ownerEmail, name: config.ownerName, passwordHash: config.passwordHash });
 
 const deps = {
   db,
   clock: systemClock(config.appTz),
-  passwordHash: config.passwordHash,
   secureCookies: config.secureCookies,
   fetchImpl: fetch,
   env: process.env,
@@ -30,6 +26,7 @@ const app = createApp(deps);
 
 const moduleDeps = moduleDepsOf(deps, serverModules);
 await seedModules(moduleDeps);
+await seedAllUsers(moduleDeps);
 await bootModules(moduleDeps, { jobsEnabled: config.jobsEnabled });
 
 // MAGNETARY_JOBS=off skips every module's scheduled jobs, so the end-to-end run never calls out to the internet on its own.

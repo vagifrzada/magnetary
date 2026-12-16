@@ -3,8 +3,10 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ChartTable } from '../../../components/ChartTable';
 import { compactSigned, niceTicks } from '../../../lib/chart';
 import { formatDay, formatDayHeading } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { useWidth } from '../../../lib/useWidth';
 import type { DayBalance } from './activity';
+import { messages } from './messages';
 
 const HEIGHT = 190;
 const PAD = { top: 10, right: 10, bottom: 26, left: 46 };
@@ -14,6 +16,7 @@ const PAD = { top: 10, right: 10, bottom: 26, left: 46 };
  * day; otherwise the readout is the month's last day.
  */
 export function BalanceChart({ days, currency }: { days: DayBalance[]; currency: Currency }) {
+  const t = useT(messages);
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const [active, setActive] = useState<number | null>(null);
@@ -22,9 +25,9 @@ export function BalanceChart({ days, currency }: { days: DayBalance[]; currency:
     return (
       <section aria-labelledby="account-balance" className="min-w-0 rounded-[26px] bg-white p-3.5">
         <h2 id="account-balance" className="text-xs font-semibold text-ink/72">
-          Balance by day
+          {t.balanceByDay}
         </h2>
-        <p className="mt-2 text-sm text-ink">The chart starts once the month has more than a day.</p>
+        <p className="mt-2 text-sm text-ink">{t.chartNeedsDays}</p>
       </section>
     );
   }
@@ -67,13 +70,13 @@ export function BalanceChart({ days, currency }: { days: DayBalance[]; currency:
   return (
     <section aria-labelledby="account-balance" className="min-w-0 rounded-[26px] bg-white p-3.5">
       <h2 id="account-balance" className="text-xs font-semibold text-ink/72">
-        Balance by day
+        {t.balanceByDay}
       </h2>
       <div role="status" className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
         <span className="text-xs font-semibold text-ink/72">{formatDayHeading(point.day)}</span>
         <span className="inline-flex items-baseline gap-1.5 text-sm">
           <span aria-hidden="true" className="inline-block size-2.5 shrink-0 rounded-[3px] bg-teal" />
-          <span className="text-ink/72">Balance</span>
+          <span className="text-ink/72">{t.balance}</span>
           <span className="num font-bold text-ink">{formatMoney(point.balanceMinor, currency)}</span>
         </span>
       </div>
@@ -81,7 +84,7 @@ export function BalanceChart({ days, currency }: { days: DayBalance[]; currency:
         ref={box}
         tabIndex={0}
         role="group"
-        aria-label="Balance by day. Use the arrow keys to move between days."
+        aria-label={t.balanceChartLabel}
         onKeyDown={step}
         onBlur={() => setActive(null)}
         className="mt-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
@@ -144,8 +147,8 @@ export function BalanceChart({ days, currency }: { days: DayBalance[]; currency:
         </svg>
       </div>
       <ChartTable
-        caption="Balance at the end of each day"
-        head={['Day', 'Balance']}
+        caption={t.balanceCaption}
+        head={t.tableHead}
         rows={days.map((day) => [formatDayHeading(day.day), formatMoney(day.balanceMinor, currency)])}
       />
     </section>

@@ -5,11 +5,13 @@ import { DANGER_PILL_CLASS, SaveAlert, TILE_PILL_CLASS } from '../../components/
 import { RollingNumber } from '../../components/RollingNumber';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
-import { describeSaveError, RATES_MISSING_ERROR, type KnownErrors } from '../../lib/sheetErrors';
+import { tr, useT } from '../../lib/i18n';
+import { describeSaveError, ratesMissingError, type KnownErrors } from '../../lib/sheetErrors';
 import { useAsked } from '../../lib/useAsked';
 import { BackLink, LoadError, SkeletonRows } from '../../components/parts';
 import { chainStatusLine, formatGain, formatPercent, shortAddress } from './format';
 import { usePatchWallet, useRefreshWallet, useWallet, type WalletDetail } from './hooks';
+import { messages } from './messages';
 import { WalletInsights } from './insights/WalletInsights';
 import { TokenList } from './TokenList';
 import { DeleteWalletDialog, RenameSheet } from './WalletActions';
@@ -23,13 +25,14 @@ const LONG_VALUE = 11;
 
 /** One wallet: what it holds and returned, how each chain is syncing, and its tokens. */
 export function WalletPage() {
+  const t = useT(messages);
   const { id = '' } = useParams();
   const query = useWallet(id);
   const detail = query.data;
 
   return (
     <div aria-busy={query.isPending || undefined} className="flex flex-col gap-3">
-      <BackLink to="/accounts">Accounts</BackLink>
+      <BackLink to="/accounts">{t.accounts}</BackLink>
       {detail === undefined ? (
         query.isError ? (
           <LoadFailure error={query.error} onRetry={() => void query.refetch()} retrying={query.isFetching} />
@@ -44,11 +47,12 @@ export function WalletPage() {
 }
 
 function LoadFailure({ error, onRetry, retrying }: { error: unknown; onRetry: () => void; retrying: boolean }) {
+  const t = useT(messages);
   if (error instanceof ApiError && error.status === 404) {
-    return <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">There’s no such wallet.</p>;
+    return <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">{t.noSuchWallet}</p>;
   }
   const message =
-    error instanceof ApiError && error.code === 'rates_missing' ? RATES_MISSING_ERROR : 'Couldn’t load this wallet.';
+    error instanceof ApiError && error.code === 'rates_missing' ? ratesMissingError() : t.loadWalletFailed;
   return <LoadError message={message} onRetry={onRetry} retrying={retrying} />;
 }
 
@@ -58,17 +62,18 @@ function resultTone(value: number): string {
 }
 
 function WalletBody({ detail }: { detail: WalletDetail }) {
+  const t = useT(messages);
   const { wallet, currency } = detail;
   const toast = useToast();
   const [renameOpen, setRenameOpen] = useState(false);
   const roi = wallet.roi;
   const rows = [
-    { name: 'Money in', value: formatMoney(roi.inMinor, currency), tone: 'text-white' },
+    { name: t.moneyIn, value: formatMoney(roi.inMinor, currency), tone: 'text-white' },
     // Net in is money in less money out, not a result, so a negative one is not a loss.
-    { name: 'Net in', value: formatMoney(roi.netInMinor, currency), tone: 'text-white' },
-    { name: 'Gain', value: formatGain(roi.roiMinor, currency), tone: resultTone(roi.roiMinor) },
+    { name: t.netIn, value: formatMoney(roi.netInMinor, currency), tone: 'text-white' },
+    { name: t.gain, value: formatGain(roi.roiMinor, currency), tone: resultTone(roi.roiMinor) },
     {
-      name: 'Return',
+      name: t.return,
       value: roi.roiPct === null ? '—' : formatPercent(roi.roiPct),
       tone: roi.roiPct === null ? 'text-white' : resultTone(roi.roiPct),
     },
@@ -78,9 +83,9 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
   async function copyAddress() {
     try {
       await navigator.clipboard.writeText(wallet.address);
-      toast('Address copied');
+      toast(t.addressCopied);
     } catch {
-      toast('Couldn’t copy the address', 'error');
+      toast(t.copyFailed, 'error');
     }
   }
 
@@ -90,14 +95,14 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
         <div className="flex items-start justify-between gap-3">
           <h1 className="min-w-0 text-xl leading-tight font-extrabold break-words">{wallet.label}</h1>
           <button type="button" onClick={() => setRenameOpen(true)} className={`-mt-1 shrink-0 ${HERO_PILL}`}>
-            Rename
+            {t.rename}
           </button>
         </div>
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-semibold text-white/75">
           <span>{FAMILY_NAMES[wallet.family]}</span>
           <span className="num">{shortAddress(wallet.address)}</span>
           <button type="button" onClick={() => void copyAddress()} className={HERO_PILL}>
-            Copy address
+            {t.copyAddress}
           </button>
         </div>
         <RollingNumber
@@ -119,7 +124,7 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
 
       <section aria-labelledby="wallet-networks" className="rounded-[26px] bg-white p-3.5">
         <h2 id="wallet-networks" className="text-xs font-semibold text-ink/72">
-          Networks
+          {t.networks}
         </h2>
         <ul className="divide-y divide-ink/10">
           {wallet.chains.map((chain) => (
@@ -130,7 +135,7 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
 
       <section aria-labelledby="wallet-tokens" className="rounded-[26px] bg-white p-3.5">
         <h2 id="wallet-tokens" className="text-xs font-semibold text-ink/72">
-          Tokens
+          {t.tokens}
         </h2>
         <TokenList tokens={detail.tokens} currency={currency} />
       </section>
@@ -142,9 +147,10 @@ function WalletBody({ detail }: { detail: WalletDetail }) {
   );
 }
 
-const REFRESH_ERRORS: KnownErrors = { wallet_archived: { message: 'Unarchive this wallet to refresh it.' } };
+const refreshErrors = (): KnownErrors => ({ wallet_archived: { message: tr(messages).unarchiveToRefresh } });
 
 function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainView }) {
+  const t = useT(messages);
   const refresh = useRefreshWallet();
   const working = chain.status === 'queued' || chain.status === 'syncing';
   return (
@@ -164,16 +170,17 @@ function ChainRow({ wallet, chain }: { wallet: WalletView; chain: WalletChainVie
           onClick={() => refresh.mutate(wallet.id)}
           className={`shrink-0 ${TILE_PILL_CLASS}`}
         >
-          Refresh
+          {t.refresh}
         </button>
       </div>
-      <SaveAlert message={refresh.isError ? describeSaveError(refresh.error, [], REFRESH_ERRORS).general : null} />
+      <SaveAlert message={refresh.isError ? describeSaveError(refresh.error, [], refreshErrors()).general : null} />
     </li>
   );
 }
 
 /** Archiving takes two taps, as deleting does: the first asks, the second archives. Unarchiving takes one. */
 function ArchiveAction({ wallet }: { wallet: WalletView }) {
+  const t = useT(messages);
   const toast = useToast();
   const navigate = useNavigate();
   const patch = usePatchWallet();
@@ -203,7 +210,7 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
           sending.current = false;
         },
         onSuccess: () => {
-          toast(archived ? 'Wallet archived' : 'Wallet unarchived');
+          toast(archived ? t.walletArchived : t.walletUnarchived);
           if (archived) void navigate('/accounts');
         },
       },
@@ -213,7 +220,7 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
   const idle = wallet.archived
     ? 'bg-white text-ink ring-1 ring-ink/20 active:bg-mist focus-visible:outline-teal'
     : 'bg-white text-pomegranate ring-1 ring-pomegranate/60 active:bg-pomegranate/10 focus-visible:outline-pomegranate';
-  const label = wallet.archived ? 'Unarchive wallet' : asked ? 'Tap again to archive' : 'Archive wallet';
+  const label = wallet.archived ? t.unarchiveWallet : asked ? t.tapToArchive : t.archiveWallet;
 
   return (
     <div className="flex flex-col gap-3">
@@ -234,13 +241,14 @@ function ArchiveAction({ wallet }: { wallet: WalletView }) {
 
 /** Deletes the wallet after a confirmation, then leaves for Accounts. */
 function DeleteAction({ wallet }: { wallet: WalletView }) {
+  const t = useT(messages);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
 
   return (
     <>
       <button type="button" onClick={() => setOpen(true)} className={`${DANGER_PILL_CLASS} self-center`}>
-        Delete wallet
+        {t.deleteConfirm}
       </button>
       <DeleteWalletDialog
         wallet={wallet}

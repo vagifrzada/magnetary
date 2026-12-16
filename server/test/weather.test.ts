@@ -1,13 +1,22 @@
 import { readFileSync } from 'node:fs';
-import type { WeatherSummary } from '@magnetary/shared';
+import { DEFAULT_SETTINGS, type UserSettings, type WeatherPlace, type WeatherSummary } from '@magnetary/shared';
+import { eq } from 'drizzle-orm';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixedClock, type FixedClock } from '../src/clock';
+import { userSettings, users } from '../src/db/auth';
 import { weatherReports } from '../src/db/schema';
 import { moduleDepsOf } from '../src/modules/runtime';
 import { weatherConfig } from '../src/modules/weather/config';
 import { weatherModule, weatherNowTile } from '../src/modules/weather';
+import { searchPlaces } from '../src/modules/weather/geocoding';
 import { fetchForecast, type WeatherReport } from '../src/modules/weather/openMeteo';
-import { resetDb, testDeps } from './helpers';
+import { resetDb, testDeps, testUser } from './helpers';
+import type { Scope } from '../src/modules/scope';
+
+/** This tile reads shared data only, so no user's scope is needed. */
+const SHARED_SCOPE = { userId: 'nobody' } as Scope;
+
+const geocoding = readFileSync(new URL('./fixtures/open-meteo/baku-geocoding.json', import.meta.url), 'utf8');
 
 const forecast = readFileSync(new URL('./fixtures/open-meteo/baku-forecast.json', import.meta.url), 'utf8');
 const forecastJson = () => JSON.parse(forecast) as Record<string, any>;
@@ -136,6 +145,53 @@ describe('fetchForecast', () => {
   });
 });
 
+describe('searchPlaces', () => {
+  const geocodingJson = () => JSON.parse(geocoding) as { results: Record<string, any>[] };
+
+  it('reads the options out of a real reply, labeled so same-named places differ', async () => {
+    const places = await searchPlaces(fakeFetch(geocoding), 'Baku');
+    expect(places).toHaveLength(8);
+    expect(places[0]).toEqual({
+      name: 'Baku',
+      latitude: 40.37767,
+      longitude: 49.89201,
+      timeZone: 'Asia/Baku',
+      label: 'Baku, Baku City, Azerbaijan',
+    });
+    expect(places[1]!.label).toBe('Baku, Bas-Uele, Democratic Republic of Congo');
+  });
+
+  it('asks the geocoding API for the name, in English, through the fetch it was given', async () => {
+    const fetchImpl = fakeFetch(geocoding);
+    await searchPlaces(fetchImpl, 'New York');
+    const url = new URL(String(fetchImpl.mock.calls[0]![0]));
+    expect(url.origin + url.pathname).toBe('https://geocoding-api.open-meteo.com/v1/search');
+    expect(Object.fromEntries(url.searchParams)).toEqual({
+      name: 'New York',
+      count: '8',
+      language: 'en',
+      format: 'json',
+    });
+  });
+
+  it('answers none for a reply without results, and leaves out a part that repeats', async () => {
+    expect(await searchPlaces(fakeFetch({ generationtime_ms: 0.2 }), 'zzzz')).toEqual([]);
+    const body = geocodingJson();
+    body.results = [{ ...body.results[0], name: 'Berlin', admin1: 'berlin', country: 'Germany' }];
+    expect((await searchPlaces(fakeFetch(body), 'Berlin'))[0]!.label).toBe('Berlin, Germany');
+  });
+
+  it('skips an item with a bad zone or coordinates, and throws on a failed call', async () => {
+    const body = geocodingJson();
+    body.results[0]!.timezone = 'Mars/Olympus';
+    body.results[1]!.latitude = 123;
+    delete body.results[2]!.timezone;
+    expect(await searchPlaces(fakeFetch(body), 'Baku')).toHaveLength(5);
+    await expect(searchPlaces(fakeFetch('{}', { status: 500 }), 'Baku')).rejects.toThrow('HTTP 500');
+    await expect(searchPlaces(fakeFetch({ results: 'x' }), 'Baku')).rejects.toThrow('unexpected reply');
+  });
+});
+
 describe('the forecast refresh job', () => {
   const job = weatherModule.jobs![0]!;
 
@@ -182,16 +238,64 @@ describe('the forecast refresh job', () => {
     expect(baku.fetchedAt).toEqual(clock.now());
   });
 
-  it('leaves the last good forecast in place when a refresh fails', async () => {
+  it('leaves the last good forecast in place when a refresh fails, and logs it', async () => {
     const clock = fixedClock('2026-12-08');
     const deps = await depsAt(clock, fakeFetch());
     await job.run(deps);
     clock.advance(HOUR);
-    await expect(job.run(await depsAt(clock, fakeFetch('{}', { status: 500 })))).rejects.toThrow('HTTP 500');
-    await expect(job.run(await depsAt(clock, fakeFetch({ current: {} })))).rejects.toThrow('unexpected reply');
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await job.run(await depsAt(clock, fakeFetch('{}', { status: 500 })));
+    await job.run(await depsAt(clock, fakeFetch({ current: {} })));
+    expect(logged).toHaveBeenCalledTimes(2);
     const [row] = await deps.db.select().from(weatherReports);
     expect(row).toMatchObject({ report: BAKU_REPORT });
     expect(row!.fetchedAt.getTime()).toBe(clock.now().getTime() - HOUR);
+  });
+
+  it('refreshes the app’s place and each distinct place of an active user once, and goes on past a failure', async () => {
+    const { db } = await testDeps();
+    const place = (name: string, latitude: number, longitude: number, timeZone: string): WeatherPlace => ({
+      name,
+      latitude,
+      longitude,
+      timeZone,
+    });
+    const tbilisi = place('Tbilisi', 41.7151, 44.8271, 'Asia/Tbilisi');
+    const berlin = place('Berlin', 52.52, 13.405, 'Europe/Berlin');
+    const broken = place('Nowhere', 1, 1, 'UTC');
+    const picks: [string, WeatherPlace | null, boolean][] = [
+      ['a@test.local', tbilisi, false],
+      ['b@test.local', tbilisi, false],
+      ['c@test.local', broken, false],
+      ['d@test.local', berlin, false],
+      ['e@test.local', place('Oslo', 59.91, 10.75, 'Europe/Oslo'), true],
+      ['f@test.local', null, false],
+    ];
+    for (const [email, weather, disabled] of picks) {
+      const user = await testUser(db, { email, seed: false });
+      if (disabled) await db.update(users).set({ disabledAt: new Date() }).where(eq(users.id, user.id));
+      const settings: UserSettings = { ...DEFAULT_SETTINGS, weather };
+      await db.insert(userSettings).values({ userId: user.id, data: settings });
+    }
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchImpl = vi.fn<typeof fetch>(async (input) =>
+      String(input).includes('latitude=1&') ? new Response('{}', { status: 500 }) : new Response(forecast),
+    );
+    await job.run(await depsAt(fixedClock('2026-12-08'), fetchImpl));
+
+    const asked = fetchImpl.mock.calls.map(([input]) => {
+      const { searchParams } = new URL(String(input));
+      return `${searchParams.get('latitude')},${searchParams.get('longitude')} ${searchParams.get('timezone')}`;
+    });
+    expect(asked.sort()).toEqual([
+      '1,1 UTC',
+      '40.4093,49.8671 Asia/Baku',
+      '41.7151,44.8271 Asia/Tbilisi',
+      '52.52,13.405 Europe/Berlin',
+    ]);
+    expect(logged).toHaveBeenCalledTimes(1);
+    const rows = await db.select({ key: weatherReports.placeKey }).from(weatherReports);
+    expect(rows.map((row) => row.key).sort()).toEqual(['40.4093,49.8671', '41.7151,44.8271', '52.52,13.405']);
   });
 });
 
@@ -213,10 +317,15 @@ describe('the weather tile', () => {
   /** The tile's answer; it fails the test if the tile reaches for the network. */
   async function load(env: Record<string, string> = {}) {
     const fetchImpl = vi.fn<typeof fetch>();
-    const deps = moduleDepsOf(await testDeps({ clock, fetchImpl, env }), [weatherModule]);
-    const data = await weatherNowTile.load(deps, { today: TODAY, currency: 'USD' });
+    const data = await loadFor(DEFAULT_SETTINGS, fetchImpl, env);
     expect(fetchImpl).not.toHaveBeenCalled();
     return data;
+  }
+
+  async function loadFor(settings: UserSettings, fetchImpl: typeof fetch, env: Record<string, string> = {}) {
+    const deps = moduleDepsOf(await testDeps({ clock, fetchImpl, env }), [weatherModule]);
+    const ctx = { today: TODAY, currency: 'USD', scope: SHARED_SCOPE, settings, timeZone: 'Asia/Baku' } as const;
+    return weatherNowTile.load(deps, ctx);
   }
 
   it('answers none while nothing is stored', async () => {
@@ -305,5 +414,32 @@ describe('the weather tile', () => {
   it('draws an unknown weather code as cloud', async () => {
     await store({ ...BAKU_REPORT, current: { ...BAKU_REPORT.current, code: 1234 } });
     expect((await load()).weather).toMatchObject({ kind: 'cloudy', label: 'Cloudy' });
+  });
+
+  describe('for the place a user picked', () => {
+    const berlin: WeatherPlace = { name: 'Berlin', latitude: 52.52, longitude: 13.405, timeZone: 'Europe/Berlin' };
+    const settings: UserSettings = { ...DEFAULT_SETTINGS, weather: berlin };
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('fetches the forecast in the place’s zone once, stores it and names the place', async () => {
+      const fetchImpl = fakeFetch();
+      expect((await loadFor(settings, fetchImpl)).weather).toMatchObject({ place: 'Berlin', temperature: 11 });
+      expect((await loadFor(settings, fetchImpl)).weather).toMatchObject({ place: 'Berlin' });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      const params = new URL(String(fetchImpl.mock.calls[0]![0])).searchParams;
+      expect(params.get('timezone')).toBe('Europe/Berlin');
+      expect(params.get('latitude')).toBe('52.52');
+      const [row] = await (await testDeps()).db.select().from(weatherReports);
+      expect(row).toMatchObject({ placeKey: '52.52,13.405', report: BAKU_REPORT });
+    });
+
+    it('gives none, without throwing, when that first fetch fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await loadFor(settings, fakeFetch('{}', { status: 503 }))).toEqual({ weather: null });
+      expect(await (await testDeps()).db.select().from(weatherReports)).toEqual([]);
+    });
   });
 });

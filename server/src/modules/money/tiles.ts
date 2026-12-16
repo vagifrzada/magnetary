@@ -1,6 +1,7 @@
 import { addDays, lastDayOfMonth, monthOf, MONEY_TILES, type NetWorthTile } from '@magnetary/shared';
 import { and, desc, gte, lte } from 'drizzle-orm';
 import { cryptoUsdMinor } from '../crypto/public';
+import { mine } from '../scope';
 import type { TileProvider } from '../types';
 import { activeAccountViews } from './accounts/service';
 import { loadRateBook } from './fx/store';
@@ -13,9 +14,9 @@ const LINE_DAYS = 30;
 
 const netWorthTile: TileProvider<NetWorthTile> = {
   id: MONEY_TILES.netWorth,
-  async load({ db }, { today, currency }) {
+  async load({ db }, { today, currency, scope }) {
     const rates = await loadRateBook(db);
-    const worth = netWorth(await activeAccountViews(db), rates, currency, today, await cryptoUsdMinor(db));
+    const worth = netWorth(await activeAccountViews(scope), rates, currency, today, await cryptoUsdMinor(scope));
 
     // The latest snapshot of the previous month (the last day's 23:55 run may have been missed), valued in the
     // display currency at its own date.
@@ -25,6 +26,7 @@ const netWorthTile: TileProvider<NetWorthTile> = {
       .from(networthSnapshots)
       .where(
         and(
+          mine(networthSnapshots, scope),
           gte(networthSnapshots.date, `${previousMonth}-01`),
           lte(networthSnapshots.date, `${previousMonth}-${lastDayOfMonth(previousMonth)}`),
         ),
@@ -35,7 +37,7 @@ const netWorthTile: TileProvider<NetWorthTile> = {
     const changeMonthMinor = snapshotMinor === null ? null : worth.totalMinor - snapshotMinor;
 
     // Today's stored snapshot (if the nightly job ran already) gives way to the live total.
-    const history = (await networthHistory(db, today, currency, LINE_DAYS)).filter((point) => point.date !== today);
+    const history = (await networthHistory(scope, today, currency, LINE_DAYS)).filter((point) => point.date !== today);
 
     return {
       ...worth,

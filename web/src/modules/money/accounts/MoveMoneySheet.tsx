@@ -5,11 +5,13 @@ import { SaveAlert, SelectField, SubmitButton, TextField } from '../../../compon
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { accountLabel } from '../../../lib/format';
-import { AMOUNT_MESSAGE, parseAmountInput } from '../../../lib/moneyInput';
+import { tr, useT } from '../../../lib/i18n';
+import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
-import { bakuDate } from '../../../lib/today';
+import { zoneDate } from '../../../lib/today';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useCryptoMove, useTransfer } from './hooks';
+import { messages } from './messages';
 
 type MoveMoneySheetProps = {
   open: boolean;
@@ -20,26 +22,23 @@ type MoveMoneySheetProps = {
 
 /** Money moving between two accounts, or between an account and a crypto wallet held elsewhere. */
 export function MoveMoneySheet({ open, onClose, accounts }: MoveMoneySheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Move money">
+    <BottomSheet open={open} onClose={onClose} title={t.moveMoney}>
       <MoveMoneyTabs accounts={accounts} onSaved={onClose} />
     </BottomSheet>
   );
 }
 
-const TABS = [
-  { id: 'between', label: 'Between accounts' },
-  { id: 'from-crypto', label: 'From crypto' },
-  { id: 'to-crypto', label: 'To crypto' },
-] as const;
+const TAB_IDS = ['between', 'from-crypto', 'to-crypto'] as const;
 
-type TabId = (typeof TABS)[number]['id'];
+type TabId = (typeof TAB_IDS)[number];
 
-const KNOWN = {
-  account_archived: { message: 'This account is archived.' },
-  not_found: { message: 'That account no longer exists.' },
-  id_conflict: { message: 'An earlier try may have been saved. Check the balances, then save again.' },
-};
+const known = () => ({
+  account_archived: { message: tr(messages).accountArchivedError },
+  not_found: { message: tr(messages).accountGone },
+  id_conflict: { message: tr(messages).moveConflict },
+});
 
 /**
  * The id the next save sends, made when the sheet opens. It stays the same across retries, so a
@@ -57,6 +56,12 @@ function useMoveId() {
 type MoveId = ReturnType<typeof useMoveId>;
 
 function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved: () => void }) {
+  const t = useT(messages);
+  const labels: Record<TabId, string> = {
+    between: t.betweenAccounts,
+    'from-crypto': t.fromCrypto,
+    'to-crypto': t.toCrypto,
+  };
   const [selected, setSelected] = useState<TabId>('between');
   const moveId = useMoveId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -64,14 +69,14 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
   const panelId = `${baseId}-panel`;
 
   function select(index: number) {
-    setSelected(TABS[index]!.id);
+    setSelected(TAB_IDS[index]!);
     tabRefs.current[index]?.focus();
   }
 
   // Arrow keys, Home and End move between the tabs; only the selected one is in the tab order.
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const current = TABS.findIndex((tab) => tab.id === selected);
-    const last = TABS.length - 1;
+    const current = TAB_IDS.indexOf(selected);
+    const last = TAB_IDS.length - 1;
     const target = {
       ArrowRight: current === last ? 0 : current + 1,
       ArrowLeft: current === 0 ? last : current - 1,
@@ -87,30 +92,30 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
     <>
       <div
         role="tablist"
-        aria-label="Kind of move"
+        aria-label={t.kindOfMove}
         onKeyDown={onKeyDown}
         className="flex gap-1 rounded-full bg-mist p-1"
       >
-        {TABS.map((tab, index) => {
-          const active = tab.id === selected;
+        {TAB_IDS.map((tab, index) => {
+          const active = tab === selected;
           return (
             <button
-              key={tab.id}
+              key={tab}
               ref={(element) => {
                 tabRefs.current[index] = element;
               }}
               type="button"
               role="tab"
-              id={`${baseId}-${tab.id}`}
+              id={`${baseId}-${tab}`}
               aria-selected={active}
               aria-controls={active ? panelId : undefined}
               tabIndex={active ? 0 : -1}
-              onClick={() => setSelected(tab.id)}
+              onClick={() => setSelected(tab)}
               className={`min-h-11 flex-auto rounded-full px-2 text-[13px] font-semibold whitespace-nowrap outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
                 active ? 'bg-ink text-white' : 'text-ink'
               }`}
             >
-              {tab.label}
+              {labels[tab]}
             </button>
           );
         })}
@@ -131,8 +136,9 @@ function MoveMoneyTabs({ accounts, onSaved }: { accounts: AccountView[]; onSaved
 type TabProps = { accounts: AccountView[]; onSaved: () => void; moveId: MoveId };
 
 function TransferTab(props: TabProps) {
+  const t = useT(messages);
   if (props.accounts.length < 2) {
-    return <p className="text-base text-ink">Add a second account to move money between accounts.</p>;
+    return <p className="text-base text-ink">{t.needSecondAccount}</p>;
   }
   return <TransferForm {...props} />;
 }
@@ -140,12 +146,13 @@ function TransferTab(props: TabProps) {
 const TRANSFER_FIELDS = ['fromAccountId', 'toAccountId', 'amountOut', 'amountIn'];
 
 function TransferForm({ accounts, onSaved, moveId }: TabProps) {
+  const t = useT(messages);
   const [fromId, setFromId] = useState(accounts[0]!.id);
   const [toId, setToId] = useState(accounts[1]!.id);
   const [sent, setSent] = useState('');
   const [received, setReceived] = useState('');
   const transfer = useTransfer();
-  const errors = useFormErrors(transfer, TRANSFER_FIELDS, KNOWN);
+  const errors = useFormErrors(transfer, TRANSFER_FIELDS, known());
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -162,8 +169,8 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
     const amountOut = parseAmountInput(sent);
     const amountIn = sameCurrency ? amountOut : parseAmountInput(received);
     const found: Record<string, string> = {};
-    if (amountOut === null) found.amountOut = AMOUNT_MESSAGE;
-    if (amountIn === null) found.amountIn = AMOUNT_MESSAGE;
+    if (amountOut === null) found.amountOut = amountMessage();
+    if (amountIn === null) found.amountIn = amountMessage();
     errors.check(found);
     if (amountOut === null || amountIn === null) return;
 
@@ -175,14 +182,14 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
         toAccountId: to.id,
         amountOut,
         amountIn,
-        date: bakuDate(),
+        date: zoneDate(),
       },
       {
         onSettled: () => {
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Transfer saved');
+          toast(t.transferSaved);
           onSaved();
         },
         onError: moveId.onError,
@@ -193,7 +200,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <SelectField
-        label="From"
+        label={t.from}
         value={from.id}
         onChange={(value) => {
           setFromId(value);
@@ -203,7 +210,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
         error={errors.fieldError('fromAccountId')}
       />
       <SelectField
-        label="To"
+        label={t.to}
         value={to.id}
         onChange={(value) => {
           setToId(value);
@@ -213,7 +220,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
         error={errors.fieldError('toAccountId')}
       />
       <TextField
-        label={sameCurrency ? 'Amount' : 'Sent'}
+        label={sameCurrency ? t.amount : t.sent}
         value={sent}
         onChange={(value) => {
           setSent(value);
@@ -227,7 +234,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
       />
       {!sameCurrency && (
         <TextField
-          label="Received"
+          label={t.received}
           value={received}
           onChange={(value) => {
             setReceived(value);
@@ -239,7 +246,7 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
           numeric
         />
       )}
-      <SubmitButton pending={transfer.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={transfer.isPending} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );
@@ -248,10 +255,11 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
 const CRYPTO_FIELDS = ['accountId', 'amount'];
 
 function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direction: CryptoMoveCreate['direction'] }) {
+  const t = useT(messages);
   const [accountId, setAccountId] = useState(accounts[0]!.id);
   const [typed, setTyped] = useState('');
   const move = useCryptoMove();
-  const errors = useFormErrors(move, CRYPTO_FIELDS, KNOWN);
+  const errors = useFormErrors(move, CRYPTO_FIELDS, known());
   const toast = useToast();
   const sending = useRef(false);
   const account = accounts.find((candidate) => candidate.id === accountId) ?? accounts[0]!;
@@ -260,18 +268,18 @@ function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direct
     event.preventDefault();
     if (sending.current) return;
     const amount = parseAmountInput(typed);
-    errors.check(amount === null ? { amount: AMOUNT_MESSAGE } : {});
+    errors.check(amount === null ? { amount: amountMessage() } : {});
     if (amount === null) return;
 
     sending.current = true;
     move.mutate(
-      { id: moveId.id, accountId: account.id, direction, amount, date: bakuDate() },
+      { id: moveId.id, accountId: account.id, direction, amount, date: zoneDate() },
       {
         onSettled: () => {
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Saved');
+          toast(t.saved);
           onSaved();
         },
         onError: moveId.onError,
@@ -282,7 +290,7 @@ function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direct
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <SelectField
-        label={direction === 'from_crypto' ? 'To account' : 'From account'}
+        label={direction === 'from_crypto' ? t.toAccount : t.fromAccount}
         value={account.id}
         onChange={(value) => {
           setAccountId(value);
@@ -292,7 +300,7 @@ function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direct
         error={errors.fieldError('accountId')}
       />
       <TextField
-        label="Amount"
+        label={t.amount}
         value={typed}
         onChange={(value) => {
           setTyped(value);
@@ -303,7 +311,7 @@ function CryptoTab({ direction, accounts, onSaved, moveId }: TabProps & { direct
         inputMode="decimal"
         numeric
       />
-      <SubmitButton pending={move.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={move.isPending} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );

@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkBreaks from 'remark-breaks';
 import remarkGfm from 'remark-gfm';
+import { tr } from '../lib/i18n';
+import { messages } from './messages';
 
 const LINK = 'text-teal underline underline-offset-2 hover:decoration-2';
 
@@ -27,10 +29,10 @@ function ExternalLink({ href, children }: { href?: string; children?: ReactNode 
 const COMPONENTS: Components = {
   a: ({ href, children }) => <ExternalLink href={href}>{children}</ExternalLink>,
   // An image is never loaded: it is a link to the picture, named by its alt text.
-  img: ({ src, alt }) => <ExternalLink href={typeof src === 'string' ? src : undefined}>{alt || 'Image'}</ExternalLink>,
+  img: ({ src, alt }) => <ExternalLink href={typeof src === 'string' ? src : undefined}>{alt || tr(messages).image}</ExternalLink>,
   // A task list item's box is a static glyph: nothing here can be ticked.
   input: ({ checked }) => (
-    <span role="img" aria-label={checked ? 'Done' : 'Not done'} className="mr-1.5">
+    <span role="img" aria-label={checked ? tr(messages).done : tr(messages).notDone} className="mr-1.5">
       {checked ? '☑' : '☐'}
     </span>
   ),

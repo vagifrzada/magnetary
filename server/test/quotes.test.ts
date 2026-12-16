@@ -1,10 +1,15 @@
 import { readFileSync } from 'node:fs';
+import { DEFAULT_SETTINGS } from '@magnetary/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fixedClock } from '../src/clock';
 import { dailyQuotes } from '../src/db/schema';
 import { quotesModule, quoteTodayTile } from '../src/modules/quotes';
 import { moduleDepsOf } from '../src/modules/runtime';
 import { resetDb, testDeps } from './helpers';
+import type { Scope } from '../src/modules/scope';
+
+/** This tile reads shared data only, so no user's scope is needed. */
+const SHARED_SCOPE = { userId: 'nobody' } as Scope;
 
 const todayReply = readFileSync(new URL('./fixtures/zenquotes/today.json', import.meta.url), 'utf8');
 const rateLimited = readFileSync(new URL('./fixtures/zenquotes/rate-limited.json', import.meta.url), 'utf8');
@@ -87,7 +92,13 @@ describe('the quote of the day tile', () => {
   async function tile(today: string) {
     const fetchImpl = vi.fn<typeof fetch>();
     const deps = await depsOn(today, fetchImpl);
-    const data = await quoteTodayTile.load(deps, { today, currency: 'USD' });
+    const data = await quoteTodayTile.load(deps, {
+      today,
+      currency: 'USD',
+      scope: SHARED_SCOPE,
+      settings: DEFAULT_SETTINGS,
+      timeZone: 'Asia/Baku',
+    });
     expect(fetchImpl).not.toHaveBeenCalled();
     return data;
   }

@@ -2,8 +2,10 @@ import type { AccountView } from '@magnetary/shared';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
-import { OFFLINE_ERROR } from '../../../lib/sheetErrors';
+import { tr, useT } from '../../../lib/i18n';
+import { offlineError } from '../../../lib/sheetErrors';
 import { useDeleteAccount } from './hooks';
+import { messages } from './messages';
 
 type DeleteAccountDialogProps = {
   /** The account to delete, or null when closed. */
@@ -14,12 +16,13 @@ type DeleteAccountDialogProps = {
 };
 
 function deleteError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 0) return OFFLINE_ERROR;
-  return 'Couldn’t delete the account. Try again.';
+  if (error instanceof ApiError && error.status === 0) return offlineError();
+  return tr(messages).deleteFailed;
 }
 
 /** Confirms deleting a bank or cash account with every transaction on it. */
 export function DeleteAccountDialog({ account, onClose, onDeleted }: DeleteAccountDialogProps) {
+  const t = useT(messages);
   const remove = useDeleteAccount();
   const toast = useToast();
   const name = account?.name ?? '';
@@ -34,7 +37,7 @@ export function DeleteAccountDialog({ account, onClose, onDeleted }: DeleteAccou
     if (!account) return;
     remove.mutate(account.id, {
       onSuccess: () => {
-        toast('Account deleted');
+        toast(t.accountDeleted);
         remove.reset();
         onDeleted?.();
         onClose();
@@ -45,10 +48,10 @@ export function DeleteAccountDialog({ account, onClose, onDeleted }: DeleteAccou
   return (
     <ConfirmDialog
       open={account !== null}
-      title={`Delete ${name}?`}
-      message={`${name} and every transaction on it will be deleted for good. Transfers with your other accounts stay on their side as corrections, so their balances don’t change.`}
-      confirmLabel="Delete account"
-      pendingLabel="Deleting…"
+      title={t.deleteTitle(name)}
+      message={t.deleteMessage(name)}
+      confirmLabel={t.deleteConfirm}
+      pendingLabel={t.deleting}
       pending={remove.isPending}
       error={remove.isError ? deleteError(remove.error) : null}
       onConfirm={confirm}

@@ -3,6 +3,8 @@ export type Clock = {
   now(): Date;
   /** The calendar date of `moment` in the app's time zone (YYYY-MM-DD). */
   dayOf(moment: Date): string;
+  /** Minutes since midnight now, in the clock's zone (0 to 1439). */
+  minuteOfDay(): number;
 };
 export type FixedClock = Clock & { advance(ms: number): void };
 
@@ -15,7 +17,17 @@ export function systemClock(tz: string, nowFn: () => Date = () => new Date()): C
     const parts = Object.fromEntries(format.formatToParts(moment).map((p) => [p.type, p.value]));
     return `${parts.year}-${parts.month}-${parts.day}`;
   };
-  return { today: () => dayOf(nowFn()), now: () => nowFn(), dayOf };
+  const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
+  const minuteOfDay = () => {
+    const parts = Object.fromEntries(time.formatToParts(nowFn()).map((p) => [p.type, p.value]));
+    return Number(parts.hour) * 60 + Number(parts.minute);
+  };
+  return { today: () => dayOf(nowFn()), now: () => nowFn(), dayOf, minuteOfDay };
+}
+
+/** The same moments as `base` (it keeps moving, or stays fixed, with it), read in the zone `tz`. */
+export function zonedClock(base: Clock, tz: string): Clock {
+  return systemClock(tz, () => base.now());
 }
 
 /** A test clock that starts at a moment where today() is `date` in `tz` and only moves when advanced. */

@@ -7,6 +7,8 @@ built; this file covers what state the work is in, what must not be broken and h
 
 - **The owner's data has no backup.** The only copy is the Docker volume `magnetary_pgdata`. Never run
   `docker compose down -v` and never delete that volume. `npm run down` is safe because it keeps the volume.
+- **Backup before the accounts migration**: `backups/magnetary-2026-12-15.dump` (`pg_dump -Fc`, restore-checked on
+  2026-12-15; `backups/` is gitignored). Restore with `pg_restore -U magnetary -d <db>` inside the postgres container.
 - **Tests that empty tables** must go through `server/test/db-guard.ts`. It only allows `magnetary_test*` databases on
   localhost.
 - **Never change the owner's real data while checking something.** Look at it, but don't press
@@ -197,6 +199,44 @@ is clean. Tests found one real bug, fixed: `isPeriodKey('day', '2026-12-32')` th
 Spending. A one-off failure of `days.test.ts` "saves reorders of the same day that overlap" was traced to two server
 test runs sharing `magnetary_test` at once (an agent's background runs overlapped a full run); a run now locks the
 test database for its whole length, and a second one waits.
+
+## User accounts, phase 1 (built and live 2026-12-15, not committed)
+
+- Family members get their own logins and fully separate data: one tenant per person, `user_id` on every personal
+  table, invite links from the owner, email and password, no sharing. Design:
+  `docs/superpowers/specs/2026-12-15-accounts-design.md`; phase 1 plan:
+  `docs/superpowers/plans/2026-12-15-accounts-1-users.md` (four phases: users and data separation, profile and
+  settings, Azerbaijani UI, LLM insights later). The owner stressed that phase 3, the Azerbaijani UI, must not be
+  forgotten.
+- Built: migrations `0020_users` and `0021_sessions_drop_fingerprint`, email login, invite and reset links, the admin's
+  Family page, `Scope` scoping in every module, per-user jobs and seeds (no default bills any more), a Profile page
+  to rename yourself (pulled forward from phase 2 at the owner's request), and the tests `users-migration`,
+  `family`, `isolation` and the schema check in `modules.test.ts`. Full run: shared 217, server 1317, web 1488;
+  typecheck clean.
+- The migration was run on a restored copy of the real dump: every account balance matched the figures taken before.
+- Live since 2026-12-15: the owner set `MAGNETARY_OWNER_EMAIL`, the migration ran on the real data, the owner row got
+  its email and password, and every balance and December's expenses matched the figures taken before. The owner logs
+  in with that email and their old password; sessions from before were ended.
+
+## User accounts, phase 2 (built 2026-12-15, not committed)
+
+- Plan: `docs/superpowers/plans/2026-12-15-accounts-2-settings.md`. Each person's settings live on the server
+  (`user_settings`): display currency, theme, time zone, weather city and Home's tiles (hidden and order). Profile
+  changes name, email and password and lists signed-in devices (log out one or all others). Region picks the time zone
+  and the weather city (Open-Meteo geocoding). Dates, Home, the clock and the jobs follow each person's zone: the
+  to-do and bill fills run every 15 minutes, the net worth snapshot check every 5. Migration `0022_sessions_devices`.
+- Owner feedback the same day: the time zone and weather are now automatic (the owner: "shouldn't be manually"). The
+  zone comes from the device, the city from the IP (ipwho.is, `POST /api/account/locate` on every load), with Choose a
+  city instead as a fallback. Profile has details and password side by side. Transaction notes show as a chip. A session
+  from before 0022 fills in its browser on its next request.
+
+## User accounts, phase 3: Azerbaijani (built 2026-12-16, not committed)
+
+- Plan and word list: `docs/superpowers/plans/2026-12-16-accounts-3-azerbaijani.md`. Every screen in English or
+  Azerbaijani (Settings → Appearance → Language; EN | AZ on the login page). New members start in English with
+  English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner still has to
+  read the Azerbaijani in the app and point out wording to change.
+- Next: phase 4, LLM spending insights (its own brainstorm).
 
 ## Things worth knowing
 

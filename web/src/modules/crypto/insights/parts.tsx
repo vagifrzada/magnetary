@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { dateLocale } from '../../../lib/i18n';
 
 /** A white card with a small heading, as the other sections of the wallet page. */
 export function InsightCard({
@@ -36,21 +37,35 @@ export function Key({ swatch, label, value }: { swatch: string; label: string; v
   );
 }
 
-const dayYear = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-const dayOnly = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
-const monthYear = new Intl.DateTimeFormat('en-US', { month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** Date formatters per language and options, made once each. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
 
-/** '2026-12-08' → 'Dec 8, 2026'. */
-export const formatFullDay = (day: string) => dayYear.format(new Date(`${day}T00:00:00Z`));
-/** '2026-12-08' → 'Dec 8'. */
-export const formatShortDay = (day: string) => dayOnly.format(new Date(`${day}T00:00:00Z`));
-/** '2026-12-08' → 'Dec 2026'. */
-export const formatMonthOfDay = (day: string) => monthYear.format(new Date(`${day}T00:00:00Z`));
+function dateFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const tag = dateLocale();
+  const key = `${tag} ${JSON.stringify(options)}`;
+  let formatter = formatters.get(key);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat(tag, options);
+    formatters.set(key, formatter);
+  }
+  return formatter;
+}
 
-const moment = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const utcDay = (day: string) => new Date(`${day}T00:00:00Z`);
+
+/** '2026-12-08' → 'Dec 8, 2026' ('8 dek 2026'). */
+export const formatFullDay = (day: string) =>
+  dateFormat({ month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(utcDay(day));
+/** '2026-12-08' → 'Dec 8' ('8 dek'). */
+export const formatShortDay = (day: string) =>
+  dateFormat({ month: 'short', day: 'numeric', timeZone: 'UTC' }).format(utcDay(day));
+/** '2026-12-08' → 'Dec 2026' ('dek 2026'). */
+export const formatMonthOfDay = (day: string) =>
+  dateFormat({ month: 'short', year: 'numeric', timeZone: 'UTC' }).format(utcDay(day));
 
 /** When a transfer happened, as a day in this browser's time zone: 'Dec 8, 2026'. */
-export const formatMoment = (iso: string) => moment.format(new Date(iso));
+export const formatMoment = (iso: string) =>
+  dateFormat({ month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(iso));
 
 const usdWhole = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const usdCents = new Intl.NumberFormat('en-US', {

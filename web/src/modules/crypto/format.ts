@@ -6,10 +6,12 @@ import {
   type WalletChainView,
   type WalletView,
 } from '@magnetary/shared';
+import { tr } from '../../lib/i18n';
+import { messages } from './messages';
 
 /** A wallet where an account is named, so it is never mistaken for a bank or cash account: 'Main Solana · wallet'. */
 export function walletLabel(wallet: Pick<WalletView, 'label'>): string {
-  return `${wallet.label} · wallet`;
+  return tr(messages).walletSuffix(wallet.label);
 }
 
 const DUST = '<0.000001';
@@ -73,25 +75,27 @@ const HOUR_MS = 60 * MINUTE_MS;
 const DAY_MS = 24 * HOUR_MS;
 
 function syncedAgo(lastSyncedAt: string, nowMs: number): string {
+  const t = tr(messages);
   const age = nowMs - Date.parse(lastSyncedAt);
-  if (age < MINUTE_MS) return 'Synced just now';
-  if (age < HOUR_MS) return `Synced ${Math.floor(age / MINUTE_MS)} min ago`;
-  if (age < DAY_MS) return `Synced ${Math.floor(age / HOUR_MS)} h ago`;
-  return `Synced ${Math.floor(age / DAY_MS)} d ago`;
+  if (age < MINUTE_MS) return t.syncedJustNow;
+  if (age < HOUR_MS) return t.syncedMinutes(Math.floor(age / MINUTE_MS));
+  if (age < DAY_MS) return t.syncedHours(Math.floor(age / HOUR_MS));
+  return t.syncedDays(Math.floor(age / DAY_MS));
 }
 
 /** What one chain of a wallet is doing, in a few words. */
 export function chainStatusLine(chain: WalletChainView, nowMs: number): string {
+  const t = tr(messages);
   switch (chain.status) {
     case 'error':
-      return chain.error ?? 'Couldn’t sync.';
+      return chain.error ?? t.syncFailed;
     case 'queued':
-      return 'Waiting to sync';
+      return t.waitingToSync;
     case 'syncing':
-      if (chain.historyDone) return 'Syncing…';
-      return `Loading history… ${chain.transfers.toLocaleString('en-US')} ${chain.transfers === 1 ? 'transfer' : 'transfers'}`;
+      if (chain.historyDone) return t.syncing;
+      return t.loadingHistory(chain.transfers.toLocaleString('en-US'), chain.transfers);
     case 'ok':
-      return chain.lastSyncedAt === null ? 'Waiting to sync' : syncedAgo(chain.lastSyncedAt, nowMs);
+      return chain.lastSyncedAt === null ? t.waitingToSync : syncedAgo(chain.lastSyncedAt, nowMs);
   }
 }
 
@@ -103,5 +107,5 @@ export function walletStatusLine(chains: WalletChainView[], nowMs: number): stri
   if (picked) return chainStatusLine(picked, nowMs);
   // Every chain has synced, so the line tells how old the oldest sync is.
   const [oldest] = [...chains].sort((a, b) => Date.parse(a.lastSyncedAt!) - Date.parse(b.lastSyncedAt!));
-  return oldest ? chainStatusLine(oldest, nowMs) : 'Waiting to sync';
+  return oldest ? chainStatusLine(oldest, nowMs) : tr(messages).waitingToSync;
 }

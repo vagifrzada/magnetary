@@ -1,8 +1,10 @@
 import { useId, useState, type ReactNode } from 'react';
+import { useT } from '../lib/i18n';
+import { messages } from './messages';
 
 type ArchivedGroupProps = {
   count: number;
-  /** What the fold is called; "Archived" unless the rows are hidden for another reason. */
+  /** What the fold is called; "Archived" ("Arxivdə") unless the rows are hidden for another reason. */
   label?: string;
   /** Spaces the list items, for rows that are tiles of their own. */
   listClassName?: string;
@@ -11,7 +13,8 @@ type ArchivedGroupProps = {
 };
 
 /** The "Archived (n)" fold under a list: closed until opened, and a real button for the keyboard. */
-export function ArchivedGroup({ count, label = 'Archived', listClassName, children }: ArchivedGroupProps) {
+export function ArchivedGroup({ count, label, listClassName, children }: ArchivedGroupProps) {
+  const t = useT(messages);
   const [open, setOpen] = useState(false);
   const listId = useId();
 
@@ -38,7 +41,7 @@ export function ArchivedGroup({ count, label = 'Archived', listClassName, childr
             strokeLinejoin="round"
           />
         </svg>
-        {`${label} (${count})`}
+        {`${label ?? t.archived} (${count})`}
       </button>
       <ul id={listId} hidden={!open} className={listClassName}>
         {open && children}

@@ -1,4 +1,4 @@
-import type { CategoryView, TransactionView } from '@magnetary/shared';
+import type { CategoryView, Locale, TransactionView } from '@magnetary/shared';
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -73,7 +73,7 @@ const SPOTIFY_PAID = expense({
 
 const SPENDING = (month = '2026-12') => `GET /api/money/transactions?month=${month}&kind=expense&currency=USD`;
 
-function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = {}) {
+function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = {}, locale: Locale = 'en') {
   return render(
     entry,
     monthRoutes({
@@ -82,10 +82,21 @@ function renderExpenses(entry = '/expenses', overrides: Record<string, Route> = 
       [URLS.categories]: jsonResponse(200, CATEGORIES),
       ...overrides,
     }),
+    locale,
   );
 }
 
 describe('ExpensesPage: the month’s spending', () => {
+  it('speaks Azerbaijani when that is the language', async () => {
+    renderExpenses('/expenses', {}, 'az');
+
+    expect(await screen.findByText('$44.00')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Xərclər' })).toBeInTheDocument();
+    expect(screen.getByText('Dekabr üzrə xərc').parentElement).toHaveTextContent('3 xərc, onlardan 1 ödəniş');
+    expect(screen.getByRole('list', { name: '8 dekabr, çərşənbə axşamı' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Hamısı/ })).toBeInTheDocument();
+  });
+
   it('opens on this month’s expenses: the total, how many, and each day with what it cost', async () => {
     const { fetchMock } = renderExpenses();
 

@@ -2,7 +2,11 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HttpError } from '../src/errors';
-import { TILE_IDS } from '@magnetary/shared';
+import { DEFAULT_SETTINGS, TILE_IDS } from '@magnetary/shared';
+import { getTableColumns, getTableName, is } from 'drizzle-orm';
+import { PgTable } from 'drizzle-orm/pg-core';
+import * as schema from '../src/db/schema';
+import type { Scope } from '../src/modules/scope';
 import { Router } from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -226,6 +230,32 @@ describe('the real registry', () => {
   });
 });
 
+describe('per-user data', () => {
+  // The only tables every user shares. Everything else is somebody's and must say whose.
+  const SHARED_TABLES = [
+    'fx_rates',
+    'token_meta',
+    'crypto_day_prices',
+    'daily_quotes',
+    'weather_reports',
+    'users',
+    'sessions',
+    'auth_links',
+  ];
+
+  it('gives every table outside the shared list a user_id that is never null', () => {
+    const missing = Object.values<unknown>(schema)
+      .filter((value): value is PgTable => is(value, PgTable))
+      .filter((table) => !SHARED_TABLES.includes(getTableName(table)))
+      .filter((table) => {
+        const column = Object.values(getTableColumns(table)).find((c) => c.name === 'user_id');
+        return !column?.notNull;
+      })
+      .map(getTableName);
+    expect(missing).toEqual([]);
+  });
+});
+
 describe('module boundaries', () => {
   // A module file may import another module only through its public file (and schema.ts files may import each other's
   // schema.ts for foreign keys). A deliberate exception is recorded here, with the reason. An entry is
@@ -312,8 +342,27 @@ describe('module boundaries', () => {
 });
 
 describe('home tiles', () => {
-  const ctx = { today: '2026-12-08', currency: 'USD' } as const;
+  const ctx = {
+    today: '2026-12-08',
+    currency: 'USD',
+    scope: { userId: 'user' } as Scope,
+    settings: DEFAULT_SETTINGS,
+    timeZone: 'Asia/Baku',
+  } as const;
   const tile = <T>(id: string, load: () => Promise<T>): Pick<ServerModule, 'tiles'> => ({ tiles: [{ id, load }] });
+
+  it('does not ask the providers of the tiles the user hid', async () => {
+    const hidden = vi.fn(async () => 'never');
+    const modules = [
+      dummy({ id: 'shown', ...tile('home-clock', async () => 'here') }),
+      dummy({ id: 'gone', ...tile('weather-now', hidden) }),
+    ];
+    const settings = { ...DEFAULT_SETTINGS, home: { hidden: ['weather-now' as const], order: [] } };
+    expect(await loadTiles(await depsFor(modules), { ...ctx, settings })).toEqual({
+      'home-clock': { ok: true, data: 'here' },
+    });
+    expect(hidden).not.toHaveBeenCalled();
+  });
 
   it('turns a failing tile into an error for that tile only', async () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -389,7 +438,15 @@ describe('home tiles', () => {
         'dummy-tile': { ok: true, data: { hello: 'world' } },
       },
     });
-    expect(seen).toEqual([{ today: '2026-12-08', currency: 'AZN' }]);
+    expect(seen).toEqual([
+      {
+        today: '2026-12-08',
+        currency: 'AZN',
+        scope: expect.objectContaining({ userId: expect.any(String) }),
+        settings: DEFAULT_SETTINGS,
+        timeZone: 'Asia/Baku',
+      },
+    ]);
   });
 
   it('has a provider for every tile id in TILE_IDS and no other', () => {

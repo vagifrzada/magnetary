@@ -2,7 +2,8 @@ import type { MonthBillView } from '@magnetary/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
+import { lastAccountKey } from '../../../lib/storage';
+import { deferred, jsonResponse, ME_FIXTURE, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
 import {
   AZN_ACCOUNT,
   BILLS,
@@ -726,7 +727,7 @@ describe('MonthBillsTab', () => {
 
     it('prefills the last used account when the bill has none, and leaves the amount to convert', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('magnetary.lastAccount', 'acc-azn');
+      window.localStorage.setItem(lastAccountKey(ME_FIXTURE.user.id), 'acc-azn');
       renderExpenses();
 
       const sheet = await openPaySheet(user, 'Claude');
@@ -757,7 +758,7 @@ describe('MonthBillsTab', () => {
 
     it('refills the amount when an account in the bill currency is picked', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('magnetary.lastAccount', 'acc-azn');
+      window.localStorage.setItem(lastAccountKey(ME_FIXTURE.user.id), 'acc-azn');
       renderExpenses();
       const sheet = await openPaySheet(user, 'Claude');
 
@@ -790,7 +791,7 @@ describe('MonthBillsTab', () => {
       ]);
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
       expect(screen.getByRole('checkbox', { name: 'Claude' })).toHaveAttribute('aria-checked', 'true');
-      expect(window.localStorage.getItem('magnetary.lastAccount')).toBe('acc-usd');
+      expect(window.localStorage.getItem(lastAccountKey(ME_FIXTURE.user.id))).toBe('acc-usd');
       expect(await screen.findByText('2 of 4 paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });

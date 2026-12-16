@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app';
 import { accounts, fxRates, tokenModes, walletChains, walletTransfers, wallets } from '../src/db/schema';
 import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -15,7 +15,7 @@ async function setup() {
   const enqueueSync = vi.fn<(walletId: string) => void>();
   const deps = await testDeps();
   const app = createApp(deps, testModules({ crypto: { queue: { enqueue: enqueueSync, enqueueAll: vi.fn() } } }));
-  return { deps, app, agent: await loggedInAgent(app), enqueueSync };
+  return { deps, app, agent: await loggedInAgent(app), enqueueSync, scope: await testScope() };
 }
 
 type Ctx = Awaited<ReturnType<typeof setup>>;
@@ -26,6 +26,7 @@ async function transfer(
   row: { txId: string; token: string; direction: 'in' | 'out'; usdMinor: number | null; chain?: 'solana' | 'ethereum' },
 ) {
   await ctx.deps.db.insert(walletTransfers).values({
+    userId: ctx.scope.userId,
     walletId,
     chain: row.chain ?? 'solana',
     seq: '0',
@@ -326,8 +327,8 @@ describe('GET /api/crypto/wallets/:id', () => {
       ],
     });
     await db.insert(tokenModes).values([
-      { chain: 'solana', token: 'meme', mode: 'hidden' },
-      { chain: 'solana', token: 'rare', mode: 'shown' },
+      { userId: ctx.scope.userId, chain: 'solana', token: 'meme', mode: 'hidden' },
+      { userId: ctx.scope.userId, chain: 'solana', token: 'rare', mode: 'shown' },
     ]);
     await transfer(ctx, id, { txId: 'a', token: 'usdc', direction: 'in', usdMinor: 10000 });
     await transfer(ctx, id, { txId: 'b', token: 'usdc', direction: 'out', usdMinor: 2000 });
@@ -420,7 +421,14 @@ describe('GET /api/crypto/wallets/:id', () => {
     expect((await ctx.agent.get(`/api/crypto/wallets/${MISSING_ID}`)).status).toBe(404);
     const [bank] = await ctx.deps.db
       .insert(accounts)
-      .values({ name: 'Bank', type: 'bank', currency: 'AZN', openingBalanceMinor: 0, openedOn: TEST_TODAY })
+      .values({
+        userId: ctx.scope.userId,
+        name: 'Bank',
+        type: 'bank',
+        currency: 'AZN',
+        openingBalanceMinor: 0,
+        openedOn: TEST_TODAY,
+      })
       .returning();
     expect((await ctx.agent.get(`/api/crypto/wallets/${bank!.id}`)).status).toBe(404);
     expect((await ctx.agent.get('/api/crypto/wallets/not-a-uuid')).status).toBe(400);
@@ -456,7 +464,9 @@ describe('PUT /api/crypto/token-modes', () => {
       ctx.agent.put('/api/crypto/token-modes').send({ chain: 'ethereum', token: '0xabc', mode });
     await put('hidden');
     await put('shown');
-    expect(await ctx.deps.db.select().from(tokenModes)).toEqual([{ chain: 'ethereum', token: '0xabc', mode: 'shown' }]);
+    expect(await ctx.deps.db.select().from(tokenModes)).toEqual([
+      { userId: ctx.scope.userId, chain: 'ethereum', token: '0xabc', mode: 'shown' },
+    ]);
     expect((await put('auto')).status).toBe(204);
     expect(await ctx.deps.db.select().from(tokenModes)).toEqual([]);
     expect((await put('auto')).status).toBe(204);
@@ -494,15 +504,15 @@ describe('PATCH /api/crypto/wallets/:id', () => {
       family: 'evm',
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 2500 }],
     });
-    expect(await cryptoUsdMinor(db)).toBe(12500);
+    expect(await cryptoUsdMinor(await testScope())).toBe(12500);
 
     const archived = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: true });
     expect(archived.body).toMatchObject({ archived: true, valueMinor: 10000 });
-    expect(await cryptoUsdMinor(db)).toBe(2500);
+    expect(await cryptoUsdMinor(await testScope())).toBe(2500);
     expect((await db.select().from(accounts).where(eq(accounts.id, id)))[0]!.archived).toBe(true);
 
     await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
-    expect(await cryptoUsdMinor(db)).toBe(12500);
+    expect(await cryptoUsdMinor(await testScope())).toBe(12500);
   });
 
   it('unarchiving queues every chain that is not syncing and asks for a sync', async () => {
@@ -513,7 +523,9 @@ describe('PATCH /api/crypto/wallets/:id', () => {
       .update(walletChains)
       .set({ status: 'error', error: 'Alchemy refused' })
       .where(eq(walletChains.walletId, id));
-    await db.insert(walletChains).values({ walletId: id, chain: 'solana', status: 'syncing' });
+    await db
+      .insert(walletChains)
+      .values({ userId: ctx.scope.userId, walletId: id, chain: 'solana', status: 'syncing' });
 
     const res = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
 
@@ -651,12 +663,11 @@ describe('cryptoUsdMinor', () => {
       archived: true,
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
     });
-    expect(await cryptoUsdMinor(db)).toBe(10000);
+    expect(await cryptoUsdMinor(await testScope())).toBe(10000);
   });
 
   it('is 0 with no wallets', async () => {
-    const { db } = await testDeps();
-    expect(await cryptoUsdMinor(db)).toBe(0);
+    expect(await cryptoUsdMinor(await testScope())).toBe(0);
   });
 });
 
@@ -696,7 +707,14 @@ describe('DELETE /api/crypto/wallets/:id', () => {
     expect((await ctx.agent.delete(`/api/crypto/wallets/${MISSING_ID}`)).status).toBe(404);
     const [bank] = await ctx.deps.db
       .insert(accounts)
-      .values({ name: 'Bank', type: 'bank', currency: 'AZN', openingBalanceMinor: 0, openedOn: TEST_TODAY })
+      .values({
+        userId: ctx.scope.userId,
+        name: 'Bank',
+        type: 'bank',
+        currency: 'AZN',
+        openingBalanceMinor: 0,
+        openedOn: TEST_TODAY,
+      })
       .returning({ id: accounts.id });
     expect((await ctx.agent.delete(`/api/crypto/wallets/${bank!.id}`)).status).toBe(404);
   });

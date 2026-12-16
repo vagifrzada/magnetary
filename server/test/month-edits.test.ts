@@ -8,8 +8,17 @@ import { fxRates, monthBills, monthNotes, transactions } from '../src/db/schema'
 import { expensesModule } from '../src/modules/expenses';
 import { insertTransaction } from '../src/modules/money/public';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { addAccount, addBill, billBody, categoryId, monthOn, payRow, storedRows } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import {
+  addAccount,
+  addBill,
+  billBody,
+  categoryId,
+  monthOn,
+  payRow,
+  storedRows,
+  seedTestBills,
+} from './expenses-helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const DAY = 24 * 60 * 60 * 1000;
@@ -62,6 +71,7 @@ beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
   await seedAll();
+  await seedTestBills(await testScope());
 });
 
 describe('POST /api/expenses/months/:month/bills', () => {
@@ -472,17 +482,20 @@ describe('a bill change and the months stored after this one', () => {
       void patching.then(() => undefined);
       await waitForLockWait(ctx.deps.db);
       // Then its expense names the bill, which must not wait on the change.
-      await insertTransaction(tx, {
-        accountId: account.id,
-        kind: 'expense',
-        amountMinor: -750,
-        categoryId: spotify.categoryId,
-        date: '2026-12-08',
-        note: 'Spotify',
-        billId: spotify.billId,
-        billMonth: '2027-01',
-        monthBillId: spotify.id,
-      });
+      await insertTransaction(
+        { ...(await testScope()), db: tx },
+        {
+          accountId: account.id,
+          kind: 'expense',
+          amountMinor: -750,
+          categoryId: spotify.categoryId,
+          date: '2026-12-08',
+          note: 'Spotify',
+          billId: spotify.billId,
+          billMonth: '2027-01',
+          monthBillId: spotify.id,
+        },
+      );
     });
     const res = await patching!;
     expect(res.status).toBe(200);
@@ -537,17 +550,20 @@ describe('a drop and a payment of the same row', () => {
     const account = await addAccount(ctx.agent, 'USD');
     let dropping: ReturnType<typeof ctx.agent.delete> | undefined;
     await ctx.deps.db.transaction(async (tx) => {
-      await insertTransaction(tx, {
-        accountId: account.id,
-        kind: 'expense',
-        amountMinor: -10000,
-        categoryId: claude.categoryId,
-        date: '2026-12-08',
-        note: 'Claude',
-        billId: claude.billId,
-        billMonth: '2026-12',
-        monthBillId: claude.id,
-      });
+      await insertTransaction(
+        { ...(await testScope()), db: tx },
+        {
+          accountId: account.id,
+          kind: 'expense',
+          amountMinor: -10000,
+          categoryId: claude.categoryId,
+          date: '2026-12-08',
+          note: 'Claude',
+          billId: claude.billId,
+          billMonth: '2026-12',
+          monthBillId: claude.id,
+        },
+      );
       dropping = ctx.agent.delete(`/api/expenses/month-bills/${claude.id}`);
       void dropping.then(() => undefined);
       await waitForLockWait(ctx.deps.db);

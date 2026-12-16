@@ -1,5 +1,6 @@
 import { MAX_SUB_DEPTH, type SubItemNode } from '@magnetary/shared';
 import { Reorder, useDragControls, useReducedMotion } from 'motion/react';
+import { useLocale, useT } from '../../lib/i18n';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import {
   branchesOf,
@@ -12,6 +13,7 @@ import {
   type OutlineBranch,
   type OutlineRow,
 } from './outline';
+import { messages } from './messages';
 
 /** How far in a sub-item can go here: a sub-item, then its own sub-items. */
 const MAX_LEVEL = MAX_SUB_DEPTH - 1;
@@ -37,6 +39,8 @@ export function SubItemsField({
   hint?: string;
   error?: string | null;
 }) {
+  const t = useT(messages);
+  const locale = useLocale();
   const labelId = useId();
   const hintId = useId();
   const errorId = useId();
@@ -153,19 +157,15 @@ export function SubItemsField({
   const names = rows.map((row, index) => {
     counts.length = row.level + 1;
     counts[row.level] = (counts[row.level] ?? 0) + 1;
-    if (index === rows.length - 1 && row.text === '') return row.level > 0 ? 'New nested sub-item' : 'New sub-item';
-    return counts
-      .slice(0, row.level + 1)
-      .reverse()
-      .map((n, i) => (i === 0 ? `Sub-item ${n}` : `of sub-item ${n}`))
-      .join(' ');
+    if (index === rows.length - 1 && row.text === '') return row.level > 0 ? t.newNestedSubItem : t.newSubItem;
+    return t.subItemName(counts.slice(0, row.level + 1));
   });
   const indexOf = new Map(rows.map((row, index) => [row.key, index]));
 
   function renderRow(row: OutlineRow, startDrag: (event: PointerEvent) => void) {
     const index = indexOf.get(row.key)!;
     const isNew = index === rows.length - 1 && row.text === '';
-    const label = row.text.trim() || names[index]!.toLowerCase();
+    const label = row.text.trim() || names[index]!.toLocaleLowerCase(locale);
     const canIndent = shiftRow(rows, index, 1, MAX_LEVEL) !== null;
     const canMoveUp = moved(index, -1) !== null;
     const canMoveDown = moved(index, 1) !== null;
@@ -184,7 +184,7 @@ export function SubItemsField({
           // The grip a mouse or a finger drags the row by; the keyboard uses Alt+Up and Alt+Down or the Move buttons.
           <span
             aria-hidden="true"
-            title="Drag to reorder"
+            title={t.dragToReorder}
             data-grip=""
             onPointerDown={(event) => {
               if (event.button !== 0) return;
@@ -205,7 +205,7 @@ export function SubItemsField({
           value={row.text}
           maxLength={200}
           aria-label={names[index]}
-          placeholder={isNew ? (row.level > 0 ? 'Add a nested sub-item' : 'Add a sub-item') : undefined}
+          placeholder={isNew ? (row.level > 0 ? t.addNestedSubItem : t.addSubItem) : undefined}
           onChange={(event) => update(rows.map((r, i) => (i === index ? { ...r, text: event.target.value } : r)))}
           onKeyDown={(event) => keyDown(event, index)}
           className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/55"
@@ -213,8 +213,8 @@ export function SubItemsField({
         {canIndent && (
           <button
             type="button"
-            aria-label={`Indent ${label}`}
-            title="Indent (Tab)"
+            aria-label={t.indent(label)}
+            title={t.indentTitle}
             onClick={() => shift(index, 1)}
             className={ROW_BUTTON_CLASS}
           >
@@ -224,8 +224,8 @@ export function SubItemsField({
         {row.level > 0 && (
           <button
             type="button"
-            aria-label={`Outdent ${label}`}
-            title="Outdent (Shift+Tab)"
+            aria-label={t.outdent(label)}
+            title={t.outdentTitle}
             onClick={() => shift(index, -1)}
             className={ROW_BUTTON_CLASS}
           >
@@ -233,12 +233,7 @@ export function SubItemsField({
           </button>
         )}
         {!isNew && (
-          <button
-            type="button"
-            aria-label={`Remove ${label}`}
-            onClick={() => remove(index)}
-            className={ROW_BUTTON_CLASS}
-          >
+          <button type="button" aria-label={t.remove(label)} onClick={() => remove(index)} className={ROW_BUTTON_CLASS}>
             <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
               <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
             </svg>
@@ -288,7 +283,7 @@ export function SubItemsField({
     <div ref={field}>
       <div className="flex items-baseline justify-between gap-3">
         <p id={labelId} className="text-sm font-medium text-ink">
-          Sub-items
+          {t.subItems}
         </p>
         {hint && (
           <span id={hintId} className="text-sm text-ink/72">
@@ -344,10 +339,11 @@ function MoveButton({
   disabled: boolean;
   onClick: () => void;
 }) {
+  const t = useT(messages);
   return (
     <button
       type="button"
-      aria-label={direction === 'up' ? 'Move up' : 'Move down'}
+      aria-label={direction === 'up' ? t.moveUp : t.moveDown}
       data-move={direction}
       disabled={disabled}
       onClick={onClick}

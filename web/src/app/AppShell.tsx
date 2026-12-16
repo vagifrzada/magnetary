@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { BottomNav } from '../components/BottomNav';
 import { CurrencySwitch } from '../components/CurrencySwitch';
@@ -10,17 +10,30 @@ import { ThemeToggle } from '../components/ThemeToggle';
 import { ToastProvider } from '../components/Toast';
 import { QuickAddSheet, type QuickAddKind } from '../modules/money/public';
 import { CurrencyProvider } from '../lib/currency';
+import { useT } from '../lib/i18n';
+import { useSaveSettings, useSettings } from '../lib/me';
 import { createQueryClient } from '../lib/queryClient';
 import { useSidebarCollapsed } from '../lib/sidebar';
 import { useDesktop } from '../lib/useMediaQuery';
 import { useToday } from '../lib/useToday';
+import { messages } from './messages';
 
 /** Pages laid out in tile grids, which get the wider column on a desktop; every other page keeps a narrower one (1152 px, 1280 px on a very wide screen). The top bar is always the wide one, so its buttons stay put from page to page. */
 const WIDE_PAGES = ['/', '/expenses/analytics'];
 
 export function AppShell() {
+  const t = useT(messages);
   const [queryClient] = useState(createQueryClient);
+  const { settings, timeZone } = useSettings();
+  const saveSettings = useSaveSettings();
   const today = useToday();
+  // Another time zone is another today, so whatever was loaded for the old one is asked for again.
+  const lastZone = useRef(timeZone);
+  useEffect(() => {
+    if (lastZone.current === timeZone) return;
+    lastZone.current = timeZone;
+    void queryClient.invalidateQueries();
+  }, [queryClient, timeZone]);
   // The kind stays when the sheet closes, so its title doesn't change while it slides away.
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; kind: QuickAddKind }>({ open: false, kind: 'expense' });
   const openQuickAdd = (kind: QuickAddKind) => setQuickAdd({ open: true, kind });
@@ -32,7 +45,10 @@ export function AppShell() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <CurrencyProvider>
+      <CurrencyProvider
+        initial={settings.currency}
+        onChange={(currency) => void saveSettings({ currency }).catch(() => undefined)}
+      >
         <MotionConfig reducedMotion="user">
           <ToastProvider>
             <div
@@ -52,14 +68,14 @@ export function AppShell() {
                           onClick={() => openQuickAdd('income')}
                           className="flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold whitespace-nowrap text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
                         >
-                          Add income
+                          {t.addIncome}
                         </button>
                         <button
                           type="button"
                           onClick={() => openQuickAdd('expense')}
                           className="flex h-11 items-center rounded-full bg-teal px-4 text-sm font-semibold whitespace-nowrap text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
                         >
-                          Add expense
+                          {t.addExpense}
                         </button>
                       </div>
                     )}
@@ -83,14 +99,14 @@ export function AppShell() {
                       onClick={() => openQuickAdd('income')}
                       className="flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-teal ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
                     >
-                      Add income
+                      {t.addIncome}
                     </button>
                     <button
                       type="button"
                       onClick={() => openQuickAdd('expense')}
                       className="flex h-12 items-center rounded-full bg-teal px-5 text-base font-semibold text-white ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
                     >
-                      Add expense
+                      {t.addExpense}
                     </button>
                   </div>
                   <BottomNav />

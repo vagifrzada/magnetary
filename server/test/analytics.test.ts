@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { fxRates } from '../src/db/schema';
-import { addAccount, categoryId, monthOn, payRow } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import { addAccount, categoryId, monthOn, payRow, seedTestBills } from './expenses-helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
@@ -34,6 +34,7 @@ async function analytics(ctx: Ctx, month = '2026-12', currency: DisplayCurrency 
 beforeEach(async () => {
   await resetDb((await testDeps()).db);
   await seedAll();
+  await seedTestBills(await testScope());
 });
 
 describe('GET /api/expenses/analytics', () => {

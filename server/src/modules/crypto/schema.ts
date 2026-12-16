@@ -13,6 +13,7 @@ import {
   check,
   date,
   doublePrecision,
+  foreignKey,
   index,
   integer,
   numeric,
@@ -20,10 +21,11 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { inList } from '../../db/columns';
+import { inList, ownerId } from '../../db/columns';
 import { accounts } from '../money/schema';
 
 // Crypto wallets. A wallet is an account of type 'wallet'; token amounts are raw integer strings plus decimals.
@@ -31,14 +33,19 @@ import { accounts } from '../money/schema';
 export const wallets = pgTable(
   'wallets',
   {
-    accountId: uuid('account_id')
-      .primaryKey()
-      .references(() => accounts.id),
+    accountId: uuid('account_id').primaryKey(),
+    userId: ownerId(),
     family: text('family').$type<WalletFamily>().notNull(),
     address: text('address').notNull(),
   },
   (t) => [
-    uniqueIndex('wallets_family_address').on(t.family, t.address),
+    unique('wallets_account_user').on(t.accountId, t.userId),
+    foreignKey({
+      name: 'wallets_account_fk',
+      columns: [t.accountId, t.userId],
+      foreignColumns: [accounts.id, accounts.userId],
+    }),
+    uniqueIndex('wallets_family_address').on(t.userId, t.family, t.address),
     check('wallets_family', sql`${t.family} in (${inList(WALLET_FAMILIES)})`),
   ],
 );
@@ -46,9 +53,8 @@ export const wallets = pgTable(
 export const walletChains = pgTable(
   'wallet_chains',
   {
-    walletId: uuid('wallet_id')
-      .notNull()
-      .references(() => wallets.accountId, { onDelete: 'cascade' }),
+    walletId: uuid('wallet_id').notNull(),
+    userId: ownerId(),
     chain: text('chain').$type<Chain>().notNull(),
     status: text('status').$type<SyncStatus>().notNull().default('queued'),
     error: text('error'),
@@ -58,6 +64,11 @@ export const walletChains = pgTable(
     cursor: text('cursor'),
   },
   (t) => [
+    foreignKey({
+      name: 'wallet_chains_wallet_fk',
+      columns: [t.walletId, t.userId],
+      foreignColumns: [wallets.accountId, wallets.userId],
+    }).onDelete('cascade'),
     primaryKey({ columns: [t.walletId, t.chain] }),
     check('wallet_chains_chain', sql`${t.chain} in (${inList(CHAINS)})`),
     check('wallet_chains_status', sql`${t.status} in (${inList(SYNC_STATUSES)})`),
@@ -69,9 +80,8 @@ const rawAmount = (name: string) => numeric(name, { precision: 78, scale: 0, mod
 export const walletTokens = pgTable(
   'wallet_tokens',
   {
-    walletId: uuid('wallet_id')
-      .notNull()
-      .references(() => wallets.accountId, { onDelete: 'cascade' }),
+    walletId: uuid('wallet_id').notNull(),
+    userId: ownerId(),
     chain: text('chain').$type<Chain>().notNull(),
     token: text('token').notNull(),
     symbol: text('symbol').notNull(),
@@ -83,16 +93,22 @@ export const walletTokens = pgTable(
     valueUsdMinor: bigint('value_usd_minor', { mode: 'number' }),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [primaryKey({ columns: [t.walletId, t.chain, t.token] })],
+  (t) => [
+    foreignKey({
+      name: 'wallet_tokens_wallet_fk',
+      columns: [t.walletId, t.userId],
+      foreignColumns: [wallets.accountId, wallets.userId],
+    }).onDelete('cascade'),
+    primaryKey({ columns: [t.walletId, t.chain, t.token] }),
+  ],
 );
 
 export const walletTransfers = pgTable(
   'wallet_transfers',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    walletId: uuid('wallet_id')
-      .notNull()
-      .references(() => wallets.accountId, { onDelete: 'cascade' }),
+    walletId: uuid('wallet_id').notNull(),
+    userId: ownerId(),
     chain: text('chain').$type<Chain>().notNull(),
     txId: text('tx_id').notNull(),
     // Tells apart several transfers inside one transaction.
@@ -108,6 +124,11 @@ export const walletTransfers = pgTable(
     priceStatus: text('price_status').$type<'pending' | 'priced' | 'missing'>().notNull().default('pending'),
   },
   (t) => [
+    foreignKey({
+      name: 'wallet_transfers_wallet_fk',
+      columns: [t.walletId, t.userId],
+      foreignColumns: [wallets.accountId, wallets.userId],
+    }).onDelete('cascade'),
     uniqueIndex('wallet_transfers_unique').on(t.walletId, t.chain, t.txId, t.seq),
     index('wallet_transfers_tx').on(t.chain, t.txId),
     check('wallet_transfers_direction', sql`${t.direction} in ('in', 'out')`),
@@ -129,16 +150,17 @@ export const tokenMeta = pgTable(
   (t) => [primaryKey({ columns: [t.chain, t.token] })],
 );
 
-// A token the owner hid or showed by hand. No row means 'auto'.
+// A token a user hid or showed by hand. No row means 'auto'.
 export const tokenModes = pgTable(
   'token_modes',
   {
+    userId: ownerId(),
     chain: text('chain').$type<Chain>().notNull(),
     token: text('token').notNull(),
     mode: text('mode').$type<'hidden' | 'shown'>().notNull(),
   },
   (t) => [
-    primaryKey({ columns: [t.chain, t.token] }),
+    primaryKey({ columns: [t.userId, t.chain, t.token] }),
     check('token_modes_mode', sql`${t.mode} in ('hidden', 'shown')`),
   ],
 );

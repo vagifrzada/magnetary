@@ -3,7 +3,8 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { LoadError } from '../../components/parts';
 import { useCurrency } from '../../lib/currency';
-import { formatDay, formatDayHeading, formatMonthName } from '../../lib/format';
+import { formatDayHeading, formatMonthName } from '../../lib/format';
+import { useT } from '../../lib/i18n';
 import {
   TransactionForm,
   transactionLabel,
@@ -14,8 +15,10 @@ import {
 } from '../money/public';
 import { ExpensesHeader } from './ExpensesHeader';
 import { useReloadOnNewDay } from './hooks';
+import { messages } from './messages';
 import { matchesType, readDay, readType } from './spendingLinks';
 import { useExpensesMonth } from './useExpensesMonth';
+import { NoteChip } from '../../components/NoteChip';
 
 /** `?category=none` is the expenses that have no category. */
 const NO_CATEGORY = 'none';
@@ -53,6 +56,7 @@ export function ExpensesPage() {
  * `?tx=` opens one as soon as the list has loaded (the charts of Analytics link to it).
  */
 function Spending() {
+  const t = useT(messages);
   const [params, setParams] = useSearchParams();
   const { month, today, setMonth } = useExpensesMonth();
   useReloadOnNewDay(today);
@@ -91,13 +95,13 @@ function Spending() {
         id,
         name:
           id === NO_CATEGORY
-            ? 'No category'
-            : (categories.data.find((category) => category.id === id)?.name ?? 'Category'),
+            ? t.noCategory
+            : (categories.data.find((category) => category.id === id)?.name ?? t.categoryFallback),
         minor: total(categoryRows),
         count: categoryRows.length,
       }))
       .sort((a, b) => (b.minor ?? 0) - (a.minor ?? 0) || b.count - a.count || a.name.localeCompare(b.name));
-  }, [scoped, categories.data, categoryId]);
+  }, [scoped, categories.data, categoryId, t]);
 
   const shown = scoped?.filter((row) => categoryId === null || (row.categoryId ?? NO_CATEGORY) === categoryId);
 
@@ -118,7 +122,7 @@ function Spending() {
   const scope = [
     day === null ? null : formatDayHeading(day),
     activeCategory ?? null,
-    type === null ? null : type === 'bill' ? 'Bills only' : 'Everyday only',
+    type === null ? null : type === 'bill' ? t.billsOnly : t.everydayOnly,
   ].filter((part) => part !== null);
 
   function open(row: TransactionView) {
@@ -148,11 +152,11 @@ function Spending() {
 
   return (
     <div className="flex flex-col gap-5">
-      <ExpensesHeader title="Expenses" month={month} today={today} setMonth={setMonth} />
+      <ExpensesHeader title={t.expenses} month={month} today={today} setMonth={setMonth} />
 
       {failed.length > 0 ? (
         <LoadError
-          message="Couldn’t load this month’s expenses."
+          message={t.loadFailed}
           onRetry={() => failed.forEach((query) => void query.refetch())}
           retrying={failed.some((query) => query.isFetching)}
         />
@@ -162,22 +166,26 @@ function Spending() {
         <>
           <Summary month={month} rows={shown} scope={scope} currency={currency} />
           {(day !== null || type !== null) && (
-            <div role="group" aria-label="Filters" className="flex flex-wrap gap-2">
+            <div role="group" aria-label={t.filters} className="flex flex-wrap gap-2">
               {day !== null && (
-                <RemovableChip label={formatDayHeading(day)} what="day" onRemove={() => setFilter('day', null)} />
+                <RemovableChip
+                  label={formatDayHeading(day)}
+                  ariaLabel={t.removeDayFilter(formatDayHeading(day))}
+                  onRemove={() => setFilter('day', null)}
+                />
               )}
               {type !== null && (
                 <RemovableChip
-                  label={type === 'bill' ? 'Bills only' : 'Everyday only'}
-                  what="type"
+                  label={type === 'bill' ? t.billsOnly : t.everydayOnly}
+                  ariaLabel={t.removeTypeFilter(type === 'bill' ? t.billsOnly : t.everydayOnly)}
                   onRemove={() => setFilter('type', null)}
                 />
               )}
             </div>
           )}
           {byCategory.length > 1 && (
-            <div role="group" aria-label="Category" className="flex flex-wrap gap-2">
-              <Chip active={categoryId === null} onClick={() => setFilter('category', null)} label="All" />
+            <div role="group" aria-label={t.category} className="flex flex-wrap gap-2">
+              <Chip active={categoryId === null} onClick={() => setFilter('category', null)} label={t.all} />
               {byCategory.map((category) => (
                 <Chip
                   key={category.id}
@@ -192,16 +200,12 @@ function Spending() {
           <section aria-labelledby={headingId} className="flex flex-col gap-4">
             <h2 id={headingId} className="sr-only">
               {scope.length === 0
-                ? `Expenses in ${formatMonthName(month)}`
-                : `${scope.join(', ')} in ${formatMonthName(month)}`}
+                ? t.headingAll(formatMonthName(month))
+                : t.headingFiltered(scope.join(', '), formatMonthName(month))}
             </h2>
             {shown.length === 0 ? (
               <p className="rounded-[26px] bg-white p-5 text-base text-ink">
-                {rows!.length === 0
-                  ? `No expenses in ${formatMonthName(month)} yet. Add one with Add expense.`
-                  : filtered
-                    ? 'Nothing matches these filters this month.'
-                    : 'Nothing here.'}
+                {rows!.length === 0 ? t.noExpenses(formatMonthName(month)) : filtered ? t.noMatches : t.nothingHere}
               </p>
             ) : (
               <Days rows={shown} lookups={lookups} currency={currency} onOpen={open} />
@@ -235,25 +239,22 @@ function Summary({
   scope: string[];
   currency: DisplayCurrency;
 }) {
+  const t = useT(messages);
   const sum = total(rows);
   const bills = rows.filter((row) => row.billId !== null).length;
   return (
     <div className="tile-dark rounded-[30px] bg-teal p-6 text-white">
       <p className="text-xs font-semibold text-white/75">
-        Spent in {formatMonthName(month)}
+        {t.spentIn(formatMonthName(month))}
         {scope.length > 0 && ` · ${scope.join(' · ')}`}
       </p>
       <p className="num mt-1 text-[44px] leading-none font-extrabold tracking-[-0.02em]">
         {sum === null ? '—' : formatMoney(sum, currency)}
       </p>
       <p className="mt-3 text-sm text-white/75">
-        <span className="num num-public">{rows.length}</span> {rows.length === 1 ? 'expense' : 'expenses'}
-        {bills > 0 && (
-          <>
-            , <span className="num num-public">{bills}</span> of them {bills === 1 ? 'a bill' : 'bills'}
-          </>
-        )}
-        {sum === null && ' · add exchange rates in Settings to see the total'}
+        {t.expenseCount(<span className="num num-public">{rows.length}</span>, rows.length)}
+        {bills > 0 && t.billsAmong(<span className="num num-public">{bills}</span>, bills)}
+        {sum === null && t.addRates}
       </p>
     </div>
   );
@@ -286,12 +287,12 @@ function Chip({
 }
 
 /** A filter that came with the address; it is cleared with its ×. */
-function RemovableChip({ label, what, onRemove }: { label: string; what: string; onRemove: () => void }) {
+function RemovableChip({ label, ariaLabel, onRemove }: { label: string; ariaLabel: string; onRemove: () => void }) {
   return (
     <button
       type="button"
       onClick={onRemove}
-      aria-label={`${label}, remove the ${what} filter`}
+      aria-label={ariaLabel}
       className="inline-flex min-h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-semibold text-white outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
     >
       {label}
@@ -349,6 +350,7 @@ function Day({ date, rows, lookups, currency, onOpen }: DaysProps & { date: stri
 }
 
 function Row({ row, lookups, currency, onOpen }: { row: TransactionView } & Omit<DaysProps, 'rows'>) {
+  const t = useT(messages);
   const account = lookups.accounts.find((candidate) => candidate.id === row.accountId);
   const minor = spent(row);
   const own = formatMoney(Math.abs(row.amountMinor), row.currency);
@@ -362,16 +364,14 @@ function Row({ row, lookups, currency, onOpen }: { row: TransactionView } & Omit
         <span className="flex min-w-0 items-center gap-2">
           <span className="truncate text-base font-semibold text-ink">{transactionLabel(row, lookups)}</span>
           {row.billId !== null && (
-            <span className="shrink-0 rounded-full bg-mist px-2 py-0.5 text-xs font-semibold text-ink">Bill</span>
+            <span className="shrink-0 rounded-full bg-mist px-2 py-0.5 text-xs font-semibold text-ink">{t.bill}</span>
           )}
         </span>
         <span className="flex min-w-0 flex-wrap gap-x-3 text-sm text-ink/72">
-          <span>{account?.name ?? 'Unknown account'}</span>
-          {row.note && <span className="truncate">{row.note}</span>}
+          <span>{account?.name ?? t.unknownAccount}</span>
+          {row.note && <NoteChip>{row.note}</NoteChip>}
           {row.originalAmountMinor !== null && row.originalCurrency !== null && (
-            <span className="num">
-              paid {fromMinor(Math.abs(row.originalAmountMinor))} {row.originalCurrency}
-            </span>
+            <span className="num">{t.paidIn(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>
           )}
         </span>
       </span>

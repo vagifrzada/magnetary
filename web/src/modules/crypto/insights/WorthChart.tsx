@@ -2,7 +2,9 @@ import { formatMoney, type DisplayCurrency, type WorthPointView } from '@magneta
 import { useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import { ChartTable } from '../../../components/ChartTable';
 import { compactSigned, niceTicks } from '../../../lib/chart';
+import { useT } from '../../../lib/i18n';
 import { useWidth } from '../../../lib/useWidth';
+import { messages } from './messages';
 import { formatFullDay, formatMonthOfDay, formatShortDay, InsightCard, Key } from './parts';
 
 const HEIGHT = 210;
@@ -26,14 +28,15 @@ export function WorthChart({
   currency: DisplayCurrency;
   estimated: boolean;
 }) {
+  const t = useT(messages);
   const box = useRef<HTMLDivElement>(null);
   const width = useWidth(box);
   const [active, setActive] = useState<number | null>(null);
 
   if (points.length < 2) {
     return (
-      <InsightCard id="wallet-worth" title="Worth over time">
-        <p className="mt-2 text-sm">The chart starts once the wallet has more than a day of history.</p>
+      <InsightCard id="wallet-worth" title={t.worthTitle}>
+        <p className="mt-2 text-sm">{t.worthNeedsDays}</p>
       </InsightCard>
     );
   }
@@ -91,17 +94,17 @@ export function WorthChart({
   }
 
   return (
-    <InsightCard id="wallet-worth" title="Worth over time">
+    <InsightCard id="wallet-worth" title={t.worthTitle}>
       <div role="status" className="mt-2 flex flex-wrap items-baseline gap-x-5 gap-y-1">
         <span className="text-xs font-semibold text-ink/72">{formatFullDay(point.day)}</span>
-        <Key swatch="bg-teal" label="Worth" value={formatMoney(point.worthMinor, currency)} />
-        <Key swatch="bg-blush-deep" label="Net in" value={formatMoney(point.netInMinor, currency)} />
+        <Key swatch="bg-teal" label={t.worth} value={formatMoney(point.worthMinor, currency)} />
+        <Key swatch="bg-blush-deep" label={t.netIn} value={formatMoney(point.netInMinor, currency)} />
       </div>
       <div
         ref={box}
         tabIndex={0}
         role="group"
-        aria-label="Worth over time. Use the arrow keys to move between days."
+        aria-label={t.worthLabel}
         onKeyDown={step}
         onBlur={() => setActive(null)}
         className="mt-2 rounded-xl outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
@@ -177,14 +180,10 @@ export function WorthChart({
           />
         </svg>
       </div>
-      {estimated && (
-        <p className="mt-1 text-xs text-ink/60">
-          On days a token had no market price, the price at its nearest transfer stands in.
-        </p>
-      )}
+      {estimated && <p className="mt-1 text-xs text-ink/60">{t.estimated}</p>}
       <ChartTable
-        caption="Worth and net in at the end of each day"
-        head={['Day', 'Worth', 'Net in']}
+        caption={t.worthCaption}
+        head={t.worthHead}
         rows={points.map((row) => [
           formatFullDay(row.day),
           formatMoney(row.worthMinor, currency),

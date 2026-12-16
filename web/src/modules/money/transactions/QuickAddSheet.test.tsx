@@ -2,8 +2,16 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { LAST_ACCOUNT_KEY } from '../../../lib/storage';
-import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT, walletsList } from '../../../test-utils';
+import { lastAccountKey } from '../../../lib/storage';
+import {
+  deferred,
+  jsonResponse,
+  ME_FIXTURE,
+  mockApi,
+  requestsTo,
+  TOO_LARGE_AMOUNT,
+  walletsList,
+} from '../../../test-utils';
 import { OLD_WALLET, SOL_WALLET } from '../../crypto/cryptoFixtures';
 import {
   ACCOUNTS,
@@ -217,7 +225,7 @@ describe('QuickAddSheet', () => {
         categoryId: SALARY.id,
       });
       // A wallet cannot be paid from, so the next expense still starts on the last bank or cash account.
-      expect(window.localStorage.getItem(LAST_ACCOUNT_KEY)).toBeNull();
+      expect(window.localStorage.getItem(lastAccountKey(ME_FIXTURE.user.id))).toBeNull();
     });
 
     it('does not ask for the wallets or list them on Expense', async () => {
@@ -408,7 +416,7 @@ describe('QuickAddSheet', () => {
 
     it('starts on the account used last time and remembers the one used now', async () => {
       const user = userEvent.setup();
-      window.localStorage.setItem('magnetary.lastAccount', CASH.id);
+      window.localStorage.setItem(lastAccountKey(ME_FIXTURE.user.id), CASH.id);
       mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       const select = await screen.findByLabelText('Paid from');
@@ -420,11 +428,11 @@ describe('QuickAddSheet', () => {
       await user.click(save());
 
       await screen.findByText('Expense added');
-      expect(window.localStorage.getItem('magnetary.lastAccount')).toBe(KAPITAL_AZN.id);
+      expect(window.localStorage.getItem(lastAccountKey(ME_FIXTURE.user.id))).toBe(KAPITAL_AZN.id);
     });
 
     it('starts on the first account when the remembered one no longer exists', async () => {
-      window.localStorage.setItem('magnetary.lastAccount', 'an-account-that-was-archived');
+      window.localStorage.setItem(lastAccountKey(ME_FIXTURE.user.id), 'an-account-that-was-archived');
       mockApi(quickAddRoutes());
       renderQuickAdd();
 

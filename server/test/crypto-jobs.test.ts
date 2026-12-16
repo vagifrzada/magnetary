@@ -5,7 +5,7 @@ import { walletChains } from '../src/db/schema';
 import { createCryptoModule } from '../src/modules/crypto';
 import { priceId } from '../src/modules/crypto/prices';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { resetDb, testDeps } from './helpers';
+import { resetDb, testDeps, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 type Schedule = NonNullable<Parameters<typeof startModuleJobs>[1]['schedule']>;
@@ -120,7 +120,9 @@ describe('the crypto module jobs', () => {
   it('queues a wallet once even when it has several unfinished chains', async () => {
     const { db } = await testDeps();
     const id = await addChain(db, 'two', { status: 'queued', historyDone: false });
-    await db.insert(walletChains).values({ walletId: id, chain: 'ethereum', status: 'queued' });
+    await db
+      .insert(walletChains)
+      .values({ userId: (await testScope()).userId, walletId: id, chain: 'ethereum', status: 'queued' });
     const crypto = fakeCrypto();
     await start(crypto, recorder().schedule);
     expect(crypto.queue.enqueue.mock.calls).toEqual([[id]]);

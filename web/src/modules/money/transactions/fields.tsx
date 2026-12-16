@@ -1,6 +1,8 @@
 import { CURRENCIES, type CategoryView, type Currency, type TransactionView } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState } from 'react';
 import { AmountInput, Field, Select } from '../../../components/formControls';
+import { useT } from '../../../lib/i18n';
+import { messages } from './messages';
 
 // The pickers only the transaction sheets use; the plain fields come from the shared form controls.
 
@@ -17,6 +19,7 @@ type CategoryChipsProps = {
 
 /** Categories as big tap targets in one radio group, so arrow keys move through them. */
 export function CategoryChips({ categories, value, onChange, error, emptyMessage, limit }: CategoryChipsProps) {
+  const t = useT(messages);
   const [expanded, setExpanded] = useState(false);
   const shown = limit === undefined || expanded ? categories : categories.slice(0, limit);
   const labelId = useId();
@@ -30,7 +33,7 @@ export function CategoryChips({ categories, value, onChange, error, emptyMessage
   return (
     <div>
       <p id={labelId} className="text-sm font-medium text-ink">
-        Category
+        {t.category}
       </p>
       {categories.length === 0 ? (
         <p className="mt-1.5 text-base text-ink">{emptyMessage}</p>
@@ -64,7 +67,7 @@ export function CategoryChips({ categories, value, onChange, error, emptyMessage
               onClick={() => setExpanded(true)}
               className="mt-1 inline-flex min-h-11 items-center rounded-full text-base font-medium text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
             >
-              More categories
+              {t.moreCategories}
             </button>
           )}
         </>
@@ -100,21 +103,20 @@ export function OtherCurrency({
   onAmountChange,
   amountError,
 }: OtherCurrencyProps) {
+  const t = useT(messages);
   const income = kind === 'income';
   return (
     <fieldset className="min-w-0">
-      <legend className="mb-1.5 text-sm font-medium text-ink">
-        {income ? 'Received in another currency' : 'Paid in another currency'}
-      </legend>
+      <legend className="mb-1.5 text-sm font-medium text-ink">{income ? t.receivedOther : t.paidOther}</legend>
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3">
-        <Field label="Currency">
+        <Field label={t.currency}>
           {(a11y) => (
             <Select
               {...a11y}
               value={currency}
               onChange={(event) => onCurrencyChange(event.target.value as Currency | '')}
             >
-              <option value="">Same as account</option>
+              <option value="">{t.sameAsAccount}</option>
               {CURRENCIES.filter((code) => code !== accountCurrency).map((code) => (
                 <option key={code} value={code}>
                   {code}
@@ -123,7 +125,7 @@ export function OtherCurrency({
             </Select>
           )}
         </Field>
-        <Field label={income ? 'Amount received' : 'Amount paid'} error={amountError}>
+        <Field label={income ? t.amountReceived : t.amountPaid} error={amountError}>
           {(a11y) => (
             <AmountInput
               {...a11y}

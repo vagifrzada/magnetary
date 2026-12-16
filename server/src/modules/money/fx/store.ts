@@ -1,6 +1,6 @@
 import { CURRENCIES, type Currency } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
-import type { Db } from '../../../db/client';
+import type { Db, DbExecutor } from '../../../db/client';
 import { fxRates } from '../schema';
 import { cbarUrl, parseCbarXml } from './cbar';
 import { createRateBook, type RateBook, type RateRow } from './ratebook';
@@ -57,6 +57,6 @@ export async function syncRates(
   return { date: rows.map((row) => row.date).reduce((a, b) => (a > b ? a : b)), source };
 }
 
-export async function loadRateBook(db: Db): Promise<RateBook> {
+export async function loadRateBook(db: DbExecutor): Promise<RateBook> {
   return createRateBook(await db.select().from(fxRates));
 }

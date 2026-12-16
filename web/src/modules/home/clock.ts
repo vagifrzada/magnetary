@@ -1,20 +1,27 @@
+import { appLocale, dateLocale, tr } from '../../lib/i18n';
+import { messages } from './messages';
+
 export type ClockParts = {
   /** `09:42` or `21:42`: 24-hour, as the owner wants. */
   hourMinute: string;
   /** `07` */
   second: string;
-  /** `Monday` */
+  /** `Monday` (`Bazar ertəsi`) */
   weekday: string;
-  /** `December 14` */
+  /** `December 14` (`14 dekabr`) */
   monthDay: string;
   /** Seconds since midnight, 0 to 86 399. */
   secondOfDay: number;
 };
 
+/** One pair of formatters per language and zone, made once each. */
 const formatters = new Map<string, { time: Intl.DateTimeFormat; date: Intl.DateTimeFormat }>();
 
+/** The time is always 24-hour with western digits; the date follows the language. */
 function formattersFor(timeZone: string) {
-  let found = formatters.get(timeZone);
+  const tag = dateLocale();
+  const key = `${tag} ${timeZone}`;
+  let found = formatters.get(key);
   if (!found) {
     found = {
       time: new Intl.DateTimeFormat('en-US', {
@@ -24,9 +31,9 @@ function formattersFor(timeZone: string) {
         minute: '2-digit',
         second: '2-digit',
       }),
-      date: new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'long', month: 'long', day: 'numeric' }),
+      date: new Intl.DateTimeFormat(tag, { timeZone, weekday: 'long', month: 'long', day: 'numeric' }),
     };
-    formatters.set(timeZone, found);
+    formatters.set(key, found);
   }
   return found;
 }
@@ -38,11 +45,16 @@ export function clockParts(now: Date, timeZone: string): ClockParts {
   const dateParts = date.formatToParts(now);
   const of = (parts: Intl.DateTimeFormatPart[], type: string) => parts.find((p) => p.type === type)?.value ?? '';
   const [hour, minute, second] = (['hour', 'minute', 'second'] as const).map((type) => of(timeParts, type));
+  const az = appLocale() === 'az';
+  const weekday = of(dateParts, 'weekday');
   return {
     hourMinute: `${hour}:${minute}`,
     second,
-    weekday: of(dateParts, 'weekday'),
-    monthDay: `${of(dateParts, 'month')} ${of(dateParts, 'day')}`,
+    // Azerbaijani writes the day first and the weekday in lowercase ('bazar ertəsi'), so it is capitalized for the tile.
+    weekday: az ? weekday.charAt(0).toLocaleUpperCase('az') + weekday.slice(1) : weekday,
+    monthDay: az
+      ? `${of(dateParts, 'day')} ${of(dateParts, 'month')}`
+      : `${of(dateParts, 'month')} ${of(dateParts, 'day')}`,
     secondOfDay: Number(hour) * 3600 + Number(minute) * 60 + Number(second),
   };
 }
@@ -55,6 +67,7 @@ export function dayLeftLabel(secondOfDay: number): string {
   const minutes = Math.ceil((86_400 - secondOfDay) / 60);
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h === 0) return `${m} min left`;
-  return m === 0 ? `${h} h left` : `${h} h ${m} min left`;
+  const t = tr(messages);
+  if (h === 0) return t.minutesLeft(m);
+  return m === 0 ? t.hoursLeft(h) : t.hoursMinutesLeft(h, m);
 }

@@ -10,9 +10,8 @@ import {
   type DisplayCurrency,
   type MonthSchedule,
 } from '@magnetary/shared';
-import { asc, eq, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
-import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
 import { optionalAmountToMinor } from '../../../money';
 import {
@@ -22,8 +21,8 @@ import {
   requireCategoryOfKind,
   requireManualAccount,
   requireOpenAccount,
-  type DbExecutor,
 } from '../../money/public';
+import { mine, type Scope } from '../../scope';
 import { ensureMonth } from '../months/lists';
 import { followBillInLaterMonths } from '../months/service';
 import { bills } from '../schema';
@@ -57,27 +56,30 @@ export function toBillView(row: BillRow): BillView {
   };
 }
 
-async function getBillOrThrow(db: DbExecutor, id: string): Promise<BillRow> {
-  const [row] = await db.select().from(bills).where(eq(bills.id, id));
+async function getBillOrThrow(scope: Scope, id: string): Promise<BillRow> {
+  const [row] = await scope.db
+    .select()
+    .from(bills)
+    .where(and(eq(bills.id, id), mine(bills, scope)));
   if (!row) throw new HttpError(404, 'not_found');
   return row;
 }
 
 /** Bills that are on first, then those that are off, each by name; archived ones only when `all`. */
 export async function listBills(
-  db: Db,
+  scope: Scope,
   all: boolean,
   display?: { currency: DisplayCurrency; today: string },
 ): Promise<BillView[]> {
-  const rows = await db
+  const rows = await scope.db
     .select()
     .from(bills)
-    .where(all ? undefined : isNull(bills.archivedAt))
+    .where(and(mine(bills, scope), all ? undefined : isNull(bills.archivedAt)))
     .orderBy(asc(sql`(${bills.activeFrom} is null)`), asc(bills.name), asc(bills.id));
   const views = rows.map(toBillView);
   if (!display) return views;
   // Bills are what is still to pay, so they convert at today's rate. Without a rate the list still answers, unconverted.
-  const rates = await loadRateBook(db);
+  const rates = await loadRateBook(scope.db);
   return views.map((view) => {
     if (view.amountMinor === null) return view;
     try {
@@ -90,18 +92,21 @@ export async function listBills(
 }
 
 /** The bill with every month it was paid, newest month first. */
-export async function getBill(db: Db, id: string): Promise<BillDetailView> {
-  const row = await getBillOrThrow(db, id);
-  return { ...toBillView(row), payments: await billPaymentHistory(db, id) };
+export async function getBill(scope: Scope, id: string): Promise<BillDetailView> {
+  const row = await getBillOrThrow(scope, id);
+  return { ...toBillView(row), payments: await billPaymentHistory(scope, id) };
 }
 
 /**
  * What a repeated create with a known id answers: the stored bill if the body matches it, else 409 `id_conflict`.
  * Null when the body has no id or nothing is stored under it.
  */
-async function replayBill(db: Db, input: BillCreate): Promise<BillView | null> {
+async function replayBill(scope: Scope, input: BillCreate): Promise<BillView | null> {
   if (!input.id) return null;
-  const [row] = await db.select().from(bills).where(eq(bills.id, input.id));
+  const [row] = await scope.db
+    .select()
+    .from(bills)
+    .where(and(eq(bills.id, input.id), mine(bills, scope)));
   if (!row) return null;
   const same =
     row.name === input.name &&
@@ -119,19 +124,20 @@ async function replayBill(db: Db, input: BillCreate): Promise<BillView | null> {
  * `created` is false when the same id was posted before with the same body.
  */
 export async function createBill(
-  db: Db,
+  scope: Scope,
   today: string,
   input: BillCreate,
 ): Promise<{ view: BillView; created: boolean }> {
-  const repeated = await replayBill(db, input);
+  const repeated = await replayBill(scope, input);
   if (repeated) return { view: repeated, created: false };
-  await requireCategoryOfKind(db, input.categoryId, 'expense');
-  if (input.accountId) requireManualAccount(await requireOpenAccount(db, input.accountId));
-  await ensureMonth(db, monthOf(today), today, 'read');
-  const [row] = await db
+  await requireCategoryOfKind(scope, input.categoryId, 'expense');
+  if (input.accountId) requireManualAccount(await requireOpenAccount(scope, input.accountId));
+  await ensureMonth(scope, monthOf(today), today, 'read');
+  const [row] = await scope.db
     .insert(bills)
     .values({
       id: input.id,
+      userId: scope.userId,
       name: input.name,
       amountMinor: optionalAmountToMinor(input.amount, 'amount'),
       currency: input.currency,
@@ -143,11 +149,11 @@ export async function createBill(
     .onConflictDoNothing({ target: bills.id })
     .returning();
   if (row) {
-    await ensureMonth(db, monthOf(today), today, 'read');
+    await ensureMonth(scope, monthOf(today), today, 'read');
     return { view: toBillView(row), created: true };
   }
   // A twin request with the same id won the race between the check above and the insert.
-  const twin = await replayBill(db, input);
+  const twin = await replayBill(scope, input);
   if (twin) return { view: twin, created: false };
   throw new HttpError(409, 'id_conflict');
 }
@@ -157,17 +163,22 @@ export async function createBill(
  * reaches it; the unpaid rows of later months stored early follow it (`followBillInLaterMonths`). Switching on starts
  * next month at the earliest, and a new schedule or a restore moves a bill that is on to next month at the earliest.
  */
-export async function patchBill(db: Db, today: string, id: string, patch: BillPatch): Promise<BillView> {
-  await ensureMonth(db, monthOf(today), today, 'read');
-  return db.transaction(async (tx) => {
+export async function patchBill(scope: Scope, today: string, id: string, patch: BillPatch): Promise<BillView> {
+  await ensureMonth(scope, monthOf(today), today, 'read');
+  return scope.db.transaction(async (tx) => {
+    const inTx = { ...scope, db: tx };
     // Not FOR UPDATE: a payment that holds one of the bill's month rows takes a key share lock on the bill for its
     // expense's foreign key, while this change waits for that row below.
-    const [row] = await tx.select().from(bills).where(eq(bills.id, id)).for('no key update');
+    const [row] = await tx
+      .select()
+      .from(bills)
+      .where(and(eq(bills.id, id), mine(bills, scope)))
+      .for('no key update');
     if (!row) throw new HttpError(404, 'not_found');
     const archived = row.archivedAt !== null;
     if (archived && patch.archived !== false) throw new HttpError(409, 'bill_archived');
-    if (patch.categoryId !== undefined) await requireCategoryOfKind(tx, patch.categoryId, 'expense');
-    if (patch.accountId) requireManualAccount(await requireOpenAccount(tx, patch.accountId));
+    if (patch.categoryId !== undefined) await requireCategoryOfKind(inTx, patch.categoryId, 'expense');
+    if (patch.accountId) requireManualAccount(await requireOpenAccount(inTx, patch.accountId));
 
     const set: PgUpdateSetSource<typeof bills> = {};
     if (patch.name !== undefined) set.name = patch.name;
@@ -190,8 +201,12 @@ export async function patchBill(db: Db, today: string, id: string, patch: BillPa
     if (activeFrom !== row.activeFrom) set.activeFrom = activeFrom;
 
     if (Object.keys(set).length === 0) return toBillView(row);
-    const [updated] = await tx.update(bills).set(set).where(eq(bills.id, id)).returning();
-    await followBillInLaterMonths(tx, updated!, today);
+    const [updated] = await tx
+      .update(bills)
+      .set(set)
+      .where(and(eq(bills.id, id), mine(bills, scope)))
+      .returning();
+    await followBillInLaterMonths(inTx, updated!, today);
     return toBillView(updated!);
   });
 }

@@ -2,8 +2,10 @@ import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatDay, formatMonthYear } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { NEW_TAB, spendingHref } from '../spendingLinks';
 import { calendarCells, type CalendarLevel } from './geometry';
+import { messages } from './messages';
 import { costliestSentence, nothingSpent } from './text';
 
 /** How a day looks at each level: ink at 12, 28, 55 and 100 %, with white numbers once the fill is dark enough. */
@@ -18,16 +20,17 @@ const LEVEL: Record<CalendarLevel, string> = {
 
 /** The month as a calendar shaded by what each day cost, with the weekday that costs the most. */
 export function DayByDay({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { month, currency, state, calendar } = data;
   const { blanks, cells } = calendarCells(month, calendar.days);
   // Only the current month has a today: its last day with data.
   const today = state === 'current' ? calendar.days.length : null;
 
   return (
-    <TileFrame title="Day by day" titleStyle="heading" tone="butter">
+    <TileFrame title={t.dayByDay} titleStyle="heading" tone="butter">
       <p className="mt-1 text-sm">{costliestSentence(calendar.costliest, currency) ?? nothingSpent(month, state)}</p>
       <div data-chart="calendar" className="mt-3 grid grid-cols-7 gap-[5px] text-center text-[10px]">
-        {['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, index) => (
+        {t.weekdayLetters.map((letter, index) => (
           <span key={index} aria-hidden="true" className="font-semibold text-ink/72">
             {letter}
           </span>
@@ -53,7 +56,7 @@ export function DayByDay({ data }: { data: AnalyticsView }) {
               key={cell.day}
               href={spendingHref({ month, day: date })}
               {...NEW_TAB}
-              aria-label={`Open spending on ${formatDay(date)} in a new tab`}
+              aria-label={t.openSpendingOn(formatDay(date))}
               data-level={cell.level}
               className={`${className} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal`}
             >
@@ -63,8 +66,8 @@ export function DayByDay({ data }: { data: AnalyticsView }) {
         })}
       </div>
       <ChartTable
-        caption={`Spending by day, ${formatMonthYear(month)}`}
-        head={['Day', 'Spent']}
+        caption={t.dayCaption(formatMonthYear(month))}
+        head={[t.day, t.spent]}
         rows={calendar.days.map((minor, index) => [String(index + 1), formatMoney(minor, currency)])}
       />
     </TileFrame>

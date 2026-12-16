@@ -1,11 +1,14 @@
 import { QUOTES_TILES, type QuoteTile } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
+import { textOf, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
+import { messages } from '../messages';
 
 /** Today's quote under the greeting, with who said it. No attribution link: the owner doesn't want one. */
 function QuoteTileView({ data: { quote } }: TileProps<QuoteTile>) {
+  const t = useT(messages);
   return (
-    <TileFrame title="Quote of the day" tone="plain" hideTitle className="p-1!">
+    <TileFrame title={t.title} tone="plain" hideTitle className="p-1!">
       {quote ? (
         <figure>
           <blockquote className="text-[17px] leading-snug font-semibold text-ink">
@@ -20,7 +23,7 @@ function QuoteTileView({ data: { quote } }: TileProps<QuoteTile>) {
           <figcaption className="mt-1.5 text-sm text-ink/72">{quote.author}</figcaption>
         </figure>
       ) : (
-        <p className="text-sm text-ink/72">Today’s quote is on its way.</p>
+        <p className="text-sm text-ink/72">{t.onItsWay}</p>
       )}
     </TileFrame>
   );
@@ -28,7 +31,9 @@ function QuoteTileView({ data: { quote } }: TileProps<QuoteTile>) {
 
 export const quoteTile = defineTile<QuoteTile>({
   id: QUOTES_TILES.today,
-  title: 'Quote of the day',
+  get title() {
+    return textOf({ en: 'Quote of the day', az: 'Günün sitatı' });
+  },
   order: 15,
   size: 'wide',
   Component: QuoteTileView,

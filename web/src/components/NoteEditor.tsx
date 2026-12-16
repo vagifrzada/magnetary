@@ -1,6 +1,8 @@
 import { NOTE_MAX_LENGTH } from '@magnetary/shared';
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useT } from '../lib/i18n';
 import { Markdown } from './Markdown';
+import { messages } from './messages';
 
 export const NOTE_SAVE_DELAY_MS = 600;
 
@@ -28,10 +30,11 @@ type Tab = (typeof TABS)[number];
 export function NoteEditor({
   saved,
   onSave,
-  label = 'Note',
-  placeholder = 'Anything to remember',
+  label,
+  placeholder,
   heading,
 }: NoteEditorProps): ReactNode {
+  const t = useT(messages);
   const [body, setBody] = useState(saved);
   const [tab, setTab] = useState<Tab>(saved === '' ? 'Write' : 'Preview');
   const baseId = useId();
@@ -113,7 +116,7 @@ export function NoteEditor({
         {heading ?? <span />}
         <div
           role="tablist"
-          aria-label="Write or preview"
+          aria-label={t.writeOrPreview}
           onKeyDown={onKeyDown}
           className="inline-flex gap-1 rounded-full bg-mist p-1"
         >
@@ -136,7 +139,7 @@ export function NoteEditor({
                   active ? 'bg-ink text-white' : 'text-ink/72 hover:text-ink'
                 }`}
               >
-                {name}
+                {name === 'Write' ? t.write : t.preview}
               </button>
             );
           })}
@@ -151,10 +154,10 @@ export function NoteEditor({
                 element.focus();
               }
             }}
-            aria-label={label}
+            aria-label={label ?? t.note}
             value={body}
             onChange={(event) => change(event.target.value)}
-            placeholder={placeholder}
+            placeholder={placeholder ?? t.notePlaceholder}
             maxLength={NOTE_MAX_LENGTH}
             rows={6}
             className="block min-h-40 w-full resize-none rounded-2xl border border-ink/15 bg-white px-4 py-3 text-base leading-relaxed text-ink field-sizing-content placeholder:text-ink/72 focus:border-teal focus:outline-2 focus:-outline-offset-2 focus:outline-teal"
@@ -162,7 +165,7 @@ export function NoteEditor({
         ) : (
           <div className="min-h-40 px-4 py-3">
             {body === '' ? (
-              <p className="text-base text-ink/72">Nothing to preview yet.</p>
+              <p className="text-base text-ink/72">{t.nothingToPreview}</p>
             ) : (
               <Markdown source={body} />
             )}

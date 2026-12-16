@@ -86,7 +86,13 @@ export function createSyncQueue({
       .where(and(eq(walletChains.walletId, walletId), eq(walletChains.chain, chain)));
 
   /** Replaces what the chain holds with what the provider reports now, priced. A failure before the write keeps the old rows. */
-  async function syncHoldings(provider: ChainProvider, walletId: string, address: string, chain: Chain) {
+  async function syncHoldings(
+    provider: ChainProvider,
+    walletId: string,
+    userId: string,
+    address: string,
+    chain: Chain,
+  ) {
     const holdings = await provider.holdings(address, chain);
     const quotes = await prices.current(holdings.map((holding) => priceId(chain, holding.token)));
     const updatedAt = clock.now();
@@ -96,6 +102,7 @@ export function createSyncQueue({
       const valueUsdMinor = price === undefined ? null : usdMinorOf(holding.amountRaw, holding.decimals, price);
       return {
         walletId,
+        userId,
         chain,
         ...holding,
         priceUsd: valueUsdMinor === null ? null : price!,
@@ -138,6 +145,7 @@ export function createSyncQueue({
   async function syncHistory(
     provider: ChainProvider,
     walletId: string,
+    userId: string,
     address: string,
     chain: Chain,
     startCursor: string | null,
@@ -153,7 +161,7 @@ export function createSyncQueue({
           // Providers re-read the block or slot they stopped at, so repeats are expected.
           await tx
             .insert(walletTransfers)
-            .values(transfers.map((t) => ({ ...t, walletId, chain, at: new Date(t.at) })))
+            .values(transfers.map((t) => ({ ...t, walletId, userId, chain, at: new Date(t.at) })))
             .onConflictDoNothing();
         }
         await tx
@@ -203,7 +211,7 @@ export function createSyncQueue({
   /** Returns whether a chain stopped at the page limit with history left, so the wallet needs another run. */
   async function syncWallet(walletId: string): Promise<boolean> {
     const [wallet] = await db
-      .select({ family: wallets.family, address: wallets.address, archived: accounts.archived })
+      .select({ userId: wallets.userId, family: wallets.family, address: wallets.address, archived: accounts.archived })
       .from(wallets)
       .innerJoin(accounts, eq(accounts.id, wallets.accountId))
       .where(eq(wallets.accountId, walletId));
@@ -225,8 +233,8 @@ export function createSyncQueue({
     for (const { chain, cursor } of rows) {
       await setChain(walletId, chain, { status: 'syncing' });
       try {
-        await syncHoldings(provider, walletId, wallet.address, chain);
-        const caughtUp = await syncHistory(provider, walletId, wallet.address, chain, cursor);
+        await syncHoldings(provider, walletId, wallet.userId, wallet.address, chain);
+        const caughtUp = await syncHistory(provider, walletId, wallet.userId, wallet.address, chain, cursor);
         await priceTransfers(walletId, chain);
         // A chain with history left waits for its next turn as `queued`, not `ok`.
         await setChain(walletId, chain, { status: caughtUp ? 'ok' : 'queued', lastSyncedAt: clock.now(), error: null });

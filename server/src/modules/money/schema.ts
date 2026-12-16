@@ -5,16 +5,19 @@ import {
   boolean,
   check,
   date,
+  foreignKey,
+  index,
   integer,
   numeric,
   pgEnum,
   pgTable,
   primaryKey,
   text,
+  unique,
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
-import { createdAt } from '../../db/columns';
+import { createdAt, ownerId } from '../../db/columns';
 import { bills, monthBills } from '../expenses/schema';
 
 export const categoryKind = pgEnum('category_kind', CATEGORY_KINDS);
@@ -35,7 +38,8 @@ export const categories = pgTable(
   'categories',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    name: text('name').notNull().unique(),
+    userId: ownerId(),
+    name: text('name').notNull(),
     kind: categoryKind('kind').notNull(),
     limitMinor: bigint('limit_minor', { mode: 'number' }),
     limitCurrency: text('limit_currency').$type<DisplayCurrency>(),
@@ -43,52 +47,85 @@ export const categories = pgTable(
     archived: boolean('archived').notNull().default(false),
   },
   (t) => [
+    unique('categories_user_name').on(t.userId, t.name),
+    unique('categories_id_user').on(t.id, t.userId),
     check('categories_limit_pair', sql`(${t.limitMinor} is null) = (${t.limitCurrency} is null)`),
     check('categories_limit_currency', sql`${t.limitCurrency} in ('USD', 'AZN')`),
   ],
 );
 
-export const accounts = pgTable('accounts', {
-  id: uuid('id').primaryKey().defaultRandom(),
-  name: text('name').notNull(),
-  type: accountType('type').notNull(),
-  currency: text('currency').$type<Currency>().notNull(),
-  openingBalanceMinor: bigint('opening_balance_minor', { mode: 'number' }).notNull(),
-  openedOn: date('opened_on', { mode: 'string' }).notNull(),
-  archived: boolean('archived').notNull().default(false),
-  createdAt: createdAt(),
-});
+export const accounts = pgTable(
+  'accounts',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    name: text('name').notNull(),
+    type: accountType('type').notNull(),
+    currency: text('currency').$type<Currency>().notNull(),
+    openingBalanceMinor: bigint('opening_balance_minor', { mode: 'number' }).notNull(),
+    openedOn: date('opened_on', { mode: 'string' }).notNull(),
+    archived: boolean('archived').notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [unique('accounts_id_user').on(t.id, t.userId)],
+);
 
 export const transactions = pgTable(
   'transactions',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    accountId: uuid('account_id')
-      .notNull()
-      .references(() => accounts.id),
+    userId: ownerId(),
+    accountId: uuid('account_id').notNull(),
     kind: txKind('kind').notNull(),
     amountMinor: bigint('amount_minor', { mode: 'number' }).notNull(),
     originalAmountMinor: bigint('original_amount_minor', { mode: 'number' }),
     originalCurrency: text('original_currency').$type<Currency>(),
-    categoryId: uuid('category_id').references(() => categories.id),
+    categoryId: uuid('category_id'),
     date: date('date', { mode: 'string' }).notNull(),
     note: text('note').notNull().default(''),
     transferGroupId: uuid('transfer_group_id'),
-    billId: uuid('bill_id').references(() => bills.id, { onDelete: 'set null' }),
+    billId: uuid('bill_id'),
     billMonth: text('bill_month'),
-    monthBillId: uuid('month_bill_id').references(() => monthBills.id),
+    monthBillId: uuid('month_bill_id'),
     createdAt: createdAt(),
   },
   (t) => [
+    // Composite keys: a row can only point at rows of its own user. The SQL deletes with SET NULL (bill_id) only.
+    foreignKey({
+      name: 'transactions_account_fk',
+      columns: [t.accountId, t.userId],
+      foreignColumns: [accounts.id, accounts.userId],
+    }),
+    foreignKey({
+      name: 'transactions_category_fk',
+      columns: [t.categoryId, t.userId],
+      foreignColumns: [categories.id, categories.userId],
+    }),
+    foreignKey({
+      name: 'transactions_bill_fk',
+      columns: [t.billId, t.userId],
+      foreignColumns: [bills.id, bills.userId],
+    }).onDelete('set null'),
+    foreignKey({
+      name: 'transactions_month_bill_fk',
+      columns: [t.monthBillId, t.userId],
+      foreignColumns: [monthBills.id, monthBills.userId],
+    }),
+    index('transactions_user_date').on(t.userId, t.date),
     uniqueIndex('tx_bill_month').on(t.billId, t.billMonth),
     uniqueIndex('tx_month_bill').on(t.monthBillId),
     check('transactions_original_pair', sql`(${t.originalAmountMinor} is null) = (${t.originalCurrency} is null)`),
   ],
 );
 
-export const networthSnapshots = pgTable('networth_snapshots', {
-  date: date('date', { mode: 'string' }).primaryKey(),
-  totalUsdMinor: bigint('total_usd_minor', { mode: 'number' }).notNull(),
-  banksUsdMinor: bigint('banks_usd_minor', { mode: 'number' }).notNull(),
-  cryptoUsdMinor: bigint('crypto_usd_minor', { mode: 'number' }).notNull(),
-});
+export const networthSnapshots = pgTable(
+  'networth_snapshots',
+  {
+    userId: ownerId(),
+    date: date('date', { mode: 'string' }).notNull(),
+    totalUsdMinor: bigint('total_usd_minor', { mode: 'number' }).notNull(),
+    banksUsdMinor: bigint('banks_usd_minor', { mode: 'number' }).notNull(),
+    cryptoUsdMinor: bigint('crypto_usd_minor', { mode: 'number' }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+);

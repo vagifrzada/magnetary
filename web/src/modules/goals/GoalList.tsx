@@ -6,17 +6,20 @@ import { LoadError, SkeletonRows } from '../../components/parts';
 import { ReorderList } from '../../components/ReorderList';
 import { TileFrame } from '../../components/Tile';
 import { useToast } from '../../components/Toast';
+import { useT } from '../../lib/i18n';
 import { useFocusNeighborOnRemoval } from './focusNeighbor';
 import { addGoalHeading, emptyGoalsLine } from './format';
 import { GoalRow } from './GoalRow';
 import { GoalSheet } from './GoalSheet';
 import { useGoals, useReorderGoals, useUpdateGoal } from './hooks';
+import { messages } from './messages';
 
 /**
  * One period's goals in a lilac tile: how many are done, the rows (which can be reordered), Add goal, and the archived
  * goals in a group of their own. The count and the empty line are about the active goals.
  */
 export function GoalList({ kind, period, today }: { kind: GoalKind; period: string; today: string }) {
+  const t = useT(messages);
   const query = useGoals(kind, period);
   const goals = query.data?.filter((goal) => !goal.archived);
   const archived = query.data?.filter((goal) => goal.archived) ?? [];
@@ -29,21 +32,17 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
   async function restoreGoal(id: string) {
     try {
       await restore.mutateAsync({ id, patch: { archived: false } });
-      toast('Goal restored');
+      toast(t.goalRestored);
     } catch {
-      toast('Couldn’t restore the goal. Try again.', 'error');
+      toast(t.restoreFailed, 'error');
     }
   }
 
   return (
-    <TileFrame title="Goals" titleStyle="heading" tone="lilac" busy={query.isPending} className="!p-5">
+    <TileFrame title={t.title} titleStyle="heading" tone="lilac" busy={query.isPending} className="!p-5">
       {goals === undefined ? (
         query.isError ? (
-          <LoadError
-            message="Couldn’t load these goals."
-            onRetry={() => void query.refetch()}
-            retrying={query.isFetching}
-          />
+          <LoadError message={t.loadFailed} onRetry={() => void query.refetch()} retrying={query.isFetching} />
         ) : (
           <div className="-mx-2 mt-1">
             <SkeletonRows count={3} />
@@ -54,8 +53,8 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
       ) : (
         <>
           <p className="num num-public mt-1 text-[26px] leading-tight font-extrabold">
-            {goals.filter((goal) => goal.done).length} of {goals.length}
-            <span className="sr-only"> done</span>
+            {t.doneOf(goals.filter((goal) => goal.done).length, goals.length)}
+            <span className="sr-only">{t.doneSr}</span>
           </p>
           {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
           <div className="-mx-2 mt-1">
@@ -77,7 +76,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
             onClick={() => setAdding(true)}
             className={`mt-3 ${PRIMARY_BUTTON_CLASS}`}
           >
-            Add goal
+            {t.addGoal}
           </button>
           <GoalSheet
             open={adding}
@@ -123,19 +122,21 @@ function ArchivedGoal({
   onRestore: () => void;
   addButton: RefObject<HTMLElement | null>;
 }) {
+  const t = useT(messages);
   const row = useRef<HTMLLIElement>(null);
-  useFocusNeighborOnRemoval(row, 'button[aria-label^="Restore "]', addButton);
+  useFocusNeighborOnRemoval(row, 'button[data-restore-goal]', addButton);
   return (
     <li ref={row} data-focus-row={goal.id} className="flex items-center justify-between gap-3 py-1">
       <span className="min-w-0 text-base text-ink/72 [overflow-wrap:anywhere]">{goal.title}</span>
       <button
         type="button"
-        aria-label={`Restore ${goal.title}`}
+        aria-label={t.restoreAria(goal.title)}
+        data-restore-goal=""
         disabled={restoring}
         onClick={onRestore}
         className={`shrink-0 ${SECONDARY_BUTTON_CLASS}`}
       >
-        Restore
+        {t.restore}
       </button>
     </li>
   );

@@ -15,7 +15,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
+import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, queryKeys, refresh } from '../../lib/queries';
+import { messages } from './messages';
 
 /* Another day's list must never stand in for this one while it loads, so it opts out of keepPreviousData. */
 export function useDay(date: string) {
@@ -88,7 +90,7 @@ export function useToggleDayItem(date: string) {
     onMutate: ({ item, done, sub }) => changeCache<DayView>(client, key, (day) => withDayTick(day, item.id, done, sub)),
     onError: (_error, { item, done, sub }) => {
       client.setQueryData<DayView>(key, (day) => day && withDayTick(day, item.id, !done, sub));
-      toast('Couldn’t update the to-do. Try again.', 'error');
+      toast(tr(messages).updateTodoFailed, 'error');
     },
     onSettled: () => afterLastMutation(client, mutationKey, () => refresh(client, key)),
   });
@@ -137,7 +139,7 @@ export function useToggleTileItem() {
     },
     onError: (_error, { id, done }) => {
       client.setQueriesData<HomeView>({ queryKey: ['home'] }, (view) => view && withTick(view, id, !done));
-      toast('Couldn’t update the to-do. Try again.', 'error');
+      toast(tr(messages).updateTodoFailed, 'error');
     },
     onSettled: (_item, _error, { date }) => {
       refresh(client, queryKeys.day(date));
@@ -220,9 +222,9 @@ export function useFillDay(date: string) {
     onSuccess: ({ added, day }, { name }) => {
       client.setQueryData(queryKeys.day(date), day);
       refresh(client, ['home']);
-      toast(added === 0 ? `Nothing new to add from ${name}.` : `Filled from ${name}.`);
+      toast(added === 0 ? tr(messages).nothingToAdd(name) : tr(messages).filledFrom(name));
     },
-    onError: () => toast('Couldn’t fill from the template. Try again.', 'error'),
+    onError: () => toast(tr(messages).fillFailed, 'error'),
   });
 }
 
@@ -253,7 +255,7 @@ export function useSaveNote(date: string) {
         client.setQueryData<DayView>(key, (day) => (day?.note === body ? { ...day, note: before } : day));
       }
       refresh(client, key);
-      toast('Couldn’t save the note. Try again.', 'error');
+      toast(tr(messages).saveNoteFailed, 'error');
     },
   });
 }
@@ -284,7 +286,7 @@ export function useReorderDay(date: string) {
       before.current ??= previous;
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.', 'error');
+      toast(tr(messages).saveOrderFailed, 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
@@ -326,7 +328,7 @@ export function useReorderSubItems(date: string) {
       before.current ??= previous;
     },
     onError: async () => {
-      toast('Couldn’t save the order. Try again.', 'error');
+      toast(tr(messages).saveOrderFailed, 'error');
       // This save still counts as pending here, so 1 means no other save is waiting for its answer.
       await Promise.resolve();
       if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {

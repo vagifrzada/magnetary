@@ -12,6 +12,7 @@
     "hash-password": "tsx scripts/hash-password.ts",
     "seed": "tsx scripts/seed.ts",
     "revoke-sessions": "tsx scripts/revoke-sessions.ts",
+    "set-password": "tsx scripts/set-password.ts",
     "crypto:probe": "tsx scripts/crypto-probe.ts"
   },
   "dependencies": {

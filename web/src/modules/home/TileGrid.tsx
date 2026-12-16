@@ -1,5 +1,6 @@
 import type { HomeView } from '@magnetary/shared';
-import { useModules, tileSpecs } from '../context';
+import { useSettings } from '../../lib/me';
+import { placeTiles, tileSpecs, useModules } from '../context';
 import type { TileSize } from '../types';
 import { TileBoundary } from './TileBoundary';
 import { TileError } from './TileError';
@@ -28,9 +29,10 @@ type TileGridProps = {
   retrying: boolean;
 };
 
-/** Every registered tile the server answered for, in order, each in its own cell. */
+/** Every registered tile the server answered for and the person has not turned off, in their order, each in its own cell. */
 export function TileGrid({ view, onRetry, retrying }: TileGridProps) {
-  const specs = tileSpecs(useModules());
+  const { hidden, order } = useSettings().settings.home;
+  const specs = placeTiles(tileSpecs(useModules()), order).filter((spec) => !hidden.some((id) => id === spec.id));
 
   return (
     <div

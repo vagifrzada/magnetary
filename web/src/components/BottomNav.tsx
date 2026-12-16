@@ -1,8 +1,10 @@
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
+import { useT } from '../lib/i18n';
 import { moreEntries, navEntries, useModules } from '../modules/context';
 import type { NavIcon } from '../modules/types';
+import { messages } from './messages';
 
 const itemClass =
   'flex flex-1 flex-col items-center gap-1.5 px-1 pt-3 pb-2.5 text-[11px] font-semibold outline-offset-[-3px] focus-visible:outline-2 focus-visible:outline-teal';
@@ -34,6 +36,7 @@ function isUnder(pathname: string, to: string): boolean {
 }
 
 export function BottomNav() {
+  const t = useT(messages);
   const { pathname } = useLocation();
   const modules = useModules();
   const mainLinks = navEntries(modules);
@@ -56,7 +59,7 @@ export function BottomNav() {
 
   return (
     <nav
-      aria-label="Main"
+      aria-label={t.mainNav}
       className="fixed inset-x-0 bottom-0 z-40 rounded-t-[26px] bg-white pb-[env(safe-area-inset-bottom)]"
     >
       <div className="mx-auto flex max-w-3xl">
@@ -87,7 +90,7 @@ export function BottomNav() {
             className={`${itemClass} ${moreActive ? 'text-ink' : 'text-ink/72'}`}
           >
             <Chip current={moreActive} Icon={MoreIcon} />
-            More
+            {t.more}
           </button>
           <AnimatePresence>
             {moreOpen && (

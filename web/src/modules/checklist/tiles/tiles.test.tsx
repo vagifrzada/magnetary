@@ -15,9 +15,10 @@ import { useState } from 'react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../components/Toast';
+import { MeProvider } from '../../../lib/me';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
-import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
+import { deferred, jsonResponse, ME_FIXTURE, mockApi, requestsTo, type Route } from '../../../test-utils';
 import { ModulesProvider } from '../../context';
 import { HomePage } from '../../home/HomePage';
 import { dayItem } from '../checklistFixtures';
@@ -92,19 +93,21 @@ function renderHome({ leavable = false } = {}) {
   const client = createQueryClient();
   client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retry: false } });
   render(
-    <QueryClientProvider client={client}>
-      <CurrencyProvider>
-        <MotionConfig reducedMotion="user">
-          <ToastProvider>
-            <ModulesProvider modules={[{ id: 'checklist', routes: [], tiles: [greetingTile, todayTile, noteTile] }]}>
-              <MemoryRouter>
-                <Shell leavable={leavable} />
-              </MemoryRouter>
-            </ModulesProvider>
-          </ToastProvider>
-        </MotionConfig>
-      </CurrencyProvider>
-    </QueryClientProvider>,
+    <MeProvider me={ME_FIXTURE}>
+      <QueryClientProvider client={client}>
+        <CurrencyProvider>
+          <MotionConfig reducedMotion="user">
+            <ToastProvider>
+              <ModulesProvider modules={[{ id: 'checklist', routes: [], tiles: [greetingTile, todayTile, noteTile] }]}>
+                <MemoryRouter>
+                  <Shell leavable={leavable} />
+                </MemoryRouter>
+              </ModulesProvider>
+            </ToastProvider>
+          </MotionConfig>
+        </CurrencyProvider>
+      </QueryClientProvider>
+    </MeProvider>,
   );
   return client;
 }
@@ -125,9 +128,9 @@ describe('the checklist tiles', () => {
     renderHome();
 
     const tile = await greeting();
-    expect(within(tile).getByText('Afternoon.')).toBeInTheDocument();
+    expect(within(tile).getByText('Good afternoon, Owner.')).toBeInTheDocument();
     expect(within(tile).getByText('Two things left today.')).toBeInTheDocument();
-    expect(within(tile).getByText('Afternoon.').parentElement).toHaveClass('text-[30px]', 'font-extrabold');
+    expect(within(tile).getByText('Good afternoon, Owner.').parentElement).toHaveClass('text-[30px]', 'font-extrabold');
     expect(within(tile).queryByRole('link')).not.toBeInTheDocument();
     expect(tile).not.toHaveClass('bg-white');
   });

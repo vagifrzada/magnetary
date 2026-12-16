@@ -1,6 +1,8 @@
 import cookieParser from 'cookie-parser';
 import { sql } from 'drizzle-orm';
 import express from 'express';
+import { accountRouter } from './auth/accountRoutes';
+import { adminRouter } from './auth/adminRoutes';
 import { authRouter } from './auth/routes';
 import { requireAuth } from './auth/sessions';
 import type { Clock } from './clock';
@@ -15,17 +17,18 @@ export type AppDeps = {
   clock: Clock;
   fetchImpl: typeof fetch;
   env: ModuleEnv;
-  passwordHash: string;
   secureCookies: boolean;
 };
 
 export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serverModules): express.Express {
   assertModules(modules);
   const app = express();
+  // Caddy (docker/Caddyfile) is the one hop in front and sets X-Forwarded-For to the client's address, so req.ip is real.
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use(cookieParser());
 
-  // Public: health and login (logout and me check the session themselves).
+  // Public: health, login and the one-time links (logout and me check the session themselves).
   app.get('/api/health', async (_req, res) => {
     try {
       await deps.db.execute(sql`select 1`);
@@ -34,11 +37,14 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
       res.status(503).json({ ok: false, db: false });
     }
   });
-  app.use('/api/auth', authRouter(deps));
+  const moduleDeps = moduleDepsOf(deps, modules);
+  app.use('/api/auth', authRouter(deps, moduleDeps));
 
   // Everything else under /api needs a session.
   app.use('/api', requireAuth(deps));
-  mountModules(app, moduleDepsOf(deps, modules));
+  app.use('/api/account', accountRouter(deps));
+  app.use('/api/admin', adminRouter(deps));
+  mountModules(app, moduleDeps);
   app.use('/api', () => {
     throw new HttpError(404, 'not_found');
   });

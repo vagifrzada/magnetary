@@ -1,6 +1,8 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useEffect, useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { useT } from '../lib/i18n';
+import { messages } from './messages';
 
 type ConfirmDialogProps = {
   open: boolean;
@@ -56,6 +58,7 @@ function Box({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const t = useT(messages);
   const panel = useRef<HTMLDivElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const titleId = useId();
@@ -143,7 +146,7 @@ function Box({
             disabled={pending}
             className="h-12 rounded-full bg-white px-6 text-base font-semibold text-ink ring-1 ring-ink/20 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-mist disabled:opacity-60"
           >
-            Cancel
+            {t.cancel}
           </button>
           <button
             type="button"

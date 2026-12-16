@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-"Magnetary" (called Board before 2026-12-12): a private, single-user, desktop-first web app (it still works on a phone) for money (manual bank/cash accounts, expenses, transfers,
+"Magnetary" (called Board before 2026-12-12): a private, desktop-first web app for the owner and their family (each person logs in and sees only their own data), (it still works on a phone) for money (manual bank/cash accounts, expenses, transfers,
 monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (a to-do list filled from templates and a
 markdown note per day) and goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
@@ -14,7 +14,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `web/src/modules/<id>/`.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `web/src/lib/theme.ts` (`useThemePreference`, saved in localStorage as `magnetary.theme`, `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `web/index.html` applies it before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -28,8 +28,8 @@ data that has no backup, how the owner likes to work): `docs/status.md`. Keep it
 Node 22+ and Docker. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
 `docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: the
 bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
-`docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_PASSWORD_HASH` is
-required, `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change.
+`docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
+`MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change.
 
 ```sh
 npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :8080
@@ -46,7 +46,8 @@ npm run db:generate -w server      # after editing a module's schema.ts: writes 
 npm run db:migrate -w server
 npm run seed -w server             # every module's seed: default categories, bills
 npm run hash-password -w server -- 'password'   # for MAGNETARY_PASSWORD_HASH; single-quote it in .env (it has $ signs)
-npm run revoke-sessions -w server
+npm run set-password -w server -- <email> 'password'   # anyone's password (the way back in: nothing is ever emailed)
+npm run revoke-sessions -w server [-- --user <email>]
 npm run crypto:probe -w server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
 npx tsx web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
@@ -84,36 +85,54 @@ web. Each module has a server half and a web half, and neither registry changes 
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
 | `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
-| `weather`   | (no router)      | the weather on Home from Open-Meteo (free, no key), refreshed every 30 minutes into `weather_reports`            |
+| `weather`   | `/api/weather`   | the weather on Home from Open-Meteo (free, no key) for the user's city, and the city search (`/places?q=`)  |
 | `home`      | `/api/home`      | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer, and the clock tile (`home-clock`)     |
 
-Auth (`/api/auth`) and `/api/health` belong to the app. An old path (`/api/accounts`, `/api/wallets`, …) answers 404
+Auth (`/api/auth`), the user's own profile (`/api/account`), the family admin (`/api/admin`) and `/api/health` belong
+to the app (`server/src/auth/`). An old path (`/api/accounts`, `/api/wallets`, …) answers 404
 `not_found`.
 
 ### Server
 
-- **The server contract** is `server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, onBoot?, jobs?,
-tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and job
-  order (the web lays out Home's tiles by each tile's `order`): money before expenses (the bill seed needs its
-  categories), `home` last (it reads every other module's tiles).
+- **The server contract** is `server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, seedUser?, onBoot?,
+jobs?, tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and its order is seed, boot and job
+  order (the web lays out Home's tiles by each tile's `order`): money before expenses (a user's categories exist
+  before anything of expenses runs), `home` last (it reads every other module's tiles).
   `server/src/modules/runtime.ts` checks the registry (`assertModules`: a repeated, reserved or badly spelled id, or a
   repeated tile id throws) and walks it: `mountModules` puts each router at `/api/<id>` behind the session check,
-  `seedModules` and `bootModules` run the hooks one module at a time, and `server/src/jobs` (`startModuleJobs`)
+  `seedModules`, `seedAllUsers` (every active user's `seedUser`) and `bootModules` run the hooks one module at a time,
+  `seedNewUser` runs every `seedUser` when someone joins, and `server/src/jobs` (`startModuleJobs`)
   registers the jobs. `server/test/modules.test.ts` enforces the contract.
 - **Dependencies are injected.** `createApp(deps, modules = serverModules)` (`server/src/app.ts`) takes
-  `AppDeps = { db, clock, fetchImpl, env, passwordHash, secureCookies }`; a module gets
+  `AppDeps = { db, clock, fetchImpl, env, secureCookies }`; a module gets
   `ModuleDeps = { db, clock, fetchImpl, env, modules }`. Only `server/src/index.ts` wires real ones: it runs
-  migrations, then `seedModules` and `bootModules` on every boot, then starts the jobs. The crypto module builds its own
+  migrations, `bootstrapOwner`, then `seedModules`, `seedAllUsers` and `bootModules` on every boot, then starts the jobs. The crypto module builds its own
   sync queue and providers from its env keys. Tests use `testDeps()` from `server/test/helpers.ts`: a fixed clock on
-  `TEST_TODAY`, and a `fetchImpl` that throws on any call, and `testModules()`, the real registry with an inert crypto
+  `TEST_TODAY`, and a `fetchImpl` that throws on any call; `testScope(email = TEST_EMAIL)` (finds or creates that user
+  with its defaults; TEST_EMAIL is the admin), `testUser(db, {...})` and `loggedInAgent(app, email)`; and `testModules()`, the real registry with an inert crypto
   queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested
   against fixtures in `server/test/fixtures/`.
 - **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
   and its `public.ts`. `server/src/modules/crypto` has the Alchemy clients (Solana and EVM, one key) and the DefiLlama client, the token math
   (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
   `modules/checklist/dayview.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
-  `shared/src/schedules.ts`. `DbExecutor` (from `money/public`) is either the db or a transaction handle, so service
-  functions compose inside `db.transaction`.
+  `shared/src/schedules.ts`. `DbExecutor` (`server/src/db/client.ts`, re-exported by `money/public`) is either the db or a
+  transaction handle, so service functions compose inside `db.transaction`.
+- **Every personal row belongs to a user** (`user_id`, `ownerId()` in `server/src/db/columns.ts`, cascade on delete).
+  Only `fx_rates`, `token_meta`, `crypto_day_prices`, `daily_quotes`, `weather_reports`, `users`, `sessions` and
+  `auth_links` are shared; `server/test/modules.test.ts` fails on any other table without a non-null `user_id`.
+  Keys that were app-wide are per user (`categories (user_id, name)`, `day_notes`, `month_notes` and
+  `networth_snapshots` keyed by `(user_id, …)`, `token_modes (user_id, chain, token)`, wallets `(user_id, family,
+  address)`), and every id a request can carry is a composite foreign key `(x_id, user_id)` onto its parent's
+  `unique (id, user_id)`, so a row can never point at another user's (`ON DELETE SET NULL (account_id)` keeps
+  `user_id`). A service that touches a personal table takes a `Scope = { db, userId, clock }`
+  (`server/src/modules/scope.ts`) instead of `db`: routes build it with `scopeOf(req, deps)`, jobs get one per user
+  from `forEachUser(deps, fn, label)`, a transaction passes `{ ...scope, db: tx }`; every read, update and delete adds
+  `mine(table, scope)` and every insert sets `userId`. Another user's row reads exactly like an unknown id (same status
+  and code, never 403); `server/test/isolation.test.ts` checks it for every module. Shared-table functions
+  (`loadRateBook`, quotes, weather, token prices) keep `db`. `TileContext` carries the `scope`, the user's
+  `settings` and the `timeZone` in effect. The scope's clock is in the user's time zone (`zonedClock`, set from
+  `req.auth.timeZone` by `scopeOf`, and per user by `userScope` and `forEachUser`), so "today" is each person's own.
 - **A module reaches another only through its `public.ts`.** Money's exports are the account, rate, net worth,
   transaction, bill payment, expense and income reads; expenses exports `monthFor`, `computeLimits` and `spendingPace`;
   crypto exports `cryptoUsdMinor` and `walletViews`. A module's `schema.ts` may import another's
@@ -126,28 +145,56 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   errors thrown in async handlers to `errorHandler` (`server/src/errors.ts`). A `ZodError` becomes 400
   `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
   are snake_case strings that the web app matches on (`id_conflict`, `account_archived`, `rates_missing`, …).
-- **Auth.** There is one password, its bcrypt hash in `MAGNETARY_PASSWORD_HASH`. Sessions live in Postgres, keyed by the
-  sha256 of the cookie token. Each stores a fingerprint of the password hash, so a new hash ends every older session.
-  Everything under `/api` needs a session except `/api/health` and `/api/auth`.
+- **Auth.** Each person is a `users` row (`server/src/db/auth.ts`): email (unique, stored lowercased; the login name,
+  nothing is ever emailed), name, bcrypt `password_hash`, role `admin` (the owner) or `member`, `disabled_at`.
+  `POST /api/auth/login { email, password }` answers 401 `invalid_credentials` for an unknown email, a wrong password or
+  a turned-off user alike (an unknown email still runs one bcrypt compare), limited to 5 failures per IP and 10 per
+  email in 15 minutes. Sessions live in Postgres, keyed by the sha256 of the cookie token, one per login, tied to the
+  user, with its `user_agent` and `last_used_at` (bumped at most hourly); `requireAuth` sets
+  `req.auth = { userId, sessionId, role, timeZone }`, and a turned-off user's sessions stop working at once.
+  `GET /api/auth/me` answers `MeView = { user, settings, timeZone, defaults }`; `GET /api/account/sessions` gives each device's `browser` and `system` so the web names it in either language. Family members join through one-time links (`auth_links`, token kept as
+  sha256): the admin's `POST /api/admin/invites` (7 days) and `POST /api/admin/users/:id/reset-link` (24 hours, only
+  the newest works) answer `{ path }`; `GET /api/auth/links/:token`, `POST /api/auth/join` (creates a member, runs
+  `seedNewUser`, logs in; 409 `email_taken`) and `POST /api/auth/reset` (ends all their sessions) use them, 410
+  `link_expired` otherwise. `/api/admin` (403 `forbidden` for members) also lists the family and turns people off
+  (`PATCH /users/:id { disabled }`, never yourself: 409 `cannot_disable_self`); it never shows anyone's data.
+  `/api/account` is your own: `PATCH /profile { name?, email? }` (409 `email_taken`), `POST /password { current,
+  next }` (400 `wrong_password`, 429 `too_many_attempts` after 5 wrong in 15 minutes; ends every other session),
+  `GET /sessions` (each browser: `deviceLabel` of its user agent, last used, `current`), `DELETE /sessions/:id` (409
+  `current_session` for this one) and `DELETE /sessions` (all but this one), `GET`/`PATCH /settings` and `POST /locate { timeZone }` (the web app sends it on every load: the device's zone becomes the user's, and while `weatherAuto` is on the city of the request's IP, found by ipwho.is in `server/src/auth/locate.ts` and cached per IP, becomes `weather`; a private IP, as in local Docker, asks for the server's own address; `trust proxy` is 1, so `req.ip` is the client behind Caddy).
+  **Settings** are one jsonb row per user (`user_settings`), read through `readSettings`
+  (`shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
+  and patched key by key (`SettingsPatch`, merged in SQL): `currency`, `theme`, `locale` (`'en'` or `'az'`), `timeZone` (null: `APP_TZ`), `weather`
+  (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city) and `home { hidden, order }` (Home skips a
+  hidden tile's provider). The migration that added users (`0020_users`) made one admin
+  with an empty password and gave it every existing row; `bootstrapOwner` fills it at boot from
+  `MAGNETARY_OWNER_EMAIL`, `MAGNETARY_OWNER_NAME` and `MAGNETARY_PASSWORD_HASH` (and refuses to boot without them while
+  it is empty); after that the env is not read. Everything under `/api` needs a session except `/api/health` and
+  `/api/auth`.
 - **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `syncRates`
   (`server/src/modules/money/fx/store.ts`) tries valyuta.com first, because cbar.az resets connections from outside
   Azerbaijan and production runs abroad. If that fails it falls back to CBAR's XML. Nothing is written unless one source
   is complete. `createRateBook` (`fx/ratebook.ts`) converts minor units through AZN at the latest rate on or before the
   row's date, falling back to the earliest rate. With no rate at all it answers 503 `rates_missing`.
-- **Seeds** are each module's `seed` hook, run on every boot and by `npm run seed -w server`, and they are safe to
-  repeat. Money adds the default categories only on a first install, so renames survive, and always makes sure the
-  system category "Unrecorded" exists, found by kind. Set balance records the difference as a `correction` in that
-  category. Expenses adds the default bills (Claude, Spotify) only while no bill exists.
+- **Seeds** are each module's `seed` (shared) and `seedUser` (per user) hooks, run on every boot and by
+  `npm run seed -w server`, and `seedUser` also when someone joins; they are safe to repeat. Money's `seedUser` adds
+  the default categories only while that user has no expense or income category, so renames survive, and always makes
+  sure their system category "Unrecorded" exists, found by kind. Set balance records the difference as a `correction`
+  in that category. There are no default bills.
 - **Boot hooks** (`onBoot`) run on every boot whatever `MAGNETARY_JOBS` says. Crypto's settles the chains a restart left
   `queued` or `syncing`: an archived wallet's rest as `ok`, and with jobs off an active wallet's become errors.
 - **Jobs** (each module's `jobs`, `{ name, cron, run, atStart? }`, started by `startModuleJobs`) run on node-cron inside
-  the API process, in `APP_TZ`; `atStart` catches up a run the server missed while it was down. Money: the rates sync at
-  10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and the net
-  worth snapshot at 23:55. Checklist: filling today from the templates at 00:05 (and at start). Expenses: filling the
-  new month's bill list on the 1st at 00:05 (and at start). Quotes: ZenQuotes' quote of the day at 00:05 (and at start when today has none), and a retry every 30 minutes that calls
-  ZenQuotes only while today has no row; the tile only reads the table, never ZenQuotes. Weather: Open-Meteo's forecast
-  for `WEATHER_LATITUDE`/`WEATHER_LONGITUDE` (`WEATHER_PLACE` names it; Baku when unset) every 30 minutes and at
-  start, upserted per place; the tile reads the table only, `stale` past 3 hours. Crypto: the wallet sync every 6 hours (at start it queues
+  the API process, in `APP_TZ`; a job over personal data runs often and acts by each user's own clock; `atStart` catches up a run the server missed while it was down. A job over personal data runs once per
+  active user through `forEachUser` (one user's failure is logged and the rest go on). Money: the rates sync at
+  10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and each
+  user's net worth snapshot (checked every 5 minutes: once their clock reads 23:55 and they have none for their today).
+  Checklist: filling each user's today from their templates every 15 minutes (and at start). Expenses: filling each
+  user's month's bill list every 15 minutes (and at start); both are idempotent. Quotes: ZenQuotes' quote of the day at 00:05 (and at start when today has none), and a retry every 30 minutes that calls
+  ZenQuotes only while today has no row; the tile only reads the table, never ZenQuotes. Weather: Open-Meteo's forecast for
+  every distinct place (the `WEATHER_LATITUDE`/`WEATHER_LONGITUDE` default, `WEATHER_PLACE` naming it, Baku when unset,
+  plus each active user's city, asked in the place's own zone) every 30 minutes and at start, upserted per place; the
+  tile reads the table (`stale` past 3 hours) and fetches only a just-picked city with nothing stored yet. The city
+  search is Open-Meteo's geocoding (`weather/geocoding.ts`, 502 `weather_unavailable`). Crypto: the wallet sync every 6 hours (at start it queues
   the wallets that did not finish before the last restart) and the token price refresh hourly. `MAGNETARY_JOBS=off` turns
   all of these off, but adding or refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
 - **Lists and templates.** A day's to-do list and a month's bill list are stored from templates by one toolkit:
@@ -244,10 +291,13 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
 - **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`shared/src/dates.ts`; day, week,
-  month and year periods are in `shared/src/periods.ts`). On the server, "today" is the date in `APP_TZ` and comes from
-  the injected `Clock`, never `new Date()`. The web app hard-codes Asia/Baku (`web/src/lib/today.ts`).
+  month and year periods are in `shared/src/periods.ts`). On the server, "today" is the date in the user's time zone (else
+  `APP_TZ`) and comes from the scope's `Clock`, never `new Date()`. The web app reads the same zone from `me`
+  (`setAppTimeZone`, `zoneDate`, `zoneHour`, `msUntilMidnight` in `web/src/lib/today.ts`; `MeProvider` sets it), and a
+  zone change reloads every query.
 - **Creates are idempotent.** They accept an optional client-generated UUID (`web/src/lib/newId.ts`). Repeating a
-  request with the same id and body returns the stored row. The same id with a different body is 409 `id_conflict`.
+  request with the same id and body returns the stored row. The same id with a different body, or an id another user
+  already has, is 409 `id_conflict`.
 - **A list is stored, never rebuilt.** A past period is never filled. Before any template write the current period is
   stored from the template as it was. A future period stored early (by acting on it) still previews what it lacks, and
   new items and switched-on templates due then join it when it becomes the current period. A stored row is a copy:
@@ -269,19 +319,45 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10,
   Transactions 20, Settings 30); a page under a More entry's path marks More as current. `settings: [{ id, label,
   description, to, order, icon }]` adds a card to the Settings hub (`web/src/app/settings/SettingsPage.tsx`, a shell
-  route at `/settings` in `createRoutes`, with Log out): the shell gives Appearance (order 10, `/settings/appearance`),
-  money gives Categories and limits (20, `/settings/categories`, `money/settings/CategoriesPage.tsx`). A new kind of
-  setting is one entry in a module, never an edit to the hub. Routes are children of the
-  session gate, inside `AppShell` (top bar, the Add expense and Add income buttons, nav), and their paths are unique across modules. Any
-  other path shows the not-found page.
+  route at `/settings` in `createRoutes`, with a small Log out pill beside its title, the cards two to a row and all one height): the shell gives Profile (order 8, `/settings/profile`: your details and the password side by side on a desktop, then the signed-in devices with Log out and Log out everywhere else), Appearance (10,
+  `/settings/appearance`), Region (12, `/settings/region`: the time zone, set from the device, and the weather city, found from the IP, with Choose a city instead and Use my location), Home (14, `/settings/home`: every tile with a switch, in a `ReorderList`) and, for the admin only, Family (30,
+  `/settings/family`, `FamilyPage.tsx`: the members, Make invite link and Reset link with a copy box, the on/off switch;
+  a member gets the not-found page there); money gives Categories and limits (20, `/settings/categories`,
+  `money/settings/CategoriesPage.tsx`). A new kind of setting is one entry in a module, never an edit to the hub.
+  Routes are children of the session gate, whose loader reads `GET /api/auth/me` and hands the user to everything
+  inside through `MeProvider`, `useMe()`, `useSettings()` and `useSaveSettings()` (`web/src/lib/me.tsx`; a settings
+  save shows at once and is undone if refused; reload `me` with the router's revalidator after a profile change; once
+  per browser and user, `settingsSeed.ts` sends a non-default local currency or theme up while the server has the
+  default), inside `AppShell` (top bar, the Add expense and Add income buttons, nav; it owns the query client,
+  so leaving the gate drops every cached answer, and Log out clears it first, so two people on one browser never see
+  each other's data), and their paths are unique across modules. `/login` (email and password), `/join/:token` and
+  `/reset/:token` (`web/src/app/auth/`, sharing `AuthFrame`) sit outside the gate. Browser-stored choices that hold
+  a user's data carry their id (`lastAccountKey(userId)`). Any other path shows the not-found page.
 - **Modules.** Each module lives in `web/src/modules/<id>/`: `index.tsx` (its `WebModule`), its pages, `hooks.ts`,
   `tiles/` and test fixtures. A module file imports another module only through that module's `public.ts`
   (`money/public`: `QuickAddSheet`, `useAccounts`, `useAllAccounts`, `useCategories`, `useAllCategories`;
   `crypto/public`: `CryptoSection`, `walletLabel`, `useWallets`). `AppShell` and the registry, which sit outside every
   module, may also use a module's `index`. `modules/contract.test.tsx` enforces both. The display currency is a context
-  (`web/src/lib/currency.tsx`) saved in localStorage.
+  (`web/src/lib/currency.tsx`) that `AppShell` fills from the settings and saves back to them.
+- **Language.** Every screen is in English or Azerbaijani, per person (`settings.locale`, default `'en'`; Settings →
+  Appearance → Language), without an i18n library (`web/src/lib/i18n.tsx`). Each folder keeps its copy in a
+  `messages.ts` (`const en = {…}; const az: typeof en = {…}; export const messages = { en, az }`, so TypeScript fails
+  when Azerbaijani lacks a key); a component reads it with `useT(messages)`, a plain function or a hook's toast with
+  `tr(messages)` at call time (a module-level constant cannot follow the language). Static registrations (`nav.label`,
+  More entries, Settings cards, a tile's `title`) stay `string` and are getters (`get label() { return textOf({ en, az
+  }); }`). `MeProvider` wraps the session in `<LocaleProvider key={locale}>`, so a switch remounts everything inside.
+  The public pages (login, join, reset) use this browser's last language (`magnetary.locale`) with an EN | AZ switch in
+  `AuthFrame`. Dates follow the language through `web/src/lib/format.ts` and `dateLocale()` ('8 dekabr, çərşənbə
+  axşamı', 'Dekabr 2026'); numbers and money stay `en-US` in both. Server validation messages are mapped by
+  `issueText` (`lib/sheetErrors.ts`). User data (category, account, wallet, template and goal names, notes, quotes,
+  city names) is never translated; default categories are English for everyone. `src/lib/i18n.test.ts` fails when a
+  catalog's keys differ or an Azerbaijani string equals its English one (unless listed in `SAME_IN_BOTH`). The word
+  list (one term per concept) is in `docs/superpowers/plans/2026-12-16-accounts-3-azerbaijani.md`; keep using it.
+  Tests are written in English (the default); a test of Azerbaijani renders inside `<LocaleProvider locale="az">` or
+  calls `setAppLocale('az')` (`test-setup.ts` resets it to `'en'`).
 - **Home** (`web/src/modules/home/`) asks `GET /api/home` once through `useHome(currency, today)` (key
-  `['home', currency, today]`) and lays out every registered tile in a two-column grid, sorted by `order`. A tile is
+  `['home', currency, today]`) and lays out every registered tile in a two-column grid: the tiles the user placed in their order, then the rest by
+  `order`, hidden ones left out (`placeTiles`). A tile is
   `defineTile<T>({ id, title, order, size, Component })` with `size` `wide` (two columns), `half`, `tall` (two rows)
   `hero` (wide; on a desktop pinned top right, two rows tall, so the greeting and the quote stack beside it) or
   `panel` (wide, two rows tall on a desktop); the grid is `grid-flow-dense`, so no size combination leaves a hole,
@@ -293,14 +369,14 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   (wide, no fill), quote of the day 15 (wide, no fill: today's stored quote, else the latest, else "on its way";
   no ZenQuotes link, the owner removed it; no shuffle button), net worth 20 (hero, teal), the clock 22 (wide,
   ink: a live 24-hour clock with raised seconds, the weekday, date and time left today, and the day as 24 coins, the
-  hours gone in `coin` and the current one filling like a pie, in the server's `APP_TZ`, `web/src/lib/useNow.ts`),
+  hours gone in `coin` and the current one filling like a pie, in the user's time zone, `web/src/lib/useNow.ts`),
   the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
   days ahead; hand-drawn icons from tokens), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
   (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
   white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,
   `web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
 - **API calls.** `api<T>()` in `web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
-  `invalid_password` sends the user to `/login`.
+  `invalid_credentials` sends the user to `/login`.
 - **Queries.** The shared query keys and the cache helpers live in `web/src/lib/queries.ts`; each module's hooks, and
   the keys only it uses, live in its own `hooks.ts`. A key two modules reload is shared there (`billsMonth`, `bill`
   and `analytics` belong to expenses, but money's changes reload them too). After any change that moves money, call
@@ -319,7 +395,7 @@ tiles? }`. The registry is `serverModules` in `server/src/modules/index.ts`, and
   plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
   template's items, goals and a stored to-do's sub-items (each level; lists nest, and a press inside an inner row lifts
   only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `web/src/lib/schedule.ts`
-  (`scheduleLabel`, `startsLabel`) are shared between the pages too.
+  (`scheduleLabel`, `startsLabel`) are shared between the pages too. A transaction's note shows in its row as `NoteChip` (`web/src/components/NoteChip.tsx`: full ink on a mist pill), never as plain secondary text.
 - **Checklist** (`web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview
   is), Fill from template (`FillSheet`, from today on; its toast comes from `useFillDay`, so it survives the sheet

@@ -1,8 +1,10 @@
 import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthName } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { NEW_TAB, spendingHref } from '../spendingLinks';
 import { donutSlices, foldCategories } from './geometry';
+import { messages } from './messages';
 import { nothingSpent } from './text';
 
 /** The chart tones, in the order slices are drawn: teal first, ink for the seventh. */
@@ -24,6 +26,7 @@ const LONG_TOTAL = 9;
 
 /** The month's spending by category: a ring of up to seven slices, with the same rows listed beside it. */
 export function CategoryDonut({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { month, currency, state } = data;
   const rows = foldCategories(data.categories, TONES.length);
   const total = rows.reduce((sum, row) => sum + row.spentMinor, 0);
@@ -36,10 +39,10 @@ export function CategoryDonut({ data }: { data: AnalyticsView }) {
   const hrefOf = (categoryId: string | null) =>
     categoryId === null ? null : spendingHref({ month, category: categoryId });
   const labelOf = (row: { name: string; spentMinor: number }) =>
-    `${row.name}, ${formatMoney(row.spentMinor, currency)}. Open its spending in ${formatMonthName(month)} in a new tab`;
+    t.openCategory(row.name, formatMoney(row.spentMinor, currency), formatMonthName(month));
 
   return (
-    <TileFrame title="Where it went" titleStyle="heading" tone="white">
+    <TileFrame title={t.whereItWent} titleStyle="heading" tone="white">
       {total === 0 ? (
         <p className="mt-2 text-sm">{nothingSpent(month, state)}</p>
       ) : (
@@ -81,12 +84,12 @@ export function CategoryDonut({ data }: { data: AnalyticsView }) {
             </svg>
             <p className="absolute inset-0 grid place-items-center text-center">
               <span className={`num font-extrabold ${totalText.length <= LONG_TOTAL ? 'text-sm' : 'text-[11px]'}`}>
-                <span className="sr-only">Total </span>
+                <span className="sr-only">{t.total}</span>
                 {totalText}
               </span>
             </p>
           </div>
-          <ul aria-label="Spending by category" className="flex min-w-0 flex-1 flex-col">
+          <ul aria-label={t.byCategory} className="flex min-w-0 flex-1 flex-col">
             {rows.map((row, index) => {
               const href = hrefOf(row.categoryId);
               const content = (
@@ -97,9 +100,7 @@ export function CategoryDonut({ data }: { data: AnalyticsView }) {
                   />
                   <span className="min-w-0 flex-1 truncate">{row.name}</span>
                   <span className={`num shrink-0 ${row.over ? 'font-bold text-pomegranate' : ''}`}>
-                    {row.over
-                      ? `${formatMoney(row.spentMinor, currency)}, over`
-                      : formatMoney(row.spentMinor, currency)}
+                    {row.over ? t.over(formatMoney(row.spentMinor, currency)) : formatMoney(row.spentMinor, currency)}
                   </span>
                 </>
               );

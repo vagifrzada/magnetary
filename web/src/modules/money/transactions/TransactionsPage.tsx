@@ -11,13 +11,16 @@ import { useSearchParams } from 'react-router';
 import { Select, TILE_PILL_CLASS } from '../../../components/formControls';
 import { useCurrency } from '../../../lib/currency';
 import { formatDayHeading, formatMonthName, formatMonthYear } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { useAllAccounts, useAllCategories } from '../hooks';
 import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets } from '../../crypto/public';
-import { KIND_OPTIONS, transactionEmoji, transactionLabel, walletAsAccount, type Lookups } from './describe';
+import { kindOptions, transactionEmoji, transactionLabel, walletAsAccount, type Lookups } from './describe';
 import { useTransactions, type TransactionFilters } from './hooks';
+import { messages } from './messages';
 import { TransactionForm } from './TransactionForm';
+import { NoteChip } from '../../../components/NoteChip';
 
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -54,6 +57,7 @@ function writeFilters(filters: TransactionFilters, currentMonth: string): URLSea
 
 /** One month of money in and out, by day, newest first. A tap opens a row. */
 export function TransactionsPage() {
+  const t = useT(messages);
   const headingId = useId();
   const currentMonth = useToday().date.slice(0, 7);
   const [params, setParams] = useSearchParams();
@@ -96,44 +100,44 @@ export function TransactionsPage() {
       className="flex flex-col gap-4"
     >
       <h1 id={headingId} className="px-1 text-[32px] leading-none font-extrabold tracking-[-0.02em] text-ink">
-        Transactions
+        {t.transactions}
       </h1>
 
       <MonthBar month={filters.month} onChange={(month) => setFilters({ month })} />
 
       <div className="flex flex-wrap gap-2.5">
         <FilterSelect
-          label="Account"
+          label={t.account}
           value={filters.accountId ?? ''}
           onChange={(accountId) => setFilters({ accountId: accountId || undefined })}
-          allLabel="All accounts"
+          allLabel={t.allAccounts}
           options={(everyAccount ?? []).map((account) => ({
             value: account.id,
-            label: account.archived ? `${account.name} (archived)` : account.name,
+            label: account.archived ? t.archivedSuffix(account.name) : account.name,
           }))}
         />
         <FilterSelect
-          label="Category"
+          label={t.category}
           value={filters.categoryId ?? ''}
           onChange={(categoryId) => setFilters({ categoryId: categoryId || undefined })}
-          allLabel="All categories"
+          allLabel={t.allCategories}
           options={(categories.data ?? []).map((category) => ({
             value: category.id,
-            label: category.archived ? `${category.name} (archived)` : category.name,
+            label: category.archived ? t.archivedSuffix(category.name) : category.name,
           }))}
         />
         <FilterSelect
-          label="Type"
+          label={t.type}
           value={filters.kind ?? ''}
           onChange={(kind) => setFilters({ kind: (kind as TxKind) || undefined })}
-          allLabel="All types"
-          options={KIND_OPTIONS.map(({ kind, label }) => ({ value: kind, label }))}
+          allLabel={t.allTypes}
+          options={kindOptions().map(({ kind, label }) => ({ value: kind, label }))}
         />
       </div>
 
       {failed.length > 0 ? (
         <LoadError
-          message="Couldn’t load your transactions."
+          message={t.loadFailed}
           onRetry={() => failed.forEach((query) => void query.refetch())}
           retrying={failed.some((query) => query.isFetching)}
         />
@@ -166,11 +170,12 @@ const ARROW_BUTTON =
   'grid size-11 place-items-center rounded-full bg-white text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-track';
 
 function MonthBar({ month, onChange }: { month: string; onChange: (month: string) => void }) {
+  const t = useT(messages);
   return (
     <div className="flex items-center justify-between">
       <button
         type="button"
-        aria-label="Previous month"
+        aria-label={t.previousMonth}
         onClick={() => onChange(shiftMonth(month, -1))}
         className={ARROW_BUTTON}
       >
@@ -179,7 +184,7 @@ function MonthBar({ month, onChange }: { month: string; onChange: (month: string
       <span className="text-base font-semibold">{formatMonthYear(month)}</span>
       <button
         type="button"
-        aria-label="Next month"
+        aria-label={t.nextMonth}
         onClick={() => onChange(shiftMonth(month, 1))}
         className={ARROW_BUTTON}
       >
@@ -253,20 +258,20 @@ type EmptyListProps = {
 };
 
 function EmptyList({ month, currentMonth, filtered, onClear }: EmptyListProps) {
+  const t = useT(messages);
   if (filtered) {
     return (
       <div className="flex flex-col items-start gap-3 rounded-[26px] bg-white p-3.5">
-        <p className="text-base text-ink">No transactions match these filters.</p>
+        <p className="text-base text-ink">{t.noMatches}</p>
         <button type="button" onClick={onClear} className={TILE_PILL_CLASS}>
-          Clear filters
+          {t.clearFilters}
         </button>
       </div>
     );
   }
   return (
     <p className="rounded-[26px] bg-white p-3.5 text-base text-ink">
-      No transactions {month === currentMonth ? 'this month' : `in ${formatMonthName(month)}`}. Add one with the button
-      below.
+      {t.empty(month === currentMonth ? null : formatMonthName(month))}
     </p>
   );
 }
@@ -321,6 +326,7 @@ type RowProps = {
 };
 
 function Row({ row, lookups, currency, onOpen }: RowProps) {
+  const t = useT(messages);
   const account = lookups.accounts.find((candidate) => candidate.id === row.accountId);
   const showDisplay = row.displayMinor !== undefined && row.currency !== currency;
 
@@ -340,12 +346,10 @@ function Row({ row, lookups, currency, onOpen }: RowProps) {
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-base font-semibold text-ink">{transactionLabel(row, lookups)}</span>
           <span className="flex flex-wrap gap-x-3 text-sm text-ink/72">
-            <span>{account?.name ?? 'Unknown account'}</span>
-            {row.note && <span className="truncate">{row.note}</span>}
+            <span>{account?.name ?? t.unknownAccount}</span>
+            {row.note && <NoteChip>{row.note}</NoteChip>}
             {row.originalAmountMinor !== null && row.originalCurrency !== null && (
-              <span className="num">
-                paid {fromMinor(Math.abs(row.originalAmountMinor))} {row.originalCurrency}
-              </span>
+              <span className="num">{t.paid(fromMinor(Math.abs(row.originalAmountMinor)), row.originalCurrency)}</span>
             )}
           </span>
         </span>

@@ -16,13 +16,11 @@ import {
 } from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { PgUpdateSetSource } from 'drizzle-orm/pg-core';
-import type { Db } from '../../db/client';
 import { HttpError } from '../../errors';
+import { mine, type Scope } from '../scope';
 import { ensureDay } from './lists';
 import { checklistTemplateItems, checklistTemplates } from './schema';
 
-/** The database or an open transaction on it. */
-type Executor = Db | Parameters<Parameters<Db['transaction']>[0]>[0];
 type TemplateRow = typeof checklistTemplates.$inferSelect;
 type ItemRow = typeof checklistTemplateItems.$inferSelect;
 
@@ -45,7 +43,7 @@ const toTemplateView = (row: TemplateRow, itemCount: number): TemplateView => ({
 });
 
 /** Stores today's list from the templates as they are, so a change made now never rewrites it. */
-const keepToday = (db: Db, today: string) => ensureDay(db, today, today, 'read');
+const keepToday = (scope: Scope, today: string) => ensureDay(scope, today, today, 'read');
 
 const later = (a: string, b: string): string => (a > b ? a : b);
 
@@ -54,18 +52,23 @@ const sameSchedule = (a: DaySchedule, b: DaySchedule): boolean =>
   a.kind === b.kind && (a.kind !== 'days' || (b.kind === 'days' && a.days.join() === b.days.join()));
 
 /** Locks the template row so item positions and starts change one request at a time. */
-async function lockTemplate(tx: Executor, id: string): Promise<TemplateRow> {
-  const [row] = await tx.select().from(checklistTemplates).where(eq(checklistTemplates.id, id)).for('update');
+async function lockTemplate(scope: Scope, id: string): Promise<TemplateRow> {
+  const [row] = await scope.db
+    .select()
+    .from(checklistTemplates)
+    .where(and(mine(checklistTemplates, scope), eq(checklistTemplates.id, id)))
+    .for('update');
   if (!row || row.deletedAt !== null) throw new HttpError(404, 'not_found');
   return row;
 }
 
-async function lastPosition(tx: Executor, templateId: string, except?: string): Promise<number> {
-  const [row] = await tx
+async function lastPosition(scope: Scope, templateId: string, except?: string): Promise<number> {
+  const [row] = await scope.db
     .select({ last: sql<number>`coalesce(max(${checklistTemplateItems.position}), -1)::int` })
     .from(checklistTemplateItems)
     .where(
       and(
+        mine(checklistTemplateItems, scope),
         eq(checklistTemplateItems.templateId, templateId),
         except === undefined ? undefined : sql`${checklistTemplateItems.id} <> ${except}`,
       ),
@@ -73,11 +76,17 @@ async function lastPosition(tx: Executor, templateId: string, except?: string): 
   return row!.last;
 }
 
-async function detailOf(tx: Executor, row: TemplateRow): Promise<TemplateDetailView> {
-  const items = await tx
+async function detailOf(scope: Scope, row: TemplateRow): Promise<TemplateDetailView> {
+  const items = await scope.db
     .select()
     .from(checklistTemplateItems)
-    .where(and(eq(checklistTemplateItems.templateId, row.id), isNull(checklistTemplateItems.deletedAt)))
+    .where(
+      and(
+        mine(checklistTemplateItems, scope),
+        eq(checklistTemplateItems.templateId, row.id),
+        isNull(checklistTemplateItems.deletedAt),
+      ),
+    )
     .orderBy(
       asc(sql`(${checklistTemplateItems.archivedAt} is not null)`),
       asc(checklistTemplateItems.position),
@@ -90,37 +99,55 @@ async function detailOf(tx: Executor, row: TemplateRow): Promise<TemplateDetailV
 }
 
 /** Oldest first; archived templates only when `all`. */
-export async function listTemplates(db: Db, all: boolean): Promise<TemplateView[]> {
-  const rows = await db
+export async function listTemplates(scope: Scope, all: boolean): Promise<TemplateView[]> {
+  const rows = await scope.db
     .select()
     .from(checklistTemplates)
-    .where(and(isNull(checklistTemplates.deletedAt), all ? undefined : isNull(checklistTemplates.archivedAt)))
+    .where(
+      and(
+        mine(checklistTemplates, scope),
+        isNull(checklistTemplates.deletedAt),
+        all ? undefined : isNull(checklistTemplates.archivedAt),
+      ),
+    )
     .orderBy(asc(checklistTemplates.createdAt), asc(checklistTemplates.id));
-  const counts = await db
+  const counts = await scope.db
     .select({ templateId: checklistTemplateItems.templateId, count: sql<number>`count(*)::int` })
     .from(checklistTemplateItems)
-    .where(and(isNull(checklistTemplateItems.archivedAt), isNull(checklistTemplateItems.deletedAt)))
+    .where(
+      and(
+        mine(checklistTemplateItems, scope),
+        isNull(checklistTemplateItems.archivedAt),
+        isNull(checklistTemplateItems.deletedAt),
+      ),
+    )
     .groupBy(checklistTemplateItems.templateId);
   const countOf = new Map(counts.map((row) => [row.templateId, row.count]));
   return rows.map((row) => toTemplateView(row, countOf.get(row.id) ?? 0));
 }
 
-export async function getTemplate(db: Db, id: string): Promise<TemplateDetailView> {
-  const [row] = await db.select().from(checklistTemplates).where(eq(checklistTemplates.id, id));
+export async function getTemplate(scope: Scope, id: string): Promise<TemplateDetailView> {
+  const [row] = await scope.db
+    .select()
+    .from(checklistTemplates)
+    .where(and(mine(checklistTemplates, scope), eq(checklistTemplates.id, id)));
   if (!row || row.deletedAt !== null) throw new HttpError(404, 'not_found');
-  return detailOf(db, row);
+  return detailOf(scope, row);
 }
 
 /**
  * What a repeated create with a known id answers: the stored template if the body matches it, else 409 `id_conflict`.
- * Null when the body has no id or nothing is stored under it.
+ * Null when the body has no id or nothing of this user's is stored under it.
  */
-async function replayTemplate(db: Db, body: TemplateCreate): Promise<TemplateDetailView | null> {
+async function replayTemplate(scope: Scope, body: TemplateCreate): Promise<TemplateDetailView | null> {
   if (!body.id) return null;
-  const [row] = await db.select().from(checklistTemplates).where(eq(checklistTemplates.id, body.id));
+  const [row] = await scope.db
+    .select()
+    .from(checklistTemplates)
+    .where(and(mine(checklistTemplates, scope), eq(checklistTemplates.id, body.id)));
   if (!row) return null;
   if (row.deletedAt !== null) throw new HttpError(409, 'id_conflict');
-  const view = await detailOf(db, row);
+  const view = await detailOf(scope, row);
   const sameItems =
     view.items.length === body.items.length &&
     view.items.every((item, i) => {
@@ -138,25 +165,26 @@ async function replayTemplate(db: Db, body: TemplateCreate): Promise<TemplateDet
  * the same id was posted before with the same body.
  */
 export async function createTemplate(
-  db: Db,
+  scope: Scope,
   today: string,
   body: TemplateCreate,
 ): Promise<{ view: TemplateDetailView; created: boolean }> {
-  const repeated = await replayTemplate(db, body);
+  const repeated = await replayTemplate(scope, body);
   if (repeated) return { view: repeated, created: false };
-  await keepToday(db, today);
+  await keepToday(scope, today);
   const activeFrom = activeFromOnCreate('day', today);
   try {
-    const view = await db.transaction(async (tx) => {
+    const view = await scope.db.transaction(async (tx) => {
       const [row] = await tx
         .insert(checklistTemplates)
-        .values({ id: body.id, name: body.name, schedule: body.schedule, activeFrom })
+        .values({ id: body.id, userId: scope.userId, name: body.name, schedule: body.schedule, activeFrom })
         .onConflictDoNothing({ target: checklistTemplates.id })
         .returning();
       if (!row) throw new HttpError(409, 'id_conflict');
       if (body.items.length > 0) {
         await tx.insert(checklistTemplateItems).values(
           body.items.map((item, position) => ({
+            userId: scope.userId,
             templateId: row.id,
             ...templateItemParts(item),
             position,
@@ -164,14 +192,15 @@ export async function createTemplate(
           })),
         );
       }
-      return detailOf(tx, row);
+      return detailOf({ ...scope, db: tx }, row);
     });
-    await keepToday(db, today);
+    await keepToday(scope, today);
     return { view, created: true };
   } catch (error) {
-    // A twin request with the same id won the race between the check above and the insert.
+    // A twin request with the same id won the race between the check above and the insert. When the id is another
+    // user's there is no twin of ours, and the conflict stands.
     if (body.id && error instanceof HttpError && error.code === 'id_conflict') {
-      const twin = await replayTemplate(db, body);
+      const twin = await replayTemplate(scope, body);
       if (twin) return { view: twin, created: false };
     }
     throw error;
@@ -183,14 +212,15 @@ export async function createTemplate(
  * to tomorrow at the earliest so today's list is not rewritten.
  */
 export async function patchTemplate(
-  db: Db,
+  scope: Scope,
   today: string,
   id: string,
   patch: TemplatePatch,
 ): Promise<TemplateDetailView> {
-  await keepToday(db, today);
-  return db.transaction(async (tx) => {
-    const row = await lockTemplate(tx, id);
+  await keepToday(scope, today);
+  return scope.db.transaction(async (tx) => {
+    const inTx = { ...scope, db: tx };
+    const row = await lockTemplate(inTx, id);
     const archived = row.archivedAt !== null;
     if (archived && patch.archived !== false) throw new HttpError(409, 'template_archived');
 
@@ -209,9 +239,13 @@ export async function patchTemplate(
     }
     if (activeFrom !== row.activeFrom) set.activeFrom = activeFrom;
 
-    if (Object.keys(set).length === 0) return detailOf(tx, row);
-    const [updated] = await tx.update(checklistTemplates).set(set).where(eq(checklistTemplates.id, id)).returning();
-    return detailOf(tx, updated!);
+    if (Object.keys(set).length === 0) return detailOf(inTx, row);
+    const [updated] = await tx
+      .update(checklistTemplates)
+      .set(set)
+      .where(and(mine(checklistTemplates, scope), eq(checklistTemplates.id, id)))
+      .returning();
+    return detailOf(inTx, updated!);
   });
 }
 
@@ -219,9 +253,16 @@ export async function patchTemplate(
  * What a repeated item create with a known id answers: the stored item if it is in the same template with the same
  * text, else 409 `id_conflict`. Null when the body has no id or nothing is stored under it.
  */
-async function replayItem(db: Db, templateId: string, body: TemplateItemCreate): Promise<TemplateItemView | null> {
+async function replayItem(
+  scope: Scope,
+  templateId: string,
+  body: TemplateItemCreate,
+): Promise<TemplateItemView | null> {
   if (!body.id) return null;
-  const [row] = await db.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, body.id));
+  const [row] = await scope.db
+    .select()
+    .from(checklistTemplateItems)
+    .where(and(mine(checklistTemplateItems, scope), eq(checklistTemplateItems.id, body.id)));
   if (!row) return null;
   if (
     row.deletedAt !== null ||
@@ -236,26 +277,28 @@ async function replayItem(db: Db, templateId: string, body: TemplateItemCreate):
 
 /** Goes last and starts tomorrow. `created` is false when the same id was posted before with the same body. */
 export async function addTemplateItem(
-  db: Db,
+  scope: Scope,
   today: string,
   templateId: string,
   body: TemplateItemCreate,
 ): Promise<{ view: TemplateItemView; created: boolean }> {
-  const repeated = await replayItem(db, templateId, body);
+  const repeated = await replayItem(scope, templateId, body);
   if (repeated) return { view: repeated, created: false };
-  await keepToday(db, today);
+  await keepToday(scope, today);
   try {
-    const view = await db.transaction(async (tx) => {
-      const template = await lockTemplate(tx, templateId);
+    const view = await scope.db.transaction(async (tx) => {
+      const inTx = { ...scope, db: tx };
+      const template = await lockTemplate(inTx, templateId);
       if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
       const [row] = await tx
         .insert(checklistTemplateItems)
         .values({
           id: body.id,
+          userId: scope.userId,
           templateId,
           text: body.text,
           subItems: body.subItems ?? [],
-          position: (await lastPosition(tx, templateId)) + 1,
+          position: (await lastPosition(inTx, templateId)) + 1,
           activeFrom: addDays(today, 1),
         })
         .onConflictDoNothing({ target: checklistTemplateItems.id })
@@ -267,7 +310,7 @@ export async function addTemplateItem(
   } catch (error) {
     // A twin request with the same id won the race between the check above and the insert.
     if (body.id && error instanceof HttpError && error.code === 'id_conflict') {
-      const twin = await replayItem(db, templateId, body);
+      const twin = await replayItem(scope, templateId, body);
       if (twin) return { view: twin, created: false };
     }
     throw error;
@@ -276,21 +319,22 @@ export async function addTemplateItem(
 
 /** A text or sub-item change moves nothing, and like a new item it only reaches days that are not stored yet. */
 export async function patchTemplateItem(
-  db: Db,
+  scope: Scope,
   today: string,
   id: string,
   patch: TemplateItemPatch,
 ): Promise<TemplateItemView> {
-  await keepToday(db, today);
-  return db.transaction(async (tx) => {
+  await keepToday(scope, today);
+  return scope.db.transaction(async (tx) => {
+    const mineById = and(mine(checklistTemplateItems, scope), eq(checklistTemplateItems.id, id));
     const [found] = await tx
       .select({ templateId: checklistTemplateItems.templateId })
       .from(checklistTemplateItems)
-      .where(eq(checklistTemplateItems.id, id));
+      .where(mineById);
     if (!found) throw new HttpError(404, 'not_found');
-    const template = await lockTemplate(tx, found.templateId);
+    const template = await lockTemplate({ ...scope, db: tx }, found.templateId);
     if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
-    const [item] = await tx.select().from(checklistTemplateItems).where(eq(checklistTemplateItems.id, id));
+    const [item] = await tx.select().from(checklistTemplateItems).where(mineById);
     if (!item || item.deletedAt !== null) throw new HttpError(404, 'not_found');
 
     const set: PgUpdateSetSource<typeof checklistTemplateItems> = {};
@@ -299,11 +343,7 @@ export async function patchTemplateItem(
       set.subItems = patch.subItems;
     }
     if (Object.keys(set).length === 0) return toItemView(item);
-    const [updated] = await tx
-      .update(checklistTemplateItems)
-      .set(set)
-      .where(eq(checklistTemplateItems.id, id))
-      .returning();
+    const [updated] = await tx.update(checklistTemplateItems).set(set).where(mineById).returning();
     return toItemView(updated!);
   });
 }
@@ -312,46 +352,53 @@ export async function patchTemplateItem(
  * Deletes one item: it leaves the template and fills no day from now on. Today is stored first, so today's list keeps
  * it, as do the days already stored; the row stays behind `deleted_at` so those copies keep their link.
  */
-export async function deleteTemplateItem(db: Db, today: string, id: string): Promise<void> {
-  await keepToday(db, today);
-  await db.transaction(async (tx) => {
+export async function deleteTemplateItem(scope: Scope, today: string, id: string): Promise<void> {
+  await keepToday(scope, today);
+  await scope.db.transaction(async (tx) => {
+    const mineById = and(mine(checklistTemplateItems, scope), eq(checklistTemplateItems.id, id));
     const [found] = await tx
       .select({ templateId: checklistTemplateItems.templateId, deletedAt: checklistTemplateItems.deletedAt })
       .from(checklistTemplateItems)
-      .where(eq(checklistTemplateItems.id, id));
+      .where(mineById);
     if (!found || found.deletedAt !== null) throw new HttpError(404, 'not_found');
-    const template = await lockTemplate(tx, found.templateId);
+    const template = await lockTemplate({ ...scope, db: tx }, found.templateId);
     if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
     await tx
       .update(checklistTemplateItems)
       .set({ deletedAt: sql`now()` })
-      .where(eq(checklistTemplateItems.id, id));
+      .where(mineById);
   });
 }
 
 /** Deletes a template, archived or not, and so its items; like deleting an item, stored days keep their to-dos. */
-export async function deleteTemplate(db: Db, today: string, id: string): Promise<void> {
-  await keepToday(db, today);
-  await db.transaction(async (tx) => {
-    await lockTemplate(tx, id);
+export async function deleteTemplate(scope: Scope, today: string, id: string): Promise<void> {
+  await keepToday(scope, today);
+  await scope.db.transaction(async (tx) => {
+    await lockTemplate({ ...scope, db: tx }, id);
     await tx
       .update(checklistTemplates)
       .set({ deletedAt: sql`now()` })
-      .where(eq(checklistTemplates.id, id));
+      .where(and(mine(checklistTemplates, scope), eq(checklistTemplates.id, id)));
   });
 }
 
 /** `ids` must be exactly the template's items that are not archived; an archived template takes no reorder. */
-export async function reorderTemplateItems(db: Db, today: string, templateId: string, ids: string[]): Promise<void> {
-  await keepToday(db, today);
-  await db.transaction(async (tx) => {
-    const template = await lockTemplate(tx, templateId);
+export async function reorderTemplateItems(
+  scope: Scope,
+  today: string,
+  templateId: string,
+  ids: string[],
+): Promise<void> {
+  await keepToday(scope, today);
+  await scope.db.transaction(async (tx) => {
+    const template = await lockTemplate({ ...scope, db: tx }, templateId);
     if (template.archivedAt !== null) throw new HttpError(409, 'template_archived');
     const own = await tx
       .select({ id: checklistTemplateItems.id })
       .from(checklistTemplateItems)
       .where(
         and(
+          mine(checklistTemplateItems, scope),
           eq(checklistTemplateItems.templateId, templateId),
           isNull(checklistTemplateItems.archivedAt),
           isNull(checklistTemplateItems.deletedAt),
@@ -362,7 +409,10 @@ export async function reorderTemplateItems(db: Db, today: string, templateId: st
       throw new HttpError(400, 'invalid_reorder');
     }
     for (const [position, id] of ids.entries()) {
-      await tx.update(checklistTemplateItems).set({ position }).where(eq(checklistTemplateItems.id, id));
+      await tx
+        .update(checklistTemplateItems)
+        .set({ position })
+        .where(and(mine(checklistTemplateItems, scope), eq(checklistTemplateItems.id, id)));
     }
   });
 }

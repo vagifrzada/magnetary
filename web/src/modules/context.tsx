@@ -30,3 +30,11 @@ export function settingsSections(modules: readonly WebModule[]): SettingsSection
 export function tileSpecs(modules: readonly WebModule[]): TileSpec[] {
   return modules.flatMap((module) => module.tiles ?? []).sort(byOrder);
 }
+
+/** The tiles the person placed, in the order they put them, then the rest by their own order. */
+export function placeTiles(specs: readonly TileSpec[], placed: readonly string[]): TileSpec[] {
+  return [
+    ...placed.flatMap((id) => specs.find((spec) => spec.id === id) ?? []),
+    ...specs.filter((spec) => !placed.includes(spec.id)),
+  ];
+}

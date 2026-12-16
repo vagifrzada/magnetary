@@ -4,8 +4,10 @@ import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { SelectField } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
-import { OFFLINE_ERROR } from '../../../lib/sheetErrors';
+import { tr, useT } from '../../../lib/i18n';
+import { offlineError } from '../../../lib/sheetErrors';
 import { useCategoryUsage, useDeleteCategory } from './hooks';
+import { messages } from './messages';
 
 type DeleteCategoryDialogProps = {
   /** The archived category to delete, or null when closed. */
@@ -15,18 +17,10 @@ type DeleteCategoryDialogProps = {
   onClose: () => void;
 };
 
-/** "1 transaction and 2 bills", leaving out whichever is none. */
-function usageText(transactions: number, bills: number): string {
-  const parts = [];
-  if (transactions > 0) parts.push(`${transactions} ${transactions === 1 ? 'transaction' : 'transactions'}`);
-  if (bills > 0) parts.push(`${bills} ${bills === 1 ? 'bill' : 'bills'}`);
-  return parts.join(' and ');
-}
-
 function deleteError(error: unknown): string {
-  if (error instanceof ApiError && error.status === 0) return OFFLINE_ERROR;
-  if (error instanceof ApiError && error.status === 409) return 'Something new uses this category. Try again.';
-  return 'Couldn’t delete the category. Try again.';
+  if (error instanceof ApiError && error.status === 0) return offlineError();
+  if (error instanceof ApiError && error.status === 409) return tr(messages).usedSince;
+  return tr(messages).deleteFailed;
 }
 
 /**
@@ -34,6 +28,7 @@ function deleteError(error: unknown): string {
  * the same kind they move to first.
  */
 export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCategoryDialogProps) {
+  const t = useT(messages);
   const usage = useCategoryUsage(category?.id ?? null);
   const remove = useDeleteCategory();
   const toast = useToast();
@@ -46,13 +41,13 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCa
   const name = category?.name ?? '';
 
   let message: string;
-  if (usage.isError) message = `Couldn’t check what uses ${name}.`;
-  else if (!usage.data) message = `Checking what uses ${name}…`;
-  else if (!used) message = `${name} will be deleted for good. Are you sure?`;
-  else if (targets.length === 0)
-    message = `${name} is used by ${usageText(usage.data.transactions, usage.data.bills)}. Add another ${category?.kind} category to move them to, then delete it.`;
-  else
-    message = `${name} is used by ${usageText(usage.data.transactions, usage.data.bills)}. They move to the category you pick, then ${name} is deleted for good.`;
+  if (usage.isError) message = t.checkFailed(name);
+  else if (!usage.data) message = t.checking(name);
+  else if (!used) message = t.unused(name);
+  else {
+    const what = t.transactionsAndBills(usage.data.transactions, usage.data.bills);
+    message = targets.length === 0 ? t.needsTarget(name, what, category?.kind ?? '') : t.willMove(name, what);
+  }
 
   function close() {
     if (remove.isPending) return;
@@ -67,7 +62,7 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCa
       { id: category.id, moveTo: used ? moveTo : null },
       {
         onSuccess: () => {
-          toast('Category deleted');
+          toast(t.categoryDeleted);
           setMoveTo('');
           remove.reset();
           onClose();
@@ -79,10 +74,10 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCa
   return (
     <ConfirmDialog
       open={category !== null}
-      title={`Delete ${name}?`}
+      title={t.deleteTitle(name)}
       message={message}
-      confirmLabel="Delete category"
-      pendingLabel="Deleting…"
+      confirmLabel={t.deleteConfirm}
+      pendingLabel={t.deleting}
       pending={remove.isPending}
       confirmDisabled={!usage.data || (used && moveTo === '')}
       error={remove.isError ? deleteError(remove.error) : null}
@@ -91,11 +86,11 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCa
     >
       {used && targets.length > 0 && (
         <SelectField
-          label="Move them to"
+          label={t.moveThemTo}
           value={moveTo}
           onChange={setMoveTo}
           options={[
-            { value: '', label: 'Pick a category' },
+            { value: '', label: t.pickCategory },
             ...targets.map((target) => ({ value: target.id, label: target.name })),
           ]}
         />

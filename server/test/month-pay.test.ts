@@ -6,8 +6,17 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { fixedClock } from '../src/clock';
 import { accounts, bills, fxRates, monthBills, transactions } from '../src/db/schema';
-import { addAccount, addBill, billBody, categoryId, monthOn, payRow, storedRows } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules } from './helpers';
+import {
+  addAccount,
+  addBill,
+  billBody,
+  categoryId,
+  monthOn,
+  payRow,
+  storedRows,
+  seedTestBills,
+} from './expenses-helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -47,6 +56,7 @@ beforeEach(async () => {
   const { db } = await testDeps();
   await resetDb(db);
   await seedAll();
+  await seedTestBills(await testScope());
 });
 
 describe('POST /api/expenses/month-bills/:id/pay', () => {

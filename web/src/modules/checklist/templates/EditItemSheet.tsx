@@ -3,10 +3,11 @@ import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
 import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
+import { useT } from '../../../lib/i18n';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { SubItemsField } from '../SubItemsField';
 import { usePatchTemplateItem } from './hooks';
-import { TEMPLATE_ARCHIVED } from './TemplateSheet';
+import { messages } from './messages';
 
 type EditItemSheetProps = {
   open: boolean;
@@ -17,24 +18,25 @@ type EditItemSheetProps = {
 
 /** Edits one item of a template and its sub-items. Like a new item, the change only reaches days not stored yet. */
 export function EditItemSheet({ open, templateId, item, onClose }: EditItemSheetProps) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Edit item">
+    <BottomSheet open={open} onClose={onClose} title={t.editItem}>
       <EditForm templateId={templateId} item={item} onDone={onClose} />
     </BottomSheet>
   );
 }
 
 const FIELDS = ['text', 'subItems'];
-const KNOWN = {
-  template_archived: { message: TEMPLATE_ARCHIVED },
-  not_found: { message: 'That item no longer exists.' },
-};
 
 function EditForm({ templateId, item, onDone }: { templateId: string; item: TemplateItemView; onDone: () => void }) {
+  const t = useT(messages);
   const [text, setText] = useState(item.text);
   const [subItems, setSubItems] = useState<SubItemNode[]>(item.subItems ?? []);
   const patch = usePatchTemplateItem(templateId);
-  const errors = useFormErrors(patch, FIELDS, KNOWN);
+  const errors = useFormErrors(patch, FIELDS, {
+    template_archived: { message: t.templateArchived },
+    not_found: { message: t.itemGone },
+  });
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
@@ -43,7 +45,7 @@ function EditForm({ templateId, item, onDone }: { templateId: string; item: Temp
     event.preventDefault();
     if (sending.current) return;
     const trimmed = text.trim();
-    if (!errors.check(trimmed === '' ? { text: 'Write what the item is.' } : {})) return;
+    if (!errors.check(trimmed === '' ? { text: t.writeItem } : {})) return;
     const change: TemplateItemPatch = {};
     if (trimmed !== item.text) change.text = trimmed;
     if (!sameSubItems(subItems, item.subItems ?? [])) change.subItems = subItems;
@@ -60,7 +62,7 @@ function EditForm({ templateId, item, onDone }: { templateId: string; item: Temp
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Item saved');
+          toast(t.itemSaved);
           onDone();
         },
       },
@@ -69,7 +71,7 @@ function EditForm({ templateId, item, onDone }: { templateId: string; item: Temp
 
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <Field label="Item" error={errors.fieldError('text')}>
+      <Field label={t.item} error={errors.fieldError('text')}>
         {(control) => (
           <TextInput
             {...control}
@@ -87,14 +89,14 @@ function EditForm({ templateId, item, onDone }: { templateId: string; item: Temp
       </Field>
       <SubItemsField
         initial={item.subItems ?? []}
-        hint="Ticked one by one on the day."
+        hint={t.tickedOneByOne}
         onChange={(next) => {
           setSubItems(next);
           errors.changed('subItems');
         }}
         error={errors.fieldError('subItems')}
       />
-      <SubmitButton pending={patch.isPending} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={patch.isPending} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );

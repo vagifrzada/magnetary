@@ -18,14 +18,16 @@ import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { useToast } from '../../../components/Toast';
 import { useCurrency } from '../../../lib/currency';
 import { formatDay } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { scheduleLabel, startsLabel, withStart } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
 import { ApiError } from '../../../lib/api';
 import { useAllAccounts, useAllCategories } from '../../money/public';
-import { BILL_ARCHIVED, BillSheet } from '../BillSheet';
+import { billArchivedMessage, BillSheet } from '../BillSheet';
 import { groupByCategory } from '../groups';
 import { useBills, useMonth, usePatchBill } from '../hooks';
 import { formatBillAmount } from '../BillFields';
+import { messages } from './messages';
 
 const pathOf = (bill: BillView) => `/expenses/bills/${bill.id}`;
 
@@ -69,7 +71,7 @@ function nextDue(bills: BillView[], today: string, paidIds: Set<string>): { bill
 }
 
 const failure = (error: unknown, fallback: string) =>
-  error instanceof ApiError && error.code === 'bill_archived' ? BILL_ARCHIVED : fallback;
+  error instanceof ApiError && error.code === 'bill_archived' ? billArchivedMessage() : fallback;
 
 /**
  * The columns of a bill row on a desktop: name, schedule, amount, status, switch and actions. A category's header uses
@@ -83,6 +85,7 @@ const DESKTOP_COLUMNS = 'lg:grid-cols-[minmax(0,1fr)_12.5rem_8.5rem_7.5rem_2.75r
  * repeats, where it is paid from and a switch.
  */
 export function BillsPage() {
+  const t = useT(messages);
   const { currency } = useCurrency();
   const bills = useBills(true, currency);
   const today = useToday().date;
@@ -107,35 +110,31 @@ export function BillsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <BackLink to="/expenses/monthly-bills">Monthly bills</BackLink>
+      <BackLink to="/expenses/monthly-bills">{t.monthlyBills}</BackLink>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className={`mr-auto ${PAGE_TITLE_CLASS}`}>All bills</h1>
+        <h1 className={`mr-auto ${PAGE_TITLE_CLASS}`}>{t.allBills}</h1>
         <button type="button" onClick={() => setAdding({})} className={PRIMARY_BUTTON_CLASS}>
-          Add bill
+          {t.addBill}
         </button>
       </div>
 
       {ready && active.length > 0 && <Summary bills={active} today={today} paidIds={paidIds} currency={currency} />}
 
-      <section aria-label="Bills by category" aria-busy={bills.isPending || undefined}>
+      <section aria-label={t.byCategory} aria-busy={bills.isPending || undefined}>
         {!ready ? (
           <div className="rounded-[26px] bg-white p-5">
             {bills.isError ? (
-              <LoadError
-                message="Couldn’t load your bills."
-                onRetry={() => void bills.refetch()}
-                retrying={bills.isFetching}
-              />
+              <LoadError message={t.loadFailed} onRetry={() => void bills.refetch()} retrying={bills.isFetching} />
             ) : (
               <SkeletonRows count={3} />
             )}
           </div>
         ) : active.length === 0 ? (
           <div className="flex flex-col items-start gap-3 rounded-[26px] bg-white p-5">
-            <p className="text-base text-ink">No bills yet. Add the ones you pay every month.</p>
+            <p className="text-base text-ink">{t.noBills}</p>
             <button type="button" onClick={() => setAdding({})} className={TILE_PILL_CLASS}>
               <PlusIcon />
-              Add a bill
+              {t.addABill}
             </button>
           </div>
         ) : (
@@ -195,25 +194,22 @@ type SummaryProps = { bills: BillView[]; today: string; paidIds: Set<string>; cu
  * with each currency's own figure under it; without exchange rates the figures stand alone.
  */
 function Summary({ bills, today, paidIds, currency }: SummaryProps) {
+  const t = useT(messages);
   const totals = monthlyTotals(bills);
   const total = monthlyDisplayTotal(bills);
   const converted = total !== null && (totals.length > 1 || monthlyFixed(bills)[0].currency !== currency);
   const off = bills.filter((bill) => !bill.on).length;
   const next = nextDue(bills, today, paidIds);
   return (
-    <section aria-label="Summary" className="grid gap-3 sm:grid-cols-3">
+    <section aria-label={t.summary} className="grid gap-3 sm:grid-cols-3">
       <Stat
-        label="Every month"
+        label={t.everyMonth}
         detail={
-          totals.length === 0 ? (
-            'No fixed amounts yet'
-          ) : converted ? (
-            <span className="num">{totals.join(' + ')}</span>
-          ) : undefined
+          totals.length === 0 ? t.noFixed : converted ? <span className="num">{totals.join(' + ')}</span> : undefined
         }
       >
         {totals.length === 0 ? (
-          'None'
+          t.none
         ) : converted ? (
           formatMoney(total, currency)
         ) : (
@@ -224,11 +220,11 @@ function Summary({ bills, today, paidIds, currency }: SummaryProps) {
           </ul>
         )}
       </Stat>
-      <Stat label="Active bills" detail={off === 0 ? 'All on' : `${off} off`}>
+      <Stat label={t.activeBills} detail={off === 0 ? t.allOn : t.off(off)}>
         <span className="num-public">{bills.length - off}</span>
       </Stat>
-      <Stat label="Due next" detail={next ? next.bill.name : 'Nothing is due'}>
-        <span className="num-public">{next ? formatDay(next.date) : 'None'}</span>
+      <Stat label={t.dueNext} detail={next ? next.bill.name : t.nothingDue}>
+        <span className="num-public">{next ? formatDay(next.date) : t.none}</span>
       </Stat>
     </section>
   );
@@ -246,6 +242,7 @@ type GroupSectionProps = {
 
 /** One category's bills in a white section, with what they cost a month and a way to add one more. */
 function GroupSection({ title, bills, today, accountNames, onEdit, onAdd }: GroupSectionProps) {
+  const t = useT(messages);
   const headingId = useId();
   const totals = monthlyTotals(bills);
   return (
@@ -256,7 +253,7 @@ function GroupSection({ title, bills, today, accountNames, onEdit, onAdd }: Grou
             {title}
           </h2>
           <p className="mt-0.5 text-sm text-ink/72">
-            <span className="num num-public">{bills.length}</span> {bills.length === 1 ? 'bill' : 'bills'}
+            <span className="num num-public">{bills.length}</span> {t.billCount(bills.length)}
           </p>
         </div>
         {totals.length > 0 && (
@@ -267,9 +264,9 @@ function GroupSection({ title, bills, today, accountNames, onEdit, onAdd }: Grou
                   {total}
                 </p>
               ))}
-              <p className="text-xs font-semibold text-ink/72 lg:hidden">a month</p>
+              <p className="text-xs font-semibold text-ink/72 lg:hidden">{t.aMonth}</p>
             </div>
-            <p className="hidden pt-0.5 text-sm text-ink/72 lg:block">a month</p>
+            <p className="hidden pt-0.5 text-sm text-ink/72 lg:block">{t.aMonth}</p>
           </>
         )}
       </div>
@@ -285,14 +282,9 @@ function GroupSection({ title, bills, today, accountNames, onEdit, onAdd }: Grou
         ))}
       </ul>
       {onAdd && (
-        <button
-          type="button"
-          onClick={onAdd}
-          aria-label={`Add a bill to ${title}`}
-          className={`mt-3 ${TILE_PILL_CLASS}`}
-        >
+        <button type="button" onClick={onAdd} aria-label={t.addABillTo(title)} className={`mt-3 ${TILE_PILL_CLASS}`}>
           <PlusIcon />
-          Add a bill
+          {t.addABill}
         </button>
       )}
     </section>
@@ -315,9 +307,10 @@ function BillRow({
   account: string | undefined;
   onEdit: (bill: BillView) => void;
 }) {
+  const t = useT(messages);
   const patch = usePatchBill();
   const toast = useToast();
-  const tag = bill.archived ? null : bill.on ? startsLabel(bill.activeFrom, today) : 'Off';
+  const tag = bill.archived ? null : bill.on ? startsLabel(bill.activeFrom, today) : t.tagOff;
   const dim = bill.on || bill.archived ? '' : 'opacity-60';
   const pill = tag && <span className="rounded-full bg-mist px-2.5 py-0.5 text-xs font-semibold text-ink">{tag}</span>;
 
@@ -325,8 +318,8 @@ function BillRow({
     patch.mutate(
       { id: bill.id, patch: { on } },
       {
-        onSuccess: (view) => toast(on ? withStart('Bill switched on', view.activeFrom, today) : 'Bill switched off'),
-        onError: (error) => toast(failure(error, 'Couldn’t switch the bill. Try again.'), 'error'),
+        onSuccess: (view) => toast(on ? withStart(t.switchedOn, view.activeFrom, today) : t.switchedOff),
+        onError: (error) => toast(failure(error, t.switchFailed), 'error'),
       },
     );
   }
@@ -335,9 +328,8 @@ function BillRow({
     patch.mutate(
       { id: bill.id, patch: { archived } },
       {
-        onSuccess: (view) => toast(archived ? 'Bill archived' : withStart('Bill restored', view.activeFrom, today)),
-        onError: (error) =>
-          toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the bill. Try again.`), 'error'),
+        onSuccess: (view) => toast(archived ? t.archived : withStart(t.restored, view.activeFrom, today)),
+        onError: (error) => toast(failure(error, archived ? t.archiveFailed : t.restoreFailed), 'error'),
       },
     );
   }
@@ -374,7 +366,7 @@ function BillRow({
               checked={bill.on}
               disabled={patch.isPending}
               onChange={(event) => switchTo(event.target.checked)}
-              aria-label={`${bill.name} fills monthly bills`}
+              aria-label={t.fillsMonthly(bill.name)}
               className="sr-only"
             />
             <span
@@ -387,15 +379,15 @@ function BillRow({
         )}
         <div className="flex justify-end lg:col-start-6">
           {bill.archived ? (
-            <CardIconButton label={`Restore ${bill.name}`} disabled={patch.isPending} onClick={() => archive(false)}>
+            <CardIconButton label={t.restore(bill.name)} disabled={patch.isPending} onClick={() => archive(false)}>
               <RestoreIcon />
             </CardIconButton>
           ) : (
             <>
-              <CardIconButton label={`Edit ${bill.name}`} onClick={() => onEdit(bill)}>
+              <CardIconButton label={t.edit(bill.name)} onClick={() => onEdit(bill)}>
                 <PencilIcon />
               </CardIconButton>
-              <CardIconButton label={`Archive ${bill.name}`} disabled={patch.isPending} onClick={() => archive(true)}>
+              <CardIconButton label={t.archive(bill.name)} disabled={patch.isPending} onClick={() => archive(true)}>
                 <ArchiveIcon />
               </CardIconButton>
             </>

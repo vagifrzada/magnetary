@@ -10,7 +10,10 @@ export function loadEnv(): void {
 
 export type Config = {
   databaseUrl: string;
+  /** Only read to finish setting up the owner account (see bootstrapOwner). */
   passwordHash: string;
+  ownerEmail: string;
+  ownerName: string;
   appTz: string;
   port: number;
   secureCookies: boolean;
@@ -35,6 +38,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     databaseUrl: env.DATABASE_URL,
     passwordHash: env.MAGNETARY_PASSWORD_HASH ?? '',
+    ownerEmail: env.MAGNETARY_OWNER_EMAIL ?? '',
+    ownerName: env.MAGNETARY_OWNER_NAME || 'Owner',
     appTz,
     port: Number(env.PORT || 4000),
     secureCookies: env.COOKIE_SECURE === 'true',

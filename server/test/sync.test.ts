@@ -15,7 +15,7 @@ import {
 } from '../src/modules/crypto/types';
 import { accounts, tokenMeta, tokenModes, walletChains, walletTokens, walletTransfers } from '../src/db/schema';
 import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { resetDb, testDeps } from './helpers';
+import { resetDb, testDeps, testScope } from './helpers';
 import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
 const SOL = priceId('solana', 'native');
@@ -317,16 +317,17 @@ describe('syncing a wallet', () => {
       solana: fakeProvider({ holdings: [sol('1000000000'), usdc('5000000')] }),
       prices: fakePrices({ [SOL]: 150 }),
     });
+    const { userId } = await testScope();
     await db.insert(tokenModes).values([
-      { chain: 'solana', token: USDC_MINT, mode: 'shown' },
-      { chain: 'solana', token: 'native', mode: 'hidden' },
+      { userId, chain: 'solana', token: USDC_MINT, mode: 'shown' },
+      { userId, chain: 'solana', token: 'native', mode: 'hidden' },
     ]);
     const id = await newWallet(db);
     await run(queue, id);
     await run(queue, id);
     expect((await db.select().from(tokenModes)).sort((a, b) => a.mode.localeCompare(b.mode))).toEqual([
-      { chain: 'solana', token: 'native', mode: 'hidden' },
-      { chain: 'solana', token: USDC_MINT, mode: 'shown' },
+      { userId, chain: 'solana', token: 'native', mode: 'hidden' },
+      { userId, chain: 'solana', token: USDC_MINT, mode: 'shown' },
     ]);
   });
 });
@@ -535,7 +536,7 @@ describe('failures', () => {
     const { db, queue } = await setup({ solana, prices: fakePrices({ [SOL]: 150 }) });
     const id = await newWallet(db);
     await run(queue, id);
-    const before = await cryptoUsdMinor(db);
+    const before = await cryptoUsdMinor(await testScope());
     expect(before).toBe(30000);
 
     solana.holdings.mockRejectedValue(new ProviderError('Helius answered with HTTP 500.'));
@@ -545,7 +546,7 @@ describe('failures', () => {
       status: 'error',
       error: 'Helius answered with HTTP 500.',
     });
-    expect(await cryptoUsdMinor(db)).toBe(before);
+    expect(await cryptoUsdMinor(await testScope())).toBe(before);
     expect(await db.select().from(walletTransfers)).toHaveLength(1);
   });
 
@@ -561,7 +562,7 @@ describe('failures', () => {
     await run(queue, id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'error' });
-    expect(await cryptoUsdMinor(db)).toBe(30000);
+    expect(await cryptoUsdMinor(await testScope())).toBe(30000);
   });
 
   it('shows a generic message for an unexpected error and logs the real one', async () => {
@@ -604,7 +605,7 @@ describe('failures', () => {
     const { db, queue } = await setup({ evm, prices: fakePrices({ [ETH]: 3000 }) });
     const id = await newWallet(db, 'evm');
     // Only Ethereum exists for EVM wallets today; a second chain row stands in for a chain added later.
-    await db.insert(walletChains).values({ walletId: id, chain: 'solana' });
+    await db.insert(walletChains).values({ userId: (await testScope()).userId, walletId: id, chain: 'solana' });
     await run(queue, id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'error', error: 'No such chain.' });
@@ -725,8 +726,10 @@ describe('the queue', () => {
 
 describe('transfer prices', () => {
   const insertPending = async (db: Awaited<ReturnType<typeof setup>>['db'], walletId: string, count: number) => {
+    const { userId } = await testScope();
     await db.insert(walletTransfers).values(
       Array.from({ length: count }, (_, i) => ({
+        userId,
         walletId,
         chain: 'solana' as const,
         txId: `old${i}`,

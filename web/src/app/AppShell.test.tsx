@@ -5,14 +5,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { emptyAnalyticsView } from '../modules/expenses/analytics/analyticsFixtures';
 import { emptyTransactionsRoutes } from '../modules/money/transactions/fixtures';
 import { formatMonthName } from '../lib/format';
-import { bakuDate } from '../lib/today';
-import { emptyHomeRoutes, jsonResponse, mockApi, type Route } from '../test-utils';
+import { zoneDate } from '../lib/today';
+import { emptyHomeRoutes, ME_FIXTURE, jsonResponse, mockApi, type Route } from '../test-utils';
 import { emptyAccountsAndSettingsRoutes, NO_ACCOUNTS } from './emptyPageRoutes';
 import { routes } from './router';
 
 function renderApp(path = '/', extra: Record<string, Route> = {}) {
   mockApi({
-    'GET /api/auth/me': jsonResponse(200, { ok: true }),
+    'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
     ...emptyHomeRoutes(),
     ...emptyAccountsAndSettingsRoutes(),
     ...extra,
@@ -209,7 +209,7 @@ describe('AppShell', () => {
     };
 
     function renderAppWithAccount(path: string, extra: Record<string, Route> = {}) {
-      const today = bakuDate();
+      const today = zoneDate();
       const created = {
         id: '00000000-0000-4000-8000-000000001001',
         accountId: ACCOUNT.id,
@@ -226,7 +226,7 @@ describe('AppShell', () => {
         billMonth: null,
       };
       const fetchMock = mockApi({
-        'GET /api/auth/me': jsonResponse(200, { ok: true }),
+        'GET /api/auth/me': jsonResponse(200, ME_FIXTURE),
         ...emptyHomeRoutes(),
         ...emptyTransactionsRoutes(),
         'GET /api/money/accounts': jsonResponse(200, [ACCOUNT]),
@@ -265,7 +265,7 @@ describe('AppShell', () => {
     it('adds the expense, says so, and reloads the transactions list behind the sheet', async () => {
       const user = userEvent.setup();
       const fetchMock = renderAppWithAccount('/transactions');
-      const listUrl = `/api/money/transactions?month=${bakuDate().slice(0, 7)}&currency=USD`;
+      const listUrl = `/api/money/transactions?month=${zoneDate().slice(0, 7)}&currency=USD`;
       const listRequests = () => fetchMock.mock.calls.filter(([input]) => String(input) === listUrl);
       await screen.findByText('No transactions this month. Add one with the button below.');
       expect(listRequests()).toHaveLength(1);
@@ -281,7 +281,7 @@ describe('AppShell', () => {
 
     it('adds the expense on Expenses → Analytics and reloads the analytics behind the sheet', async () => {
       const user = userEvent.setup();
-      const month = bakuDate().slice(0, 7);
+      const month = zoneDate().slice(0, 7);
       const analytics = `/api/expenses/analytics?month=${month}&currency=USD`;
       const fetchMock = renderAppWithAccount('/expenses?tab=analytics', {
         [`GET ${analytics}`]: () => jsonResponse(200, emptyAnalyticsView(month)),

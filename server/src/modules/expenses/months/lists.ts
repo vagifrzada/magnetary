@@ -1,5 +1,5 @@
 import { type Currency, occurrenceIn } from '@magnetary/shared';
-import { asc, isNull } from 'drizzle-orm';
+import { and, asc, isNull } from 'drizzle-orm';
 import {
   type EnsureMode,
   type EnsureResult,
@@ -7,7 +7,7 @@ import {
   type ListCandidate,
   type PeriodListStore,
 } from '../../../lists/ensure';
-import type { DbExecutor } from '../../money/public';
+import { mine, type Scope } from '../../scope';
 import { toMonthSchedule } from '../bills/schedule';
 import { bills, monthBills } from '../schema';
 
@@ -22,17 +22,17 @@ export type BillCandidate = ListCandidate & {
 
 /**
  * The month lists' store for the list toolkit. Candidates are the bills not archived, by name then id. Each missing row
- * copies the bill's fields and is stored in one statement: the unique (bill_id, month) index decides which of several
+ * copies the bill's fields (for the scope's user) and is stored in one statement: the unique (bill_id, month) index decides which of several
  * concurrent callers stores a row.
  */
-export function billsStore(db: DbExecutor): PeriodListStore<BillCandidate> {
+export function billsStore(scope: Scope): PeriodListStore<BillCandidate> {
   return {
     kind: 'month',
     async candidates() {
-      const rows = await db
+      const rows = await scope.db
         .select()
         .from(bills)
-        .where(isNull(bills.archivedAt))
+        .where(and(mine(bills, scope), isNull(bills.archivedAt)))
         .orderBy(asc(bills.name), asc(bills.id));
       return rows.map((row) => ({
         templateItemId: row.id,
@@ -46,11 +46,12 @@ export function billsStore(db: DbExecutor): PeriodListStore<BillCandidate> {
       }));
     },
     async insertMissing(month, due) {
-      const stored = await db
+      const stored = await scope.db
         .insert(monthBills)
         .values(
           due.map(({ templateItemId, schedule, activeFrom: _activeFrom, ...copied }) => ({
             ...copied,
+            userId: scope.userId,
             month,
             billId: templateItemId,
             dueDate: occurrenceIn(schedule, month)!,
@@ -65,10 +66,10 @@ export function billsStore(db: DbExecutor): PeriodListStore<BillCandidate> {
 
 /** Stores the month's missing rows when the month is the current one (or, when acting, a future one). */
 export function ensureMonth(
-  db: DbExecutor,
+  scope: Scope,
   month: string,
   today: string,
   mode: EnsureMode,
 ): Promise<EnsureResult<BillCandidate>> {
-  return ensurePeriod(billsStore(db), month, today, mode);
+  return ensurePeriod(billsStore(scope), month, today, mode);
 }

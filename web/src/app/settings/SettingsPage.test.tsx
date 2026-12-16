@@ -4,11 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
+import { MeProvider } from '../../lib/me';
 import { createQueryClient } from '../../lib/queryClient';
 import { ModulesProvider } from '../../modules/context';
 import { webModules } from '../../modules';
 import type { WebModule } from '../../modules/types';
-import { jsonResponse, mockApi, requestsTo } from '../../test-utils';
+import { jsonResponse, ME_FIXTURE, mockApi, requestsTo } from '../../test-utils';
 import { AppearancePage } from './AppearancePage';
 import { SettingsPage } from './SettingsPage';
 
@@ -49,13 +50,15 @@ function renderHub(modules: readonly WebModule[] = webModules) {
     { initialEntries: ['/settings'] },
   );
   const view = render(
-    <QueryClientProvider client={client}>
-      <ModulesProvider modules={modules}>
-        <ToastProvider>
-          <RouterProvider router={router} />
-        </ToastProvider>
-      </ModulesProvider>
-    </QueryClientProvider>,
+    <MeProvider me={ME_FIXTURE}>
+      <QueryClientProvider client={client}>
+        <ModulesProvider modules={modules}>
+          <ToastProvider>
+            <RouterProvider router={router} />
+          </ToastProvider>
+        </ModulesProvider>
+      </QueryClientProvider>
+    </MeProvider>,
   );
   return { ...view, client, router };
 }
@@ -63,14 +66,24 @@ function renderHub(modules: readonly WebModule[] = webModules) {
 const cards = () => screen.getAllByRole('listitem').map((item) => within(item).getByRole('link'));
 
 describe('the Settings hub', () => {
-  it('lists the shell’s Appearance section and each module’s sections, with what they open', () => {
+  it('lists the shell’s Profile, Appearance, Region and Home sections and each module’s sections, with what they open', () => {
     renderHub();
 
     expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
-    expect(cards().map((card) => card.getAttribute('href'))).toEqual(['/settings/appearance', '/settings/categories']);
-    expect(cards()[0]).toHaveTextContent('Appearance');
-    expect(cards()[0]).toHaveTextContent('Light, dark or follow your device.');
-    expect(cards()[1]).toHaveTextContent('Categories and limits');
+    expect(cards().map((card) => card.getAttribute('href'))).toEqual([
+      '/settings/profile',
+      '/settings/appearance',
+      '/settings/region',
+      '/settings/home',
+      '/settings/categories',
+      '/settings/family',
+    ]);
+    expect(cards()[0]).toHaveTextContent('Profile');
+    expect(cards()[1]).toHaveTextContent('Appearance');
+    expect(cards()[1]).toHaveTextContent('Light, dark or follow your device.');
+    expect(cards()[2]).toHaveTextContent('Region');
+    expect(cards()[3]).toHaveTextContent('Home');
+    expect(cards()[4]).toHaveTextContent('Categories and limits');
   });
 
   it('puts every section in order, the shell’s among the modules’', () => {
@@ -78,9 +91,13 @@ describe('the Settings hub', () => {
 
     expect(cards().map((card) => card.getAttribute('href'))).toEqual([
       '/settings/zeta',
+      '/settings/profile',
       '/settings/appearance',
+      '/settings/region',
+      '/settings/home',
       '/settings/alpha',
       '/settings/categories',
+      '/settings/family',
     ]);
   });
 

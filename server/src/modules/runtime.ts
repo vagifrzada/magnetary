@@ -1,5 +1,6 @@
 import type { Express } from 'express';
 import type { AppDeps } from '../app';
+import { activeUserIds, userScope, type Scope } from './scope';
 import { RESERVED_MODULE_IDS, type BootContext, type ModuleDeps, type ServerModule } from './types';
 
 const KEBAB_CASE = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/;
@@ -38,6 +39,16 @@ export function mountModules(app: Express, deps: ModuleDeps): void {
 /** One module at a time in registry order; a failure rejects, so a half-seeded server never starts. */
 export async function seedModules(deps: ModuleDeps): Promise<void> {
   for (const module of deps.modules) await module.seed?.(deps);
+}
+
+/** Every module's `seedUser` for one user, in registry order. Joining passes a transaction's scope. */
+export async function seedNewUser(deps: ModuleDeps, scope: Scope): Promise<void> {
+  for (const module of deps.modules) await module.seedUser?.(scope);
+}
+
+/** `seedNewUser` for every active user; runs on boot after `seedModules`. */
+export async function seedAllUsers(deps: ModuleDeps): Promise<void> {
+  for (const userId of await activeUserIds(deps.db)) await seedNewUser(deps, userScope(deps, userId));
 }
 
 /** One module at a time in registry order; a failure rejects, so a half-booted server never starts. */

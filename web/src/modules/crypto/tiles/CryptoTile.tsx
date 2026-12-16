@@ -3,7 +3,9 @@ import { RollingNumber } from '../../../components/RollingNumber';
 import { TileFrame } from '../../../components/Tile';
 import { halfTileFigureSize } from '../../../lib/figureSize';
 import { formatSignedPercent } from '../../../lib/format';
+import { textOf, useT } from '../../../lib/i18n';
 import { defineTile, type TileProps } from '../../types';
+import { messages } from './messages';
 
 /** How many wallets the tile lists before it counts the rest. */
 const SHOWN = 3;
@@ -19,13 +21,14 @@ function Roi({ roiPct }: { roiPct: number | null }) {
 }
 
 function CryptoTileView({ data, currency }: TileProps<CryptoTile>) {
+  const t = useT(messages);
   const shown = data.wallets.slice(0, SHOWN);
   const more = data.wallets.length - shown.length;
 
   return (
-    <TileFrame title="Crypto" to="/accounts" tone="ink">
+    <TileFrame title={t.crypto} to="/accounts" tone="ink">
       {data.wallets.length === 0 ? (
-        <p className="mt-2 text-sm text-white/75">No wallets yet. Add one in Accounts.</p>
+        <p className="mt-2 text-sm text-white/75">{t.empty}</p>
       ) : (
         <>
           <RollingNumber
@@ -41,7 +44,7 @@ function CryptoTileView({ data, currency }: TileProps<CryptoTile>) {
               </li>
             ))}
           </ul>
-          {more > 0 && <p className="mt-1.5 text-xs text-white/75">{`+${more} more`}</p>}
+          {more > 0 && <p className="mt-1.5 text-xs text-white/75">{t.more(more)}</p>}
         </>
       )}
     </TileFrame>
@@ -50,7 +53,9 @@ function CryptoTileView({ data, currency }: TileProps<CryptoTile>) {
 
 export const cryptoTile = defineTile<CryptoTile>({
   id: CRYPTO_TILES.wallets,
-  title: 'Crypto',
+  get title() {
+    return textOf({ en: 'Crypto', az: 'Kripto' });
+  },
   order: 80,
   size: 'half',
   Component: CryptoTileView,

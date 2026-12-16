@@ -1,6 +1,6 @@
 import { lastDayOfMonth, monthOf, monthsBack, type AnalyticsView, type DisplayCurrency } from '@magnetary/shared';
-import type { Db } from '../../../db/client';
 import { HttpError } from '../../../errors';
+import type { Scope } from '../../scope';
 import { accountNames, expensesBetween, incomeBetween, listCategoryViews, loadRateBook } from '../../money/public';
 import {
   billsSplit,
@@ -18,7 +18,7 @@ import { toSpendPoints } from './points';
  * last day for a past one, so a row dated later is in no chart until its day. Months after the current one are refused.
  */
 export async function analyticsFor(
-  db: Db,
+  scope: Scope,
   month: string,
   today: string,
   currency: DisplayCurrency,
@@ -32,15 +32,15 @@ export async function analyticsFor(
   const months = monthsBack(month, 6);
   const incomeMonths = monthsBack(state === 'current' ? months[4]! : month, 3);
 
-  const rates = await loadRateBook(db);
-  const points = toSpendPoints(await expensesBetween(db, `${months[0]}-01`, asOf), rates, currency);
+  const rates = await loadRateBook(scope.db);
+  const points = toSpendPoints(await expensesBetween(scope, `${months[0]}-01`, asOf), rates, currency);
   const income = (
-    await incomeBetween(db, `${incomeMonths[0]}-01`, `${incomeMonths[2]}-${lastDayOfMonth(incomeMonths[2]!)}`)
+    await incomeBetween(scope, `${incomeMonths[0]}-01`, `${incomeMonths[2]}-${lastDayOfMonth(incomeMonths[2]!)}`)
   ).map((row) => ({
     date: row.date,
     minor: rates.convert(row.amountMinor, row.currency, currency, row.date),
   }));
-  const categories = await listCategoryViews(db);
+  const categories = await listCategoryViews(scope);
 
   const inMonth = points.filter((point) => monthOf(point.date) === month);
   return {
@@ -57,7 +57,7 @@ export async function analyticsFor(
     biggest: biggestExpenses(
       inMonth,
       new Map(categories.map((category) => [category.id, category.name])),
-      await accountNames(db),
+      await accountNames(scope),
     ),
   };
 }

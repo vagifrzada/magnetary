@@ -18,9 +18,10 @@ function renderLogin() {
   return router;
 }
 
-async function logIn(password: string) {
+async function logIn(password: string, email = 'owner@test.local') {
   const user = userEvent.setup();
-  await user.type(await screen.findByLabelText('Password'), password);
+  await user.type(await screen.findByLabelText('Email'), email);
+  await user.type(screen.getByLabelText('Password'), password);
   await user.click(screen.getByRole('button', { name: 'Log in' }));
 }
 
@@ -30,9 +31,12 @@ afterEach(() => {
 });
 
 describe('LoginPage', () => {
-  it('shows a password field and a Log in button', async () => {
+  it('shows email and password fields and a Log in button', async () => {
     renderLogin();
 
+    const email = await screen.findByLabelText('Email');
+    expect(email).toHaveAttribute('type', 'email');
+    expect(email).toHaveAttribute('autocomplete', 'username');
     const field = await screen.findByLabelText('Password');
     expect(field).toHaveAttribute('type', 'password');
     expect(field).toHaveAttribute('autocomplete', 'current-password');
@@ -40,7 +44,7 @@ describe('LoginPage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('sends the password and goes to the board on success', async () => {
+  it('sends the email and password and goes to the board on success', async () => {
     const fetchMock = mockApi({ 'POST /api/auth/login': jsonResponse(204) });
     const router = renderLogin();
 
@@ -50,19 +54,19 @@ describe('LoginPage', () => {
     expect(router.state.location.pathname).toBe('/');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const init = fetchMock.mock.calls[0]![1]!;
-    expect(init.body).toBe('{"password":"test-pass"}');
+    expect(init.body).toBe('{"email":"owner@test.local","password":"test-pass"}');
     expect(init.credentials).toBe('include');
   });
 
-  it('says the password is wrong on a 401 and does not redirect', async () => {
+  it('says the email or password is wrong on a 401 and does not redirect', async () => {
     const handler = vi.fn();
     setUnauthorizedHandler(handler);
-    mockApi({ 'POST /api/auth/login': jsonResponse(401, { error: 'invalid_password' }) });
+    mockApi({ 'POST /api/auth/login': jsonResponse(401, { error: 'invalid_credentials' }) });
     renderLogin();
 
     await logIn('nope');
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password. Try again.');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong email or password. Try again.');
     expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByRole('button', { name: 'Log in' })).toBeEnabled();
     expect(screen.queryByText('Magnetary home')).not.toBeInTheDocument();
@@ -99,15 +103,18 @@ describe('LoginPage', () => {
     const button = await screen.findByRole('button', { name: 'Logging in…' });
     expect(button).toBeDisabled();
 
-    finish(jsonResponse(401, { error: 'invalid_password' }));
+    finish(jsonResponse(401, { error: 'invalid_credentials' }));
     expect(await screen.findByRole('button', { name: 'Log in' })).toBeEnabled();
   });
 
-  it('asks for a password instead of sending an empty one', async () => {
+  it('asks for an email and then a password instead of sending an empty form', async () => {
     const fetchMock = mockApi({});
     renderLogin();
 
     await userEvent.click(await screen.findByRole('button', { name: 'Log in' }));
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter your email.');
+    await userEvent.type(screen.getByLabelText('Email'), 'owner@test.local');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     expect(screen.getByRole('alert')).toHaveTextContent('Enter your password.');
     expect(fetchMock).not.toHaveBeenCalled();
@@ -117,7 +124,7 @@ describe('LoginPage', () => {
     let attempts = 0;
     mockApi({
       'POST /api/auth/login': () =>
-        ++attempts === 1 ? jsonResponse(401, { error: 'invalid_password' }) : jsonResponse(204),
+        ++attempts === 1 ? jsonResponse(401, { error: 'invalid_credentials' }) : jsonResponse(204),
     });
     renderLogin();
 
@@ -127,5 +134,18 @@ describe('LoginPage', () => {
 
     await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument());
     expect(await screen.findByText('Magnetary home')).toBeInTheDocument();
+  });
+
+  it('switches to Azerbaijani with the AZ switch, and this browser remembers it', async () => {
+    const user = userEvent.setup();
+    renderLogin();
+
+    await user.click(await screen.findByRole('button', { name: 'AZ' }));
+
+    expect(screen.getByLabelText('E-poçt')).toBeInTheDocument();
+    expect(screen.getByLabelText('Şifrə')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Daxil ol' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'AZ' })).toHaveAttribute('aria-pressed', 'true');
+    expect(window.localStorage.getItem('magnetary.locale')).toBe('az');
   });
 });

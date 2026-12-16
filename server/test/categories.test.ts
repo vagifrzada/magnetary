@@ -7,9 +7,21 @@ import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { categories } from '../src/db/schema';
-import { getUnrecordedId } from '../src/modules/money/seed';
+import { hashPassword } from '../src/auth/password';
+import { createUser } from '../src/auth/users';
+import { getUnrecordedId, seedCategories } from '../src/modules/money/seed';
+import { userScope } from '../src/modules/scope';
 import { testDatabaseUrl } from './global-setup';
-import { loggedInAgent, resetDb, seedAll, testDeps, testModules } from './helpers';
+import {
+  loggedInAgent,
+  resetDb,
+  seedAll,
+  TEST_EMAIL,
+  TEST_PASSWORD,
+  testDeps,
+  testModules,
+  testScope,
+} from './helpers';
 
 const run = promisify(execFile);
 const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -31,9 +43,11 @@ const EXPENSES = [
 ];
 const INCOME = ['Salary', 'Business', 'Crypto income', 'Other income'];
 
+/** The owner is logged in with no categories yet: a test seeds them with `reseed` when it needs them. */
 async function setup() {
   const deps = await testDeps();
   const app = createApp(deps, testModules());
+  await unseededScope();
   return { deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -43,11 +57,28 @@ beforeEach(async () => {
   await resetDb((await testDeps()).db);
 });
 
+/** Runs the owner's category seed again, as every boot does. */
+async function reseed() {
+  await seedCategories(await testScope());
+}
+
+/** The owner as a user is before any seed has run for it. */
+async function unseededScope() {
+  const deps = await testDeps();
+  const user = await createUser(deps.db, {
+    email: TEST_EMAIL,
+    name: 'Owner',
+    passwordHash: await hashPassword(TEST_PASSWORD, 4),
+    role: 'admin',
+  });
+  return userScope(deps, user.id);
+}
+
 describe('seedCategories', () => {
   it('inserts 17 categories and stays at 17 when run twice', async () => {
     const { db } = await testDeps();
     await seedAll();
-    await seedAll();
+    await reseed();
     const [row] = await db.select({ n: count() }).from(categories);
     expect(row?.n).toBe(17);
   });
@@ -70,7 +101,7 @@ describe('seedCategories', () => {
     const { db } = await testDeps();
     await seedAll();
     const before = await db.select().from(categories).orderBy(categories.position);
-    await seedAll();
+    await reseed();
     const after = await db.select().from(categories).orderBy(categories.position);
     expect(after).toEqual(before);
   });
@@ -82,7 +113,7 @@ describe('seedCategories', () => {
       .update(categories)
       .set({ limitMinor: 5000, limitCurrency: 'USD', archived: true })
       .where(eq(categories.name, 'Travel'));
-    await seedAll();
+    await reseed();
     const [travel] = await db.select().from(categories).where(eq(categories.name, 'Travel'));
     expect(travel).toMatchObject({ limitMinor: 5000, limitCurrency: 'USD', archived: true });
   });
@@ -92,7 +123,7 @@ describe('seedCategories', () => {
     await seedAll();
     await db.update(categories).set({ name: 'Food' }).where(eq(categories.name, 'Groceries'));
     await db.update(categories).set({ name: 'Pay' }).where(eq(categories.name, 'Salary'));
-    await seedAll();
+    await reseed();
     const rows = await db.select({ name: categories.name }).from(categories);
     expect(rows).toHaveLength(17);
     expect(rows.map((r) => r.name)).toEqual(expect.arrayContaining(['Food', 'Pay']));
@@ -102,8 +133,9 @@ describe('seedCategories', () => {
 
   it('adds no defaults when the owner already has expense or income categories', async () => {
     const { db } = await testDeps();
-    await db.insert(categories).values({ name: 'Mine', kind: 'expense', position: 40 });
-    await seedAll();
+    const scope = await unseededScope();
+    await db.insert(categories).values({ userId: scope.userId, name: 'Mine', kind: 'expense', position: 40 });
+    await seedCategories(scope);
     const rows = await db.select().from(categories).orderBy(categories.position);
     expect(rows.map((r) => r.name)).toEqual(['Mine', 'Unrecorded']);
     expect(rows[1]).toMatchObject({ kind: 'system', position: 41 });
@@ -113,7 +145,7 @@ describe('seedCategories', () => {
     const { db } = await testDeps();
     await seedAll();
     await db.update(categories).set({ archived: true });
-    await seedAll();
+    await reseed();
     const [row] = await db.select({ n: count() }).from(categories);
     expect(row?.n).toBe(17);
   });
@@ -123,7 +155,7 @@ describe('seedCategories', () => {
     await seedAll();
     await db.update(categories).set({ name: 'Food' }).where(eq(categories.name, 'Groceries'));
     await db.delete(categories).where(eq(categories.kind, 'system'));
-    await seedAll();
+    await reseed();
     const system = await db.select().from(categories).where(eq(categories.kind, 'system'));
     expect(system.map((r) => r.name)).toEqual(['Unrecorded']);
     const [row] = await db.select({ n: count() }).from(categories);
@@ -134,7 +166,7 @@ describe('seedCategories', () => {
     const { db } = await testDeps();
     await seedAll();
     await db.update(categories).set({ name: 'Unsorted' }).where(eq(categories.kind, 'system'));
-    await seedAll();
+    await reseed();
     const system = await db.select().from(categories).where(eq(categories.kind, 'system'));
     expect(system.map((r) => r.name)).toEqual(['Unsorted']);
   });
@@ -145,18 +177,18 @@ describe('getUnrecordedId', () => {
     const { db } = await testDeps();
     await seedAll();
     const [row] = await db.select().from(categories).where(eq(categories.name, 'Unrecorded'));
-    expect(await getUnrecordedId(db)).toBe(row?.id);
+    expect(await getUnrecordedId(await testScope())).toBe(row?.id);
   });
 
   it('throws when the defaults were never seeded', async () => {
-    const { db } = await testDeps();
-    await expect(getUnrecordedId(db)).rejects.toThrow('Unrecorded');
+    await expect(getUnrecordedId(await unseededScope())).rejects.toThrow('Unrecorded');
   });
 });
 
 describe('seed script', () => {
   it('seeds the database named by DATABASE_URL and exits', async () => {
     const { db } = await testDeps();
+    await unseededScope();
     await run('npm', ['run', 'seed'], {
       cwd: serverDir,
       env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
@@ -182,8 +214,8 @@ describe('GET /api/money/categories', () => {
   });
 
   it('lists the seeded categories by position, including the system one', async () => {
-    const { deps, agent } = await setup();
-    await seedAll();
+    const { agent } = await setup();
+    await reseed();
     const res = await agent.get('/api/money/categories');
     expect(res.status).toBe(200);
     expect(res.body.map((c: { name: string }) => c.name)).toEqual([...EXPENSES, ...INCOME, 'Unrecorded']);
@@ -201,7 +233,7 @@ describe('GET /api/money/categories', () => {
 
   it('hides archived categories unless ?all=1', async () => {
     const { deps, agent } = await setup();
-    await seedAll();
+    await reseed();
     await deps.db.update(categories).set({ archived: true }).where(eq(categories.name, 'Gifts'));
     const visible = await agent.get('/api/money/categories');
     expect(visible.body.map((c: { name: string }) => c.name)).not.toContain('Gifts');
@@ -213,7 +245,7 @@ describe('GET /api/money/categories', () => {
 
   it('keeps archived ones hidden for other values of all', async () => {
     const { deps, agent } = await setup();
-    await seedAll();
+    await reseed();
     await deps.db.update(categories).set({ archived: true }).where(eq(categories.name, 'Gifts'));
     const res = await agent.get('/api/money/categories?all=0');
     expect(res.body).toHaveLength(16);
@@ -269,8 +301,8 @@ describe('POST /api/money/categories', () => {
   });
 
   it('appends after the highest position', async () => {
-    const { deps, agent } = await setup();
-    await seedAll();
+    const { agent } = await setup();
+    await reseed();
     const res = await agent.post('/api/money/categories').send({ name: 'Pets', kind: 'expense' });
     expect(res.body.position).toBe(17);
     const next = await agent.post('/api/money/categories').send({ name: 'Books', kind: 'expense' });
@@ -338,16 +370,16 @@ describe('POST /api/money/categories', () => {
   });
 
   it('answers 409 duplicate_name for a name already used', async () => {
-    const { deps, agent } = await setup();
-    await seedAll();
+    const { agent } = await setup();
+    await reseed();
     const res = await agent.post('/api/money/categories').send({ name: 'Groceries', kind: 'expense' });
     expect(res.status).toBe(409);
     expect(res.body).toEqual({ error: 'duplicate_name' });
   });
 
   it('answers 409 for the name of the system category', async () => {
-    const { deps, agent } = await setup();
-    await seedAll();
+    const { agent } = await setup();
+    await reseed();
     const res = await agent.post('/api/money/categories').send({ name: 'Unrecorded', kind: 'expense' });
     expect(res.status).toBe(409);
   });
@@ -534,8 +566,8 @@ describe('PATCH /api/money/categories/:id', () => {
 
   it('answers 400 system_category when patching Unrecorded', async () => {
     const { deps, agent } = await setup();
-    await seedAll();
-    const id = await getUnrecordedId(deps.db);
+    await reseed();
+    const id = await getUnrecordedId(await testScope());
     const res = await agent.patch(`/api/money/categories/${id}`).send({ archived: true });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: 'system_category' });
@@ -544,9 +576,9 @@ describe('PATCH /api/money/categories/:id', () => {
   });
 
   it('refuses to rename Unrecorded too', async () => {
-    const { deps, agent } = await setup();
-    await seedAll();
-    const id = await getUnrecordedId(deps.db);
+    const { agent } = await setup();
+    await reseed();
+    const id = await getUnrecordedId(await testScope());
     const res = await agent.patch(`/api/money/categories/${id}`).send({ name: 'Lost' });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('system_category');

@@ -14,6 +14,7 @@ import { Switch } from '../../../components/Switch';
 import { TileFrame } from '../../../components/Tile';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
+import { useT } from '../../../lib/i18n';
 import { newId } from '../../../lib/newId';
 import { scheduleLabel, startsLabel } from '../../../lib/schedule';
 import { useToday } from '../../../lib/useToday';
@@ -26,29 +27,27 @@ import {
   useTemplate,
 } from './hooks';
 import { EditItemSheet } from './EditItemSheet';
+import { messages } from './messages';
 import { failure, useSwitchTemplate } from './switching';
 import { TemplateSheet } from './TemplateSheet';
 
 /** One template: its schedule, whether it fills the Checklist, and its items. */
 export function TemplatePage() {
+  const t = useT(messages);
   const { id = '' } = useParams();
   const template = useTemplate(id);
 
   return (
     <div className="flex flex-col gap-4">
-      <BackLink to="/checklist/templates">Templates</BackLink>
+      <BackLink to="/checklist/templates">{t.title}</BackLink>
       {template.data ? (
         <TemplateDetail template={template.data} />
       ) : template.isError ? (
         // An address that is no template id (400) is as missing as an id that is gone (404).
         template.error instanceof ApiError && (template.error.status === 404 || template.error.status === 400) ? (
-          <p className="text-base text-ink">Template not found.</p>
+          <p className="text-base text-ink">{t.notFound}</p>
         ) : (
-          <LoadError
-            message="Couldn’t load this template."
-            onRetry={() => void template.refetch()}
-            retrying={template.isFetching}
-          />
+          <LoadError message={t.loadFailed} onRetry={() => void template.refetch()} retrying={template.isFetching} />
         )
       ) : (
         <SkeletonRows count={3} />
@@ -58,6 +57,7 @@ export function TemplatePage() {
 }
 
 function TemplateDetail({ template }: { template: TemplateDetailView }) {
+  const t = useT(messages);
   const today = useToday().date;
   const navigate = useNavigate();
   const toast = useToast();
@@ -66,22 +66,17 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
   const [editing, setEditing] = useState(false);
 
   const starts = startsLabel(template.activeFrom, today);
-  const switchHint = !template.on
-    ? 'Switch on to start from tomorrow.'
-    : starts !== null
-      ? `${starts}.`
-      : 'Adds its items to each day it repeats on.';
+  const switchHint = !template.on ? t.switchOnHint : starts !== null ? `${starts}.` : t.addsItems;
 
   function archive(archived: boolean) {
     patch.mutate(
       { archived },
       {
         onSuccess: () => {
-          toast(archived ? 'Template archived' : 'Template restored');
+          toast(archived ? t.templateArchivedToast : t.templateRestored);
           if (archived) void navigate('/checklist/templates');
         },
-        onError: (error) =>
-          toast(failure(error, `Couldn’t ${archived ? 'archive' : 'restore'} the template. Try again.`), 'error'),
+        onError: (error) => toast(failure(error, archived ? t.archiveFailed : t.restoreFailed), 'error'),
       },
     );
   }
@@ -90,7 +85,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
 
   return (
     <>
-      <section aria-label="Template" className={`flex flex-col gap-3 rounded-[26px] p-3.5 text-ink ${surface}`}>
+      <section aria-label={t.templateLabel} className={`flex flex-col gap-3 rounded-[26px] p-3.5 text-ink ${surface}`}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 px-0.5">
             <h1 className={`${PAGE_TITLE_CLASS} [overflow-wrap:anywhere]`}>{template.name}</h1>
@@ -98,19 +93,19 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
           </div>
           {!template.archived && (
             <button type="button" onClick={() => setEditing(true)} className={PAGE_ACTION_CLASS}>
-              Edit
+              {t.editButton}
             </button>
           )}
         </div>
 
         {template.archived ? (
-          <p className="px-0.5 text-base text-ink">This template is archived.</p>
+          <p className="px-0.5 text-base text-ink">{t.thisArchived}</p>
         ) : template.schedule.kind === 'none' ? (
-          <p className="px-0.5 text-base text-ink/72">Doesn’t fill days on its own. Use Fill from template on a day.</p>
+          <p className="px-0.5 text-base text-ink/72">{t.fillByHand}</p>
         ) : (
           <div className="border-t border-ink/10 px-0.5 pt-1">
             <Switch
-              label="Fills Checklist"
+              label={t.fillsChecklist}
               hint={switchHint}
               checked={template.on}
               onChange={switchTo}
@@ -127,7 +122,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
               onClick={() => archive(false)}
               className={PRIMARY_BUTTON_CLASS}
             >
-              Restore template
+              {t.restoreTemplate}
             </button>
           ) : (
             <button
@@ -136,7 +131,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
               onClick={() => archive(true)}
               className={PAGE_ACTION_CLASS}
             >
-              Archive template
+              {t.archiveTemplate}
             </button>
           )}
         </div>
@@ -154,6 +149,7 @@ function TemplateDetail({ template }: { template: TemplateDetailView }) {
 
 /** Delete template, under the template, asks first: the template and its items go for good. */
 function DeleteTemplate({ template }: { template: TemplateDetailView }) {
+  const t = useT(messages);
   const remove = useDeleteTemplate(template.id);
   const navigate = useNavigate();
   const toast = useToast();
@@ -162,7 +158,7 @@ function DeleteTemplate({ template }: { template: TemplateDetailView }) {
   function confirm() {
     remove.mutate(undefined, {
       onSuccess: () => {
-        toast('Template deleted');
+        toast(t.templateDeleted);
         void navigate('/checklist/templates');
       },
     });
@@ -171,16 +167,16 @@ function DeleteTemplate({ template }: { template: TemplateDetailView }) {
   return (
     <>
       <button type="button" onClick={() => setAsking(true)} className={DANGER_PILL_CLASS}>
-        Delete template
+        {t.deleteTemplate}
       </button>
       <ConfirmDialog
         open={asking}
-        title={`Delete ${template.name}?`}
-        message="The template and its items will be deleted for good. To-dos it already put on your checklist stay there."
-        confirmLabel="Delete template"
-        pendingLabel="Deleting…"
+        title={t.deleteTitle(template.name)}
+        message={t.deleteMessage}
+        confirmLabel={t.deleteTemplate}
+        pendingLabel={t.deleting}
         pending={remove.isPending}
-        error={remove.isError ? 'Couldn’t delete the template. Try again.' : null}
+        error={remove.isError ? t.deleteFailed : null}
         onConfirm={confirm}
         onCancel={() => {
           if (remove.isPending) return;
@@ -193,6 +189,7 @@ function DeleteTemplate({ template }: { template: TemplateDetailView }) {
 }
 
 function ItemsTile({ template, today }: { template: TemplateDetailView; today: string }) {
+  const t = useT(messages);
   const reorder = useReorderTemplate(template.id);
   const removeItem = useDeleteTemplateItem(template.id);
   const toast = useToast();
@@ -202,13 +199,13 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
 
   function remove(item: TemplateItemView) {
     removeItem.mutate(item.id, {
-      onSuccess: () => toast('Item deleted'),
-      onError: (error) => toast(failure(error, 'Couldn’t delete the item. Try again.'), 'error'),
+      onSuccess: () => toast(t.itemDeleted),
+      onError: (error) => toast(failure(error, t.deleteItemFailed), 'error'),
     });
   }
 
   return (
-    <TileFrame title="Items" tone="white" aside={`${active.length} ${active.length === 1 ? 'item' : 'items'}`}>
+    <TileFrame title={t.items} tone="white" aside={t.itemCount(active.length)}>
       {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
       <div className="-mx-2 mt-1">
         {template.archived ? (
@@ -221,7 +218,7 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
           </ul>
         ) : (
           <>
-            {active.length === 0 && <p className="px-2 py-3 text-base text-ink">No items yet. Add the first one.</p>}
+            {active.length === 0 && <p className="px-2 py-3 text-base text-ink">{t.noItemsAddFirst}</p>}
             <ReorderList
               items={active}
               idOf={(item) => item.id}
@@ -238,9 +235,7 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
               )}
             />
             <AddItem templateId={template.id} />
-            <p className="px-2 pb-1 text-sm text-ink/72">
-              New items start tomorrow. Use Fill from template on Checklist to add them today.
-            </p>
+            <p className="px-2 pb-1 text-sm text-ink/72">{t.newItemsStart}</p>
           </>
         )}
       </div>
@@ -258,13 +253,14 @@ type ItemRowProps = {
 
 /** An item: its text and sub-items, which open Edit item, and a trash button that deletes it at once. */
 function ItemRow({ item, templateId, today, deleting, onDelete }: ItemRowProps) {
+  const t = useT(messages);
   const [renaming, setRenaming] = useState(false);
   const startsId = useId();
   return (
     <div className="flex items-center">
       <button
         type="button"
-        aria-label={`Edit ${item.text}`}
+        aria-label={t.editItemAria(item.text)}
         aria-describedby={startsLabel(item.activeFrom, today) === null ? undefined : startsId}
         onClick={() => setRenaming(true)}
         className="min-w-0 flex-1 rounded-xl text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/5"
@@ -273,7 +269,7 @@ function ItemRow({ item, templateId, today, deleting, onDelete }: ItemRowProps) 
       </button>
       <button
         type="button"
-        aria-label={`Delete ${item.text}`}
+        aria-label={t.deleteItemAria(item.text)}
         disabled={deleting}
         onClick={onDelete}
         className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
@@ -325,6 +321,7 @@ function ItemText({ item, today, startsId }: { item: TemplateItemView; today: st
 }
 
 function AddItem({ templateId }: { templateId: string }) {
+  const t = useT(messages);
   const [text, setText] = useState('');
   // The id belongs to this item, not to one request, so a retry cannot add it twice.
   const [id, setId] = useState(newId);
@@ -348,7 +345,7 @@ function AddItem({ templateId }: { templateId: string }) {
         onError: (error) => {
           // The server knows this id with other text: the next try is a new item.
           if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
-          toast('Couldn’t add the item. Try again.', 'error');
+          toast(t.addItemFailed, 'error');
         },
         onSettled: () => {
           sending.current = false;
@@ -372,8 +369,8 @@ function AddItem({ templateId }: { templateId: string }) {
       </span>
       <input
         type="text"
-        aria-label="Add an item"
-        placeholder="Add an item"
+        aria-label={t.addItem}
+        placeholder={t.addItem}
         value={text}
         onChange={(event) => setText(event.target.value)}
         maxLength={200}

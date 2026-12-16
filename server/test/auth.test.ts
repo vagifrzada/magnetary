@@ -5,13 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
 import { createApp } from '../src/app';
+import { createLoginLimiter } from '../src/auth/limiter';
 import { hashPassword, verifyPassword } from '../src/auth/password';
 import { fixedClock } from '../src/clock';
-import { passwordFingerprint, revokeSessions } from '../src/auth/sessions';
-import { sessions } from '../src/db/schema';
+import { revokeSessions } from '../src/auth/sessions';
+import { bootstrapOwner, setPassword } from '../src/auth/users';
+import { sessions, users } from '../src/db/schema';
 import { testDatabaseUrl } from './global-setup';
-import { loggedInAgent, resetDb, TEST_PASSWORD, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_EMAIL, TEST_PASSWORD, testDeps, testModules, testUser } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 const run = promisify(execFile);
@@ -30,22 +33,50 @@ function sessionCookie(res: request.Response): string {
   return cookie;
 }
 
+const login = (app: ReturnType<typeof createApp>, password: string, email = TEST_EMAIL) =>
+  request(app).post('/api/auth/login').send({ email, password });
+
 beforeEach(async () => {
-  await resetDb((await testDeps()).db);
+  const { db } = await testDeps();
+  await resetDb(db);
+  await testUser(db);
 });
 
 describe('POST /api/auth/login', () => {
-  it('rejects a wrong password with 401 invalid_password', async () => {
+  it('rejects a wrong password with 401 invalid_credentials', async () => {
     const { app } = await setup();
-    const res = await request(app).post('/api/auth/login').send({ password: 'nope' });
+    const res = await login(app, 'nope');
     expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: 'invalid_password' });
+    expect(res.body).toEqual({ error: 'invalid_credentials' });
     expect(res.headers['set-cookie']).toBeUndefined();
+  });
+
+  it('answers an unknown email exactly like a wrong password', async () => {
+    const { app } = await setup();
+    const res = await login(app, TEST_PASSWORD, 'nobody@test.local');
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ error: 'invalid_credentials' });
+  });
+
+  it('logs in whatever the case and spaces around the email', async () => {
+    const { app } = await setup();
+    const agent = request.agent(app);
+    expect(
+      (await agent.post('/api/auth/login').send({ email: ' Owner@Test.LOCAL ', password: TEST_PASSWORD })).status,
+    ).toBe(204);
+    const me = await agent.get('/api/auth/me');
+    expect(me.body.user).toEqual({ id: expect.any(String), email: TEST_EMAIL, name: 'Owner', role: 'admin' });
+  });
+
+  it('refuses a user who is turned off', async () => {
+    const { app, deps } = await setup();
+    await deps.db.update(users).set({ disabledAt: new Date() }).where(eq(users.email, TEST_EMAIL));
+    expect((await login(app, TEST_PASSWORD)).body).toEqual({ error: 'invalid_credentials' });
   });
 
   it('sets an httpOnly, lax, 90-day session cookie for the right password', async () => {
     const { app } = await setup();
-    const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+    const res = await login(app, TEST_PASSWORD);
     expect(res.status).toBe(204);
     const cookie = sessionCookie(res);
     expect(cookie).toContain('magnetary_session=');
@@ -57,13 +88,13 @@ describe('POST /api/auth/login', () => {
 
   it('marks the cookie Secure when secure cookies are on', async () => {
     const { app } = await setup({ secureCookies: true });
-    const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+    const res = await login(app, TEST_PASSWORD);
     expect(sessionCookie(res)).toContain('Secure');
   });
 
   it('stores only the sha256 hex of the session token', async () => {
     const { app, deps } = await setup();
-    const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+    const res = await login(app, TEST_PASSWORD);
     const token = decodeURIComponent(sessionCookie(res).split(';')[0].slice('magnetary_session='.length));
     const rows = await deps.db.select().from(sessions);
     expect(rows).toHaveLength(1);
@@ -74,7 +105,7 @@ describe('POST /api/auth/login', () => {
 
   it('answers 400 when the password is missing', async () => {
     const { app } = await setup();
-    const res = await request(app).post('/api/auth/login').send({});
+    const res = await request(app).post('/api/auth/login').send({ email: TEST_EMAIL });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe('validation');
   });
@@ -91,27 +122,37 @@ describe('login limiter', () => {
   it('answers 429 to the 6th attempt after 5 wrong passwords, even with the right one', async () => {
     const { app } = await setup();
     for (let i = 0; i < 5; i++) {
-      expect((await request(app).post('/api/auth/login').send({ password: 'nope' })).status).toBe(401);
+      expect((await login(app, 'nope')).status).toBe(401);
     }
-    const wrong = await request(app).post('/api/auth/login').send({ password: 'nope' });
+    const wrong = await login(app, 'nope');
     expect(wrong.status).toBe(429);
     expect(wrong.body).toEqual({ error: 'too_many_attempts' });
-    expect((await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD })).status).toBe(429);
+    expect((await login(app, TEST_PASSWORD)).status).toBe(429);
   });
 
   it('lets attempts through again once the 15-minute window has passed', async () => {
     const { app, clock } = await setup();
-    for (let i = 0; i < 5; i++) await request(app).post('/api/auth/login').send({ password: 'nope' });
+    for (let i = 0; i < 5; i++) await login(app, 'nope');
     clock.advance(15 * 60_000 + 1);
-    expect((await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD })).status).toBe(204);
+    expect((await login(app, TEST_PASSWORD)).status).toBe(204);
+  });
+
+  it('blocks an email after 10 failures in 15 minutes, wherever they came from', () => {
+    const clock = fixedClock('2026-12-08');
+    const limiter = createLoginLimiter(clock, 10, 15 * 60_000);
+    for (let i = 0; i < 10; i++) limiter.recordFailure(TEST_EMAIL);
+    expect(limiter.isBlocked(TEST_EMAIL)).toBe(true);
+    expect(limiter.isBlocked('other@test.local')).toBe(false);
+    clock.advance(15 * 60_000 + 1);
+    expect(limiter.isBlocked(TEST_EMAIL)).toBe(false);
   });
 
   it('forgets earlier failures after a successful login', async () => {
     const { app } = await setup();
-    for (let i = 0; i < 4; i++) await request(app).post('/api/auth/login').send({ password: 'nope' });
-    expect((await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD })).status).toBe(204);
+    for (let i = 0; i < 4; i++) await login(app, 'nope');
+    expect((await login(app, TEST_PASSWORD)).status).toBe(204);
     for (let i = 0; i < 5; i++) {
-      expect((await request(app).post('/api/auth/login').send({ password: 'nope' })).status).toBe(401);
+      expect((await login(app, 'nope')).status).toBe(401);
     }
   });
 });
@@ -130,12 +171,20 @@ describe('GET /api/auth/me', () => {
     expect(res.status).toBe(401);
   });
 
-  it('answers 200 for a logged-in agent', async () => {
+  it('answers the logged-in user', async () => {
     const { app } = await setup();
     const agent = await loggedInAgent(app);
     const res = await agent.get('/api/auth/me');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ ok: true });
+    expect(res.body.user).toMatchObject({ email: TEST_EMAIL, role: 'admin' });
+  });
+
+  it('ends an open session once the user is turned off', async () => {
+    const { app, deps } = await setup();
+    const agent = await loggedInAgent(app);
+    await deps.db.update(users).set({ disabledAt: new Date() }).where(eq(users.email, TEST_EMAIL));
+    expect((await agent.get('/api/auth/me')).status).toBe(401);
+    expect((await agent.get('/api/money/accounts')).status).toBe(401);
   });
 
   it('keeps the session for 90 days and expires it after', async () => {
@@ -145,6 +194,22 @@ describe('GET /api/auth/me', () => {
     expect((await agent.get('/api/auth/me')).status).toBe(200);
     clock.advance(2 * DAY);
     expect((await agent.get('/api/auth/me')).status).toBe(401);
+  });
+});
+
+describe('PATCH /api/account/profile', () => {
+  it('renames the logged-in user only, trimmed, and refuses an empty name', async () => {
+    const { app, deps } = await setup();
+    await testUser(deps.db, { email: 'b@test.local' });
+    const agent = await loggedInAgent(app);
+    const res = await agent.patch('/api/account/profile').send({ name: '  Sam  ' });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ email: TEST_EMAIL, name: 'Sam' });
+    expect((await agent.get('/api/auth/me')).body.user.name).toBe('Sam');
+    const [other] = await deps.db.select().from(users).where(eq(users.email, 'b@test.local'));
+    expect(other!.name).toBe('b');
+    expect((await agent.patch('/api/account/profile').send({ name: ' ' })).status).toBe(400);
+    expect((await agent.patch('/api/account/profile').send({ name: 'X', role: 'admin' })).status).toBe(400);
   });
 });
 
@@ -166,73 +231,73 @@ describe('POST /api/auth/logout', () => {
 });
 
 /** Logs in and returns the session cookie as a request header value. */
-async function loginCookie(app: ReturnType<typeof createApp>): Promise<string> {
-  const res = await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+async function loginCookie(app: ReturnType<typeof createApp>, email = TEST_EMAIL): Promise<string> {
+  const res = await login(app, TEST_PASSWORD, email);
   return sessionCookie(res).split(';')[0]!;
 }
 
-describe('sessions and the password', () => {
-  it('stores a fingerprint of the password hash with each session, never the hash itself', async () => {
+describe('sessions and passwords', () => {
+  it('ties each session to its user', async () => {
     const { app, deps } = await setup();
-    await request(app).post('/api/auth/login').send({ password: TEST_PASSWORD });
+    await login(app, TEST_PASSWORD);
+    const [owner] = await deps.db.select().from(users).where(eq(users.email, TEST_EMAIL));
     const [row] = await deps.db.select().from(sessions);
-    expect(row?.passwordFingerprint).toBe(createHash('sha256').update(deps.passwordHash).digest('hex').slice(0, 16));
-    expect(row?.passwordFingerprint).toBe(passwordFingerprint(deps.passwordHash));
-    expect(deps.passwordHash).not.toContain(row!.passwordFingerprint);
+    expect(row?.userId).toBe(owner!.id);
   });
 
-  it('rejects a session made under one password hash after the app restarts with another', async () => {
-    const { app } = await setup();
-    const cookie = await loginCookie(app);
-    expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
-
-    const newHash = await hashPassword('another-pass', 4);
-    const restarted = createApp(
-      await testDeps({ clock: fixedClock('2026-12-08'), passwordHash: newHash }),
-      testModules(),
-    );
-    const res = await request(restarted).get('/api/auth/me').set('cookie', cookie);
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: 'unauthorized' });
-    expect((await request(restarted).get('/api/money/accounts').set('cookie', cookie)).status).toBe(401);
-  });
-
-  it('still accepts the session after a restart with the same hash', async () => {
+  it('setPassword ends every session of that user and none of anyone else', async () => {
     const { app, deps } = await setup();
-    const cookie = await loginCookie(app);
-    const restarted = createApp({ ...deps }, testModules());
-    expect((await request(restarted).get('/api/auth/me').set('cookie', cookie)).status).toBe(200);
+    const member = await testUser(deps.db, { email: 'b@test.local' });
+    const ownerCookie = await loginCookie(app);
+    const memberCookie = await loginCookie(app, 'b@test.local');
+    const [owner] = await deps.db.select().from(users).where(eq(users.email, TEST_EMAIL));
+    await setPassword(deps.db, owner!.id, await hashPassword('another-pass', 4));
+    expect((await request(app).get('/api/auth/me').set('cookie', ownerCookie)).status).toBe(401);
+    expect((await request(app).get('/api/auth/me').set('cookie', memberCookie)).status).toBe(200);
+    expect((await login(app, 'another-pass')).status).toBe(204);
+    expect(member.role).toBe('member');
   });
 
-  it('removes the sessions of an old password at login, so putting the old hash back does not revive them', async () => {
-    const { app, deps } = await setup();
-    const oldCookie = await loginCookie(app);
-    const newHash = await hashPassword('another-pass', 4);
-    const underNew = createApp({ ...deps, passwordHash: newHash }, testModules());
-    expect((await request(underNew).post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
-
-    const rows = await deps.db.select().from(sessions);
-    expect(rows.map((row) => row.passwordFingerprint)).toEqual([passwordFingerprint(newHash)]);
-
-    const underOld = createApp({ ...deps }, testModules());
-    expect((await request(underOld).get('/api/auth/me').set('cookie', oldCookie)).status).toBe(401);
-  });
-
-  it('keeps the other sessions of the current password when someone logs in', async () => {
+  it('keeps the other sessions when someone logs in again', async () => {
     const { app, deps } = await setup();
     const first = await loginCookie(app);
     await loginCookie(app);
     expect(await deps.db.select().from(sessions)).toHaveLength(2);
     expect((await request(app).get('/api/auth/me').set('cookie', first)).status).toBe(200);
   });
+});
 
-  it('lets the owner log in again under the new password', async () => {
-    const { deps } = await setup();
-    const newHash = await hashPassword('another-pass', 4);
-    const restarted = createApp({ ...deps, passwordHash: newHash }, testModules());
-    const agent = request.agent(restarted);
-    expect((await agent.post('/api/auth/login').send({ password: 'another-pass' })).status).toBe(204);
-    expect((await agent.get('/api/auth/me')).status).toBe(200);
+describe('bootstrapOwner', () => {
+  async function pendingAdmin() {
+    const { db } = await testDeps();
+    await resetDb(db);
+    await db.insert(users).values({ email: 'owner@magnetary.local', name: 'Owner', passwordHash: '', role: 'admin' });
+    return db;
+  }
+
+  it('fills the migration’s admin from the env, so the owner logs in with the email and the old password', async () => {
+    const db = await pendingAdmin();
+    const hash = await hashPassword('old-pass', 4);
+    await bootstrapOwner(db, { email: ' Me@Example.com ', name: 'Sam', passwordHash: hash });
+    const [row] = await db.select().from(users);
+    expect(row).toMatchObject({ email: 'me@example.com', name: 'Sam', passwordHash: hash, role: 'admin' });
+    const { app } = await setup();
+    expect((await login(app, 'old-pass', 'me@example.com')).status).toBe(204);
+  });
+
+  it('leaves an admin that already has a password alone', async () => {
+    const { db } = await testDeps();
+    const [before] = await db.select().from(users);
+    await bootstrapOwner(db, { email: 'other@example.com', passwordHash: await hashPassword('x', 4) });
+    const [after] = await db.select().from(users);
+    expect(after).toEqual(before);
+  });
+
+  it('says what to set when the env lacks the email or the hash', async () => {
+    const db = await pendingAdmin();
+    await expect(bootstrapOwner(db, { passwordHash: 'h' })).rejects.toThrow(
+      'Set MAGNETARY_OWNER_EMAIL and MAGNETARY_PASSWORD_HASH in .env to finish setting up the owner account.',
+    );
   });
 });
 
@@ -243,6 +308,15 @@ describe('revoking sessions', () => {
     await loggedInAgent(app);
     expect(await revokeSessions(deps.db)).toBe(2);
     expect(await deps.db.select().from(sessions)).toEqual([]);
+  });
+
+  it('revokeSessions for one user ends only theirs', async () => {
+    const { app, deps } = await setup();
+    const member = await testUser(deps.db, { email: 'b@test.local' });
+    await loginCookie(app);
+    await loginCookie(app, 'b@test.local');
+    expect(await revokeSessions(deps.db, member.id)).toBe(1);
+    expect(await deps.db.select().from(sessions)).toHaveLength(1);
   });
 
   it('revokeSessions on an empty table ends none', async () => {

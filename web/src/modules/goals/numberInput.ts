@@ -1,12 +1,10 @@
 import { fromMinor, toMinor } from '@magnetary/shared';
+import { tr } from '../../lib/i18n';
+import { messages } from './messages';
 
-export const GOAL_NUMBER_ERRORS = {
-  negative: 'Use a number of 0 or more.',
-  too_large: 'Use a number under 1,000,000,000.',
-  invalid: 'Enter a number like 2500 or 12.5.',
-};
-export const ZERO_TARGET_ERROR = 'The target must be more than zero.';
-export const TARGET_FIRST_ERROR = 'Add a target first.';
+/** What a goal's number field says when the target is zero, and when a unit or a progress has no target. */
+export const zeroTargetError = () => tr(messages).zeroTarget;
+export const targetFirstError = () => tr(messages).targetFirst;
 
 type Refusal = 'empty' | 'negative' | 'too_large' | 'invalid';
 export type GoalNumberRead = { ok: true; value: string } | { ok: false; reason: Refusal };
@@ -32,5 +30,7 @@ export function goalNumberInput(value: string): string {
 
 /** What a field says about text that is no number; an empty field asks for a number like any other bad text. */
 export function goalNumberError(reason: Refusal): string {
-  return GOAL_NUMBER_ERRORS[reason === 'empty' ? 'invalid' : reason];
+  const t = tr(messages);
+  const key = reason === 'empty' ? 'invalid' : reason === 'too_large' ? 'tooLarge' : reason;
+  return t[key];
 }

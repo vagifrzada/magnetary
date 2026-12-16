@@ -1,9 +1,11 @@
 import { goalPercent, type GoalView } from '@magnetary/shared';
 import { useRef, useState, type RefObject } from 'react';
 import { CheckRow } from '../../components/CheckRow';
+import { useT } from '../../lib/i18n';
 import { useFocusNeighborOnRemoval } from './focusNeighbor';
 import { formatGoalProgress } from './format';
 import { GoalSheet } from './GoalSheet';
+import { messages } from './messages';
 import { useTickGoal } from './hooks';
 import { ProgressBar } from './ProgressBar';
 import { ProgressSheet } from './ProgressSheet';
@@ -56,11 +58,12 @@ function PencilIcon() {
  * next goal's box, else the previous one's, else `addButton`.
  */
 export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObject<HTMLElement | null> }) {
+  const t = useT(messages);
   const tick = useTickGoal(goal.kind, goal.period);
   const [sheet, setSheet] = useState<'edit' | 'progress' | null>(null);
   const row = useRef<HTMLDivElement>(null);
   useFocusNeighborOnRemoval(row, '[role="checkbox"]', addButton, sheet !== null);
-  const tag = [goal.carried && `From last ${goal.kind}`, goal.moved && `Moved to next ${goal.kind}`]
+  const tag = [goal.carried && t.fromLast[goal.kind], goal.moved && t.movedToNext[goal.kind]]
     .filter(Boolean)
     .join(' · ');
   const percent = goal.target === null ? null : goalPercent(goal.current, goal.target);
@@ -77,7 +80,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
       </div>
       <button
         type="button"
-        aria-label={`Edit ${goal.title}`}
+        aria-label={t.editGoalAria(goal.title)}
         onClick={() => setSheet('edit')}
         className="grid size-11 shrink-0 place-items-center rounded-full text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/10"
       >
@@ -96,7 +99,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
               onClick={() => setSheet('progress')}
               className="num num-public mb-0.5 flex min-h-11 w-full items-center justify-between gap-3 rounded-xl text-left text-sm text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
             >
-              <span className="sr-only">Update progress for {goal.title}: </span>
+              <span className="sr-only">{t.updateProgressFor(goal.title)}</span>
               <span>{formatGoalProgress(goal)}</span>
               <span className="flex shrink-0 items-center gap-1">
                 <span className="font-semibold">{percent}%</span>
@@ -104,12 +107,12 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
               </span>
             </button>
           )}
-          <ProgressBar percent={percent} label={`${goal.title} progress`} />
+          <ProgressBar percent={percent} label={t.progressBar(goal.title)} />
         </div>
       )}
       <GoalSheet
         open={sheet === 'edit'}
-        title="Edit goal"
+        title={t.editGoal}
         kind={goal.kind}
         period={goal.period}
         goal={goal}

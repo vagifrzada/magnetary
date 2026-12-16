@@ -1,4 +1,6 @@
 import { isoWeekday, lastDayOfMonth, type AnalyticsCategory } from '@magnetary/shared';
+import { tr } from '../../../lib/i18n';
+import { messages } from './messages';
 
 export { compactAmount, donutSlices } from '../../../lib/chart';
 
@@ -29,7 +31,7 @@ export function paceGeometry(
 
 /**
  * At most `slots` slices: over-limit categories keep theirs, the largest others fill the rest but one, and the remaining
- * ones sum into { categoryId: null, name: 'Other categories', over: false } last (the seeded `Other` category is a
+ * ones sum into { categoryId: null, name: tr(messages).otherCategories, over: false } last (the seeded `Other` category is a
  * category like any other). Rows are keyed by position, since two can have a null categoryId.
  */
 export function foldCategories(categories: readonly AnalyticsCategory[], slots = 7): AnalyticsCategory[] {

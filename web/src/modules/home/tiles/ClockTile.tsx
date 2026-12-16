@@ -1,9 +1,11 @@
 import { HOME_TILES, type ClockTile } from '@magnetary/shared';
 import type { CSSProperties } from 'react';
 import { TileFrame } from '../../../components/Tile';
+import { textOf, useT } from '../../../lib/i18n';
 import { useNow } from '../../../lib/useNow';
 import { defineTile, type TileProps } from '../../types';
 import { clockParts, dayLeftLabel } from '../clock';
+import { messages } from '../messages';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const HOUR_LABELS = [0, 6, 12, 18];
@@ -56,10 +58,11 @@ function DayCoins({ secondOfDay }: { secondOfDay: number }) {
  * readable (`num-public`).
  */
 function ClockTileView({ data }: TileProps<ClockTile>) {
+  const t = useT(messages);
   const { hourMinute, second, weekday, monthDay, secondOfDay } = clockParts(useNow(), data.timeZone);
 
   return (
-    <TileFrame title="Clock" tone="ink" hideTitle className="@container flex flex-col justify-center">
+    <TileFrame title={t.clock} tone="ink" hideTitle className="@container flex flex-col justify-center">
       <div className="flex items-end justify-between gap-3">
         <p className="num num-public flex items-start leading-[0.8] font-extrabold">
           <span className="text-[60px] tracking-[-0.04em] @lg:text-[88px]">{hourMinute}</span>
@@ -78,7 +81,9 @@ function ClockTileView({ data }: TileProps<ClockTile>) {
 
 export const clockTile = defineTile<ClockTile>({
   id: HOME_TILES.clock,
-  title: 'Clock',
+  get title() {
+    return textOf({ en: 'Clock', az: 'Saat' });
+  },
   order: 22,
   size: 'wide',
   Component: ClockTileView,

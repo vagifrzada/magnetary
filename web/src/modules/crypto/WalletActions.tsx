@@ -5,21 +5,25 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { SaveAlert, SubmitButton, TextField } from '../../components/formControls';
 import { useToast } from '../../components/Toast';
 import { ApiError } from '../../lib/api';
-import { OFFLINE_ERROR } from '../../lib/sheetErrors';
+import { useT } from '../../lib/i18n';
+import { offlineError } from '../../lib/sheetErrors';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { useDeleteWallet, usePatchWallet } from './hooks';
-import { SECRET_ERROR, useWalletLabel } from './labelGuard';
+import { secretError, useWalletLabel } from './labelGuard';
+import { messages } from './messages';
 
 /** Renames a wallet; shared by the wallet's page and its card on the Accounts page. */
 export function RenameSheet({ wallet, open, onClose }: { wallet: WalletView; open: boolean; onClose: () => void }) {
+  const t = useT(messages);
   return (
-    <BottomSheet open={open} onClose={onClose} title="Rename wallet">
+    <BottomSheet open={open} onClose={onClose} title={t.renameWallet}>
       <RenameForm wallet={wallet} onRenamed={onClose} />
     </BottomSheet>
   );
 }
 
 function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () => void }) {
+  const t = useT(messages);
   const { label, refused, change: changeLabel } = useWalletLabel(wallet.label);
   const patch = usePatchWallet();
   const errors = useFormErrors(patch, ['label']);
@@ -31,8 +35,8 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
     if (sending.current || refused) return;
     const trimmed = label.trim();
     const found: Record<string, string> = {};
-    if (trimmed === '') found.label = 'Enter a name.';
-    else if (trimmed.length > 60) found.label = 'Use 60 characters or fewer.';
+    if (trimmed === '') found.label = t.enterName;
+    else if (trimmed.length > 60) found.label = t.nameTooLong;
     if (!errors.check(found)) return;
     if (trimmed === wallet.label) {
       onRenamed();
@@ -47,7 +51,7 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
           sending.current = false;
         },
         onSuccess: () => {
-          toast('Wallet renamed');
+          toast(t.walletRenamed);
           onRenamed();
         },
       },
@@ -57,15 +61,15 @@ function RenameForm({ wallet, onRenamed }: { wallet: WalletView; onRenamed: () =
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
       <TextField
-        label="Label"
+        label={t.label}
         value={label}
         onChange={(value) => {
           changeLabel(value);
           errors.changed('label');
         }}
-        error={refused ? SECRET_ERROR : errors.fieldError('label')}
+        error={refused ? secretError() : errors.fieldError('label')}
       />
-      <SubmitButton pending={patch.isPending} disabled={refused} label="Save" pendingLabel="Saving…" />
+      <SubmitButton pending={patch.isPending} disabled={refused} label={t.save} pendingLabel={t.saving} />
       <SaveAlert message={errors.general} />
     </form>
   );
@@ -86,6 +90,7 @@ export function DeleteWalletDialog({
   onClose: () => void;
   onDeleted?: () => void;
 }) {
+  const t = useT(messages);
   const toast = useToast();
   const remove = useDeleteWallet();
 
@@ -98,24 +103,21 @@ export function DeleteWalletDialog({
   function confirm() {
     remove.mutate(wallet.id, {
       onSuccess: () => {
-        toast('Wallet deleted');
+        toast(t.walletDeleted);
         onDeleted?.();
       },
     });
   }
 
-  const failure =
-    remove.error instanceof ApiError && remove.error.status === 0
-      ? OFFLINE_ERROR
-      : 'Couldn’t delete the wallet. Try again.';
+  const failure = remove.error instanceof ApiError && remove.error.status === 0 ? offlineError() : t.deleteFailed;
 
   return (
     <ConfirmDialog
       open={open}
-      title={`Delete ${wallet.label}?`}
-      message="The wallet, its tokens and its history are removed from Magnetary. Nothing changes on the chain, and adding the address again brings it all back."
-      confirmLabel="Delete wallet"
-      pendingLabel="Deleting…"
+      title={t.deleteTitle(wallet.label)}
+      message={t.deleteMessage}
+      confirmLabel={t.deleteConfirm}
+      pendingLabel={t.deleting}
       pending={remove.isPending}
       error={remove.isError ? failure : null}
       onConfirm={confirm}

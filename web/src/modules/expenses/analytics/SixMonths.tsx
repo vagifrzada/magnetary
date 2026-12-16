@@ -2,8 +2,10 @@ import { formatMoney, type AnalyticsView } from '@magnetary/shared';
 import { ChartTable } from '../../../components/ChartTable';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthYear, formatShortMonth } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { NEW_TAB, spendingHref } from '../spendingLinks';
 import { barHeights, compactAmount } from './geometry';
+import { messages } from './messages';
 import { mostExpensiveSentence } from './text';
 
 /** The height, in px, of the tallest bar. */
@@ -13,6 +15,7 @@ const FIGURE_ROOM = 20;
 
 /** What was spent in each of the last six months. The current month is filled to what it has so far, and outlined to where it is heading. */
 export function SixMonths({ data }: { data: AnalyticsView }) {
+  const t = useT(messages);
   const { currency, state, months, pace } = data;
   const projected = state === 'current' && pace.projectedMinor ? pace.projectedMinor : null;
   // The projection is scaled with the rest, so it shows how far the month may climb.
@@ -23,9 +26,9 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
   const sentence = mostExpensiveSentence(months);
 
   return (
-    <TileFrame title="Last six months" titleStyle="heading" tone="mint">
+    <TileFrame title={t.lastSixMonths} titleStyle="heading" tone="mint">
       {sentence === null ? (
-        <p className="mt-2 text-sm">No spending in these six months.</p>
+        <p className="mt-2 text-sm">{t.noSpendingSix}</p>
       ) : (
         <>
           <p className="mt-1 text-sm">{sentence}</p>
@@ -42,7 +45,7 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
                   ? {
                       href: spendingHref({ month: month.month }),
                       ...NEW_TAB,
-                      'aria-label': `Open spending in ${formatMonthYear(month.month)} in a new tab`,
+                      'aria-label': t.openSpendingIn(formatMonthYear(month.month)),
                       className: `${column} outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal`,
                     }
                   : null;
@@ -83,8 +86,8 @@ export function SixMonths({ data }: { data: AnalyticsView }) {
             })}
           </div>
           <ChartTable
-            caption="Spending in the last six months"
-            head={['Month', 'Spent']}
+            caption={t.monthsCaption}
+            head={[t.month, t.spent]}
             rows={months.map((month) => [formatMonthYear(month.month), formatMoney(month.spentMinor, currency)])}
           />
         </>

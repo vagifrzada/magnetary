@@ -10,7 +10,7 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
-import { bakuDate } from '../../../lib/today';
+import { zoneDate } from '../../../lib/today';
 
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
@@ -74,7 +74,7 @@ export function useSaveAccount() {
         await api<AccountView>(`/api/money/accounts/${id}`, { method: 'PATCH', body: patch });
       }
       if (balance !== null) {
-        const body: SetBalance = { balance, date: bakuDate() };
+        const body: SetBalance = { balance, date: zoneDate() };
         await api<unknown>(`/api/money/accounts/${id}/set-balance`, { method: 'POST', body });
       }
     },

@@ -6,11 +6,13 @@ import { PlusIcon, SEGMENTED_CLASS, TILE_PILL_CLASS, segmentClass } from '../../
 import { LoadError, SkeletonRows } from '../../../components/parts';
 import { TileFrame } from '../../../components/Tile';
 import { formatMonthName } from '../../../lib/format';
+import { useT } from '../../../lib/i18n';
 import { useAllAccounts, useAllCategories } from '../../money/public';
 import { useMonth, useSaveMonthNote } from '../hooks';
 import { GroupSection } from '../GroupSection';
 import { groupByCategory } from '../groups';
 import { PayBillSheet } from '../PayBillSheet';
+import { messages } from './messages';
 import { MonthBillRow } from './MonthBillRow';
 import { OneOffBillSheet } from './OneOffBillSheet';
 
@@ -22,11 +24,11 @@ type MonthBillsTabProps = {
 
 type Status = 'all' | 'unpaid' | 'paid';
 
-const STATUSES: { id: Status; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'unpaid', label: 'To pay' },
-  { id: 'paid', label: 'Paid' },
-];
+const STATUSES = [
+  { id: 'all', label: 'statusAll' },
+  { id: 'unpaid', label: 'statusUnpaid' },
+  { id: 'paid', label: 'statusPaid' },
+] as const satisfies { id: Status; label: string }[];
 
 /**
  * The list's filters, kept in the address so Back and a refresh keep them: `?show=unpaid|paid` and
@@ -63,6 +65,7 @@ function useBillFilters() {
 
 /** One month's bills to tick off: stored for this month and the past, previewed for a future one, plus its note. */
 export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
+  const t = useT(messages);
   const view = useMonth(month);
   const filters = useBillFilters();
   const accounts = useAllAccounts();
@@ -88,7 +91,7 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
     <div className="flex flex-col gap-4">
       {bills && bills.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Show" className={SEGMENTED_CLASS}>
+          <div role="group" aria-label={t.show} className={SEGMENTED_CLASS}>
             {STATUSES.map((option) => (
               <button
                 key={option.id}
@@ -97,19 +100,19 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
                 onClick={() => filters.setStatus(option.id)}
                 className={segmentClass(filters.status === option.id)}
               >
-                {option.label}
+                {t[option.label]}
               </button>
             ))}
           </div>
           {groups.length > 1 && (
-            <div role="group" aria-label="Category" className={SEGMENTED_CLASS}>
+            <div role="group" aria-label={t.category} className={SEGMENTED_CLASS}>
               <button
                 type="button"
                 aria-pressed={filters.category === null}
                 onClick={() => filters.setCategory(null)}
                 className={segmentClass(filters.category === null)}
               >
-                Every category
+                {t.everyCategory}
               </button>
               {groups.map((section) => (
                 <button
@@ -127,25 +130,19 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
         </div>
       )}
       <TileFrame
-        title={`${monthName} bills`}
+        title={t.monthBills(monthName)}
         titleStyle="heading"
         tone="white"
         className="!p-5"
-        aside={bills && bills.length > 0 ? `${paidCount} of ${bills.length} paid` : undefined}
+        aside={bills && bills.length > 0 ? t.paidOf(paidCount, bills.length) : undefined}
         busy={view.isPending}
       >
-        {bills?.some((bill) => bill.preview) && (
-          <p className="pt-3 text-sm text-ink/72">Preview: these bills join {monthName} when it starts.</p>
-        )}
+        {bills?.some((bill) => bill.preview) && <p className="pt-3 text-sm text-ink/72">{t.preview(monthName)}</p>}
         {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
         <div className="-mx-2 mt-2">
           {bills ? (
             bills.length === 0 ? (
-              <p className="px-2 py-3 text-sm">
-                {state === 'past'
-                  ? `No bills were listed for ${monthName}.`
-                  : `No bills due in ${monthName}. Add one for this month, or set up the ones you pay every month in All bills.`}
-              </p>
+              <p className="px-2 py-3 text-sm">{state === 'past' ? t.noneListed(monthName) : t.noneDue(monthName)}</p>
             ) : (
               <MonthBillList
                 bills={shown ?? []}
@@ -160,11 +157,7 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
               />
             )
           ) : view.isError ? (
-            <LoadError
-              message="Couldn’t load this month’s bills."
-              onRetry={() => void view.refetch()}
-              retrying={view.isFetching}
-            />
+            <LoadError message={t.loadFailed} onRetry={() => void view.refetch()} retrying={view.isFetching} />
           ) : (
             <SkeletonRows count={4} />
           )}
@@ -172,12 +165,12 @@ export function MonthBillsTab({ month, state, today }: MonthBillsTabProps) {
         <div className="-mx-2 mt-1 flex flex-wrap items-center gap-2 px-2">
           <button ref={addButton} type="button" onClick={() => setAdding(true)} className={TILE_PILL_CLASS}>
             <PlusIcon />
-            Add a bill for {monthName}
+            {t.addFor(monthName)}
           </button>
         </div>
       </TileFrame>
       {view.data && (
-        <section aria-label="Note" className="rounded-[26px] bg-white p-5">
+        <section aria-label={t.note} className="rounded-[26px] bg-white p-5">
           <MonthNote key={month} month={month} saved={view.data.note} />
         </section>
       )}
@@ -211,13 +204,14 @@ function MonthBillList({
   filtered,
   onClear,
 }: MonthBillListProps) {
+  const t = useT(messages);
   if (bills.length === 0) {
     return (
       <div className="flex flex-wrap items-center gap-3 px-2 py-3">
-        <p className="text-sm">{filtered ? 'No bills match these filters.' : 'No bills.'}</p>
+        <p className="text-sm">{filtered ? t.noMatches : t.noBills}</p>
         {filtered && (
           <button type="button" onClick={onClear} className={TILE_PILL_CLASS}>
-            Show all bills
+            {t.showAll}
           </button>
         )}
       </div>
@@ -248,12 +242,13 @@ function MonthBillList({
 
 /** The month's note. It saves through its own month's mutation, so a save that waits as the month changes still goes to the month it was written in. */
 function MonthNote({ month, saved }: { month: string; saved: string }) {
+  const t = useT(messages);
   const saveNote = useSaveMonthNote(month);
   return (
     <NoteEditor
       saved={saved}
-      placeholder="Anything to remember this month"
-      heading={<h2 className="text-base font-extrabold text-ink">Note</h2>}
+      placeholder={t.notePlaceholder}
+      heading={<h2 className="text-base font-extrabold text-ink">{t.note}</h2>}
       onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
     />
   );

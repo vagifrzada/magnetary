@@ -8,11 +8,11 @@ import {
   type WalletDetailView,
   type WalletView,
 } from '@magnetary/shared';
-import { eq, sql } from 'drizzle-orm';
-import type { Db } from '../../db/client';
+import { and, eq, sql } from 'drizzle-orm';
 import { HttpError } from '../../errors';
 import type { RateBook } from '../money/public';
 import { accounts } from '../money/schema';
+import { mine, type Scope } from '../scope';
 import { roiOf } from './roi';
 import { tokenModes, walletChains, walletTokens, walletTransfers, wallets } from './schema';
 import { rawToDecimal } from './units';
@@ -37,7 +37,8 @@ type Loaded = {
 };
 
 /** The wallets (just `id`, or all of them) with every row their views are built from. */
-async function load(db: Db, id?: string): Promise<Loaded[]> {
+async function load(scope: Scope, id?: string): Promise<Loaded[]> {
+  const { db } = scope;
   const rows = await db
     .select({
       id: wallets.accountId,
@@ -48,15 +49,15 @@ async function load(db: Db, id?: string): Promise<Loaded[]> {
     })
     .from(wallets)
     .innerJoin(accounts, eq(accounts.id, wallets.accountId))
-    .where(id ? eq(wallets.accountId, id) : undefined);
+    .where(and(mine(wallets, scope), id ? eq(wallets.accountId, id) : undefined));
   const chains = await db
     .select()
     .from(walletChains)
-    .where(id ? eq(walletChains.walletId, id) : undefined);
+    .where(and(mine(walletChains, scope), id ? eq(walletChains.walletId, id) : undefined));
   const tokens = await db
     .select()
     .from(walletTokens)
-    .where(id ? eq(walletTokens.walletId, id) : undefined);
+    .where(and(mine(walletTokens, scope), id ? eq(walletTokens.walletId, id) : undefined));
   const transfers = await db
     .select({
       walletId: walletTransfers.walletId,
@@ -67,9 +68,14 @@ async function load(db: Db, id?: string): Promise<Loaded[]> {
       usdMinor: sql<number | null>`sum(${walletTransfers.usdMinor})::float8`,
     })
     .from(walletTransfers)
-    .where(id ? eq(walletTransfers.walletId, id) : undefined)
+    .where(and(mine(walletTransfers, scope), id ? eq(walletTransfers.walletId, id) : undefined))
     .groupBy(walletTransfers.walletId, walletTransfers.chain, walletTransfers.token, walletTransfers.direction);
-  const modes = new Map((await db.select().from(tokenModes)).map((row) => [modeKey(row.chain, row.token), row.mode]));
+  const modes = new Map(
+    (await db.select().from(tokenModes).where(mine(tokenModes, scope))).map((row) => [
+      modeKey(row.chain, row.token),
+      row.mode,
+    ]),
+  );
 
   return rows.map((wallet) => ({
     wallet,
@@ -147,13 +153,13 @@ function toViews(
 
 /** Wallets by label, with the money in `display` at `today`'s rate; archived ones only when asked for, after the rest. */
 export async function walletViews(
-  db: Db,
+  scope: Scope,
   rates: RateBook,
   display: DisplayCurrency,
   today: string,
   opts: { includeArchived?: boolean } = {},
 ): Promise<WalletView[]> {
-  const views = (await load(db))
+  const views = (await load(scope))
     .filter(({ wallet }) => opts.includeArchived || !wallet.archived)
     .map((loaded) => toViews(loaded, rates, display, today).wallet);
   return views.sort((a, b) => Number(a.archived) - Number(b.archived) || a.label.localeCompare(b.label));
@@ -161,25 +167,25 @@ export async function walletViews(
 
 /** One wallet with all of its tokens, the hidden ones too. A missing wallet is a 404. */
 export async function walletDetail(
-  db: Db,
+  scope: Scope,
   id: string,
   rates: RateBook,
   display: DisplayCurrency,
   today: string,
 ): Promise<WalletDetailView> {
-  const [loaded] = await load(db, id);
+  const [loaded] = await load(scope, id);
   if (!loaded) throw new HttpError(404, 'not_found');
   return toViews(loaded, rates, display, today);
 }
 
 /** What the non-archived wallets hold in USD cents, visible tokens only. */
-export async function cryptoUsdMinor(db: Db): Promise<number> {
-  return (await load(db)).reduce((sum, { wallet, tokens }) => sum + (wallet.archived ? 0 : valueUsdOf(tokens)), 0);
+export async function cryptoUsdMinor(scope: Scope): Promise<number> {
+  return (await load(scope)).reduce((sum, { wallet, tokens }) => sum + (wallet.archived ? 0 : valueUsdOf(tokens)), 0);
 }
 
 /** The non-archived wallets' value in the display currency: their summed USD converted once, as net worth does. */
-export async function cryptoTotalMinor(db: Db, rates: RateBook, display: DisplayCurrency, today: string) {
-  const usdMinor = await cryptoUsdMinor(db);
+export async function cryptoTotalMinor(scope: Scope, rates: RateBook, display: DisplayCurrency, today: string) {
+  const usdMinor = await cryptoUsdMinor(scope);
   // Nothing to convert needs no rate, so a new wallet shows in AZN before the first rates arrive.
   return usdMinor === 0 ? 0 : rates.convert(usdMinor, 'USD', display, today);
 }

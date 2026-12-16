@@ -4,8 +4,8 @@ import type { AppDeps } from '../src/app';
 import { startModuleJobs } from '../src/jobs';
 import { expensesModule } from '../src/modules/expenses';
 import { moduleDepsOf } from '../src/modules/runtime';
-import { storedRows } from './expenses-helpers';
-import { resetDb, seedAll, TEST_TODAY, testDeps } from './helpers';
+import { storedRows, seedTestBills } from './expenses-helpers';
+import { resetDb, seedAll, TEST_TODAY, testDeps, testScope } from './helpers';
 
 type Schedule = NonNullable<Parameters<typeof startModuleJobs>[1]['schedule']>;
 
@@ -19,16 +19,17 @@ beforeEach(async () => {
   deps = await testDeps({ clock });
   await resetDb(deps.db);
   await seedAll();
+  await seedTestBills(await testScope());
 });
 
 describe('the expenses module jobs', () => {
-  it('registers ensure this month at 00:05 on the 1st in the time zone', async () => {
+  it('registers ensure this month every 15 minutes', async () => {
     const registered: { expression: string; options: { timezone: string } }[] = [];
     const schedule: Schedule = (expression, _fn, options) => {
       registered.push({ expression, options });
     };
     await startModuleJobs(moduleDepsOf(deps, [expensesModule]), { timezone: 'Asia/Baku', schedule });
-    expect(registered).toEqual([{ expression: '5 0 1 * *', options: { timezone: 'Asia/Baku' } }]);
+    expect(registered).toEqual([{ expression: '*/15 * * * *', options: { timezone: 'Asia/Baku' } }]);
   });
 
   it('stores the new month’s list when it runs and at start, once', async () => {
