@@ -24,10 +24,10 @@ bottom bar:
 
 Every amount is in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 
-It is an npm-workspaces monorepo: `shared/` (money and date helpers, schemas, API types), `server/` (Express 5 API on
-PostgreSQL through Drizzle) and `web/` (React with Vite, Tailwind and Motion). Each feature is a module (money,
+It is an npm-workspaces monorepo: `src/shared/` (money and date helpers, schemas, API types), `src/server/` (Express 5 API on
+PostgreSQL through Drizzle) and `src/web/` (React with Vite, Tailwind and Motion). Each feature is a module (money,
 checklist, expenses, crypto, goals, home) with its own folder in all three, and a new module is added to the registry in
-`server/src/modules/index.ts` and `web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
+`src/server/src/modules/index.ts` and `src/web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
 
 ## Run it in Docker
 
@@ -47,15 +47,15 @@ You need Node.js 22 or newer and Docker.
 npm i
 npm run db:up                  # PostgreSQL 17 in Docker on 127.0.0.1:5433
 cp .env.example .env
-npm run hash-password -w server -- 'your password'
+npm run hash-password -w src/server -- 'your password'
 ```
 
 Put the printed hash into `.env` in single quotes, so its `$` signs stay as they are:
 `MAGNETARY_PASSWORD_HASH='$2b$12$...'`. Then:
 
 ```sh
-npm run db:migrate -w server
-npm run seed -w server         # the default categories and monthly bills (every module's seed)
+npm run db:migrate -w src/server
+npm run seed -w src/server         # the default categories and monthly bills (every module's seed)
 npm run dev                    # API on :4000, web on :5173
 ```
 
@@ -94,8 +94,8 @@ ALCHEMY_API_KEY=...
 The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no key. Solana token names come from
 DefiLlama too, so a token it has no price for shows by its shortened address, and Solana tokens have no icons (SOL keeps
 its own). Alchemy's Solana DAS calls, which carry names and icons, answered 503 when this was built. Adding another Ethereum-style chain
-later means adding it to `EVM_CHAINS` in `shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
-`ALCHEMY_SLUG` in `server/src/modules/crypto/evm.ts` and to the price prefixes in `server/src/modules/crypto/prices.ts`;
+later means adding it to `EVM_CHAINS` in `src/shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
+`ALCHEMY_SLUG` in `src/server/src/modules/crypto/evm.ts` and to the price prefixes in `src/server/src/modules/crypto/prices.ts`;
 giving the add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
 `docs/superpowers/research/2026-12-10-crypto-data-sources.md` has the Alchemy names and the free-tier gaps of each chain
 (no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).
@@ -117,8 +117,8 @@ reach is unchecked), so ROI for a wallet older than that can read high.
 #### The probe script
 
 ```sh
-npm run crypto:probe -w server -- solana <address>
-npm run crypto:probe -w server -- ethereum <address> --record /tmp/eth
+npm run crypto:probe -w src/server -- solana <address>
+npm run crypto:probe -w src/server -- ethereum <address> --record /tmp/eth
 ```
 
 It uses the keys in `.env`, reads the holdings and up to three pages of history of that one address, and prints them
@@ -126,7 +126,7 @@ with USD values. It never writes to the database. For Solana it also says whethe
 your plan, and whether it accepted `maxSupportedTransactionVersion: 0`. A refusal is printed as a message, not a stack trace.
 
 With `--record <dir>` it writes every raw response to `<dir>/<n>-<method>.json`, with the keys removed. To turn a
-recording into a test fixture, copy the file into `server/test/fixtures/crypto/` under the name the test reads (for
+recording into a test fixture, copy the file into `src/server/test/fixtures/crypto/` under the name the test reads (for
 example `2-getTokenAccountsByOwner.json` becomes `solana-token-accounts.json`), and check that the address and amounts in it are
 ones you are happy to commit.
 
@@ -141,7 +141,7 @@ putting an old hash back does not bring them to life.
 To log everybody out without changing the password (a lost phone, say):
 
 ```sh
-npm run revoke-sessions -w server   # empties the sessions table of DATABASE_URL
+npm run revoke-sessions -w src/server   # empties the sessions table of DATABASE_URL
 ```
 
 ## Tests
@@ -157,8 +157,8 @@ is created and migrated on first run.
 ### Design checks
 
 ```sh
-npx tsx web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
-npx tsx web/scripts/check-font.ts       # the font has the Azerbaijani letters and tabular figures
+npx tsx src/web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
+npx tsx src/web/scripts/check-font.ts       # the font has the Azerbaijani letters and tabular figures
 ```
 
 ## What comes next

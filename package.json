@@ -3,17 +3,17 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "shared",
-    "server",
-    "web"
+    "src/shared",
+    "src/server",
+    "src/web"
   ],
   "scripts": {
     "db:up": "docker compose up -d --wait postgres",
     "up": "docker compose up -d --build --wait",
     "down": "docker compose down",
-    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w server\" \"npm run dev -w web\"",
-    "test": "npm test -w shared && npm test -w server && npm test -w web",
-    "typecheck": "tsc -p shared --noEmit && tsc -p server --noEmit && tsc -p web --noEmit"
+    "dev": "concurrently -n server,web -c blue,green \"npm run dev -w src/server\" \"npm run dev -w src/web\"",
+    "test": "npm test -w src/shared && npm test -w src/server && npm test -w src/web",
+    "typecheck": "tsc -p src/shared --noEmit && tsc -p src/server --noEmit && tsc -p src/web --noEmit"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

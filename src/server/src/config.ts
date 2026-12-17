@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const rootEnvFile = fileURLToPath(new URL('../../.env', import.meta.url));
+const rootEnvFile = fileURLToPath(new URL('../../../.env', import.meta.url));
 
 /** Loads the repo's root .env when it exists. Variables already set in the environment win. */
 export function loadEnv(): void {

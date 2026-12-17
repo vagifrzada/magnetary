@@ -9,7 +9,7 @@ built; this file covers what state the work is in, what must not be broken and h
   `docker compose down -v` and never delete that volume. `npm run down` is safe because it keeps the volume.
 - **Backup before the accounts migration**: `backups/magnetary-2026-12-15.dump` (`pg_dump -Fc`, restore-checked on
   2026-12-15; `backups/` is gitignored). Restore with `pg_restore -U magnetary -d <db>` inside the postgres container.
-- **Tests that empty tables** must go through `server/test/db-guard.ts`. It only allows `magnetary_test*` databases on
+- **Tests that empty tables** must go through `src/server/test/db-guard.ts`. It only allows `magnetary_test*` databases on
   localhost.
 - **Never change the owner's real data while checking something.** Look at it, but don't press
   delete, archive or clear buttons on it. To try a destructive action, use a test database or ask first.
@@ -51,7 +51,7 @@ Grouped by feature, oldest first.
 2. **Desktop first.**
    - `SideNav` with sub-pages.
    - Sheets open as centered dialogs (`useDesktop`).
-   - Privacy mode (`PrivacyToggle`, `web/src/lib/privacy.ts`).
+   - Privacy mode (`PrivacyToggle`, `src/web/src/lib/privacy.ts`).
 3. **Crypto on Alchemy.**
    - Solana now goes through Alchemy (the Helius fixtures were renamed or removed).
    - Token logos: migration `0009`, `TokenIcon`.
@@ -67,15 +67,15 @@ Grouped by feature, oldest first.
    - **Deleting one to-do:** the trash on a row deletes it with one tap, with no confirmation. A template's to-do is
      dropped from that day only; a to-do of the day's own is deleted.
    - **Delete checklist:** the button at the top right of the To-dos card opens `ConfirmDialog`, then calls
-     `DELETE /api/checklist/days/:date/items` (`clearDay` in `server/src/modules/checklist/service.ts`).
+     `DELETE /api/checklist/days/:date/items` (`clearDay` in `src/server/src/modules/checklist/service.ts`).
      - Each to-do goes as its own trash would take it, so templates are untouched and other days still get theirs.
      - Fill from template brings them back.
    - **Reordering:** a mouse drag starts after moving 5 px; a touch drag starts after holding 250 ms
      (`ReorderList`).
    - The sidebar sub-page is called "To-dos" (it was "Days").
 5. **Wallet insights**, on the wallet page under the header.
-   - Server: `GET /api/crypto/wallets/:id/insights?currency=` (`server/src/modules/crypto/insights.ts`).
-   - Web: `web/src/modules/crypto/insights/`.
+   - Server: `GET /api/crypto/wallets/:id/insights?currency=` (`src/server/src/modules/crypto/insights.ts`).
+   - Web: `src/web/src/modules/crypto/insights/`.
    - The charts:
      - worth over time against net in;
      - allocation donut;
@@ -95,8 +95,8 @@ Grouped by feature, oldest first.
    - A global hover tint on everything clickable (`theme.css`, only under `@media (hover: hover)`).
    - `BackLink` is a white pill with a chevron, used on the wallet page.
    - The Accounts page shows wallets and bank accounts as cards (`CARD_GRID`, `AddCard` in
-     `web/src/components/parts.tsx`, `WalletCard` in `CryptoSection.tsx`).
-   - `ConfirmDialog` (`web/src/components/ConfirmDialog.tsx`) is the confirmation box to reuse for any delete that
+     `src/web/src/components/parts.tsx`, `WalletCard` in `CryptoSection.tsx`).
+   - `ConfirmDialog` (`src/web/src/components/ConfirmDialog.tsx`) is the confirmation box to reuse for any delete that
      can't be undone. Today only Delete checklist uses it; the other confirmations still use the two-tap `useAsked`.
 
 7. **After the Caddy switch.**
@@ -132,7 +132,7 @@ Grouped by feature, oldest first.
       Bills that named the account keep none (migration `0015_expenses_account_set_null`).
     - Delete wallet on the wallet page removes the wallet, its tokens and history; Rename stays, nothing else is
       editable.
-11. **Browser tests removed** (2026-12-14) at the owner's request: Playwright, `web/e2e`, `npm run e2e`, the e2e
+11. **Browser tests removed** (2026-12-14) at the owner's request: Playwright, `src/web/e2e`, `npm run e2e`, the e2e
     reset script and the crypto stub server are gone. The old plans in `docs/superpowers/` still describe them as
     history.
 
@@ -189,7 +189,7 @@ Grouped by feature, oldest first.
     - **Dark mode** (see CLAUDE.md, Visual design). Not checked on the real pages in a browser yet.
     - **Bill payments are dated the day they are paid** (2026-12-14 fix): before, a bill paid after its due day was
       dated on the due day, so the owner's bills paid on Dec 14 showed on Dec 1, 2 and 10. A row of a month that has
-      ended still keeps its due date. `server/test/month-pay.test.ts` expects the old rule.
+      ended still keeps its due date. `src/server/test/month-pay.test.ts` expects the old rule.
     - **Account pages**: a bank or cash card opens `/accounts/:id` with its month, balance line and rows.
     - **Dashboard Home**: a live clock tile (24-hour, the owner's choice; sunrise and sunset too) and a weather tile from
       Open-Meteo (Baku by default, °C and km/h; `WEATHER_*` in `.env`), migration `0019_weather_reports`, a new
