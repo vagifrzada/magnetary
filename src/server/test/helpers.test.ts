@@ -16,7 +16,7 @@ it('resetDb empties every table', async () => {
   await db.insert(dayNotes).values({ userId, date: '2026-12-08', body: 'Hello' });
   await resetDb(db);
   const tables = Object.values<unknown>(schema).filter((value): value is PgTable => is(value, PgTable));
-  expect(tables).toHaveLength(26);
+  expect(tables).toHaveLength(27);
   for (const table of tables) expect(await db.select().from(table), getTableName(table)).toEqual([]);
 });
 
