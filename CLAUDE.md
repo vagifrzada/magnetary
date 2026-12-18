@@ -62,8 +62,8 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
   tables under the first.
 - **Migrations**: a module's tables live in `src/server/src/modules/<id>/schema.ts`, re-exported from
   `src/server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
-  cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type`, so no migration
-  that can run in the same batch as `0002` may use that value. `src/server/test/migrations.ts` tests a data migration:
+  cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type` and `0025` adds
+  `'both'` to `category_kind`, so no migration that can run in the same batch as either may use that value. `src/server/test/migrations.ts` tests a data migration:
   `freshTestDatabase` makes a scratch database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts
   old-shape rows with raw SQL, and `runMigrations` applies the rest (see `src/server/test/checklist-migration.test.ts`).
 - **Anything that empties tables** goes through `src/server/test/db-guard.ts`, which only allows a database whose name
@@ -288,6 +288,12 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **The app never takes a private key or seed phrase.** `containsSecret` (`src/shared/src/modules/crypto/crypto.ts`) is
   checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
+- **Category kinds.** A category is `expense`, `income`, `both` (migration `0025`: it shows in both sheets and takes
+  either kind of row) or `system` (Unrecorded). `categoryFits` and `categoryCovers` (`src/shared/src/modules/money/types.ts`)
+  are the one rule for which rows a category takes and where a deleted one's rows may move. Settings → Categories and
+  limits sets the kind on create and edit; `PATCH` with `kind` answers 409 `kind_in_use` while transactions (main or
+  extra) or bills of a kind it would drop still use it, and turning a category into `income` drops its limit. A limit
+  belongs to `expense` and `both` categories and counts expense rows only.
 - **Extra categories.** An expense or income has one main `category_id`, where its amount counts, and up to
   `MAX_EXTRA_CATEGORIES` (10) more categories of its kind (`extra_category_ids uuid[]`, migrations `0023`/`0024`;
   `extraCategoryIds` in `TransactionView`, the create and the patch). Spending, limits, analytics, Home and the Spending

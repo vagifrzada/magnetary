@@ -1,8 +1,18 @@
 import type { Currency, DisplayCurrency } from '../../money';
 
 // The pgEnums in server/src/modules/money/schema.ts are built from these tuples, so they are the single source.
-export const CATEGORY_KINDS = ['expense', 'income', 'system'] as const;
+export const CATEGORY_KINDS = ['expense', 'income', 'both', 'system'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
+
+/** True when a category of this kind can be put on an expense or an income: its own kind, or `both`. */
+export function categoryFits(kind: CategoryKind, rowKind: string): boolean {
+  return (rowKind === 'expense' || rowKind === 'income') && (kind === rowKind || kind === 'both');
+}
+
+/** True when everything a category of kind `from` can hold may move to one of kind `to` (when it is deleted). */
+export function categoryCovers(to: CategoryKind, from: CategoryKind): boolean {
+  return to === from || to === 'both';
+}
 
 export const ACCOUNT_TYPES = ['bank', 'cash', 'wallet'] as const;
 export type AccountType = (typeof ACCOUNT_TYPES)[number];

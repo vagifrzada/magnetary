@@ -1,4 +1,5 @@
 import {
+  categoryFits,
   formatMoney,
   fromMinor,
   type AccountView,
@@ -219,7 +220,7 @@ function EditFields({
   const chips = categories
     .filter(
       (category) =>
-        category.kind === transaction.kind &&
+        categoryFits(category.kind, transaction.kind) &&
         (!category.archived ||
           category.id === transaction.categoryId ||
           transaction.extraCategoryIds.includes(category.id)),

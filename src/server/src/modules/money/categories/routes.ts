@@ -1,5 +1,12 @@
-import { CategoryCreate, CategoryDeleteQuery, CategoryPatch, type CategoryUsage } from '@magnetary/shared';
-import { and, arrayContains, asc, count, eq, max, or, sql } from 'drizzle-orm';
+import {
+  categoryCovers,
+  CategoryCreate,
+  CategoryDeleteQuery,
+  CategoryPatch,
+  type CategoryKind,
+  type CategoryUsage,
+} from '@magnetary/shared';
+import { and, arrayContains, asc, count, eq, inArray, max, or, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, isUniqueViolation } from '../../../errors';
@@ -45,6 +52,41 @@ async function usageOf(scope: Scope, id: string): Promise<CategoryUsage> {
       .where(and(eq(monthBills.categoryId, id), mine(monthBills, scope))),
   ]);
   return { transactions: spent?.n ?? 0, bills: (recurring?.n ?? 0) + (rows?.n ?? 0) };
+}
+
+/**
+ * True while something of a kind the category would stop holding still uses it: expenses (as main or extra category)
+ * and bills when it stops being an expense category, incomes when it stops being an income one.
+ */
+async function usedByDroppedKind(scope: Scope, id: string, from: CategoryKind, to: CategoryKind): Promise<boolean> {
+  const dropped = (['expense', 'income'] as const).filter((kind) => categoryCovers(from, kind) && !categoryCovers(to, kind));
+  if (dropped.length === 0) return false;
+  const { db } = scope;
+  const [[rows], [recurring], [monthRows]] = await Promise.all([
+    db
+      .select({ n: count() })
+      .from(transactions)
+      .where(
+        and(
+          inArray(transactions.kind, dropped),
+          or(eq(transactions.categoryId, id), arrayContains(transactions.extraCategoryIds, [id])),
+          mine(transactions, scope),
+        ),
+      ),
+    dropped.includes('expense')
+      ? db
+          .select({ n: count() })
+          .from(bills)
+          .where(and(eq(bills.categoryId, id), mine(bills, scope)))
+      : [{ n: 0 }],
+    dropped.includes('expense')
+      ? db
+          .select({ n: count() })
+          .from(monthBills)
+          .where(and(eq(monthBills.categoryId, id), mine(monthBills, scope)))
+      : [{ n: 0 }],
+  ]);
+  return (rows?.n ?? 0) + (recurring?.n ?? 0) + (monthRows?.n ?? 0) > 0;
 }
 
 /** Mounted at /api/money/categories. */
@@ -105,6 +147,12 @@ export function categoriesRouter(deps: ModuleDeps): Router {
       changes.limitMinor = body.limitAmount === null ? null : amountToMinor(body.limitAmount, 'limitAmount');
       changes.limitCurrency = body.limitCurrency;
     }
+    if (body.kind !== undefined && body.kind !== existing.kind) {
+      if (await usedByDroppedKind(scope, id, existing.kind, body.kind)) throw new HttpError(409, 'kind_in_use');
+      changes.kind = body.kind;
+      // Only an expense category has a limit.
+      if (body.kind === 'income') Object.assign(changes, { limitMinor: null, limitCurrency: null });
+    }
     if (Object.keys(changes).length === 0) {
       res.json(toCategoryView(existing));
       return;
@@ -132,7 +180,7 @@ export function categoriesRouter(deps: ModuleDeps): Router {
 
   /**
    * Deletes an archived category for good. While transactions or bills still use it they move to `?moveTo=`, an active
-   * category of the same kind, in the same database transaction; without one the answer is 409 `in_use`.
+   * category that holds the same kinds (its own or `both`), in the same database transaction; without one the answer is 409 `in_use`.
    */
   router.delete('/:id', async (req, res) => {
     const scope = scopeOf(req, deps);
@@ -155,7 +203,7 @@ export function categoriesRouter(deps: ModuleDeps): Router {
           .select()
           .from(categories)
           .where(and(eq(categories.id, moveTo), mine(categories, scope)));
-        if (!target || target.id === id || target.archived || target.kind !== existing.kind) {
+        if (!target || target.id === id || target.archived || !categoryCovers(target.kind, existing.kind)) {
           throw new HttpError(400, 'bad_move_target');
         }
         // An extra category moves too, unless the row already has the new one (as its own or an extra): then it just goes.

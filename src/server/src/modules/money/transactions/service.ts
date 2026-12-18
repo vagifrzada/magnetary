@@ -1,4 +1,5 @@
 import {
+  categoryFits,
   lastDayOfMonth,
   type CryptoMoveCreate,
   type DisplayCurrency,
@@ -38,7 +39,7 @@ export async function requireCategoryOfKind(
         .where(and(eq(categories.id, categoryId), mine(categories, scope)))
     : [];
   if (!category) throw new HttpError(400, 'unknown_category');
-  if (category.kind !== kind) throw new HttpError(400, 'category_kind_mismatch');
+  if (!categoryFits(category.kind, kind)) throw new HttpError(400, 'category_kind_mismatch');
 }
 
 /** The extra categories as stored: no repeats, never the main category, in the order given. */
@@ -57,7 +58,7 @@ async function requireExtraCategoriesOfKind(scope: Scope, ids: string[], kind: '
     .from(categories)
     .where(and(inArray(categories.id, ids), mine(categories, scope)));
   if (found.length !== ids.length) throw new HttpError(400, 'unknown_category');
-  if (found.some((category) => category.kind !== kind)) throw new HttpError(400, 'category_kind_mismatch');
+  if (found.some((category) => !categoryFits(category.kind, kind))) throw new HttpError(400, 'category_kind_mismatch');
 }
 
 /** The tags as stored: no repeats, in the order given. */

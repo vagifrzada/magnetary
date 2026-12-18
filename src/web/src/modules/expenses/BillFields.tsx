@@ -1,4 +1,5 @@
 import {
+  categoryFits,
   CURRENCIES,
   formatMoney,
   type AccountView,
@@ -97,7 +98,7 @@ const CURRENCY_OPTIONS = CURRENCIES.map((code) => ({ value: code, label: code })
 function categoryOptions(categories: CategoryView[], bill: Pick<BillView, 'categoryId'> | null): Option[] {
   const t = tr(messages);
   const options = categories
-    .filter((category) => category.kind === 'expense' && !category.archived)
+    .filter((category) => categoryFits(category.kind, 'expense') && !category.archived)
     .map((category) => ({ value: category.id, label: category.name }));
   const own = categories.find((category) => category.id === bill?.categoryId);
   if (own && own.archived) options.push({ value: own.id, label: t.archivedSuffix(own.name) });

@@ -22,6 +22,8 @@ built; this file covers what state the work is in, what must not be broken and h
     expense and Add income sheets (wide two-column dialog, searchable categories with Create on the spot), several categories per
     expense or income, the first main (`extra_category_ids`), and tags as their own feature (`tags` table,
     `transactions.tag_ids`, Settings → Tags; migrations `0023` and `0024`).
+  - In the commit after 031b854 (2026-12-18): categories of kind `both` (one category usable for expenses and income; the
+    kind is editable in Settings, 409 `kind_in_use`; migration `0025`).
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - The remote is `origin` on GitHub (since 2026-12-16); push only when the owner asks.

@@ -61,7 +61,7 @@ export type SetBalance = z.infer<typeof SetBalance>;
 
 const categoryShape = {
   name: z.string().trim().min(1).max(40),
-  kind: z.enum(['expense', 'income']),
+  kind: z.enum(['expense', 'income', 'both']),
   limitAmount: PositiveMoneyString.nullable().optional(),
   limitCurrency: DisplayCurrencyCode.nullable().optional(),
 };
@@ -71,10 +71,11 @@ export const CategoryCreate = z
   .superRefine(bothOrNeither('limitAmount', 'limitCurrency', LIMIT_MESSAGE));
 export type CategoryCreate = z.infer<typeof CategoryCreate>;
 
-// A category never changes kind, so the patch is strict: a `kind` is a 400, not silently ignored.
+// A category may change kind (409 `kind_in_use` while rows of the kind it drops still use it). The patch is strict.
 export const CategoryPatch = z
   .strictObject({
     name: categoryShape.name,
+    kind: categoryShape.kind,
     limitAmount: categoryShape.limitAmount,
     limitCurrency: categoryShape.limitCurrency,
     archived: z.boolean(),

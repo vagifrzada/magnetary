@@ -1,4 +1,4 @@
-import type { CategoryView } from '@magnetary/shared';
+import { categoryCovers, type CategoryView } from '@magnetary/shared';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import { SelectField } from '../../../components/formControls';
@@ -35,7 +35,9 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteCa
   const [moveTo, setMoveTo] = useState('');
 
   const targets = category
-    ? categories.filter((other) => other.kind === category.kind && !other.archived && other.id !== category.id)
+    ? categories.filter(
+        (other) => categoryCovers(other.kind, category.kind) && !other.archived && other.id !== category.id,
+      )
     : [];
   const used = usage.data ? usage.data.transactions + usage.data.bills > 0 : false;
   const name = category?.name ?? '';

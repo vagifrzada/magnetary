@@ -1,4 +1,5 @@
 import {
+  categoryFits,
   type AccountView,
   type CategoryView,
   type Currency,
@@ -127,7 +128,7 @@ function QuickAddBody({ kind, onClose }: BodyProps) {
 /** The recent categories first (most recent first), then the rest in their own order. */
 function chipsFor(categories: CategoryView[], kind: Kind, recent: string[]): CategoryView[] {
   const ofKind = categories
-    .filter((category) => category.kind === kind && !category.archived)
+    .filter((category) => categoryFits(category.kind, kind) && !category.archived)
     .sort((a, b) => a.position - b.position);
   const used = recent.flatMap((id) => ofKind.find((category) => category.id === id) ?? []);
   return [...used, ...ofKind.filter((category) => !used.includes(category))];

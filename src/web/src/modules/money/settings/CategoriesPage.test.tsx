@@ -513,7 +513,7 @@ describe('Edit category', () => {
 
     expect(within(dialog).getByLabelText('Name')).toHaveValue('Salary');
     expect(within(dialog).queryByLabelText('Limit')).not.toBeInTheDocument();
-    expect(within(dialog).queryByRole('radiogroup')).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Income' })).toBeChecked();
   });
 
   it('removes the limit by sending both limit fields as null', async () => {

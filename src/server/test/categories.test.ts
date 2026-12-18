@@ -18,6 +18,7 @@ import {
   seedAll,
   TEST_EMAIL,
   TEST_PASSWORD,
+  TEST_TODAY,
   testDeps,
   testModules,
   testScope,
@@ -478,14 +479,26 @@ describe('PATCH /api/money/categories/:id', () => {
     expect(list.body[0]).toMatchObject({ limitMinor: null, limitCurrency: null });
   });
 
-  it('rejects a kind change with 400 and leaves the category as it was', async () => {
+  it('changes the kind, takes an income too once it is both, and refuses to drop a kind still in use', async () => {
     const { agent } = await setup();
-    const { id } = await created(agent);
-    const res = await agent.patch(`/api/money/categories/${id}`).send({ kind: 'income' });
-    expect(res.status).toBe(400);
-    expect(res.body.error).toBe('validation');
+    const { id } = await created(agent, { limitAmount: '20', limitCurrency: 'USD' });
+    const account = await agent
+      .post('/api/money/accounts')
+      .send({ name: 'Cash', type: 'cash', currency: 'AZN', openingBalance: '0' });
+    const tx = { accountId: account.body.id, amount: '5', categoryId: id, date: TEST_TODAY };
+
+    expect((await agent.post('/api/money/transactions').send({ ...tx, kind: 'income' })).status).toBe(400);
+    const both = await agent.patch(`/api/money/categories/${id}`).send({ kind: 'both' });
+    expect(both.status).toBe(200);
+    expect(both.body).toMatchObject({ kind: 'both', limitMinor: 2000 });
+    expect((await agent.post('/api/money/transactions').send({ ...tx, kind: 'income' })).status).toBe(201);
+    expect((await agent.post('/api/money/transactions').send({ ...tx, kind: 'expense' })).status).toBe(201);
+
+    const refused = await agent.patch(`/api/money/categories/${id}`).send({ kind: 'income' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error).toBe('kind_in_use');
     const list = await agent.get('/api/money/categories');
-    expect(list.body[0]).toMatchObject({ id, kind: 'expense' });
+    expect(list.body[0]).toMatchObject({ id, kind: 'both' });
   });
 
   it('accepts an empty body and returns the category unchanged', async () => {

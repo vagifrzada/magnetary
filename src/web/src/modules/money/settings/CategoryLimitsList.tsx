@@ -36,7 +36,7 @@ import { messages } from './messages';
 /** What to change in the category sheet: a category to edit, or 'new'. */
 type Target = CategoryView | 'new';
 
-/** Expense and income categories, with the monthly limit of each expense one. */
+/** Expense, income and both-kind categories, with the monthly limit of each one that holds expenses. */
 export function CategoryLimitsList() {
   const t = useT(messages);
   const categories = useAllCategories();
@@ -97,6 +97,11 @@ export function CategoryLimitsList() {
           <CategoryGroup
             title={t.expenses}
             categories={active.filter((category) => category.kind === 'expense')}
+            onEdit={openSheet}
+          />
+          <CategoryGroup
+            title={t.expensesAndIncome}
+            categories={active.filter((category) => category.kind === 'both')}
             onEdit={openSheet}
           />
           <CategoryGroup
@@ -180,7 +185,7 @@ function CategoryGroup({ title, categories, onEdit }: CategoryGroupProps) {
             >
               <span className="flex items-center justify-between gap-4">
                 <span className="min-w-0 truncate text-base font-semibold text-ink">{category.name}</span>
-                {category.kind === 'expense' && (
+                {category.kind !== 'income' && (
                   <span className="num shrink-0 text-xs font-semibold text-ink/72">
                     {category.limitMinor === null || category.limitCurrency === null
                       ? t.noLimit
@@ -202,6 +207,7 @@ const known = () => ({
   duplicate_name: { message: tr(messages).duplicateName, field: 'name' },
   system_category: { message: tr(messages).systemCategory },
   not_found: { message: tr(messages).categoryGone },
+  kind_in_use: { message: tr(messages).kindInUse },
 });
 
 /** True when the change takes the limit away and nothing else, so the toast can say so. */
@@ -220,10 +226,13 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
   const kinds = [
     { value: 'expense', label: t.kindExpense },
     { value: 'income', label: t.kindIncome },
+    { value: 'both', label: t.kindBoth },
   ];
   const { currency: displayCurrency } = useCurrency();
   const [name, setName] = useState(category?.name ?? '');
-  const [kind, setKind] = useState<CategoryCreate['kind']>(category?.kind === 'income' ? 'income' : 'expense');
+  const [kind, setKind] = useState<CategoryCreate['kind']>(
+    category && category.kind !== 'system' ? category.kind : 'expense',
+  );
   const [limit, setLimit] = useState(category?.limitMinor != null ? fromMinor(category.limitMinor) : '');
   const [limitCurrency, setLimitCurrency] = useState<DisplayCurrency>(category?.limitCurrency ?? displayCurrency);
   const create = useCreateCategory();
@@ -256,7 +265,7 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
     event.preventDefault();
     if (sending.current) return;
     const trimmed = name.trim();
-    const withLimit = kind === 'expense' && limit.trim() !== '';
+    const withLimit = kind !== 'income' && limit.trim() !== '';
     const limitAmount = withLimit ? parseAmountInput(limit) : null;
     const found: Record<string, string> = {};
     if (trimmed === '') found.name = t.enterName;
@@ -283,7 +292,9 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
     // Only what changed goes to the server; the two limit fields always travel together.
     const change: CategoryPatch = {};
     if (trimmed !== category.name) change.name = trimmed;
-    if (category.kind === 'expense') {
+    // Turning it into an income category drops its limit on the server.
+    if (kind !== category.kind) change.kind = kind;
+    if (kind !== 'income') {
       const current = category.limitMinor === null ? null : fromMinor(category.limitMinor);
       if (limitAmount === null) {
         if (current !== null) Object.assign(change, { limitAmount: null, limitCurrency: null });
@@ -306,15 +317,13 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
         }}
         error={errors.fieldError('name')}
       />
-      {category === null && (
-        <Segmented
-          legend={t.kind}
-          value={kind}
-          onChange={(value) => setKind(value as CategoryCreate['kind'])}
-          options={kinds}
-        />
-      )}
-      {kind === 'expense' && (
+      <Segmented
+        legend={t.kind}
+        value={kind}
+        onChange={(value) => setKind(value as CategoryCreate['kind'])}
+        options={kinds}
+      />
+      {kind !== 'income' && (
         <>
           <TextField
             label={t.limit}

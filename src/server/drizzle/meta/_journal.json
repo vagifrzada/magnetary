@@ -176,6 +176,13 @@
       "when": 1797439224326,
       "tag": "0024_money_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1797600779051,
+      "tag": "0025_money_category_both",
+      "breakpoints": true
     }
   ]
 }

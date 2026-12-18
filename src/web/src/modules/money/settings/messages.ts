@@ -7,6 +7,7 @@ const en = {
   noCategories: 'No categories yet.',
   expenses: 'Expenses',
   income: 'Income',
+  expensesAndIncome: 'Expenses and income',
   unarchive: 'Unarchive',
   unarchiveNamed: (name: string) => `Unarchive ${name}`,
   deleteNamed: (name: string) => `Delete ${name}`,
@@ -22,6 +23,7 @@ const en = {
   kind: 'Kind',
   kindExpense: 'Expense',
   kindIncome: 'Income',
+  kindBoth: 'Both',
   limit: 'Limit',
   limitCurrency: 'Limit currency',
   addCategory: 'Add category',
@@ -40,6 +42,7 @@ const en = {
   duplicateName: 'A category with that name already exists.',
   systemCategory: 'That category can’t be changed.',
   categoryGone: 'That category no longer exists.',
+  kindInUse: 'Transactions or bills of the kind you’re taking away still use this category. Pick Both instead.',
 
   // Deleting a category
   deleteTitle: (name: string) => `Delete ${name}?`,
@@ -53,7 +56,7 @@ const en = {
   checking: (name: string) => `Checking what uses ${name}…`,
   unused: (name: string) => `${name} will be deleted for good. Are you sure?`,
   needsTarget: (name: string, usage: string, kind: string) =>
-    `${name} is used by ${usage}. Add another ${kind} category to move them to, then delete it.`,
+    `${name} is used by ${usage}. Add another ${kind === 'both' ? 'expense and income' : kind} category to move them to, then delete it.`,
   willMove: (name: string, usage: string) =>
     `${name} is used by ${usage}. They move to the category you pick, then ${name} is deleted for good.`,
   deleteConfirm: 'Delete category',
@@ -74,6 +77,7 @@ const az: typeof en = {
   noCategories: 'Hələ kateqoriya yoxdur.',
   expenses: 'Xərclər',
   income: 'Gəlirlər',
+  expensesAndIncome: 'Xərclər və gəlirlər',
   unarchive: 'Arxivdən çıxar',
   unarchiveNamed: (name) => `Arxivdən çıxar: ${name}`,
   deleteNamed: (name) => `Sil: ${name}`,
@@ -88,6 +92,7 @@ const az: typeof en = {
   kind: 'Növ',
   kindExpense: 'Xərc',
   kindIncome: 'Gəlir',
+  kindBoth: 'Hər ikisi',
   limit: 'Limit',
   limitCurrency: 'Limit valyutası',
   addCategory: 'Kateqoriya əlavə et',
@@ -106,6 +111,7 @@ const az: typeof en = {
   duplicateName: 'Bu adda kateqoriya artıq var.',
   systemCategory: 'Bu kateqoriyanı dəyişmək olmaz.',
   categoryGone: 'Bu kateqoriya artıq mövcud deyil.',
+  kindInUse: 'Çıxardığınız növdən olan əməliyyatlar və ya ödənişlər hələ bu kateqoriyadan istifadə edir. Əvəzinə «Hər ikisi» seçin.',
 
   deleteTitle: (name) => `${name} silinsin?`,
   transactionsAndBills: (transactions, bills) => {
@@ -118,7 +124,7 @@ const az: typeof en = {
   checking: (name) => `${name} kateqoriyasının harada istifadə olunduğu yoxlanılır…`,
   unused: (name) => `${name} kateqoriyası həmişəlik silinəcək. Əminsiniz?`,
   needsTarget: (name, usage, kind) =>
-    `${name} kateqoriyasından ${usage} istifadə edir. Onları köçürmək üçün başqa ${kind === 'income' ? 'gəlir' : 'xərc'} kateqoriyası əlavə edin, sonra bunu silin.`,
+    `${name} kateqoriyasından ${usage} istifadə edir. Onları köçürmək üçün başqa ${kind === 'income' ? 'gəlir' : kind === 'both' ? 'xərc və gəlir' : 'xərc'} kateqoriyası əlavə edin, sonra bunu silin.`,
   willMove: (name, usage) =>
     `${name} kateqoriyasından ${usage} istifadə edir. Onlar seçdiyiniz kateqoriyaya köçürüləcək, sonra ${name} kateqoriyası həmişəlik silinəcək.`,
   deleteConfirm: 'Kateqoriyanı sil',
