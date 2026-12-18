@@ -1,10 +1,11 @@
 //! Magnetary for Mac: a window around the web app's desktop build, which talks to the Magnetary server itself.
 //! The shell only keeps the session token, opens and restores windows, and hands outside links to the browser.
 
+mod frame;
+
 use std::{fs, io, path::PathBuf, thread, time::Duration};
 
 use tauri::{AppHandle, Manager, RunEvent, TitleBarStyle, WebviewUrl, WebviewWindowBuilder, WindowEvent};
-use tauri_plugin_window_state::StateFlags;
 
 const MAIN: &str = "main";
 /// The page shows its window once it has drawn; this is the fallback when it never does.
@@ -76,19 +77,25 @@ pub fn run() {
     tauri::Builder::default()
         // First, so a second launch only brings the open app forward.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
-        // Size and place are remembered; whether it is shown is the page's call.
-        .plugin(
-            tauri_plugin_window_state::Builder::default()
-                .with_state_flags(StateFlags::all() & !StateFlags::VISIBLE)
-                .build(),
-        )
+        // Size and place are kept by `frame.rs`, not the window-state plugin, which restored a size saved on a 1× screen
+        // onto a Retina one, under the minimum width, so the page fell into its phone layout.
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![token_get, token_set, token_clear])
         .setup(|app| {
-            let window = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
+            let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
                 .title("Magnetary")
-                .inner_size(1280.0, 820.0)
-                .min_inner_size(1024.0, 640.0)
+                .min_inner_size(frame::MIN_SIZE.0, frame::MIN_SIZE.1);
+            let builder = match frame::saved(app.handle()) {
+                Some(saved) => builder
+                    .inner_size(saved.width, saved.height)
+                    .position(saved.x, saved.y)
+                    .maximized(saved.maximized),
+                None => {
+                    let (width, height) = frame::launch_size(app.handle());
+                    builder.inner_size(width, height).center()
+                }
+            };
+            let window = builder
                 .title_bar_style(TitleBarStyle::Overlay)
                 .hidden_title(true)
                 .visible(false)
@@ -100,13 +107,20 @@ pub fn run() {
             });
             Ok(())
         })
-        // Closing the main window hides it, as Mac apps do: the app stays in the Dock with the page as it was.
+        // Closing the main window hides it, as Mac apps do: the app stays in the Dock with the page as it was. Its frame is
+        // saved whenever it stops moving or resizing, so a quit, a crash or a reinstall keeps it.
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == MAIN {
+            if window.label() != MAIN {
+                return;
+            }
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    frame::save(window);
                     api.prevent_close();
                     let _ = window.hide();
                 }
+                WindowEvent::Moved(_) | WindowEvent::Resized(_) => frame::save_soon(window),
+                _ => {}
             }
         })
         .build(tauri::generate_context!())

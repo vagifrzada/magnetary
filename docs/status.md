@@ -41,8 +41,11 @@ built; this file covers what state the work is in, what must not be broken and h
 - Build what is asked without check-ins. There are no browser tests (Playwright and the e2e suite were removed on
   2026-12-14); don't add any, and don't run review or fix-loop marathons.
 - Keep tests minimal: don't write new tests for each change. Only fix the existing tests a change breaks.
-- The loop: implement, run typecheck and the test files the change touches, rebuild with `npm run up`, then tell the
-  owner it is live at http://localhost:8080.
+- **The owner uses the Mac app only** (since 2026-12-19): the browser version is no longer used. `src/web` stays the
+  app's screens, and the Docker app stays the server the Mac app talks to (Caddy on :8080 passes `/api` on, and family
+  invite and reset links are its web pages).
+- The loop: implement, run typecheck and the test files the change touches, rebuild the server with `npm run up` when
+  the server changed, then `make desktop-install` and tell the owner the Mac app is updated.
 - Deployment to the VPS is on hold until the owner asks; features come first.
 
 ## Work committed after 51e94fb

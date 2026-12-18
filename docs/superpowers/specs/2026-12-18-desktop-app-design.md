@@ -97,7 +97,9 @@ and rejected on 2026-12-18 for that reason.
 - `src/desktop/package.json` (`@tauri-apps/cli`, scripts `dev`, `build`) and `src/desktop/src-tauri/` (Rust).
   `frontendDist` = `../../web/dist` built with the desktop env; `devUrl` = `http://localhost:5173` (dev keeps the Vite
   proxy and cookies). Root scripts `desktop:dev`, `desktop:build`; Makefile targets to match.
-- Plugins: opener (system browser), window-state, single-instance, and a tiny Rust command set
+- Plugins: opener (system browser), single-instance (the window-state plugin was replaced on 2026-12-18 by `src/frame.rs`, which keeps the frame
+  in points: the plugin restored a size saved on a 1× screen onto a Retina one, under the minimum width, and the page
+  fell into its phone layout), and a tiny Rust command set
   `token_get/token_set/token_clear` that keeps the token in a `session` file (mode 0600) in the app's data folder
   (`~/Library/Application Support/com.magnetary.desktop/`). Not the Keychain: an ad-hoc signed app gets a new
   signature on every build, so macOS would ask for the login password after each rebuild.

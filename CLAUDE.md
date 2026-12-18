@@ -55,6 +55,7 @@ npm run crypto:probe -w src/server -- <solana|ethereum> <address> [--record <dir
 npm run desktop:dev                # the Mac app against the Docker app on :8080 (Vite on :5173 proxies /api there)
 npm run desktop:build              # the universal Mac .dmg in src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/
 VITE_SERVER_URL=https://… npm run desktop:build   # a build that talks to another server (default http://localhost:8080)
+make desktop-install               # build, then replace /Applications/Magnetary.app (the build folder's copy is removed)
 
 npx tsx src/web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
 npx tsx src/web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
@@ -278,12 +279,16 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 ### Desktop (Mac)
 
 - **The shell** is `src/desktop/src-tauri/` (Rust, Tauri 2; identifier `com.magnetary.desktop`, macOS 12+, ad-hoc
-  signed, universal). `src/lib.rs` makes the main window (1280×820, at least 1024×640, title bar laid over the page,
+  signed, universal). `src/lib.rs` makes the main window (never under 1024×640, below which the page switches to its
+  phone layout; title bar laid over the page,
   hidden until the page shows it, 3 s fallback; a user agent ending in `Magnetary/<version>`), keeps the session token
   in `~/Library/Application Support/com.magnetary.desktop/session` (0600; not the Keychain, which would ask for the
   password after every ad-hoc rebuild) through the commands `token_get`, `token_set` and `token_clear`, hides the main
-  window on close (the Dock icon brings it back) and uses the single-instance, window-state (not the visible flag) and
-  opener plugins. `capabilities/default.json` lists what pages may ask; `tauri.conf.json` holds the CSP. Icons come
+  window on close (the Dock icon brings it back) and uses the single-instance and opener plugins. `src/frame.rs` keeps
+  the main window's size and place in `window.json` in points (saved 400 ms after a move or resize stops, and on
+  close), restored only when its title bar lies on a connected screen and fitted between the minimum and that screen,
+  else 1280×820 centered. Not the window-state plugin: it restored a size saved on a 1× screen onto a Retina one, under
+  the minimum, so the page fell into the phone layout. `capabilities/default.json` lists what pages may ask; `tauri.conf.json` holds the CSP. Icons come
   from `src/desktop/icon.svg` (`npm run icon -w src/desktop`). Rust: `brew install rustup && rustup default stable`; the
   package scripts put rustup's folder on PATH themselves. No Windows build, no CI, no auto-update yet.
 - **The web side** asks only `src/web/src/lib/platform.ts`: `isDesktop()`, `serverUrl()` (the login page's Change,
