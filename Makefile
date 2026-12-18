@@ -1,0 +1,82 @@
+# Shortcuts for the npm scripts and Docker commands in CLAUDE.md. Run `make` for the list.
+# Passwords with a $ sign: put them before make, as in PASSWORD='pa$s' make hash-password,
+# since make itself would eat the $ in `make hash-password PASSWORD=...`.
+
+.DEFAULT_GOAL := help
+.PHONY: help install up start down stop restart status logs db psql backup dev test typecheck check \
+	migrate generate seed hash-password set-password revoke-sessions
+
+help: ## Show this list
+	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
+
+install: ## Install the npm packages
+	npm install
+
+# The whole app in Docker
+
+up: ## Build and start the app in Docker (http://localhost:8080)
+	docker compose up -d --build --wait
+
+start: up ## Same as up
+
+down: ## Stop the app (the database volume stays)
+	docker compose down
+
+stop: down ## Same as down
+
+restart: ## Restart the containers without rebuilding
+	docker compose restart
+
+status: ## Show the containers and their health
+	docker compose ps
+
+logs: ## Follow the logs (SERVICE=server|web|postgres for one)
+	docker compose logs -f --tail=100 $(SERVICE)
+
+# The database
+
+db: ## Start only Postgres on 127.0.0.1:5433
+	docker compose up -d --wait postgres
+
+psql: ## Open psql on the magnetary database
+	docker compose exec postgres psql -U magnetary magnetary
+
+backup: ## Dump the database to backups/magnetary-<date>-<time>.dump
+	@mkdir -p backups
+	docker compose exec -T postgres pg_dump -U magnetary -Fc magnetary > backups/magnetary-$$(date +%F-%H%M).dump
+	@ls -lh backups | tail -n 1
+
+migrate: ## Run the pending migrations
+	npm run db:migrate -w src/server
+
+generate: ## Write a migration after a schema change (NAME=<id>_<change>)
+	npm run db:generate -w src/server $(if $(NAME),-- --name=$(NAME))
+
+seed: ## Run every module's seed
+	npm run seed -w src/server
+
+# Local development
+
+dev: ## API on :4000 and Vite on :5173 (start Postgres with make db first)
+	npm run dev
+
+test: ## Run every test (needs make db)
+	npm test
+
+typecheck: ## Typecheck all three packages
+	npm run typecheck
+
+check: typecheck test ## Typecheck, then test
+
+# Accounts
+
+hash-password: ## Print a hash for MAGNETARY_PASSWORD_HASH (PASSWORD=...)
+	@test -n "$$PASSWORD" || { echo 'Usage: PASSWORD='"'"'...'"'"' make hash-password'; exit 1; }
+	@npm run --silent hash-password -w src/server -- "$$PASSWORD"
+
+set-password: ## Set anyone's password (EMAIL=... PASSWORD=...)
+	@test -n "$$EMAIL" -a -n "$$PASSWORD" || { echo 'Usage: EMAIL=... PASSWORD='"'"'...'"'"' make set-password'; exit 1; }
+	@npm run --silent set-password -w src/server -- "$$EMAIL" "$$PASSWORD"
+
+revoke-sessions: ## Log everyone out (EMAIL=... for one person)
+	npm run revoke-sessions -w src/server $(if $(EMAIL),-- --user $(EMAIL))

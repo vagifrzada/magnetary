@@ -29,7 +29,7 @@ Node 22+ and Docker. Settings come from the root `.env` (copy `.env.example`); v
 `docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: the
 bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
 `docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
-`MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change.
+`MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change. The root `Makefile` wraps the commands below (`make` lists them: `make up`, `make down`, `make logs`, `make backup`, …).
 
 ```sh
 npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :8080
