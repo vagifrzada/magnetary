@@ -42,10 +42,11 @@ built; this file covers what state the work is in, what must not be broken and h
   2026-12-14); don't add any, and don't run review or fix-loop marathons.
 - Keep tests minimal: don't write new tests for each change. Only fix the existing tests a change breaks.
 - **The owner uses the Mac app only** (since 2026-12-19): the browser version is no longer used. `src/web` stays the
-  app's screens, and the Docker app stays the server the Mac app talks to (Caddy on :8080 passes `/api` on, and family
+  app's screens, and the Docker app stays the server the Mac app talks to (Caddy on :7887 passes `/api` on, and family
   invite and reset links are its web pages).
 - The loop: implement, run typecheck and the test files the change touches, rebuild the server with `npm run up` when
-  the server changed, then `make desktop-install` and tell the owner the Mac app is updated.
+  the server changed, then `make desktop-install` as a background task (the owner asked for that) and tell the owner
+  the Mac app is updated.
 - Deployment to the VPS is on hold until the owner asks; features come first.
 
 ## Work committed after 51e94fb
@@ -55,7 +56,7 @@ Grouped by feature, oldest first.
 1. **Renamed to Magnetary and moved into Docker.**
    - Board became Magnetary everywhere.
    - `Dockerfile`, `docker-compose.yml` and `docker/Caddyfile` were added (Caddy serves the web app; the owner wants Caddy, not nginx); `docker-compose.dev.yml` is gone.
-   - `npm run up` builds the app, migrates on boot and serves it on :8080.
+   - `npm run up` builds the app, migrates on boot and serves it on :7887.
 2. **Desktop first.**
    - `SideNav` with sub-pages.
    - Sheets open as centered dialogs (`useDesktop`).
@@ -255,7 +256,7 @@ test database for its whole length, and a second one waits.
 The owner wants Magnetary as a desktop app, centralized on one server so a later mobile
 app sees the same data (a local database per device was considered and dropped). Tauri 2, Mac only for now: no
 Windows build, no GitHub Actions (owner: paid), no tray icon, no auto-update until the VPS (the repo stays
-private). Built with `npm run desktop:build`; it talks to `http://localhost:8080` until the VPS exists (Change on
+private). Built with `npm run desktop:build`; it talks to `http://localhost:7887` until the VPS exists (Change on
 the login page points it elsewhere). In Analytics a click opens Spending in the same window, ⌘-click in a new one.
 - **Backlog: offline sync** (owner, 2026-12-18): the cache on disk and the queue of changes made while the server is
   down are designed (spec section 4) but not built. About 1.5–2 days of work.

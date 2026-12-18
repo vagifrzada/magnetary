@@ -29,7 +29,7 @@ and rejected on 2026-12-18 for that reason.
 
 - No local database or local server inside the app. No full offline-first sync engine with merging.
 - No mobile build now (Tauri 2 can add iOS/Android to the same project later).
-- No VPS deploy in this work; it stays its own step. Until then the app points at `http://localhost:8080`.
+- No VPS deploy in this work; it stays its own step. Until then the app points at `http://localhost:7887`.
 - No tray/menu-bar mode (owner: not important for now). Closing the window leaves the app in the Dock, as on any Mac.
 - No new features beyond the web app's (no global shortcuts, widgets, notifications) in v1.
 - No service worker: the browser build keeps the cache and outbox only in a tab that is already open; reloading the
@@ -86,7 +86,7 @@ and rejected on 2026-12-18 for that reason.
 - `api()` (`src/web/src/lib/api.ts`) prefixes `serverUrl()` on desktop and adds the bearer header from the shell's
   token (read once at start, kept in memory). Browser builds keep relative paths and cookies.
 - Server address: desktop builds take a default `VITE_SERVER_URL` at build time; the desktop login page shows it with
-  a small Change link (stored in localStorage), so dev can point at `http://localhost:8080`.
+  a small Change link (stored in localStorage), so dev can point at `http://localhost:7887`.
 - Links: outside links (`Markdown.tsx`, crypto explorer links in `insights/Activity.tsx`) open in the system browser.
   The analytics "open in new tab" links (`expenses/spendingLinks.ts` `NEW_TAB`) open Spending in the same window on a
   click (Back returns to Analytics from the cache) and in a second app window on Cmd+click (owner, 2026-12-18).
@@ -159,7 +159,7 @@ and rejected on 2026-12-18 for that reason.
 ## Phases
 
 1. Server bearer auth + CORS + device label; web platform layer; Tauri shell with native touches; local `desktop:dev`
-   and `desktop:build` on the Mac against `localhost:8080`.
+   and `desktop:build` on the Mac against `localhost:7887`.
 2. Offline: persisted cache, connection state, outbox, the UI around it, logout wipe.
 3. Mac build: `desktop:build` makes the `.dmg`; how to build and install it goes in `docs/`. After approval: save this design to `docs/superpowers/specs/`, write the implementation plan to
    `docs/superpowers/plans/2026-12-18-desktop-app.md`, record the central-server decision in memory, and update

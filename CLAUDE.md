@@ -34,7 +34,7 @@ bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `
 `MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change. The root `Makefile` wraps the commands below (`make` lists them: `make up`, `make down`, `make logs`, `make backup`, …).
 
 ```sh
-npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :8080
+npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :7887
 npm run down                       # stops it (the database volume stays)
 npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test)
 npm run dev                        # API on :4000 (tsx watch) + Vite on :5173, which proxies /api
@@ -52,9 +52,9 @@ npm run set-password -w src/server -- <email> 'password'   # anyone's password (
 npm run revoke-sessions -w src/server [-- --user <email>]
 npm run crypto:probe -w src/server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
 
-npm run desktop:dev                # the Mac app against the Docker app on :8080 (Vite on :5173 proxies /api there)
+npm run desktop:dev                # the Mac app against the Docker app on :7887 (Vite on :5173 proxies /api there)
 npm run desktop:build              # the universal Mac .dmg in src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/
-VITE_SERVER_URL=https://… npm run desktop:build   # a build that talks to another server (default http://localhost:8080)
+VITE_SERVER_URL=https://… npm run desktop:build   # a build that talks to another server (default http://localhost:7887)
 make desktop-install               # build, then replace /Applications/Magnetary.app (the build folder's copy is removed)
 
 npx tsx src/web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text

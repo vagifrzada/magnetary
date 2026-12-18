@@ -35,7 +35,7 @@ The whole app (Postgres, the API and the web app) runs from one `docker-compose.
 put a password hash in it (see below), then:
 
 ```sh
-npm run up       # builds and starts everything; open http://localhost:8080
+npm run up       # builds and starts everything; open http://localhost:7887
 npm run down     # stops it; the data stays in the pgdata volume
 ```
 

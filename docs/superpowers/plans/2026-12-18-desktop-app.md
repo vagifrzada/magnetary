@@ -20,7 +20,7 @@ single-instance plugins, Express 5, React 19, Vite.
 - Bundle identifier `com.magnetary.desktop`, product name `Magnetary`, minimum macOS `12.0`, universal binary.
 - Window: 1280×820 default, minimum 1024×640, `titleBarStyle: Overlay`, hidden title, starts hidden and is shown after
   the first paint.
-- Default server for desktop builds: `http://localhost:8080` (`VITE_SERVER_URL`); dev goes through the Vite proxy.
+- Default server for desktop builds: `http://localhost:7887` (`VITE_SERVER_URL`); dev goes through the Vite proxy.
 - Cookie sessions keep a fixed 90 days from login; bearer sessions slide to 90 days from last use.
 - CORS origins: `tauri://localhost`, `http://tauri.localhost`, `https://tauri.localhost`; headers `Authorization`,
   `Content-Type`, `X-Magnetary-Client`; no credentials.
@@ -94,7 +94,7 @@ single-instance plugins, Express 5, React 19, Vite.
 - [ ] `lib.rs`: single-instance (focus the main window), window-state (without the visible flag), opener; commands
   `token_get/token_set/token_clear` on `<app_data_dir>/session` (0600); main window close → hide; Dock reopen → show;
   show the main window after 3 s if the page hasn't.
-- [ ] `npm run desktop:dev` opens the app against `npm run up` (Docker on :8080), login works, every page draws.
+- [ ] `npm run desktop:dev` opens the app against `npm run up` (Docker on :7887), login works, every page draws.
 
 ### Task 4: Mac build and docs
 

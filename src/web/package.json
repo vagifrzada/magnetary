@@ -5,9 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:desktop": "API_TARGET=${API_TARGET:-http://localhost:8080} vite --port 5173 --strictPort",
+    "dev:desktop": "API_TARGET=${API_TARGET:-http://localhost:7887} vite --port 5173 --strictPort",
     "build": "vite build",
-    "build:desktop": "VITE_SERVER_URL=${VITE_SERVER_URL:-http://localhost:8080} vite build --outDir dist-desktop --emptyOutDir",
+    "build:desktop": "VITE_SERVER_URL=${VITE_SERVER_URL:-http://localhost:7887} vite build --outDir dist-desktop --emptyOutDir",
     "test": "vitest run"
   },
   "dependencies": {

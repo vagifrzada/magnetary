@@ -14,7 +14,7 @@ install: ## Install the npm packages
 
 # The whole app in Docker
 
-up: ## Build and start the app in Docker (http://localhost:8080)
+up: ## Build and start the app in Docker (http://localhost:7887)
 	docker compose up -d --build --wait
 
 start: up ## Same as up
@@ -72,10 +72,10 @@ check: typecheck test ## Typecheck, then test
 
 DESKTOP_BUNDLE := src/desktop/src-tauri/target/universal-apple-darwin/release/bundle
 
-desktop-dev: ## Run the Mac app against the Docker app on :8080 (start it with make up)
+desktop-dev: ## Run the Mac app against the Docker app on :7887 (start it with make up)
 	npm run desktop:dev
 
-desktop-build: ## Build the Mac app and its .dmg (SERVER=https://... to point it elsewhere than :8080)
+desktop-build: ## Build the Mac app and its .dmg (SERVER=https://... to point it elsewhere than :7887)
 	$(if $(SERVER),VITE_SERVER_URL=$(SERVER)) npm run desktop:build
 	@ls $(DESKTOP_BUNDLE)/dmg/
 
