@@ -2,7 +2,7 @@ import type { TransactionView } from '@magnetary/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deferred, jsonResponse, mockApi, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, pickDate, requestsTo, TOO_LARGE_AMOUNT } from '../../../test-utils';
 import { OLD_WALLET, SOL_WALLET } from '../../crypto/cryptoFixtures';
 import {
   ALL_ACCOUNTS,
@@ -595,7 +595,7 @@ describe('TransactionsPage', () => {
       const dialog = await screen.findByRole('dialog', { name: 'Edit expense' });
       expect(within(dialog).getByLabelText('Amount')).toHaveValue('12.50');
       expect(within(dialog).getByRole('checkbox', { name: 'Groceries' })).toBeChecked();
-      expect(within(dialog).getByLabelText('Date')).toHaveValue(TODAY);
+      expect(within(dialog).getByLabelText('Date')).toHaveAttribute('data-value', TODAY);
       expect(within(dialog).getByLabelText('Note')).toHaveValue('fish and bread');
       expect(within(dialog).getByText('Kapital AZN')).toBeInTheDocument();
       expect(within(dialog).queryByRole('combobox', { name: 'Paid from' })).not.toBeInTheDocument();
@@ -662,7 +662,7 @@ describe('TransactionsPage', () => {
       // The main category is unpicked first; otherwise Transport would join it as a tag.
       await user.click(screen.getByRole('checkbox', { name: 'Groceries' }));
       await user.click(screen.getByRole('checkbox', { name: 'Transport' }));
-      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-06' } });
+      pickDate(screen.getByLabelText('Date'), '2026-12-06');
       await user.clear(screen.getByLabelText('Note'));
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
@@ -820,20 +820,6 @@ describe('TransactionsPage', () => {
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       expect(amount).toHaveAccessibleDescription('Enter an amount like 12.50.');
-      expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
-    });
-
-    it('asks for a date when it is cleared and sends nothing', async () => {
-      const user = userEvent.setup();
-      const fetchMock = mockApi(transactionsRoutes(ROWS));
-      renderPage();
-      await user.click(await row(/Groceries/));
-      await screen.findByRole('dialog');
-
-      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
-      await user.click(screen.getByRole('button', { name: 'Save' }));
-
-      expect(screen.getByText('Pick a date.')).toBeInTheDocument();
       expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toEqual([]);
     });
 

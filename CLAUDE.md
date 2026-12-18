@@ -456,7 +456,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   page is hidden or left (with `keepalive`), and on unmount; key it by the day or month. `ReorderList` (a drag handle
   plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
   template's items, goals and a stored to-do's sub-items (each level; lists nest, and a press inside an inner row lifts
-  only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `src/web/src/lib/schedule.ts`
+  only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. Every date field is `DatePicker` (`src/web/src/components/DatePicker.tsx`: a button that opens the app's own calendar, floating over sheets, Monday first, with arrow, Home/End and Page Up/Down keys; never `<input type="date">`, whose macOS popup can't be styled; tests pick a day with `pickDate` from `test-utils`). `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `src/web/src/lib/schedule.ts`
   (`scheduleLabel`, `startsLabel`) are shared between the pages too. A transaction's note shows in its row as `NoteChip` (`src/web/src/components/NoteChip.tsx`: full ink on a mist pill), never as plain secondary text.
 - **Checklist** (`src/web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview

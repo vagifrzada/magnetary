@@ -8,6 +8,7 @@ import {
   jsonResponse,
   ME_FIXTURE,
   mockApi,
+  pickDate,
   requestsTo,
   TOO_LARGE_AMOUNT,
   walletsList,
@@ -973,7 +974,7 @@ describe('QuickAddSheet', () => {
       await findAmount();
       const other = screen.getByRole('button', { name: 'Paid in another currency' });
 
-      expect(screen.getByLabelText('Date')).toHaveValue(TODAY);
+      expect(screen.getByLabelText('Date')).toHaveAttribute('data-value', TODAY);
       expect(screen.getByRole('button', { name: 'Today' })).toHaveAttribute('aria-pressed', 'true');
       expect(screen.getByLabelText('Note')).toHaveValue('');
       expect(other).toHaveAttribute('aria-expanded', 'false');
@@ -1003,7 +1004,7 @@ describe('QuickAddSheet', () => {
       const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
       renderQuickAdd();
       await fill(user, '12.50', 'Groceries');
-      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-05' } });
+      pickDate(screen.getByLabelText('Date'), '2026-12-05');
       await user.type(screen.getByLabelText('Note'), '  fish and bread ');
 
       await user.click(save());
@@ -1013,19 +1014,6 @@ describe('QuickAddSheet', () => {
         date: '2026-12-05',
         note: 'fish and bread',
       });
-    });
-
-    it('asks for a date when it is cleared', async () => {
-      const user = userEvent.setup();
-      const fetchMock = mockApi(quickAddRoutes({ [URLS.create]: CREATED }));
-      renderQuickAdd();
-      await fill(user, '12.50', 'Groceries');
-      fireEvent.change(screen.getByLabelText('Date'), { target: { value: '' } });
-
-      await user.click(save());
-
-      expect(screen.getByText('Pick a date.')).toBeInTheDocument();
-      expect(requestsTo(fetchMock, URLS.create)).toEqual([]);
     });
 
     it('sends the amount paid in another currency with that currency', async () => {

@@ -45,6 +45,15 @@ export function formatDayHeading(date: string): string {
   return dateFormat(options).format(dayOf(date));
 }
 
+/** '2026-12-19' → 'Sat, Dec 19, 2026' ('19 dekabr 2026, şənbə') */
+export function formatFullDate(date: string): string {
+  const options: Intl.DateTimeFormatOptions =
+    appLocale() === 'az'
+      ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }
+      : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+  return dateFormat(options).format(dayOf(date));
+}
+
 /** '2026-12' → 'December' ('Dekabr') */
 export function formatMonthName(month: string): string {
   return capitalized(dateFormat({ month: 'long' }).format(monthOf(month)));

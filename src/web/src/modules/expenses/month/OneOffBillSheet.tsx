@@ -1,7 +1,8 @@
 import { monthOf, periodEnd, periodStart, type CategoryView } from '@magnetary/shared';
 import { useRef, useState, type FormEvent } from 'react';
 import { BottomSheet } from '../../../components/BottomSheet';
-import { Field, SaveAlert, SubmitButton, TextInput } from '../../../components/formControls';
+import { DatePicker } from '../../../components/DatePicker';
+import { Field, SaveAlert, SubmitButton } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
@@ -107,14 +108,13 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
       />
       <Field label={t.dueDate} error={errors.fieldError('dueDate')}>
         {(a11y) => (
-          <TextInput
+          <DatePicker
             {...a11y}
-            type="date"
             min={periodStart('month', month)}
             max={periodEnd('month', month)}
             value={dueDate}
-            onChange={(event) => {
-              setDueDate(event.target.value);
+            onChange={(date) => {
+              setDueDate(date);
               errors.changed('dueDate');
             }}
           />

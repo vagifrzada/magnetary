@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../../components/Toast';
 import { CurrencyProvider } from '../../../lib/currency';
 import { createQueryClient } from '../../../lib/queryClient';
-import { deferred, jsonResponse, mockApi, requestsTo, type Route } from '../../../test-utils';
+import { deferred, jsonResponse, mockApi, pickDate, requestsTo, type Route } from '../../../test-utils';
 import { CATEGORIES } from '../../money/settings/settingsFixtures';
 import { AZN_ACCOUNT, MONTH, monthBill, NOW, URLS, USD_ACCOUNT } from '../monthFixtures';
 import { OneOffBillSheet } from './OneOffBillSheet';
@@ -67,11 +67,9 @@ describe('OneOffBillSheet', () => {
     const { fetchMock, onClose, client } = setup(MONTH);
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     const dialog = await openDialog('Add a bill for December');
-    expect(within(dialog).getByLabelText('Due date')).toHaveValue('2026-12-08');
-    expect(within(dialog).getByLabelText('Due date')).toHaveAttribute('min', '2026-12-01');
-    expect(within(dialog).getByLabelText('Due date')).toHaveAttribute('max', '2026-12-31');
+    expect(within(dialog).getByLabelText('Due date')).toHaveAttribute('data-value', '2026-12-08');
     await fillPlumber(user, dialog);
-    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2026-12-20' } });
+    pickDate(within(dialog).getByLabelText('Due date'), '2026-12-20');
 
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
@@ -98,8 +96,12 @@ describe('OneOffBillSheet', () => {
 
     const dialog = await openDialog('Add a bill for January');
 
-    expect(within(dialog).getByLabelText('Due date')).toHaveValue('2027-01-01');
-    expect(within(dialog).getByLabelText('Due date')).toHaveAttribute('max', '2027-01-31');
+    expect(within(dialog).getByLabelText('Due date')).toHaveAttribute('data-value', '2027-01-01');
+    // The calendar keeps to the month.
+    fireEvent.click(within(dialog).getByLabelText('Due date'));
+    const calendar = screen.getByRole('dialog', { name: 'Choose a date' });
+    expect(within(calendar).getByRole('button', { name: 'Previous month' })).toBeDisabled();
+    expect(within(calendar).getByRole('button', { name: 'Next month' })).toBeDisabled();
   });
 
   it('shows Pick a day in December. under Due date for not_in_month, and keeps the sheet open', async () => {
@@ -111,21 +113,8 @@ describe('OneOffBillSheet', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
 
     const message = await within(dialog).findByText('Pick a day in December.');
-    expect(within(dialog).getByLabelText('Due date')).toHaveAccessibleDescription(message.textContent!);
+    expect(within(dialog).getByLabelText('Due date')).toHaveAccessibleDescription(/Pick a day in December\.$/);
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it('asks for a day in the month before sending a date from another one', async () => {
-    const user = userEvent.setup();
-    const { fetchMock } = setup(MONTH);
-    const dialog = await openDialog('Add a bill for December');
-    await fillPlumber(user, dialog);
-    fireEvent.change(within(dialog).getByLabelText('Due date'), { target: { value: '2027-01-03' } });
-
-    await user.click(within(dialog).getByRole('button', { name: 'Add bill' }));
-
-    expect(within(dialog).getByText('Pick a day in December.')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, CREATE(MONTH))).toHaveLength(0);
   });
 
   it('checks the name and category before sending, and lets the amount stay empty', async () => {

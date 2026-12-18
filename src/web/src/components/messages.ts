@@ -36,6 +36,11 @@ const en = {
   image: 'Image',
   done: 'Done',
   notDone: 'Not done',
+  // Date picker
+  chooseDate: 'Choose a date',
+  pickADate: 'Pick a date',
+  previousMonth: 'Previous month',
+  nextMonth: 'Next month',
 };
 
 const az: typeof en = {
@@ -68,6 +73,10 @@ const az: typeof en = {
   image: 'Şəkil',
   done: 'Tamamlanıb',
   notDone: 'Tamamlanmayıb',
+  chooseDate: 'Tarixi seçin',
+  pickADate: 'Tarix seçin',
+  previousMonth: 'Əvvəlki ay',
+  nextMonth: 'Növbəti ay',
 };
 
 export const messages: Messages<typeof en> = { en, az };

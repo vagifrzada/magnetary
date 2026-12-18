@@ -19,6 +19,7 @@ import {
   type WalletsView,
   type WalletView,
 } from '@magnetary/shared';
+import { fireEvent, screen, within } from '@testing-library/react';
 import { vi } from 'vitest';
 import { zoneDate } from './lib/today';
 
@@ -173,4 +174,15 @@ export function listServer<T extends { id: string }>(initial: T[]) {
       items = items.filter((item) => item.id !== id);
     },
   };
+}
+
+/** Picks a day with a `DatePicker`: opens its calendar, steps to the day's month and presses the day. */
+export function pickDate(trigger: HTMLElement, date: string): void {
+  if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.click(trigger);
+  const calendar = screen.getByRole('dialog', { name: 'Choose a date' });
+  for (let step = 0; step < 1200 && !calendar.querySelector(`[data-date="${date}"]`); step += 1) {
+    const shown = calendar.querySelector('[data-date]')!.getAttribute('data-date')!.slice(0, 7);
+    fireEvent.click(within(calendar).getByRole('button', { name: date < shown ? 'Previous month' : 'Next month' }));
+  }
+  fireEvent.click(calendar.querySelector(`[data-date="${date}"]`)!);
 }

@@ -9,15 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ToastProvider } from '../../components/Toast';
 import { CurrencyProvider } from '../../lib/currency';
 import { createQueryClient } from '../../lib/queryClient';
-import { deferred, jsonResponse, mockApi, type Route } from '../../test-utils';
+import { deferred, jsonResponse, mockApi, pickDate, type Route } from '../../test-utils';
 import { ChecklistPage } from './ChecklistPage';
 import { dayItem } from './checklistFixtures';
 import { MORNING } from './templates/templateFixtures';
 
-/** Moves the page a day back or on by picking that day in the date field. */
+/** Moves the page a day back or on by picking that day in the date picker. */
 function stepDay(offset: number) {
-  const field = screen.getByLabelText('Go to date') as HTMLInputElement;
-  fireEvent.change(field, { target: { value: addDays(field.value, offset) } });
+  const field = screen.getByLabelText('Go to date');
+  pickDate(field, addDays(field.getAttribute('data-value')!, offset));
 }
 
 // "Now" is Tuesday 2026-12-08, 13:00 in Baku.
@@ -185,39 +185,13 @@ describe('ChecklistPage: which day', () => {
     });
     renderChecklist();
     const field = await screen.findByLabelText('Go to date');
-    expect(field).toHaveValue(TODAY);
+    expect(field).toHaveAttribute('data-value', TODAY);
 
-    fireEvent.change(field, { target: { value: '2026-11-20' } });
+    pickDate(field, '2026-11-20');
 
     expect(await screen.findByRole('heading', { name: /Fri, Nov 20/ })).toBeInTheDocument();
     expect(location()).toBe('/checklist?date=2026-11-20');
-    expect(screen.getByLabelText('Go to date')).toHaveValue('2026-11-20');
-  });
-
-  it('ignores the early years a date field passes through while a year is typed', async () => {
-    const fetchMock = mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
-    renderChecklist();
-    const field = await screen.findByLabelText('Go to date');
-    await screen.findByText('No to-dos yet. Add the first one for today.');
-
-    for (const value of ['0002-12-08', '0020-12-08', '0202-12-08', '1999-12-31']) {
-      fireEvent.change(field, { target: { value } });
-    }
-
-    expect(location()).toBe('/checklist');
-    expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual(['/api/checklist/days/2026-12-08']);
-  });
-
-  it('ignores a cleared date field', async () => {
-    mockApi({ [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)) });
-    renderChecklist();
-    const field = await screen.findByLabelText('Go to date');
-
-    fireEvent.change(field, { target: { value: '' } });
-
-    expect(screen.getByRole('heading', { name: /Tue, Dec 8/ })).toBeInTheDocument();
-    expect(location()).toBe('/checklist');
+    expect(screen.getByLabelText('Go to date')).toHaveAttribute('data-value', '2026-11-20');
   });
 });
 

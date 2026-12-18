@@ -9,6 +9,7 @@ import {
   type TransactionView,
 } from '@magnetary/shared';
 import { useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
+import { DATE_FIELD_CLASS, DatePicker } from '../../../components/DatePicker';
 import { AmountInput, Field, PlusIcon, Select, TextInput } from '../../../components/formControls';
 import { ApiError } from '../../../lib/api';
 import { useT } from '../../../lib/i18n';
@@ -389,13 +390,7 @@ export function DateField({ error, value, onChange, today }: DateFieldProps) {
     <Field label={t.date} error={error}>
       {(a11y) => (
         <div className="flex flex-wrap gap-2">
-          <TextInput
-            {...a11y}
-            type="date"
-            value={value}
-            onChange={(event) => onChange(event.target.value)}
-            className="num min-w-36 flex-1"
-          />
+          <DatePicker {...a11y} value={value} onChange={onChange} className={`${DATE_FIELD_CLASS} min-w-48 flex-1`} />
           <DayButton label={t.today} pressed={value === today} onClick={() => onChange(today)} />
           <DayButton label={t.yesterday} pressed={value === yesterday} onClick={() => onChange(yesterday)} />
         </div>

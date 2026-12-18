@@ -1,6 +1,7 @@
 import { addDays, type DayItemView } from '@magnetary/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { DatePicker } from '../../components/DatePicker';
 import { PAGE_ACTION_CLASS, PAGE_TITLE_CLASS } from '../../components/formControls';
 import { ReorderList } from '../../components/ReorderList';
 import { formatDayHeading, formatMonthYear, formatWeekday } from '../../lib/format';
@@ -14,7 +15,7 @@ import { NoteEditor } from '../../components/NoteEditor';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
 
-/** The earliest day the date field goes to. */
+/** The earliest day the date picker goes to. */
 const FIRST_DAY = '2000-01-01';
 
 /** The date if it is a real calendar day written as YYYY-MM-DD, else null. */
@@ -30,14 +31,6 @@ export function ChecklistPage() {
   const [params, setParams] = useSearchParams();
   const today = useToday().date;
   const date = validDate(params.get('date')) ?? today;
-  // What the date field shows while a year is being typed, which passes through 0002, 0020 and 0202
-  // before it is a day to go to. It follows the page whenever the day changes.
-  const [typed, setTyped] = useState(date);
-  const [typedFor, setTypedFor] = useState(date);
-  if (typedFor !== date) {
-    setTypedFor(date);
-    setTyped(date);
-  }
 
   function go(next: string) {
     setParams(next === today ? {} : { date: next });
@@ -74,18 +67,12 @@ export function ChecklistPage() {
                 {t.backToToday}
               </button>
             )}
-            {/* The ring shows on any focus: Safari never treats a date field as focus-visible. */}
-            <input
-              type="date"
+            <DatePicker
               aria-label={t.goToDate}
-              value={typed}
-              onChange={(event) => {
-                setTyped(event.target.value);
-                const picked = validDate(event.target.value);
-                // Only a day from the year 2000 on is one to show.
-                if (picked && picked >= FIRST_DAY) go(picked);
-              }}
-              className="num min-h-10 cursor-pointer rounded-full bg-white px-4 text-sm font-semibold text-ink outline-offset-2 focus:outline-2 focus:outline-teal"
+              value={date}
+              min={FIRST_DAY}
+              onChange={go}
+              className="flex min-h-10 items-center gap-2 rounded-full bg-white px-4 text-sm font-semibold text-ink outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
             />
           </div>
         </div>
