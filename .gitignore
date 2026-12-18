@@ -1,5 +1,9 @@
 node_modules/
 dist/
+dist-desktop/
+# Tauri's build output and generated schemas.
+src/desktop/src-tauri/target/
+src/desktop/src-tauri/gen/
 coverage/
 .env
 .env.*

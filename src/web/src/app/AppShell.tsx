@@ -54,12 +54,17 @@ export function AppShell() {
             <div
               className={`group/shell min-h-dvh lg:transition-[padding-left] lg:duration-200 ${sidebarCollapsed ? 'lg:pl-18' : 'lg:pl-60'}`}
             >
-              <header className="sticky top-0 z-30 bg-mist/90 backdrop-blur">
+              {/* In the Mac app the top bar moves the window; its buttons stay buttons (a drag region covers only the
+                  elements that carry the attribute). */}
+              <header data-tauri-drag-region className="sticky top-0 z-30 bg-mist/90 backdrop-blur">
                 <div
+                  data-tauri-drag-region
                   className={`mx-auto flex max-w-3xl items-center justify-between px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:max-w-7xl lg:px-8 lg:py-4 2xl:max-w-[96rem]`}
                 >
-                  <span className="num num-public text-sm font-semibold text-ink">{today.label}</span>
-                  <div className="flex items-center gap-2">
+                  <span data-tauri-drag-region className="num num-public text-sm font-semibold text-ink">
+                    {today.label}
+                  </span>
+                  <div data-tauri-drag-region className="flex items-center gap-2">
                     {/* On a desktop the add buttons live here, beside the toggles; a phone has them above its nav. */}
                     {desktop && (
                       <div className="mr-2 flex items-center gap-2">

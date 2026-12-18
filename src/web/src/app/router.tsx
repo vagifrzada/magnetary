@@ -7,6 +7,7 @@ import { ResetPage } from './auth/ResetPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { useT } from '../lib/i18n';
 import { MeProvider } from '../lib/me';
+import { setNavigator } from '../lib/platform';
 import { ModulesProvider } from '../modules/context';
 import { webModules } from '../modules';
 import type { WebModule } from '../modules/types';
@@ -101,5 +102,6 @@ export function redirectToLoginOnUnauthorized(router: Pick<DataRouter, 'state' |
 export function createAppRouter(): DataRouter {
   const router = createBrowserRouter(routes);
   redirectToLoginOnUnauthorized(router);
+  setNavigator((path) => void router.navigate(path));
   return router;
 }

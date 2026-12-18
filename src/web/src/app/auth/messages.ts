@@ -24,6 +24,10 @@ const en = {
   saving: 'Saving…',
   linkExpired: 'This link has expired or was already used. Ask for a new one.',
   goToLogIn: 'Go to log in',
+  connectsTo: 'Connects to',
+  change: 'Change',
+  serverAddress: 'Server address',
+  useServer: 'Use this server',
 };
 
 const az: typeof en = {
@@ -50,6 +54,10 @@ const az: typeof en = {
   saving: 'Saxlanılır…',
   linkExpired: 'Bu linkin müddəti bitib və ya o artıq istifadə olunub. Yenisini istəyin.',
   goToLogIn: 'Daxil olma səhifəsinə keç',
+  connectsTo: 'Qoşulur:',
+  change: 'Dəyiş',
+  serverAddress: 'Serverin ünvanı',
+  useServer: 'Bu serveri işlət',
 };
 
 export const messages: Messages<typeof en> = { en, az };

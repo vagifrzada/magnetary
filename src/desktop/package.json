@@ -1,0 +1,15 @@
+{
+  "name": "@magnetary/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "tauri": "PATH=\"$HOME/.cargo/bin:/opt/homebrew/opt/rustup/bin:$PATH\" tauri",
+    "dev": "npm run tauri -- dev",
+    "build": "npm run tauri -- build --target universal-apple-darwin",
+    "icon": "npm run tauri -- icon icon.svg"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

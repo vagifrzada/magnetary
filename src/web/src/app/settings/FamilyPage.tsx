@@ -7,6 +7,7 @@ import { useToast } from '../../components/Toast';
 import { formatDay } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { useMe } from '../../lib/me';
+import { webOrigin } from '../../lib/platform';
 import { zoneDate } from '../../lib/today';
 import { NotFoundPage } from '../NotFoundPage';
 import { useCreateInvite, useCreateResetLink, useFamily, useSetMemberDisabled } from './familyHooks';
@@ -33,7 +34,7 @@ function FamilyAdmin() {
   function makeInvite() {
     invite.mutate(undefined, {
       onSuccess: ({ path }) => {
-        setLink({ url: window.location.origin + path, title: t.inviteLink, lasts: t.inviteLasts });
+        setLink({ url: webOrigin() + path, title: t.inviteLink, lasts: t.inviteLasts });
         toast(t.inviteMade);
       },
       onError: () => toast(t.linkFailed, 'error'),
@@ -44,7 +45,7 @@ function FamilyAdmin() {
     reset.mutate(member.id, {
       onSuccess: ({ path }) => {
         setLink({
-          url: window.location.origin + path,
+          url: webOrigin() + path,
           title: t.resetLinkFor(member.name),
           lasts: t.resetLasts,
         });

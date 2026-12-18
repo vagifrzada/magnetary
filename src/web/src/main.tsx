@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { createAppRouter } from './app/router';
+import { initPlatform, showWindow } from './lib/platform';
 import { applyStoredPrivacy } from './lib/privacy';
 import { applyStoredTheme } from './lib/theme';
 import './styles/theme.css';
@@ -10,8 +11,13 @@ import './styles/theme.css';
 applyStoredPrivacy();
 applyStoredTheme();
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <RouterProvider router={createAppRouter()} />
-  </StrictMode>,
-);
+// The desktop app reads its kept token first, so the first request already carries it. The window is shown once the
+// page has drawn (two frames), never before, so it never flashes the wrong color.
+void initPlatform().finally(() => {
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <RouterProvider router={createAppRouter()} />
+    </StrictMode>,
+  );
+  requestAnimationFrame(() => requestAnimationFrame(() => void showWindow()));
+});

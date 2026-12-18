@@ -1,4 +1,6 @@
+// The desktop app's WebKit user agent ends in "Magnetary/<version>", so it comes before Safari.
 const BROWSERS: readonly [RegExp, string][] = [
+  [/Magnetary\//, 'Magnetary'],
   [/Edg(?:e|A|iOS)?\//, 'Edge'],
   [/OPR\/|Opera/, 'Opera'],
   [/Firefox\/|FxiOS\//, 'Firefox'],

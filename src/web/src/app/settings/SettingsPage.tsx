@@ -8,6 +8,7 @@ import { textOf, useT } from '../../lib/i18n';
 import { settingsSections, useModules } from '../../modules/context';
 import type { SettingsSection } from '../../modules/types';
 import { useMe } from '../../lib/me';
+import { saveToken } from '../../lib/platform';
 import { AppearanceIcon, FamilyIcon, HomeLayoutIcon, LogOutIcon, ProfileIcon, RegionIcon } from './icons';
 import { messages } from './messages';
 
@@ -173,6 +174,7 @@ function LogOut() {
       }
     }
     client.clear();
+    await saveToken(null);
     await navigate('/login', { replace: true });
   }
 

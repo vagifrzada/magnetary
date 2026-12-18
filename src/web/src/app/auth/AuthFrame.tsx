@@ -52,6 +52,8 @@ function LanguageSwitch() {
 export function AuthFrame({ onSubmit, children }: { onSubmit?: (event: FormEvent) => void; children: ReactNode }) {
   return (
     <main className="flex min-h-dvh flex-col justify-center bg-mist px-6 py-10 text-ink">
+      {/* The Mac app's title bar lies over the page; this strip moves the window. */}
+      <div data-tauri-drag-region aria-hidden="true" className="fixed inset-x-0 top-0 hidden h-10 mac:block" />
       <div className="mx-auto w-full max-w-sm">
         <div className="flex items-center justify-between gap-3">
           <h1 className="text-[32px] leading-tight font-extrabold tracking-[-0.02em]">Magnetary</h1>

@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-15. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-18. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -24,6 +24,9 @@ built; this file covers what state the work is in, what must not be broken and h
     `transactions.tag_ids`, Settings → Tags; migrations `0023` and `0024`).
   - In the commit after 031b854 (2026-12-18): categories of kind `both` (one category usable for expenses and income; the
     kind is editable in Settings, 409 `kind_in_use`; migration `0025`).
+  - In the commit after 99665c7 (2026-12-18): the Mac app (`src/desktop/`, Tauri 2), bearer-token login and CORS on the server, the
+    web platform layer (`src/web/src/lib/platform.ts`). Design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`,
+    plan `docs/superpowers/plans/2026-12-18-desktop-app.md`.
   - Commit only when the owner asks. The message is one plain sentence saying what changed and why, with no
     AI-attribution trailers.
   - The remote is `origin` on GitHub (since 2026-12-16); push only when the owner asks.
@@ -242,6 +245,17 @@ test database for its whole length, and a second one waits.
   English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner still has to
   read the Azerbaijani in the app and point out wording to change.
 - Phase 4, LLM spending insights, is postponed (owner, 2026-12-16): don't start it until they bring it back.
+
+## Mac app (built and committed 2026-12-18, after 99665c7)
+
+The owner wants Magnetary as a desktop app, centralized on one server so a later mobile
+app sees the same data (a local database per device was considered and dropped). Tauri 2, Mac only for now: no
+Windows build, no GitHub Actions (owner: paid), no tray icon, no auto-update until the VPS (the repo stays
+private). Built with `npm run desktop:build`; it talks to `http://localhost:8080` until the VPS exists (Change on
+the login page points it elsewhere). In Analytics a click opens Spending in the same window, ⌘-click in a new one.
+- **Backlog: offline sync** (owner, 2026-12-18): the cache on disk and the queue of changes made while the server is
+  down are designed (spec section 4) but not built. About 1.5–2 days of work.
+- Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
 
 ## Things worth knowing
 

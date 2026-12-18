@@ -1,3 +1,5 @@
+import { authToken, isDesktop, saveToken, serverUrl } from './platform';
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -36,16 +38,29 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return new ApiError(response.status, code, issues);
 }
 
+/** The headers a request needs: JSON for a body, and in the desktop app its client name and bearer token. */
+function headersFor(hasBody: boolean): Record<string, string> {
+  const headers: Record<string, string> = hasBody ? { 'content-type': 'application/json' } : {};
+  if (!isDesktop()) return headers;
+  headers['x-magnetary-client'] = 'desktop';
+  const token = authToken();
+  if (token !== null) headers.authorization = `Bearer ${token}`;
+  return headers;
+}
+
 export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   const hasBody = init.body !== undefined;
+  // The desktop app may call a server on another origin: no cookie goes there (the token is a header), and a keepalive
+  // request that needs a CORS preflight is refused by WebKit, so it is sent as a plain request.
+  const base = serverUrl();
   let response: Response;
   try {
-    response = await fetch(path, {
+    response = await fetch(base + path, {
       method: init.method ?? 'GET',
-      credentials: 'include',
-      headers: hasBody ? { 'content-type': 'application/json' } : {},
+      credentials: base === '' ? 'include' : 'omit',
+      headers: headersFor(hasBody),
       body: hasBody ? JSON.stringify(init.body) : undefined,
-      ...(init.keepalive ? { keepalive: true } : {}),
+      ...(init.keepalive && base === '' ? { keepalive: true } : {}),
     });
   } catch {
     throw new ApiError(0, 'network');
@@ -54,7 +69,10 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   if (!response.ok) {
     const error = await errorFrom(response);
     // A wrong email or password at login is also a 401, but the user is already on the login page.
-    if (error.status === 401 && error.code !== 'invalid_credentials') unauthorizedHandler?.();
+    if (error.status === 401 && error.code !== 'invalid_credentials') {
+      if (authToken() !== null) void saveToken(null);
+      unauthorizedHandler?.();
+    }
     throw error;
   }
 

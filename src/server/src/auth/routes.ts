@@ -10,8 +10,11 @@ import { consumeLink, peekLink } from './links';
 import { loadMe } from './me';
 import { createLoginLimiter } from './limiter';
 import { hashPassword, verifyPassword } from './password';
-import { createSession, deleteSession, requireAuth, SESSION_COOKIE, SESSION_TTL_MS } from './sessions';
+import { createSession, deleteSession, requireAuth, SESSION_COOKIE, SESSION_TTL_MS, sessionToken } from './sessions';
 import { createUser, setPassword, userByEmail } from './users';
+
+/** Sent by the desktop app on login (`desktop`), which then answers the token in the body instead of a cookie. */
+export const CLIENT_HEADER = 'x-magnetary-client';
 
 /** Compared against when the email has no user, so the response time doesn't tell which emails exist. */
 const DUMMY_HASH = '$2b$12$E1HHDMprgCAdtR1xM5kdHes7zOn/E5KbBfO.Z/AzDYP3LWyJrb1GO';
@@ -40,13 +43,20 @@ export function authRouter(deps: AppDeps, moduleDeps: ModuleDeps): Router {
     }
     byIp.reset(ip);
     byEmail.reset(email);
-    startSession(res, await createSession(deps.db, user.id, deps.clock.now(), req.get('user-agent')));
+    const token = await createSession(deps.db, user.id, deps.clock.now(), req.get('user-agent'));
+    // The desktop app keeps the token itself and sends it as a bearer header; a browser gets the cookie.
+    if (req.get(CLIENT_HEADER) === 'desktop') {
+      res.json({ token });
+      return;
+    }
+    startSession(res, token);
     res.status(204).end();
   });
 
   router.post('/logout', requireAuth(deps), async (req, res) => {
-    await deleteSession(deps.db, req.cookies[SESSION_COOKIE]);
-    res.clearCookie(SESSION_COOKIE, cookie);
+    const carried = sessionToken(req);
+    if (carried) await deleteSession(deps.db, carried.token);
+    if (!carried?.bearer) res.clearCookie(SESSION_COOKIE, cookie);
     res.status(204).end();
   });
 

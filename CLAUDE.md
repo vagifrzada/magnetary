@@ -13,6 +13,8 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `src/server/`: Express 5 API on PostgreSQL 17 through Drizzle, one folder per module in `src/server/src/modules/<id>/`.
 - `src/web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `src/web/src/modules/<id>/`.
+- `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
+  shell around a desktop build of `src/web` (`dist-desktop/`), talking to the same server. See Desktop below.
 
 The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
@@ -49,6 +51,10 @@ npm run hash-password -w src/server -- 'password'   # for MAGNETARY_PASSWORD_HAS
 npm run set-password -w src/server -- <email> 'password'   # anyone's password (the way back in: nothing is ever emailed)
 npm run revoke-sessions -w src/server [-- --user <email>]
 npm run crypto:probe -w src/server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
+
+npm run desktop:dev                # the Mac app against the Docker app on :8080 (Vite on :5173 proxies /api there)
+npm run desktop:build              # the universal Mac .dmg in src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/
+VITE_SERVER_URL=https://… npm run desktop:build   # a build that talks to another server (default http://localhost:8080)
 
 npx tsx src/web/scripts/check-contrast.ts   # text colors meet WCAG AA on every surface; marks-only colors are never text
 npx tsx src/web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
@@ -151,7 +157,12 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   a turned-off user alike (an unknown email still runs one bcrypt compare), limited to 5 failures per IP and 10 per
   email in 15 minutes. Sessions live in Postgres, keyed by the sha256 of the cookie token, one per login, tied to the
   user, with its `user_agent` and `last_used_at` (bumped at most hourly); `requireAuth` sets
-  `req.auth = { userId, sessionId, role, timeZone }`, and a turned-off user's sessions stop working at once.
+  `req.auth = { userId, sessionId, role, timeZone }`, and a turned-off user's sessions stop working at once. The Mac
+  app logs in with the header `X-Magnetary-Client: desktop` and gets `200 { token }` instead of the cookie, then sends
+  `Authorization: Bearer <token>` (`sessionToken` in `sessions.ts` reads the header first, then the cookie); a bearer
+  session's expiry slides to 90 days from its last use (moved with the hourly `last_used_at` bump), a cookie session
+  keeps 90 days from login. `appCors` (`src/server/src/cors.ts`) answers CORS only for `tauri://localhost` and
+  `http(s)://tauri.localhost`, without credentials; the device list names the app `Magnetary` from its user agent.
   `GET /api/auth/me` answers `MeView = { user, settings, timeZone, defaults }`; `GET /api/account/sessions` gives each device's `browser` and `system` so the web names it in either language. Family members join through one-time links (`auth_links`, token kept as
   sha256): the admin's `POST /api/admin/invites` (7 days) and `POST /api/admin/users/:id/reset-link` (24 hours, only
   the newest works) answer `{ path }`; `GET /api/auth/links/:token`, `POST /api/auth/join` (creates a member, runs
@@ -263,6 +274,28 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
+
+### Desktop (Mac)
+
+- **The shell** is `src/desktop/src-tauri/` (Rust, Tauri 2; identifier `com.magnetary.desktop`, macOS 12+, ad-hoc
+  signed, universal). `src/lib.rs` makes the main window (1280×820, at least 1024×640, title bar laid over the page,
+  hidden until the page shows it, 3 s fallback; a user agent ending in `Magnetary/<version>`), keeps the session token
+  in `~/Library/Application Support/com.magnetary.desktop/session` (0600; not the Keychain, which would ask for the
+  password after every ad-hoc rebuild) through the commands `token_get`, `token_set` and `token_clear`, hides the main
+  window on close (the Dock icon brings it back) and uses the single-instance, window-state (not the visible flag) and
+  opener plugins. `capabilities/default.json` lists what pages may ask; `tauri.conf.json` holds the CSP. Icons come
+  from `src/desktop/icon.svg` (`npm run icon -w src/desktop`). Rust: `brew install rustup && rustup default stable`; the
+  package scripts put rustup's folder on PATH themselves. No Windows build, no CI, no auto-update yet.
+- **The web side** asks only `src/web/src/lib/platform.ts`: `isDesktop()`, `serverUrl()` (the login page's Change,
+  kept as `magnetary.server`, else the build's `VITE_SERVER_URL`, else the page's own origin, which in dev is the Vite
+  proxy), `saveToken`, `webOrigin()` (invite links), `initPlatform()` (reads the token before the first render, sets
+  `html[data-shell='mac']`, takes over link clicks) and `showWindow()`. `api()` adds the client header and the bearer
+  token there, sends no cookie and no keepalive to another origin, and forgets the token on a 401. Outside links open in
+  the browser; a `target="_blank"` app link (the analytics marks) opens in the same window, and any app link with ⌘ in a
+  new window. `mac:` (`theme.css`) styles only the Mac app: the sidebar makes room for the window buttons, and the top
+  bar, the sidebar's top strip and a strip on the logged-out pages carry `data-tauri-drag-region`.
+- **Backlog: offline sync** (design section 4): cache on disk, a queue of changes made while the server is down, sent
+  in order when it is back. Not built; the app needs the server.
 
 ### Domain invariants (shared by server and web)
 

@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { readSettings } from '@magnetary/shared';
 import { and, eq, gt, isNull, lte, ne } from 'drizzle-orm';
-import type { RequestHandler } from 'express';
+import type { Request, RequestHandler } from 'express';
 import type { AppDeps } from '../app';
 import type { Db, DbExecutor } from '../db/client';
 import { sessions, userSettings, users } from '../db/schema';
@@ -71,14 +71,28 @@ export async function revokeSessions(db: Db, userId?: string): Promise<number> {
 }
 
 /**
- * 401 { error: 'unauthorized' } unless the request carries a live session cookie of a user who is not turned off.
- * Sets `req.auth` for everything after it (with the user's own time zone), and notes the session as used when that was
- * over an hour ago, and keeps the browser's user agent of one that has none.
+ * The session token a request carries: an `Authorization: Bearer` header (the desktop app) first, else the session
+ * cookie (the browser). Null when it carries neither.
+ */
+export function sessionToken(req: Request): { token: string; bearer: boolean } | null {
+  const header = req.get('authorization');
+  const match = header === undefined ? null : /^Bearer ([A-Za-z0-9_-]+)$/.exec(header);
+  if (match) return { token: match[1]!, bearer: true };
+  const cookie: unknown = req.cookies?.[SESSION_COOKIE];
+  return typeof cookie === 'string' && cookie !== '' ? { token: cookie, bearer: false } : null;
+}
+
+/**
+ * 401 { error: 'unauthorized' } unless the request carries a live session token (bearer or cookie) of a user who is not
+ * turned off. Sets `req.auth` for everything after it (with the user's own time zone), and notes the session as used
+ * when that was over an hour ago, and keeps the browser's user agent of one that has none. A bearer session's expiry
+ * moves to 90 days from that use, so the app keeps its login while it is used; a cookie session keeps 90 days from login.
  */
 export function requireAuth(deps: Pick<AppDeps, 'db' | 'clock'>): RequestHandler {
   return async (req, _res, next) => {
-    const token: unknown = req.cookies?.[SESSION_COOKIE];
-    if (typeof token === 'string' && token !== '') {
+    const carried = sessionToken(req);
+    if (carried) {
+      const { token, bearer } = carried;
       const [found] = await deps.db
         .select({
           sessionId: sessions.id,
@@ -107,7 +121,11 @@ export function requireAuth(deps: Pick<AppDeps, 'db' | 'clock'>): RequestHandler
         if (stale || userAgent !== undefined) {
           await deps.db
             .update(sessions)
-            .set({ ...(stale ? { lastUsedAt: now } : {}), ...(userAgent === undefined ? {} : { userAgent }) })
+            .set({
+              ...(stale ? { lastUsedAt: now } : {}),
+              ...(stale && bearer ? { expiresAt: new Date(now.getTime() + SESSION_TTL_MS) } : {}),
+              ...(userAgent === undefined ? {} : { userAgent }),
+            })
             .where(eq(sessions.id, found.sessionId));
         }
         const { sessionId, userId, role } = found;

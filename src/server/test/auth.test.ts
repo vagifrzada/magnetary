@@ -230,6 +230,75 @@ describe('POST /api/auth/logout', () => {
   });
 });
 
+describe('the desktop app', () => {
+  const nativeLogin = (app: ReturnType<typeof createApp>) =>
+    request(app)
+      .post('/api/auth/login')
+      .set('X-Magnetary-Client', 'desktop')
+      .set('User-Agent', 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Magnetary/0.1.0')
+      .send({ email: TEST_EMAIL, password: TEST_PASSWORD });
+
+  it('gets the token in the body and no cookie, then uses it as a bearer header', async () => {
+    const { app } = await setup();
+    const res = await nativeLogin(app);
+    expect(res.status).toBe(200);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect(typeof res.body.token).toBe('string');
+    const me = await request(app).get('/api/auth/me').set('Authorization', `Bearer ${res.body.token}`);
+    expect(me.status).toBe(200);
+    expect(me.body.user.email).toBe(TEST_EMAIL);
+    expect((await request(app).get('/api/auth/me').set('Authorization', 'Bearer nope')).status).toBe(401);
+  });
+
+  it('slides a bearer session to 90 days from its last use, while a cookie session keeps 90 days from login', async () => {
+    const { app, clock } = await setup();
+    const { token } = (await nativeLogin(app)).body as { token: string };
+    const cookie = await loginCookie(app);
+    const bearerMe = () => request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`);
+    const cookieMe = () => request(app).get('/api/auth/me').set('Cookie', cookie);
+    clock.advance(60 * DAY);
+    expect((await bearerMe()).status).toBe(200);
+    expect((await cookieMe()).status).toBe(200);
+    clock.advance(60 * DAY);
+    expect((await bearerMe()).status).toBe(200);
+    expect((await cookieMe()).status).toBe(401);
+  });
+
+  it('logs out with the bearer header, ending only that session', async () => {
+    const { app, deps } = await setup();
+    const { token } = (await nativeLogin(app)).body as { token: string };
+    await loginCookie(app);
+    const res = await request(app).post('/api/auth/logout').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(204);
+    expect(res.headers['set-cookie']).toBeUndefined();
+    expect((await request(app).get('/api/auth/me').set('Authorization', `Bearer ${token}`)).status).toBe(401);
+    expect(await deps.db.select().from(sessions)).toHaveLength(1);
+  });
+
+  it('names the app in the signed-in devices', async () => {
+    const { app } = await setup();
+    const { token } = (await nativeLogin(app)).body as { token: string };
+    const res = await request(app).get('/api/account/sessions').set('Authorization', `Bearer ${token}`);
+    expect(res.body.sessions[0]).toMatchObject({ browser: 'Magnetary', system: 'macOS' });
+  });
+
+  it('answers a preflight from the app origin and gives other origins no CORS headers', async () => {
+    const { app } = await setup();
+    const ok = await request(app)
+      .options('/api/auth/me')
+      .set('Origin', 'tauri://localhost')
+      .set('Access-Control-Request-Headers', 'authorization');
+    expect(ok.status).toBe(204);
+    expect(ok.headers['access-control-allow-origin']).toBe('tauri://localhost');
+    expect(ok.headers['access-control-allow-headers']).toMatch(/Authorization/);
+    expect(ok.headers['access-control-allow-credentials']).toBeUndefined();
+    const other = await request(app).options('/api/auth/me').set('Origin', 'https://evil.example');
+    expect(other.headers['access-control-allow-origin']).toBeUndefined();
+    const plain = await request(app).get('/api/health').set('Origin', 'https://evil.example');
+    expect(plain.headers['access-control-allow-origin']).toBeUndefined();
+  });
+});
+
 /** Logs in and returns the session cookie as a request header value. */
 async function loginCookie(app: ReturnType<typeof createApp>, email = TEST_EMAIL): Promise<string> {
   const res = await login(app, TEST_PASSWORD, email);

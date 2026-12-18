@@ -32,6 +32,10 @@
 /* `dark:` utilities follow the theme switch (`data-theme` on <html>), not the device. */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
+/* `mac:` utilities apply only in the Mac app (`data-shell='mac'` on <html>, set by `lib/platform.ts`), whose title bar
+   lies over the page: they make room for the window buttons at the top left. */
+@custom-variant mac (&:where([data-shell='mac'], [data-shell='mac'] *));
+
 /*
  * Dark mode (`html[data-theme='dark']`, set by `lib/theme.ts` and the script in index.html) redefines the tokens, so
  * every utility follows: `white` becomes the lifted surface, `mist` the page, `ink` the text, the pastels deep muted

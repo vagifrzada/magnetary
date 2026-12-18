@@ -77,8 +77,10 @@ export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
   return (
     <nav
       aria-label={t.mainNav}
-      className={`fixed inset-y-0 left-0 z-40 flex flex-col gap-6 overflow-x-hidden overflow-y-auto bg-white py-6 transition-[width] duration-200 ${collapsed ? 'w-18 px-3' : 'w-60 px-4'}`}
+      className={`fixed inset-y-0 left-0 z-40 flex flex-col gap-6 overflow-x-hidden overflow-y-auto bg-white py-6 transition-[width] duration-200 mac:pt-14 ${collapsed ? 'w-18 px-3' : 'w-60 px-4'}`}
     >
+      {/* In the Mac app the window buttons sit here, and this strip moves the window like a title bar. */}
+      <div data-tauri-drag-region aria-hidden="true" className="absolute inset-x-0 top-0 hidden h-12 mac:block" />
       <Link
         to="/"
         title={collapsed ? 'Magnetary' : undefined}
@@ -93,7 +95,7 @@ export function SideNav({ collapsed, onCollapsedChange }: SideNavProps) {
         onClick={() => onCollapsedChange(!collapsed)}
         aria-label={collapsed ? t.expandSidebar : t.collapseSidebar}
         title={collapsed ? t.expandSidebar : t.collapseSidebar}
-        className={`fixed top-[1.625rem] z-50 grid size-7 place-items-center rounded-full bg-white text-ink/72 ring-1 ring-track outline-offset-2 transition-[left] duration-200 before:absolute before:-inset-2 before:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-teal ${collapsed ? 'left-[calc(4.5rem-0.875rem)]' : 'left-[calc(15rem-0.875rem)]'}`}
+        className={`fixed top-[1.625rem] z-50 mac:top-[3.625rem] grid size-7 place-items-center rounded-full bg-white text-ink/72 ring-1 ring-track outline-offset-2 transition-[left] duration-200 before:absolute before:-inset-2 before:content-[''] hover:text-ink focus-visible:outline-2 focus-visible:outline-teal ${collapsed ? 'left-[calc(4.5rem-0.875rem)]' : 'left-[calc(15rem-0.875rem)]'}`}
       >
         <svg
           aria-hidden="true"

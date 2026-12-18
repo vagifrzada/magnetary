@@ -4,7 +4,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help install up start down stop restart status logs db psql backup dev test typecheck check \
-	migrate generate seed hash-password set-password revoke-sessions
+	migrate generate seed hash-password set-password revoke-sessions desktop-dev desktop-build desktop-open
 
 help: ## Show this list
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -67,6 +67,18 @@ typecheck: ## Typecheck all three packages
 	npm run typecheck
 
 check: typecheck test ## Typecheck, then test
+
+# The Mac app (needs Rust: brew install rustup && rustup default stable)
+
+desktop-dev: ## Run the Mac app against the Docker app on :8080 (start it with make up)
+	npm run desktop:dev
+
+desktop-build: ## Build the Mac app and its .dmg (SERVER=https://... to point it elsewhere than :8080)
+	$(if $(SERVER),VITE_SERVER_URL=$(SERVER)) npm run desktop:build
+	@ls src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/
+
+desktop-open: ## Open the last built .dmg
+	open src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
 
 # Accounts
 

@@ -6,6 +6,7 @@ import { adminRouter } from './auth/adminRoutes';
 import { authRouter } from './auth/routes';
 import { requireAuth } from './auth/sessions';
 import type { Clock } from './clock';
+import { appCors } from './cors';
 import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
 import { serverModules } from './modules';
@@ -25,6 +26,8 @@ export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serv
   const app = express();
   // Caddy (docker/Caddyfile) is the one hop in front and sets X-Forwarded-For to the client's address, so req.ip is real.
   app.set('trust proxy', 1);
+  // Before everything else, so a preflight never meets the session check.
+  app.use('/api', appCors());
   app.use(express.json());
   app.use(cookieParser());
 
