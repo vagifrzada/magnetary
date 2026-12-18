@@ -20,6 +20,11 @@ export type DayItemView = {
 export type DayView = {
   date: string;
   items: DayItemView[];
+  /**
+   * The to-dos put away with Archive checklist on this day, in their order; they show in the day's Archived fold, where
+   * they are restored or deleted for good. Always sent by the server; absent in older test fixtures, meaning none.
+   */
+  archived?: DayItemView[];
   note: string;
 };
 

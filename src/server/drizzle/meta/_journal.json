@@ -183,6 +183,13 @@
       "when": 1797600779051,
       "tag": "0025_money_category_both",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1797624479566,
+      "tag": "0026_checklist_archive_day",
+      "breakpoints": true
     }
   ]
 }

@@ -76,6 +76,11 @@ export const dayItems = pgTable(
     position: integer('position').notNull().default(0),
     templateItemId: uuid('template_item_id'),
     droppedAt: droppedAt(),
+    /**
+     * The day whose checklist was archived with this to-do in it (Archive checklist), so it lists under that day's
+     * Archived fold; null while it is live. An archived to-do is on no day and carries nowhere until it is restored.
+     */
+    archivedFor: date('archived_for', { mode: 'string' }),
     createdAt: createdAt(),
   },
   (t) => [

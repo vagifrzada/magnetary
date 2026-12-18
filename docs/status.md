@@ -74,10 +74,11 @@ Grouped by feature, oldest first.
      `EditItemSheet` (once `RenameItemSheet`) and `ItemsEditor`.
    - **Deleting one to-do:** the trash on a row deletes it with one tap, with no confirmation. A template's to-do is
      dropped from that day only; a to-do of the day's own is deleted.
-   - **Delete checklist:** the button at the top right of the To-dos card opens `ConfirmDialog`, then calls
-     `DELETE /api/checklist/days/:date/items` (`clearDay` in `src/server/src/modules/checklist/service.ts`).
-     - Each to-do goes as its own trash would take it, so templates are untouched and other days still get theirs.
-     - Fill from template brings them back.
+   - **Archive checklist** (2026-12-19; it was Delete checklist): the button at the top right of the To-dos card
+     archives the day at once (`POST /api/checklist/days/:date/archive`, `archived_for`, migration `0026`). The to-dos
+     fold under the list as "Archived checklist (n)" with Restore, and Delete, which asks in `ConfirmDialog` and then
+     removes them as each trash would (templates untouched, other days still get theirs). The owner wanted the archive
+     on the day itself, not a separate page. Fill from template brings a template's archived to-dos back.
    - **Reordering:** a mouse drag starts after moving 5 px; a touch drag starts after holding 250 ms
      (`ReorderList`).
    - The sidebar sub-page is called "To-dos" (it was "Days").
@@ -105,7 +106,7 @@ Grouped by feature, oldest first.
    - The Accounts page shows wallets and bank accounts as cards (`CARD_GRID`, `AddCard` in
      `src/web/src/components/parts.tsx`, `WalletCard` in `CryptoSection.tsx`).
    - `ConfirmDialog` (`src/web/src/components/ConfirmDialog.tsx`) is the confirmation box to reuse for any delete that
-     can't be undone. Today only Delete checklist uses it; the other confirmations still use the two-tap `useAsked`.
+     can't be undone. The archived checklist's Delete uses it; the other confirmations still use the two-tap `useAsked`.
 
 7. **After the Caddy switch.**
    - The category chips in Add expense tint on hover.

@@ -196,14 +196,47 @@ export function useDeleteDayItem(date: string) {
   });
 }
 
-/** Deletes every to-do of the day from it at once; the day shows empty straight away, and Home reloads. */
-export function useClearDay(date: string) {
+/**
+ * Archive checklist: the day's to-dos move into its Archived fold. The day shows the answer at once; other days (a
+ * carried to-do leaves them too) and Home reload.
+ */
+export function useArchiveDay(date: string) {
+  const client = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: () => api<DayView>(`/api/checklist/days/${date}/archive`, { method: 'POST' }),
+    onSuccess: (day) => {
+      client.setQueryData(queryKeys.day(date), day);
+      for (const queryKey of [['day'], ['home']]) void client.invalidateQueries({ queryKey });
+      toast(tr(messages).checklistArchived);
+    },
+    onError: () => toast(tr(messages).archiveFailed, 'error'),
+  });
+}
+
+/** Brings the day's archived to-dos back onto it, as they were. */
+export function useRestoreDay(date: string) {
+  const client = useQueryClient();
+  const toast = useToast();
+  return useMutation({
+    mutationFn: () => api<DayView>(`/api/checklist/days/${date}/restore`, { method: 'POST' }),
+    onSuccess: (day) => {
+      client.setQueryData(queryKeys.day(date), day);
+      for (const queryKey of [['day'], ['home']]) void client.invalidateQueries({ queryKey });
+      toast(tr(messages).checklistRestored);
+    },
+    onError: () => toast(tr(messages).restoreFailed, 'error'),
+  });
+}
+
+/** Deletes the day's archived to-dos for good; the fold goes at once. The confirmation box reports a failure. */
+export function useDeleteArchived(date: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: () => api<void>(`/api/checklist/days/${date}/items`, { method: 'DELETE' }),
+    mutationFn: () => api<void>(`/api/checklist/days/${date}/archived`, { method: 'DELETE' }),
     onSuccess: () => {
-      client.setQueriesData<DayView>({ queryKey: queryKeys.day(date) }, (day) => day && { ...day, items: [] });
-      for (const queryKey of [['day'], ['home']]) void client.invalidateQueries({ queryKey });
+      client.setQueriesData<DayView>({ queryKey: queryKeys.day(date) }, (day) => day && { ...day, archived: [] });
+      void client.invalidateQueries({ queryKey: ['day'] });
     },
   });
 }

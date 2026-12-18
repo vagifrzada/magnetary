@@ -40,7 +40,7 @@ describe('GET /api/checklist/days/:date', () => {
   it('returns an empty day when nothing exists', async () => {
     const res = await agent.get('/api/checklist/days/2026-12-08');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ date: '2026-12-08', items: [], note: '' });
+    expect(res.body).toEqual({ date: '2026-12-08', items: [], archived: [], note: '' });
   });
 
   it('rejects an invalid date', async () => {

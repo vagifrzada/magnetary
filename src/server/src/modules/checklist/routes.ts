@@ -15,7 +15,16 @@ import { mine, scopeOf } from '../scope';
 import type { ModuleDeps } from '../types';
 import { fillFromTemplate } from './fill';
 import { dayItems, dayNotes } from './schema';
-import { addOneOff, clearDay, dayFor, patchDayItem, removeDayItem, storedTemplateRow } from './service';
+import {
+  addOneOff,
+  archiveDay,
+  dayFor,
+  deleteArchived,
+  patchDayItem,
+  removeDayItem,
+  restoreDay,
+  storedTemplateRow,
+} from './service';
 import { templateRoutes } from './templateRoutes';
 
 const Uuid = z.uuid();
@@ -58,7 +67,14 @@ export function checklistRouter(deps: ModuleDeps): Router {
       const own = await tx
         .select({ id: dayItems.id })
         .from(dayItems)
-        .where(and(mine(dayItems, scope), eq(dayItems.createdFor, date), isNull(dayItems.droppedAt)))
+        .where(
+          and(
+            mine(dayItems, scope),
+            eq(dayItems.createdFor, date),
+            isNull(dayItems.droppedAt),
+            isNull(dayItems.archivedFor),
+          ),
+        )
         .orderBy(asc(dayItems.id))
         .for('update');
       const ownIds = new Set(own.map((item) => item.id));
@@ -120,10 +136,26 @@ export function checklistRouter(deps: ModuleDeps): Router {
     res.status(204).end();
   });
 
-  /** Deletes every to-do of the day from that day: as the trash on each row does, all at once. */
-  router.delete('/days/:date/items', async (req, res) => {
+  /** Archive checklist: the day's to-dos go into its Archived fold. Answers the day. */
+  router.post('/days/:date/archive', async (req, res) => {
+    const date = IsoDate.parse(req.params.date);
     const scope = scopeOf(req, deps);
-    await clearDay(scope, IsoDate.parse(req.params.date), scope.clock.today());
+    const today = scope.clock.today();
+    await archiveDay(scope, date, today);
+    res.json(await dayFor(scope, date, today));
+  });
+
+  /** Brings the day's archived to-dos back. Answers the day. */
+  router.post('/days/:date/restore', async (req, res) => {
+    const date = IsoDate.parse(req.params.date);
+    const scope = scopeOf(req, deps);
+    await restoreDay(scope, date);
+    res.json(await dayFor(scope, date, scope.clock.today()));
+  });
+
+  /** Deletes the day's archived to-dos for good. */
+  router.delete('/days/:date/archived', async (req, res) => {
+    await deleteArchived(scopeOf(req, deps), IsoDate.parse(req.params.date));
     res.status(204).end();
   });
 

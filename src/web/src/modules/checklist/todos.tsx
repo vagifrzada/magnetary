@@ -1,13 +1,23 @@
 import { subItemNodesOf, type DayItemView, type SubItemView } from '@magnetary/shared';
 import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { CheckRow } from '../../components/CheckRow';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { DANGER_PILL_CLASS, TILE_PILL_CLASS } from '../../components/formControls';
 import { ReorderList } from '../../components/ReorderList';
 import { useToast } from '../../components/Toast';
 import { formatDay, formatDayHeading } from '../../lib/format';
 import { useT } from '../../lib/i18n';
 import { EditTodoSheet } from './EditTodoSheet';
-import { useAddDayItem, useClearDay, useDeleteDayItem, useReorderSubItems, useToggleDayItem } from './hooks';
+import {
+  useAddDayItem,
+  useArchiveDay,
+  useDeleteArchived,
+  useDeleteDayItem,
+  useReorderSubItems,
+  useRestoreDay,
+  useToggleDayItem,
+} from './hooks';
 import { messages } from './messages';
 
 /**
@@ -330,63 +340,126 @@ export function AddTodo({ date }: { date: string }) {
 }
 
 /**
- * Deletes the day's checklist, at the top of the list: a confirmation box first, then every to-do of the day goes. A
- * template's to-dos still come on the other days.
+ * Archive checklist, at the top of the list: every to-do of the day moves into the Archived fold under it at once, with
+ * no confirmation, since Restore brings them back. A template's to-dos still come on the other days.
  */
-export function ClearDay({ date, count }: { date: string; count: number }) {
+export function ArchiveDay({ date }: { date: string }) {
   const t = useT(messages);
-  const clear = useClearDay(date);
-  const toast = useToast();
-  const [open, setOpen] = useState(false);
+  const archive = useArchiveDay(date);
   const button = useRef<HTMLButtonElement>(null);
 
-  function confirm() {
-    if (clear.isPending) return;
-    clear.mutate(undefined, {
+  return (
+    <button
+      ref={button}
+      type="button"
+      disabled={archive.isPending}
+      onClick={() =>
+        archive.mutate(undefined, {
+          // The button goes with the to-dos, so focus moves on to adding one.
+          onSuccess: () =>
+            button.current?.closest('section')?.querySelector<HTMLInputElement>('input[data-add-todo]')?.focus(),
+        })
+      }
+      aria-label={t.archiveChecklistAria}
+      className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
+        <path
+          d="M3.5 4.5h13v3h-13zM5 7.5V15.5h10V7.5M8.5 10.5h3"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+      {archive.isPending ? t.archiving : t.archiveChecklist}
+    </button>
+  );
+}
+
+/**
+ * The day's archived to-dos, folded under the list: shown as they were (ticks and where they came from), with Restore,
+ * and Delete, which asks in a confirmation box first since it can't be undone.
+ */
+export function ArchivedDay({ date, items }: { date: string; items: DayItemView[] }) {
+  const t = useT(messages);
+  const restore = useRestoreDay(date);
+  const remove = useDeleteArchived(date);
+  const toast = useToast();
+  const [asking, setAsking] = useState(false);
+
+  function confirmDelete() {
+    if (remove.isPending) return;
+    remove.mutate(undefined, {
       onSuccess: () => {
-        setOpen(false);
-        toast(t.checklistDeleted);
-        // The button goes with the to-dos, so focus moves on to adding one.
-        button.current?.closest('section')?.querySelector<HTMLInputElement>('input[data-add-todo]')?.focus();
+        setAsking(false);
+        toast(t.archivedDeleted);
       },
     });
   }
 
   return (
-    <>
-      <button
-        ref={button}
-        type="button"
-        onClick={() => {
-          clear.reset();
-          setOpen(true);
-        }}
-        aria-label={t.deleteChecklistAria}
-        className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-semibold text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
-          <path
-            d="M4.5 6h11M8 6V4.5h4V6m-6.5 0 .8 9.5h7.4L14.5 6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.75}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        {t.deleteChecklist}
-      </button>
+    <div className="mt-3 border-t border-track px-1 pt-1">
+      <ArchivedGroup count={items.length} label={t.archivedChecklist}>
+        {items.map((item) => (
+          <li key={item.id} className="flex min-h-10 items-center gap-3 px-2 text-sm text-ink/72">
+            <span
+              aria-hidden="true"
+              className={`grid size-5 shrink-0 place-items-center rounded-md ring-1 ring-track ${item.done ? 'bg-track' : ''}`}
+            >
+              {item.done && (
+                <svg viewBox="0 0 20 20" className="size-3.5">
+                  <path
+                    d="m5 10.5 3.2 3L15 6.5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className={item.done ? 'line-through' : ''}>{item.text}</span>
+              <span className="sr-only">{item.done ? `, ${t.archivedDone}` : ''}</span>
+              {item.carriedFrom && <span className="ml-2 text-xs">{t.from(formatDay(item.carriedFrom))}</span>}
+            </span>
+          </li>
+        ))}
+        <li className="flex flex-wrap gap-2 px-2 pt-2 pb-1">
+          <button
+            type="button"
+            disabled={restore.isPending}
+            onClick={() => restore.mutate()}
+            className={TILE_PILL_CLASS}
+          >
+            {restore.isPending ? t.restoring : t.restoreChecklist}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              remove.reset();
+              setAsking(true);
+            }}
+            className={DANGER_PILL_CLASS}
+          >
+            {t.deleteArchived}
+          </button>
+        </li>
+      </ArchivedGroup>
       <ConfirmDialog
-        open={open}
-        title={t.deleteChecklistTitle}
-        message={t.deleteChecklistMessage(count, formatDayHeading(date))}
-        confirmLabel={t.deleteChecklist}
+        open={asking}
+        title={t.deleteArchivedTitle}
+        message={t.deleteArchivedMessage(items.length, formatDayHeading(date))}
+        confirmLabel={t.deleteArchived}
         pendingLabel={t.deleting}
-        pending={clear.isPending}
-        error={clear.isError ? t.deleteChecklistFailed : null}
-        onConfirm={confirm}
-        onCancel={() => setOpen(false)}
+        pending={remove.isPending}
+        error={remove.isError ? t.deleteArchivedFailed : null}
+        onConfirm={confirmDelete}
+        onCancel={() => setAsking(false)}
       />
-    </>
+    </div>
   );
 }

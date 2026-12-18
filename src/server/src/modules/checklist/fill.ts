@@ -1,5 +1,5 @@
 import { untickedSubItems } from '@magnetary/shared';
-import { and, asc, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, or } from 'drizzle-orm';
 import { HttpError } from '../../errors';
 import { mine, type Scope } from '../scope';
 import { ensureDay, insertMissingDayRows } from './lists';
@@ -7,7 +7,8 @@ import { checklistTemplateItems as items, checklistTemplates as templates, dayIt
 
 /**
  * Pours a template's to-dos onto `date` by hand, whatever its schedule, switch or the items' starts: the items not
- * archived, in their order. Items already on the day are skipped; dropped ones come back where they were, unticked.
+ * archived, in their order. Items already on the day are skipped; dropped ones, and the day's archived ones, come
+ * back where they were, unticked.
  * Answers how many to-dos were added or brought back. The day is stored first, so a future day is stored too.
  */
 export async function fillFromTemplate(scope: Scope, date: string, today: string, templateId: string): Promise<number> {
@@ -34,7 +35,7 @@ export async function fillFromTemplate(scope: Scope, date: string, today: string
       and(
         mine(dayItems, scope),
         eq(dayItems.createdFor, date),
-        isNotNull(dayItems.droppedAt),
+        or(isNotNull(dayItems.droppedAt), isNotNull(dayItems.archivedFor)),
         inArray(
           dayItems.templateItemId,
           rows.map((row) => row.templateItemId),
@@ -48,8 +49,14 @@ export async function fillFromTemplate(scope: Scope, date: string, today: string
     const subItems = untickedSubItems(subsOf.get(row.templateItemId!));
     const back = await scope.db
       .update(dayItems)
-      .set({ droppedAt: null, completedOn: null, subItems })
-      .where(and(mine(dayItems, scope), eq(dayItems.id, row.id), isNotNull(dayItems.droppedAt)))
+      .set({ droppedAt: null, archivedFor: null, completedOn: null, subItems })
+      .where(
+        and(
+          mine(dayItems, scope),
+          eq(dayItems.id, row.id),
+          or(isNotNull(dayItems.droppedAt), isNotNull(dayItems.archivedFor)),
+        ),
+      )
       .returning({ id: dayItems.id });
     restored += back.length;
   }

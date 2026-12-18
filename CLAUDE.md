@@ -223,8 +223,12 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   template items as previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes
   through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
   to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
-  deleted. `DELETE /api/checklist/days/:date/items` (`clearDay`) clears the whole day the same way, item by item, so
-  templates and other days are untouched. A to-do and a template item carry `subItems` (jsonb), a tree at most
+  deleted. Archive checklist (`POST /api/checklist/days/:date/archive`, `archiveDay`; migration `0026`) sets
+  `archived_for` to that date on every to-do the day shows, carried ones included: an archived row is on no day, in no
+  tile and carries nowhere, still counts as stored (the template never adds it again; Fill from template brings its
+  own back), and `GET /days/:date` lists it under `archived`. `POST …/restore` (`restoreDay`) brings them back with
+  their ticks; `DELETE …/archived` (`deleteArchived`) deletes them for good as the trash would (templated rows dropped,
+  one-offs deleted); templates and other days are untouched. A to-do and a template item carry `subItems` (jsonb), a tree at most
   `MAX_SUB_DEPTH` (2) levels under the to-do and 30 per list (`src/shared/src/modules/checklist/subItems.ts`; a template
   item saved before nesting holds plain strings, which `toSubItemNodes` reads). Ticking the to-do ticks them all, a
   patch with `sub` (an index, or a path like `[0, 1]`) ticks that sub-item and everything under it, a sub-item with
@@ -467,7 +471,10 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   stays last. Reordering on the day (`useReorderSubItems`) sends the whole list as `subItems` in the existing PATCH and
   shows it at once with the ticks the server keeps (`keepSubItemTicks`). On a day, a row's pencil opens
   `EditTodoSheet` (that day's text and sub-items), its trash deletes
-  it at once with no confirmation, and Delete checklist at the top of the card asks in `ConfirmDialog` first.
+  it at once with no confirmation, and Archive checklist at the top of the card archives the day at once (no
+  confirmation, since it can be restored): its to-dos go into an "Archived checklist (n)" fold under the list
+  (`ArchivedDay` in `todos.tsx`) that shows them as they were, with Restore, and Delete, which asks in `ConfirmDialog`
+  first (the owner chose the fold on the day over a separate Archive page).
 - **Expenses** (`src/web/src/modules/expenses/`): three month pages share `ExpensesHeader` (title, a Spending | Bills |
   Analytics switcher on phones that keeps `?month=`, and the month switcher). `/expenses` is the month's spending: every
   expense (bill payments tagged Bill) from `GET /api/money/transactions?kind=expense`, a teal total card, category chips

@@ -9,7 +9,7 @@ import { FillSheet } from './FillSheet';
 import { useDay, useReorderDay, useSaveNote } from './hooks';
 import { messages } from './messages';
 import { useToday } from '../../lib/useToday';
-import { AddTodo, ClearDay, TodoRow } from './todos';
+import { AddTodo, ArchiveDay, ArchivedDay, TodoRow } from './todos';
 import { NoteEditor } from '../../components/NoteEditor';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { TileFrame } from '../../components/Tile';
@@ -150,13 +150,16 @@ function DayList({ date, today }: { date: string; today: string }) {
             {items && items.length > 0 && (
               <p className="num num-public text-xs font-semibold text-ink/72">{t.doneCount(done, items.length)}</p>
             )}
-            <ClearDay date={date} count={day.data.items.length} />
+            <ArchiveDay date={date} />
           </div>
         )}
         {/* Rows sit 8 px in from their own edge, so the list steps out to line them up with the title. */}
         <div className="-mx-2 mt-2">
           {day.data ? (
-            <DayContent date={date} today={today} items={day.data.items} />
+            <>
+              <DayContent date={date} today={today} items={day.data.items} />
+              {(day.data.archived?.length ?? 0) > 0 && <ArchivedDay date={date} items={day.data.archived!} />}
+            </>
           ) : day.isError ? (
             <LoadError message={t.loadDayError} onRetry={() => void day.refetch()} retrying={day.isFetching} />
           ) : (

@@ -7,7 +7,7 @@ import {
   type DayItemView,
   type DayView,
 } from '@magnetary/shared';
-import { and, asc, eq, isNotNull, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, lte, sql } from 'drizzle-orm';
 import { HttpError } from '../../errors';
 import { mine, type Scope } from '../scope';
 import { dayView } from './dayview';
@@ -42,10 +42,14 @@ export async function dayFor(scope: Scope, date: string, today: string): Promise
     .from(dayNotes)
     .where(and(mine(dayNotes, scope), eq(dayNotes.date, date)));
   const items = dayView(
-    rows.filter((row) => row.droppedAt === null),
+    rows.filter((row) => row.droppedAt === null && row.archivedFor === null),
     date,
     today,
   );
+  // Archived rows still count as stored, so a future day previews no template to-do that was archived there.
+  const archived = rows
+    .filter((row) => row.droppedAt === null && row.archivedFor === date)
+    .map((row) => ({ ...viewOf(row), done: row.completedOn === date, carriedFrom: row.createdFor === date ? null : row.createdFor }));
   if (state === 'future') {
     const planned = new Set(rows.filter((row) => row.createdFor === date).map((row) => row.templateItemId));
     for (const { templateItemId, text, subItems } of due) {
@@ -61,7 +65,7 @@ export async function dayFor(scope: Scope, date: string, today: string): Promise
       });
     }
   }
-  return { date, items, note: note?.body ?? '' };
+  return { date, items, archived, note: note?.body ?? '' };
 }
 
 /** Stores the day's template to-dos first, then adds the one-off to-do last. */
@@ -87,7 +91,7 @@ export async function addOneOff(scope: Scope, date: string, today: string, text:
 export async function patchDayItem(scope: Scope, id: string, patch: DayItemPatch, today: string): Promise<DayItemView> {
   const { text, subItems, done, on, sub } = patch;
   return scope.db.transaction(async (tx) => {
-    const live = and(mine(dayItems, scope), eq(dayItems.id, id), isNull(dayItems.droppedAt));
+    const live = and(mine(dayItems, scope), eq(dayItems.id, id), isNull(dayItems.droppedAt), isNull(dayItems.archivedFor));
     const [row] = await tx.select().from(dayItems).where(live).for('update');
     if (!row) throw new HttpError(404, 'not_found');
 
@@ -127,7 +131,7 @@ export async function patchDayItem(scope: Scope, id: string, patch: DayItemPatch
 export async function removeDayItem(scope: Scope, id: string): Promise<void> {
   const dropped = await scope.db
     .update(dayItems)
-    .set({ droppedAt: sql`now()` })
+    .set({ droppedAt: sql`now()`, archivedFor: null })
     .where(
       and(mine(dayItems, scope), eq(dayItems.id, id), isNull(dayItems.droppedAt), isNotNull(dayItems.templateItemId)),
     )
@@ -141,19 +145,47 @@ export async function removeDayItem(scope: Scope, id: string): Promise<void> {
 }
 
 /**
- * Deletes every to-do the day shows, each as its own trash would: the day is stored first, so its template to-dos drop
- * off it and the days after still get them; a one-off, its own or carried over, goes.
+ * Archive checklist: every to-do the day shows (its own and the carried ones) is put away under that day. They leave
+ * every day, Home and carrying; a template never stores them again (their rows still count as stored), and Fill from
+ * template brings its own back. Answers how many were archived.
  */
-export async function clearDay(scope: Scope, date: string, today: string): Promise<void> {
+export async function archiveDay(scope: Scope, date: string, today: string): Promise<number> {
   await ensureDay(scope, date, today, 'act');
-  for (const item of (await dayFor(scope, date, today)).items) {
-    try {
-      await removeDayItem(scope, item.id);
-    } catch (error) {
-      // Gone already, by another tab say.
-      if (!(error instanceof HttpError && error.status === 404)) throw error;
-    }
-  }
+  const ids = (await dayFor(scope, date, today)).items.filter((item) => !item.preview).map((item) => item.id);
+  if (ids.length === 0) return 0;
+  const archived = await scope.db
+    .update(dayItems)
+    .set({ archivedFor: date })
+    .where(
+      and(mine(dayItems, scope), inArray(dayItems.id, ids), isNull(dayItems.droppedAt), isNull(dayItems.archivedFor)),
+    )
+    .returning({ id: dayItems.id });
+  return archived.length;
+}
+
+/** Brings the day's archived to-dos back as they were, ticks included. Answers how many came back. */
+export async function restoreDay(scope: Scope, date: string): Promise<number> {
+  const restored = await scope.db
+    .update(dayItems)
+    .set({ archivedFor: null })
+    .where(and(mine(dayItems, scope), eq(dayItems.archivedFor, date), isNull(dayItems.droppedAt)))
+    .returning({ id: dayItems.id });
+  return restored.length;
+}
+
+/**
+ * Deletes the day's archived to-dos for good, as the trash on a row would: a template's to-do is marked dropped, so its
+ * template never stores it again; a one-off to-do is deleted.
+ */
+export async function deleteArchived(scope: Scope, date: string): Promise<void> {
+  await scope.db.transaction(async (tx) => {
+    const archived = and(mine(dayItems, scope), eq(dayItems.archivedFor, date), isNull(dayItems.droppedAt));
+    await tx
+      .update(dayItems)
+      .set({ droppedAt: sql`now()`, archivedFor: null })
+      .where(and(archived, isNotNull(dayItems.templateItemId)));
+    await tx.delete(dayItems).where(and(archived, isNull(dayItems.templateItemId)));
+  });
 }
 
 /**
@@ -176,6 +208,7 @@ export async function storedTemplateRow(
         eq(dayItems.createdFor, date),
         eq(dayItems.templateItemId, templateItemId),
         isNull(dayItems.droppedAt),
+        isNull(dayItems.archivedFor),
       ),
     );
   if (!row) throw new HttpError(404, 'not_found');

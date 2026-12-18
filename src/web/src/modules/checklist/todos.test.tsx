@@ -387,47 +387,69 @@ describe('editing a to-do of the day', () => {
 });
 
 describe('the to-dos of the day', () => {
-  it('keeps the checklist when the confirmation box is canceled', async () => {
+  it('archives the day’s checklist at once, then restores it from the Archived fold', async () => {
     const user = userEvent.setup();
-    const fetchMock = mockApi(todayRoutes());
-    renderToday();
-
-    const open = await screen.findByRole('button', { name: 'Delete this day’s checklist' });
-    await user.click(open);
-    await user.keyboard('{Escape}');
-
-    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
-    expect(open).toHaveFocus();
-    expect(screen.getByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(false);
-  });
-
-  it('deletes the day’s checklist from the top of the list, once the confirmation box says so', async () => {
-    const user = userEvent.setup();
-    const CLEAR = `DELETE /api/checklist/days/${TODAY}/items`;
-    let cleared = false;
+    const ARCHIVE = `POST /api/checklist/days/${TODAY}/archive`;
+    const RESTORE = `POST /api/checklist/days/${TODAY}/restore`;
+    const archivedDay: DayView = { ...DAY, items: [], archived: DAY.items };
+    let archived = false;
     const fetchMock = mockApi(
       todayRoutes({
-        [URLS.day]: () => jsonResponse(200, cleared ? { ...DAY, items: [] } : DAY),
-        [CLEAR]: () => {
-          cleared = true;
+        [URLS.day]: () => jsonResponse(200, archived ? archivedDay : DAY),
+        [ARCHIVE]: () => {
+          archived = true;
+          return jsonResponse(200, archivedDay);
+        },
+        [RESTORE]: () => {
+          archived = false;
+          return jsonResponse(200, DAY);
+        },
+      }),
+    );
+    renderToday();
+
+    await user.click(await screen.findByRole('button', { name: 'Archive this day’s checklist' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(await screen.findByText('Checklist archived')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, ARCHIVE)).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Archived checklist (3)' }));
+    expect(screen.getByText('Gym')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Restore' }));
+
+    expect(await screen.findByText('Checklist restored')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, RESTORE)).toHaveLength(1);
+    expect(await screen.findByRole('checkbox', { name: 'Gym' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Archived checklist/ })).not.toBeInTheDocument();
+  });
+
+  it('deletes the archived checklist only once the confirmation box says so', async () => {
+    const user = userEvent.setup();
+    const DELETE = `DELETE /api/checklist/days/${TODAY}/archived`;
+    let deleted = false;
+    const fetchMock = mockApi(
+      todayRoutes({
+        [URLS.day]: () => jsonResponse(200, { ...DAY, items: [], archived: deleted ? [] : DAY.items }),
+        [DELETE]: () => {
+          deleted = true;
           return jsonResponse(204);
         },
       }),
     );
     renderToday();
 
-    await user.click(await screen.findByRole('button', { name: 'Delete this day’s checklist' }));
-    const box = screen.getByRole('alertdialog', { name: 'Delete this checklist?' });
-    expect(box).toHaveAccessibleDescription(/All 3 to-dos on Tue, Dec 8 will be deleted/);
+    await user.click(await screen.findByRole('button', { name: 'Archived checklist (3)' }));
+    await user.click(screen.getByRole('button', { name: 'Delete' }));
+    const box = screen.getByRole('alertdialog', { name: 'Delete the archived checklist?' });
+    expect(box).toHaveAccessibleDescription(/All 3 archived to-dos from Tue, Dec 8 will be deleted/);
     expect(within(box).getByRole('button', { name: 'Cancel' })).toHaveFocus();
-    expect(requestsTo(fetchMock, CLEAR)).toHaveLength(0);
-    await user.click(within(box).getByRole('button', { name: 'Delete checklist' }));
+    expect(requestsTo(fetchMock, DELETE)).toHaveLength(0);
+    await user.click(within(box).getByRole('button', { name: 'Delete' }));
 
-    expect(await screen.findByText('Checklist deleted')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, CLEAR)).toHaveLength(1);
-    await waitFor(() => expect(screen.queryByRole('checkbox', { name: 'Gym' })).not.toBeInTheDocument());
-    expect(screen.queryByRole('button', { name: 'Delete this day’s checklist' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Archived checklist deleted')).toBeInTheDocument();
+    expect(requestsTo(fetchMock, DELETE)).toHaveLength(1);
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Archived checklist/ })).not.toBeInTheDocument());
   });
 
   it('lists today’s to-dos and tags a carried one with the day it came from', async () => {

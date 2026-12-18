@@ -33,15 +33,25 @@ const en = {
   add: 'Add',
   updateTodoFailed: 'Couldn’t update the to-do. Try again.',
 
-  // Delete checklist
-  deleteChecklist: 'Delete checklist',
-  deleteChecklistAria: 'Delete this day’s checklist',
-  deleteChecklistTitle: 'Delete this checklist?',
-  deleteChecklistMessage: (count: number, heading: string) =>
-    `${count === 1 ? 'The one to-do' : `All ${count} to-dos`} on ${heading} will be deleted. Are you sure?`,
+  // Archive checklist
+  archiveChecklist: 'Archive checklist',
+  archiveChecklistAria: 'Archive this day’s checklist',
+  archiving: 'Archiving…',
+  checklistArchived: 'Checklist archived',
+  archiveFailed: 'Couldn’t archive the checklist. Try again.',
+  archivedChecklist: 'Archived checklist',
+  archivedDone: 'done',
+  restoreChecklist: 'Restore',
+  restoring: 'Restoring…',
+  checklistRestored: 'Checklist restored',
+  restoreFailed: 'Couldn’t restore the checklist. Try again.',
+  deleteArchived: 'Delete',
+  deleteArchivedTitle: 'Delete the archived checklist?',
+  deleteArchivedMessage: (count: number, heading: string) =>
+    `${count === 1 ? 'The archived to-do' : `All ${count} archived to-dos`} from ${heading} will be deleted. This can’t be undone.`,
   deleting: 'Deleting…',
-  deleteChecklistFailed: 'Couldn’t delete the checklist. Try again.',
-  checklistDeleted: 'Checklist deleted',
+  deleteArchivedFailed: 'Couldn’t delete the archived checklist. Try again.',
+  archivedDeleted: 'Archived checklist deleted',
 
   // Edit to-do
   editTodoTitle: 'Edit to-do',
@@ -136,14 +146,24 @@ const az: typeof en = {
   add: 'Əlavə et',
   updateTodoFailed: 'Tapşırığı yeniləmək alınmadı. Yenidən cəhd edin.',
 
-  deleteChecklist: 'Siyahını sil',
-  deleteChecklistAria: 'Bu günün siyahısını sil',
-  deleteChecklistTitle: 'Bu siyahı silinsin?',
-  deleteChecklistMessage: (count, heading) =>
-    `${heading}: ${count === 1 ? 'bir tapşırıq' : `bütün ${count} tapşırıq`} silinəcək. Əminsiniz?`,
+  archiveChecklist: 'Siyahını arxivlə',
+  archiveChecklistAria: 'Bu günün siyahısını arxivlə',
+  archiving: 'Arxivlənir…',
+  checklistArchived: 'Siyahı arxivləndi',
+  archiveFailed: 'Siyahını arxivləmək alınmadı. Yenidən cəhd edin.',
+  archivedChecklist: 'Arxivdəki siyahı',
+  archivedDone: 'edilib',
+  restoreChecklist: 'Bərpa et',
+  restoring: 'Bərpa olunur…',
+  checklistRestored: 'Siyahı bərpa olundu',
+  restoreFailed: 'Siyahını bərpa etmək alınmadı. Yenidən cəhd edin.',
+  deleteArchived: 'Sil',
+  deleteArchivedTitle: 'Arxivdəki siyahı silinsin?',
+  deleteArchivedMessage: (count, heading) =>
+    `${heading}: arxivdəki ${count === 1 ? 'tapşırıq' : `bütün ${count} tapşırıq`} silinəcək. Bunu geri qaytarmaq olmaz.`,
   deleting: 'Silinir…',
-  deleteChecklistFailed: 'Siyahını silmək alınmadı. Yenidən cəhd edin.',
-  checklistDeleted: 'Siyahı silindi',
+  deleteArchivedFailed: 'Arxivdəki siyahını silmək alınmadı. Yenidən cəhd edin.',
+  archivedDeleted: 'Arxivdəki siyahı silindi',
 
   editTodoTitle: 'Tapşırığı redaktə et',
   todoGone: 'Bu tapşırıq artıq mövcud deyil.',
