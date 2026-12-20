@@ -77,8 +77,9 @@ export async function initPlatform(): Promise<void> {
 /** Windows open hidden so a dark page never flashes light; the page shows its window once it has drawn. */
 export async function showWindow(): Promise<void> {
   if (!isDesktop()) return;
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await getCurrentWindow().show();
+  // The shell shows it, and puts the main window back in full screen when it was there at the last quit.
+  const { invoke } = await import('@tauri-apps/api/core');
+  await invoke('window_ready');
 }
 
 /**

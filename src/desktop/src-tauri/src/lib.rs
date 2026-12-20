@@ -5,7 +5,9 @@ mod frame;
 
 use std::{fs, io, path::PathBuf, thread, time::Duration};
 
-use tauri::{AppHandle, Manager, RunEvent, TitleBarStyle, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Manager, RunEvent, TitleBarStyle, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+};
 
 const MAIN: &str = "main";
 /// The page shows its window once it has drawn; this is the fallback when it never does.
@@ -45,6 +47,16 @@ fn token_clear(app: AppHandle) -> Result<(), String> {
     }
 }
 
+/// The page has drawn: show its window (and put back the full screen it had at the last quit).
+#[tauri::command]
+fn window_ready(window: WebviewWindow) {
+    if window.label() == MAIN {
+        frame::show(&window);
+    } else {
+        let _ = window.show();
+    }
+}
+
 #[cfg(unix)]
 fn write_private(path: &PathBuf, text: &str) -> io::Result<()> {
     use std::os::unix::fs::PermissionsExt;
@@ -68,7 +80,7 @@ fn user_agent(app: &AppHandle) -> String {
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window(MAIN) {
         let _ = window.unminimize();
-        let _ = window.show();
+        frame::show(&window);
         let _ = window.set_focus();
     }
 }
@@ -80,16 +92,21 @@ pub fn run() {
         // Size and place are kept by `frame.rs`, not the window-state plugin, which restored a size saved on a 1× screen
         // onto a Retina one, under the minimum width, so the page fell into its phone layout.
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![token_get, token_set, token_clear])
+        .invoke_handler(tauri::generate_handler![token_get, token_set, token_clear, window_ready])
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
                 .title("Magnetary")
                 .min_inner_size(frame::MIN_SIZE.0, frame::MIN_SIZE.1);
+            // Built at its normal frame, then zoomed while still hidden, so un-zooming returns to that frame; full
+            // screen waits until it is shown (`frame::show`).
             let builder = match frame::saved(app.handle()) {
-                Some(saved) => builder
-                    .inner_size(saved.width, saved.height)
-                    .position(saved.x, saved.y)
-                    .maximized(saved.maximized),
+                Some(saved) => {
+                    frame::fullscreen_later(saved.fullscreen);
+                    builder
+                        .inner_size(saved.width, saved.height)
+                        .position(saved.x, saved.y)
+                        .maximized(saved.maximized)
+                }
                 None => {
                     let (width, height) = frame::launch_size(app.handle());
                     builder.inner_size(width, height).center()
@@ -103,7 +120,7 @@ pub fn run() {
                 .build()?;
             thread::spawn(move || {
                 thread::sleep(SHOW_FALLBACK);
-                let _ = window.show();
+                frame::show(&window);
             });
             Ok(())
         })

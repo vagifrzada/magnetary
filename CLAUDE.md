@@ -311,14 +311,17 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   window on close (the Dock icon brings it back) and uses the single-instance and opener plugins. `src/frame.rs` keeps
   the main window's size and place in `window.json` in points (saved 400 ms after a move or resize stops, and on
   close), restored only when its title bar lies on a connected screen and fitted between the minimum and that screen,
-  else 1280×820 centered. Not the window-state plugin: it restored a size saved on a 1× screen onto a Retina one, under
+  else 1280×820 centered. The frame is always the normal one: zoomed (`maximized`) and `fullscreen` are flags beside it,
+  so the window is built at its frame, zoomed while still hidden (un-zooming returns to the frame), and taken back to
+  full screen once shown (`frame::show`, from the page's `window_ready` command, the 3 s fallback or the Dock icon).
+  Not the window-state plugin: it restored a size saved on a 1× screen onto a Retina one, under
   the minimum, so the page fell into the phone layout. `capabilities/default.json` lists what pages may ask; `tauri.conf.json` holds the CSP. Icons come
   from `src/desktop/icon.svg` (`npm run icon -w src/desktop`). Rust: `brew install rustup && rustup default stable`; the
   package scripts put rustup's folder on PATH themselves. No Windows build, no CI, no auto-update yet.
 - **The web side** asks only `src/web/src/lib/platform.ts`: `isDesktop()`, `serverUrl()` (the login page's Change,
   kept as `magnetary.server`, else the build's `VITE_SERVER_URL`, else the page's own origin, which in dev is the Vite
   proxy), `saveToken`, `webOrigin()` (invite links), `initPlatform()` (reads the token before the first render, sets
-  `html[data-shell='mac']`, takes over link clicks) and `showWindow()`. `api()` adds the client header and the bearer
+  `html[data-shell='mac']`, takes over link clicks) and `showWindow()` (the shell's `window_ready`). `api()` adds the client header and the bearer
   token there, sends no cookie and no keepalive to another origin, and forgets the token on a 401. Outside links open in
   the browser; a `target="_blank"` app link (the analytics marks) opens in the same window, and any app link with ⌘ in a
   new window. `mac:` (`theme.css`) styles only the Mac app: the sidebar makes room for the window buttons, and the top
