@@ -268,7 +268,7 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   `down -v`.
 - Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
 
-## LLM features, plan 1 (built and committed on develop 2026-12-20, not pushed)
+## LLM features, plan 1 (built 2026-12-20; on develop and main, pushed)
 
 - Design `docs/superpowers/specs/2026-12-20-llm-design.md` (approved 2026-12-20; it replaces accounts phase 4), plan
   `docs/superpowers/plans/2026-12-20-llm-1-wrapper-and-text-draft.md`. Built: our own provider-agnostic wrapper
