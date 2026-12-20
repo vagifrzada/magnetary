@@ -13,7 +13,8 @@
     "seed": "tsx scripts/seed.ts",
     "revoke-sessions": "tsx scripts/revoke-sessions.ts",
     "set-password": "tsx scripts/set-password.ts",
-    "crypto:probe": "tsx scripts/crypto-probe.ts"
+    "crypto:probe": "tsx scripts/crypto-probe.ts",
+    "llm:probe": "tsx scripts/llm-probe.ts"
   },
   "dependencies": {
     "@magnetary/shared": "^0.0.0",

@@ -250,7 +250,7 @@ test database for its whole length, and a second one waits.
   Azerbaijani (Settings → Appearance → Language; EN | AZ on the login page). New members start in English with
   English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner read the
   Azerbaijani in the app on 2026-12-20 and found it all fine.
-- Phase 4, LLM spending insights, is postponed (owner, 2026-12-16): don't start it until they bring it back.
+- Phase 4, LLM spending insights, was postponed (owner, 2026-12-16) and brought back on 2026-12-20 as the LLM features (see below).
 
 ## Mac app (built and committed 2026-12-18, after 99665c7)
 
@@ -267,6 +267,23 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   constant to true, `make desktop-install`, then stopping the server container (`docker compose stop server`), never
   `down -v`.
 - Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
+
+## LLM features, plan 1 (built and committed on develop 2026-12-20, not pushed)
+
+- Design `docs/superpowers/specs/2026-12-20-llm-design.md` (approved 2026-12-20; it replaces accounts phase 4), plan
+  `docs/superpowers/plans/2026-12-20-llm-1-wrapper-and-text-draft.md`. Built: our own provider-agnostic wrapper
+  (`src/server/src/llm/`, Gemini and OpenAI-compatible adapters, no LLM library), the `llm` module (Settings →
+  Assistant switch, off by default; a monthly token limit per person in `llm_usage`, migration `0027`), and the
+  Describe row in Add expense / Add income (`POST /api/money/drafts`).
+- **There is no key yet**, so everything is hidden: the Assistant page says it isn't set up. Nothing has been run
+  against a live model. When the owner has a key: set `LLM_PROVIDER=gemini`, `LLM_MODEL`, `LLM_API_KEY` in `.env`, run
+  `npm run llm:probe -w src/server -- "What day is it?"`, then `npm run up`. The Google Cloud project behind the key
+  must have billing on (the free tier lets Google use and read the data) and logging off or 7 days.
+- **Never run a model locally** (no Ollama; the owner, 2026-12-20). Tests stay minimal: the only new one is the
+  isolation rule in `modules.test.ts`.
+- Next plans in the spec: voice (waits for the paid key; includes the Azerbaijani speech check and a stable signing
+  certificate so macOS remembers the mic permission), then the chat (answer only, forgotten on close), the reviews and
+  the Home insight tile, then goal breakdown and note to to-dos.
 
 ## Things worth knowing
 

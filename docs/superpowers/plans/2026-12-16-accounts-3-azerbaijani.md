@@ -98,6 +98,7 @@ Sentence case, as in English.
 | Invite link / Reset link | Dəvət linki / Sıfırlama linki |
 | Devices / This device | Cihazlar / Bu cihaz |
 | English / Azerbaijani (language names) | English / Azərbaycanca (each in its own language) |
+| Assistant (the LLM features) / Describe it / Fill in | Köməkçi / Təsvir edin / Doldur |
 
 ## Lanes (each owns its files; nobody else edits them)
 

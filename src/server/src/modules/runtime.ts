@@ -22,11 +22,11 @@ export function assertModules(modules: readonly ServerModule[]): void {
 }
 
 export function moduleDepsOf(
-  deps: Pick<AppDeps, 'db' | 'clock' | 'fetchImpl' | 'env'>,
+  deps: Pick<AppDeps, 'db' | 'clock' | 'fetchImpl' | 'env' | 'llm'>,
   modules: readonly ServerModule[],
 ): ModuleDeps {
   const { db, clock, fetchImpl, env } = deps;
-  return { db, clock, fetchImpl, env, modules };
+  return { db, clock, fetchImpl, env, llm: deps.llm ?? null, modules };
 }
 
 /** Mounts each module's router at /api/<id>. The caller has already put the session check on /api. */

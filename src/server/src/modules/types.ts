@@ -2,6 +2,7 @@ import type { UserSettings, DisplayCurrency } from '@magnetary/shared';
 import type { Router } from 'express';
 import type { Clock } from '../clock';
 import type { Db } from '../db/client';
+import type { Llm } from '../llm';
 import type { Scope } from './scope';
 
 export type ModuleEnv = Readonly<Record<string, string | undefined>>;
@@ -13,6 +14,11 @@ export type ModuleDeps = {
   fetchImpl: typeof fetch;
   /** The process environment. A module reads only its own keys and stays idle without them. */
   env: ModuleEnv;
+  /**
+   * The model behind the `LLM_*` keys, null without `LLM_PROVIDER`. Features reach it only through the llm module's
+   * `scopedLlm`, which checks the person's switch and monthly limit and counts their use.
+   */
+  llm: Llm | null;
   /** Every registered module, in registry order (Home reads their tiles). */
   modules: readonly ServerModule[];
 };

@@ -125,6 +125,14 @@ const en = {
   idConflict: 'An earlier try may have been saved. Check Transactions, then save again.',
   transactionGone: 'This transaction no longer exists.',
   editTransfer: 'Transfers can’t be edited. Delete it and add a new one.',
+  // The assistant's Describe row
+  describeIt: 'Describe it',
+  describeExample: 'taxi 12 manat yesterday',
+  fillIn: 'Fill in',
+  reading: 'Reading…',
+  draftLimit: 'You’ve used this month’s assistant limit.',
+  draftOff: 'Turn the assistant on in Settings first.',
+  draftFailed: 'Couldn’t read that. Fill it in yourself or try again.',
 };
 
 const az: typeof en = {
@@ -249,6 +257,13 @@ const az: typeof en = {
   idConflict: 'Əvvəlki cəhd yadda saxlanılmış ola bilər. Əməliyyatlara baxın, sonra yenidən yadda saxlayın.',
   transactionGone: 'Bu əməliyyat artıq mövcud deyil.',
   editTransfer: 'Köçürmələri redaktə etmək olmaz. Onu silib yenisini əlavə edin.',
+  describeIt: 'Təsvir edin',
+  describeExample: 'taksi 12 manat dünən',
+  fillIn: 'Doldur',
+  reading: 'Oxunur…',
+  draftLimit: 'Bu ayın köməkçi limitini istifadə etmisiniz.',
+  draftOff: 'Əvvəlcə Ayarlarda köməkçini açın.',
+  draftFailed: 'Bunu oxumaq alınmadı. Özünüz doldurun və ya yenidən cəhd edin.',
 };
 
 export const messages = { en, az };

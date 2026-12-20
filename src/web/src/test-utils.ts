@@ -32,6 +32,7 @@ export const ME_FIXTURE: MeView = {
   settings: DEFAULT_SETTINGS,
   timeZone: 'Asia/Baku',
   defaults: { timeZone: 'Asia/Baku', weatherPlace: 'Baku' },
+  llm: { available: false, audio: false },
 };
 
 export function jsonResponse(status: number, body?: unknown): Response {

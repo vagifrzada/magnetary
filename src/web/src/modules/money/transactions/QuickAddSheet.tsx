@@ -3,6 +3,7 @@ import {
   type AccountView,
   type CategoryView,
   type Currency,
+  type DraftView,
   type TransactionCreate,
   type WalletView,
 } from '@magnetary/shared';
@@ -14,7 +15,7 @@ import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { accountLabel } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
-import { useMe } from '../../../lib/me';
+import { useMe, useMeLlm, useSettings } from '../../../lib/me';
 import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
 import { useWhenQueued } from '../../../offline';
@@ -26,6 +27,8 @@ import { useToday } from '../../../lib/useToday';
 import { LoadError } from '../../../components/parts';
 import { useWallets, walletLabel } from '../../crypto/public';
 import { createErrors } from './errors';
+import { DescribeRow } from './DescribeRow';
+import { applyDraft } from './draft';
 import {
   AmountHero,
   CATEGORY_COLUMN_CLASS,
@@ -188,6 +191,9 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
       : []),
   ];
   const account = destinations.find((candidate) => candidate.id === accountChoice) ?? destinations[0]!;
+  const llm = useMeLlm();
+  const { settings } = useSettings();
+  const describe = llm.available && settings.llm.enabled;
 
   useEffect(() => amountInput.current?.focus(), []);
 
@@ -209,6 +215,35 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
       setCurrency('');
       setPaid('');
     }
+  }
+
+  // What the form holds right now: a draft answers a second or more after it was asked for, and must not undo what the
+  // person changed meanwhile.
+  const latest = useRef({ accountId: account.id, currency, destinations });
+  latest.current = { accountId: account.id, currency, destinations };
+
+  /** The assistant's draft fills what it understood; every other field stays as the person left it. */
+  function takeDraft(draft: DraftView) {
+    const now = latest.current;
+    const patch = applyDraft({ accountId: now.accountId }, draft, now.destinations);
+    if (patch.accountId !== undefined) {
+      setAccountChoice(patch.accountId);
+      // As a change of account does: the other currency goes when it is the new account's own.
+      const nextCurrency = now.destinations.find((candidate) => candidate.id === patch.accountId)?.currency;
+      if (patch.currency === undefined && now.currency === nextCurrency) {
+        setCurrency('');
+        setPaid('');
+      }
+    }
+    if (patch.currency !== undefined) setCurrency(patch.currency);
+    if (patch.paid !== undefined) setPaid(patch.paid);
+    if (patch.otherOpen !== undefined) setOtherOpen(patch.otherOpen);
+    if (patch.amount !== undefined) setAmount(patch.amount);
+    if (patch.categoryId !== undefined) setCategoryId(patch.categoryId);
+    if (patch.extraCategoryIds !== undefined) setExtraCategoryIds(patch.extraCategoryIds);
+    if (patch.tagIds !== undefined) setTagIds(patch.tagIds);
+    if (patch.date !== undefined) setDate(patch.date);
+    if (patch.note !== undefined) setNote(patch.note);
   }
 
   function changeCurrency(next: Currency | '') {
@@ -278,7 +313,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
     );
   }
 
-  return (
+  const form = (
     <form onSubmit={submit} onChange={() => sending.current || create.reset()} noValidate className={SHEET_GRID_CLASS}>
       <AmountHero
         label={t.amount}
@@ -359,5 +394,14 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
         <SaveAlert message={errors.general} />
       </div>
     </form>
+  );
+
+  if (!describe) return form;
+  // Above the form, not in it: Enter in the sentence box fills the sheet and never saves.
+  return (
+    <div className="flex flex-col gap-5">
+      <DescribeRow kind={kind} onDraft={takeDraft} />
+      {form}
+    </div>
   );
 }

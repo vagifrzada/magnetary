@@ -12,6 +12,7 @@ export * from './crypto';
 export * from './expenses';
 export * from './goals';
 export * from './home';
+export * from './llm';
 export * from './money';
 export * from './quotes';
 export * from './weather';

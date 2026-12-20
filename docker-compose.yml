@@ -41,6 +41,12 @@ services:
       WEATHER_PLACE: ${WEATHER_PLACE:-}
       WEATHER_LATITUDE: ${WEATHER_LATITUDE:-}
       WEATHER_LONGITUDE: ${WEATHER_LONGITUDE:-}
+      LLM_PROVIDER: ${LLM_PROVIDER:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_AUDIO: ${LLM_AUDIO:-}
+      LLM_MONTHLY_TOKENS: ${LLM_MONTHLY_TOKENS:-}
     depends_on:
       postgres:
         condition: service_healthy

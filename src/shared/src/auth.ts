@@ -23,8 +23,10 @@ export const ResetBody = z.object({ token: z.string().min(1), password: NewPassw
 export type ResetBody = z.infer<typeof ResetBody>;
 
 export type MeUser = { id: string; email: string; name: string; role: UserRole };
-/** `GET /api/auth/me`: who is logged in, with their settings (`SettingsView`). */
-export type MeView = { user: MeUser } & SettingsView;
+/** Whether this server has a model (`LLM_PROVIDER`) and whether it hears audio, so the web knows what to show. */
+export type MeLlm = { available: boolean; audio: boolean };
+/** `GET /api/auth/me`: who is logged in, with their settings (`SettingsView`) and what the assistant can do. */
+export type MeView = { user: MeUser; llm: MeLlm } & SettingsView;
 
 export type LinkView = { kind: 'invite' | 'reset'; email: string | null };
 /** `/join/<token>` or `/reset/<token>`; the web app puts its own origin in front. */

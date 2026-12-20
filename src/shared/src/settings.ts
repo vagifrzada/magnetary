@@ -33,6 +33,10 @@ const uniqueTiles = z
 export const HomeLayout = z.strictObject({ hidden: uniqueTiles, order: uniqueTiles });
 export type HomeLayout = z.infer<typeof HomeLayout>;
 
+/** The person's assistant settings. */
+export const LlmSettings = z.strictObject({ enabled: z.boolean() });
+export type LlmSettings = z.infer<typeof LlmSettings>;
+
 export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
 
 /** The languages of the interface: English and Azerbaijani. User data (category names, notes, quotes) is never translated. */
@@ -53,6 +57,8 @@ export type UserSettings = {
   /** True: `weather` follows where the user's internet connection is (`POST /api/account/locate`); false: they chose it. */
   weatherAuto: boolean;
   home: HomeLayout;
+  /** The assistant (LLM) switch; off until the person turns it on, and nothing is sent to a model while it is off. */
+  llm: LlmSettings;
 };
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -63,6 +69,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weather: null,
   weatherAuto: true,
   home: { hidden: [], order: [] },
+  llm: { enabled: false },
 };
 
 const FIELDS = {
@@ -73,6 +80,7 @@ const FIELDS = {
   weather: WeatherPlace.nullable(),
   weatherAuto: z.boolean(),
   home: HomeLayout,
+  llm: LlmSettings,
 } satisfies { [K in keyof UserSettings]: z.ZodType<UserSettings[K]> };
 
 /** `PATCH /api/account/settings`: any top-level keys, each replaced whole; an unknown key is a 400. */
@@ -85,6 +93,7 @@ export const SettingsPatch = z
     weather: FIELDS.weather.optional(),
     weatherAuto: FIELDS.weatherAuto.optional(),
     home: FIELDS.home.optional(),
+    llm: FIELDS.llm.optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Nothing to change.');
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
@@ -114,6 +123,7 @@ export function readSettings(data: unknown): UserSettings {
     weather: field('weather'),
     weatherAuto: field('weatherAuto'),
     home: field('home'),
+    llm: field('llm'),
   };
 }
 

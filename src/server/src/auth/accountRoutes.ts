@@ -37,7 +37,7 @@ export function accountRouter(deps: AppDeps): Router {
       if (isUniqueViolation(error)) throw new HttpError(409, 'email_taken');
       throw error;
     }
-    res.json(await loadMe(deps.db, deps.env, req.auth!.userId));
+    res.json(await loadMe(deps.db, deps.env, deps.llm ?? null, req.auth!.userId));
   });
 
   // 400, never 401: the web app sends every 401 to the login page.

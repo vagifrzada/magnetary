@@ -1,4 +1,4 @@
-import type { DisplayCurrency, TransactionView, TxKind } from '@magnetary/shared';
+import type { DisplayCurrency, DraftRequest, DraftView, TransactionView, TxKind } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
@@ -96,5 +96,12 @@ export function useDeleteTransaction() {
     ...queueable('money.deleteTransaction'),
     mutationFn: deleteTransactionFn,
     onSuccess: () => invalidateMoneyAndBills(client),
+  });
+}
+
+/** The assistant's draft of one sentence, for Add expense or Add income to fill in. Nothing is saved. */
+export function useDraft() {
+  return useMutation({
+    mutationFn: (body: DraftRequest) => api<DraftView>('/api/money/drafts', { method: 'POST', body }),
   });
 }

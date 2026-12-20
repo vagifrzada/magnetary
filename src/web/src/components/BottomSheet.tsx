@@ -82,7 +82,8 @@ function Sheet({ onClose, title, children, wide }: Omit<BottomSheetProps, 'open'
 
   useEffect(() => {
     const sheet = panel.current;
-    (sheet?.querySelector<HTMLElement>(FIRST_INPUT) ?? sheet)?.focus();
+    // A field marked data-autofocus wins (the quick add amount, even with the assistant's Describe box above it).
+    (sheet?.querySelector<HTMLElement>('[data-autofocus]') ?? sheet?.querySelector<HTMLElement>(FIRST_INPUT) ?? sheet)?.focus();
   }, []);
 
   useEffect(() => {

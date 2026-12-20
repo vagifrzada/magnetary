@@ -75,6 +75,7 @@ describe('the Settings hub', () => {
       '/settings/appearance',
       '/settings/region',
       '/settings/home',
+      '/settings/assistant',
       '/settings/categories',
       '/settings/tags',
       '/settings/family',
@@ -84,7 +85,8 @@ describe('the Settings hub', () => {
     expect(cards()[1]).toHaveTextContent('Light, dark or follow your device.');
     expect(cards()[2]).toHaveTextContent('Region');
     expect(cards()[3]).toHaveTextContent('Home');
-    expect(cards()[4]).toHaveTextContent('Categories and limits');
+    expect(cards()[4]).toHaveTextContent('Assistant');
+    expect(cards()[5]).toHaveTextContent('Categories and limits');
   });
 
   it('puts every section in order, the shell’s among the modules’', () => {
@@ -97,6 +99,7 @@ describe('the Settings hub', () => {
       '/settings/region',
       '/settings/home',
       '/settings/alpha',
+      '/settings/assistant',
       '/settings/categories',
       '/settings/tags',
       '/settings/family',

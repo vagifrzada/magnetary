@@ -504,6 +504,7 @@ export function AmountHero({ label, error, value, onChange, onBlur, currency, to
         <div className="flex items-center gap-3">
           <input
             ref={inputRef}
+            data-autofocus=""
             id={id}
             type="text"
             inputMode="decimal"

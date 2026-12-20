@@ -61,7 +61,7 @@ export function authRouter(deps: AppDeps, moduleDeps: ModuleDeps): Router {
   });
 
   router.get('/me', requireAuth(deps), async (req, res) => {
-    res.json(await loadMe(deps.db, deps.env, req.auth!.userId));
+    res.json(await loadMe(deps.db, deps.env, deps.llm ?? null, req.auth!.userId));
   });
 
   router.get('/links/:token', async (req, res) => {

@@ -9,6 +9,7 @@ import type { Clock } from './clock';
 import { appCors } from './cors';
 import type { Db } from './db/client';
 import { errorHandler, HttpError } from './errors';
+import type { Llm } from './llm';
 import { serverModules } from './modules';
 import { assertModules, moduleDepsOf, mountModules } from './modules/runtime';
 import type { ModuleEnv, ServerModule } from './modules/types';
@@ -19,6 +20,8 @@ export type AppDeps = {
   fetchImpl: typeof fetch;
   env: ModuleEnv;
   secureCookies: boolean;
+  /** The model behind `LLM_*`; null or left out without `LLM_PROVIDER`. */
+  llm?: Llm | null;
 };
 
 export function createApp(deps: AppDeps, modules: readonly ServerModule[] = serverModules): express.Express {

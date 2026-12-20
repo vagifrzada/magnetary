@@ -1,4 +1,4 @@
-import type { MeUser, MeView, SettingsPatch, SettingsView, UserSettings } from '@magnetary/shared';
+import type { MeLlm, MeUser, MeView, SettingsPatch, SettingsView, UserSettings } from '@magnetary/shared';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { api } from './api';
 import { LocaleProvider } from './i18n';
@@ -8,6 +8,7 @@ import { setAppTimeZone } from './today';
 
 type MeContextValue = {
   user: MeUser;
+  llm: MeLlm;
   view: SettingsView;
   save: (patch: SettingsPatch) => Promise<void>;
   locate: () => Promise<void>;
@@ -95,7 +96,10 @@ export function MeProvider({ me, children }: { me: MeView; children: ReactNode }
     return () => setThemePersister(null);
   }, [save]);
 
-  const value = useMemo(() => ({ user: me.user, view, save, locate }), [me.user, view, save, locate]);
+  const value = useMemo(
+    () => ({ user: me.user, llm: me.llm, view, save, locate }),
+    [me.user, me.llm, view, save, locate],
+  );
   const { locale } = view.settings;
   // Keyed by the language, so a switch redraws everything, the formatters' output included.
   return (
@@ -116,6 +120,11 @@ function useMeContext(): MeContextValue {
 /** Who is logged in. Only valid inside the session gate. */
 export function useMe(): MeUser {
   return useMeContext().user;
+}
+
+/** Whether this server has a model for the assistant, and whether it hears audio. */
+export function useMeLlm(): MeLlm {
+  return useMeContext().llm;
 }
 
 /** The settings, the time zone in effect and the app's defaults. */

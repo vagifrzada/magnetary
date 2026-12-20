@@ -455,3 +455,36 @@ describe('home tiles', () => {
     expect(serverModules.at(-1)?.id).toBe('home');
   });
 });
+
+describe('llm isolation', () => {
+  // Every provider detail lives in src/llm. The rest of the server imports only its index or its types, and never names
+  // a provider's host or request path, so swapping the provider is a .env change.
+  const serverDir = fileURLToPath(new URL('..', import.meta.url));
+  const llmDir = join(serverDir, 'src', 'llm');
+  const PROVIDER_MARKS = ['generativelanguage.googleapis.com', '/chat/completions'];
+  const ALLOWED = ['src/llm', 'src/llm/index', 'src/llm/types'];
+
+  const filesIn = (dir: string): string[] =>
+    readdirSync(dir).flatMap((name) => {
+      const path = join(dir, name);
+      if (path === llmDir) return [];
+      if (statSync(path).isDirectory()) return filesIn(path);
+      return path.endsWith('.ts') ? [path] : [];
+    });
+
+  it('keeps every provider detail inside src/llm', () => {
+    const offenders: string[] = [];
+    for (const file of [...filesIn(join(serverDir, 'src')), ...filesIn(join(serverDir, 'scripts'))]) {
+      const name = relative(serverDir, file).split(sep).join('/');
+      const source = readFileSync(file, 'utf8');
+      for (const [, specifier] of source.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)'(\.[^']*)'/g)) {
+        const target = relative(serverDir, resolve(dirname(file), specifier!).replace(/\.ts$/, ''))
+          .split(sep)
+          .join('/');
+        if (target.startsWith('src/llm') && !ALLOWED.includes(target)) offenders.push(`${name} imports ${target}`);
+      }
+      for (const mark of PROVIDER_MARKS) if (source.includes(mark)) offenders.push(`${name} names ${mark}`);
+    }
+    expect(offenders).toEqual([]);
+  });
+});

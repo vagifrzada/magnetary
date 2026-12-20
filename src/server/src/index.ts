@@ -5,6 +5,7 @@ import { systemClock } from './clock';
 import { loadConfig } from './config';
 import { createDb, runMigrations } from './db/client';
 import { startModuleJobs } from './jobs';
+import { createLlm } from './llm';
 import { serverModules } from './modules';
 import { bootModules, moduleDepsOf, seedAllUsers, seedModules } from './modules/runtime';
 
@@ -21,6 +22,8 @@ const deps = {
   secureCookies: config.secureCookies,
   fetchImpl: fetch,
   env: process.env,
+  // Throws on a bad LLM_* value, so a typo stops the server here instead of failing on first use.
+  llm: createLlm(process.env, fetch),
 };
 const app = createApp(deps);
 

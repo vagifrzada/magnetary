@@ -51,6 +51,7 @@ npm run hash-password -w src/server -- 'password'   # for MAGNETARY_PASSWORD_HAS
 npm run set-password -w src/server -- <email> 'password'   # anyone's password (the way back in: nothing is ever emailed)
 npm run revoke-sessions -w src/server [-- --user <email>]
 npm run crypto:probe -w src/server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
+npm run llm:probe -w src/server -- "<question>" [--audio <file>]   # one chat turn with a tool and one JSON draft against the LLM_* model in .env
 
 npm run desktop:dev                # the Mac app against the Docker app on :7887 (Vite on :5173 proxies /api there)
 npm run desktop:build              # the universal Mac .dmg in src/desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/
@@ -80,7 +81,7 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 ### Modules
 
-Every feature is a module: money, checklist, expenses, crypto, goals, quotes, weather and home. The ids are kebab-case, unique and never
+Every feature is a module: money, checklist, expenses, crypto, goals, quotes, weather, llm and home. The ids are kebab-case, unique and never
 `auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `src/shared/` and on the
 web. Each module has a server half and a web half, and neither registry changes when a module is added beyond one line.
 
@@ -93,6 +94,7 @@ web. Each module has a server half and a web half, and neither registry changes 
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
 | `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
 | `weather`   | `/api/weather`   | the weather on Home from Open-Meteo (free, no key) for the user's city, and the city search (`/places?q=`)  |
+| `llm`       | `/api/llm`       | the assistant: each person's monthly use (`llm_usage`), the gate every feature passes, `GET /status`        |
 | `home`      | `/api/home`      | `GET /api/home?currency=USD\|AZN`: every module's tile in one answer, and the clock tile (`home-clock`)     |
 
 Auth (`/api/auth`), the user's own profile (`/api/account`), the family admin (`/api/admin`) and `/api/health` belong
@@ -111,8 +113,8 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   `seedNewUser` runs every `seedUser` when someone joins, and `src/server/src/jobs` (`startModuleJobs`)
   registers the jobs. `src/server/test/modules.test.ts` enforces the contract.
 - **Dependencies are injected.** `createApp(deps, modules = serverModules)` (`src/server/src/app.ts`) takes
-  `AppDeps = { db, clock, fetchImpl, env, secureCookies }`; a module gets
-  `ModuleDeps = { db, clock, fetchImpl, env, modules }`. Only `src/server/src/index.ts` wires real ones: it runs
+  `AppDeps = { db, clock, fetchImpl, env, secureCookies, llm? }`; a module gets
+  `ModuleDeps = { db, clock, fetchImpl, env, llm, modules }` (`llm` is null without `LLM_PROVIDER`). Only `src/server/src/index.ts` wires real ones: it runs
   migrations, `bootstrapOwner`, then `seedModules`, `seedAllUsers` and `bootModules` on every boot, then starts the jobs. The crypto module builds its own
   sync queue and providers from its env keys. Tests use `testDeps()` from `src/server/test/helpers.ts`: a fixed clock on
   `TEST_TODAY`, and a `fetchImpl` that throws on any call; `testScope(email = TEST_EMAIL)` (finds or creates that user
@@ -164,7 +166,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   session's expiry slides to 90 days from its last use (moved with the hourly `last_used_at` bump), a cookie session
   keeps 90 days from login. `appCors` (`src/server/src/cors.ts`) answers CORS only for `tauri://localhost` and
   `http(s)://tauri.localhost`, without credentials; the device list names the app `Magnetary` from its user agent.
-  `GET /api/auth/me` answers `MeView = { user, settings, timeZone, defaults }`; `GET /api/account/sessions` gives each device's `browser` and `system` so the web names it in either language. Family members join through one-time links (`auth_links`, token kept as
+  `GET /api/auth/me` answers `MeView = { user, llm, settings, timeZone, defaults }` (`llm = { available, audio }` from `deps.llm`: the server has a model, and it hears audio); `GET /api/account/sessions` gives each device's `browser` and `system` so the web names it in either language. Family members join through one-time links (`auth_links`, token kept as
   sha256): the admin's `POST /api/admin/invites` (7 days) and `POST /api/admin/users/:id/reset-link` (24 hours, only
   the newest works) answer `{ path }`; `GET /api/auth/links/:token`, `POST /api/auth/join` (creates a member, runs
   `seedNewUser`, logs in; 409 `email_taken`) and `POST /api/auth/reset` (ends all their sessions) use them, 410
@@ -177,8 +179,8 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   **Settings** are one jsonb row per user (`user_settings`), read through `readSettings`
   (`src/shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
   and patched key by key (`SettingsPatch`, merged in SQL): `currency`, `theme`, `locale` (`'en'` or `'az'`), `timeZone` (null: `APP_TZ`), `weather`
-  (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city) and `home { hidden, order }` (Home skips a
-  hidden tile's provider). The migration that added users (`0020_users`) made one admin
+  (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city), `home { hidden, order }` (Home skips a
+  hidden tile's provider) and `llm { enabled }` (the person's assistant switch, off by default). The migration that added users (`0020_users`) made one admin
   with an empty password and gave it every existing row; `bootstrapOwner` fills it at boot from
   `MAGNETARY_OWNER_EMAIL`, `MAGNETARY_OWNER_NAME` and `MAGNETARY_PASSWORD_HASH` (and refuses to boot without them while
   it is empty); after that the env is not read. Everything under `/api` needs a session except `/api/health` and
@@ -279,6 +281,24 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
   reply that is not the expected shape is a `ProviderError`.
+- **The LLM wrapper** (`src/server/src/llm/`, design `docs/superpowers/specs/2026-12-20-llm-design.md`) is our own
+  code on `fetchImpl`, with no LLM library: `config.ts` reads `LLM_PROVIDER` (`gemini` | `openai-compatible`; empty:
+  no model, every assistant feature hidden), `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` (required for
+  openai-compatible: DeepSeek, OpenRouter, …), `LLM_AUDIO` (empty: on for gemini only) and `LLM_MONTHLY_TOKENS`
+  (per person, default 2,000,000), and throws at boot on a bad value. Two adapters translate one model turn each
+  (`adapters/gemini.ts`, `adapters/openai-compatible.ts`, server-sent events through `sse.ts`); `loop.ts` runs tools
+  (at most 8 turns; on the last the tools stay declared with tool choice none), `extract.ts` gets one JSON answer checked by zod (one retry, then 503
+  `llm_bad_answer`). `createLlm(env, fetchImpl)` (`index.ts`, the only door: a test in `modules.test.ts` fails on any
+  import past `index`/`types` or a provider host named outside the folder) gives `deps.llm`; any provider failure or
+  timeout (60 s chat, 30 s otherwise) is 503 `llm_unavailable`, logged with status and message only (a refused key: status alone), never the key
+  or the prompt; audio while `LLM_AUDIO` is off is 400 `llm_audio_unsupported`. Swapping provider or model is a
+  `.env` change; never run a model locally. **Every feature reaches the model through the llm module's
+  `scopedLlm(deps, scope)`** (`modules/llm/public.ts`): 409 `llm_off` while the person's switch is off, 429
+  `llm_limit_reached` once their month (their own zone) reaches the limit, and each call's tokens added to
+  `llm_usage`. `POST /api/money/drafts { kind, text }` (`money/drafts/`) turns one sentence into a `DraftView` for
+  Add expense or Add income: the prompt lists the person's accounts, categories of that kind and tags, and
+  `cleanDraft` keeps only their own ids and well-formed values (an amount in another currency picks their only
+  account in it, else it is left for the sheet's other currency; nothing is converted or saved).
 
 ### Desktop (Mac)
 
@@ -396,7 +416,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 ### Web
 
 - **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles?, offline? }`. The registry is
-  `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto, quotes, weather); `ModulesProvider` and
+  `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto, quotes, weather, llm); `ModulesProvider` and
   `useModules()` (`src/web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`src/web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
   the More menu, the Settings sections, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
@@ -409,7 +429,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   `/settings/appearance`), Region (12, `/settings/region`: the time zone, set from the device, and the weather city, found from the IP, with Choose a city instead and Use my location), Home (14, `/settings/home`: every tile with a switch, in a `ReorderList`) and, for the admin only, Family (30,
   `/settings/family`, `FamilyPage.tsx`: the members, Make invite link and Reset link with a copy box, the on/off switch;
   a member gets the not-found page there); money gives Categories and limits (20, `/settings/categories`,
-  `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`). A new kind of setting is one entry in a module, never an edit to the hub.
+  `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`); llm gives Assistant (16, `/settings/assistant`: the switch, what is sent to which provider, this month's use against the limit, or "not set up on this server yet" without a model). A new kind of setting is one entry in a module, never an edit to the hub.
   Routes are children of the session gate, whose loader reads `GET /api/auth/me` and hands the user to everything
   inside through `MeProvider`, `useMe()`, `useSettings()` and `useSaveSettings()` (`src/web/src/lib/me.tsx`; a settings
   save shows at once and is undone if refused; reload `me` with the router's revalidator after a profile change; once
@@ -582,7 +602,9 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
 - **Adding money.** Add expense (solid teal) and Add income (white, teal text) are separate buttons: on a
   desktop compact pills in the top bar, left of the theme, privacy and currency controls; on a phone floating above
   the bottom nav. The sidebar holds navigation only. Each opens `QuickAddSheet` with a fixed
-  `kind`; the sheet has no Expense | Income switch. Only the income sheet lists wallets under Paid into. It is a wide
+  `kind`; the sheet has no Expense | Income switch. While the server has a model and the person's assistant is on,
+  a Describe row above the form (`DescribeRow`, `draft.ts`'s `applyDraft`) sends one sentence to
+  `POST /api/money/drafts` and fills only the fields the draft has. Only the income sheet lists wallets under Paid into. It is a wide
   dialog on a desktop (`BottomSheet wide`, two columns from `md`: the amount as a big figure on a mist (expense) or
   mint (income) panel, Paid from, the date with Today and Yesterday, the note and the other currency behind its button
   on the left; the categories on the right). Categories are picked with `CategoryPicker`

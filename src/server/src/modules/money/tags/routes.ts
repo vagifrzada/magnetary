@@ -1,11 +1,12 @@
-import { TagCreate, TagPatch, type TagView } from '@magnetary/shared';
-import { and, asc, eq, sql } from 'drizzle-orm';
+import { TagCreate, TagPatch } from '@magnetary/shared';
+import { and, eq, sql } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { HttpError, isUniqueViolation } from '../../../errors';
-import { mine, scopeOf, type Scope } from '../../scope';
+import { mine, scopeOf } from '../../scope';
 import type { ModuleDeps } from '../../types';
 import { tags, transactions } from '../schema';
+import { listTags } from './service';
 
 const IdParam = z.uuid();
 
@@ -17,18 +18,6 @@ async function nameUnique<T>(query: Promise<T>): Promise<T> {
     if (isUniqueViolation(error)) throw new HttpError(409, 'duplicate_name');
     throw error;
   }
-}
-
-/** The user's tags, each with how many of their transactions carry it. */
-async function listTags(scope: Scope, only?: string): Promise<TagView[]> {
-  // Written out in full: inside a subquery Drizzle would print `${tags.id}` unqualified, and it would read as the row's own id.
-  const uses = sql<number>`(select count(*) from transactions t where t.user_id = tags.user_id and tags.id = any(t.tag_ids))`;
-  const rows = await scope.db
-    .select({ id: tags.id, name: tags.name, uses: uses.mapWith(Number) })
-    .from(tags)
-    .where(and(mine(tags, scope), only ? eq(tags.id, only) : undefined))
-    .orderBy(asc(sql`lower(${tags.name})`));
-  return rows;
 }
 
 /** Mounted at /api/money/tags. */
