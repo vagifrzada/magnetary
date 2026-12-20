@@ -465,15 +465,17 @@ describe('MonthBillsTab', () => {
 
       await user.click(screen.getByRole('checkbox', { name: 'Spotify' }));
 
-      await waitFor(() =>
-        expect(requestsTo(fetchMock, 'DELETE /api/expenses/month-bills/row-spotify/pay')).toHaveLength(1),
-      );
+      // The month's saves go one after another: the unpay is sent once the removal is answered.
       await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(requestsTo(fetchMock, 'DELETE /api/expenses/month-bills/row-spotify/pay')).toHaveLength(0);
       expect(requestsTo(fetchMock, URLS.month())).toHaveLength(1);
       expect(screen.queryByRole('checkbox', { name: 'Rent' })).not.toBeInTheDocument();
 
       removal.resolve(jsonResponse(204));
 
+      await waitFor(() =>
+        expect(requestsTo(fetchMock, 'DELETE /api/expenses/month-bills/row-spotify/pay')).toHaveLength(1),
+      );
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });
 
@@ -494,12 +496,14 @@ describe('MonthBillsTab', () => {
 
       await user.click(within(sheet).getByRole('button', { name: 'Mark paid' }));
 
-      expect(await screen.findByText('Marked paid')).toBeInTheDocument();
+      // The month's saves go one after another: the payment is sent once the removal is answered.
       await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(requestsTo(fetchMock, payUrl)).toHaveLength(0);
       expect(requestsTo(fetchMock, URLS.month())).toHaveLength(1);
 
       removal.resolve(jsonResponse(204));
 
+      expect(await screen.findByText('Marked paid')).toBeInTheDocument();
       await waitFor(() => expect(requestsTo(fetchMock, URLS.month())).toHaveLength(2));
     });
 

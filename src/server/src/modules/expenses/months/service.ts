@@ -163,12 +163,26 @@ export async function payMonthBill(scope: Scope, id: string, body: BillPay, toda
 
 /** Deletes the expense that paid a row. 404 `not_found` for an unknown row, `not_paid` for one with no payment. */
 export async function unpayMonthBill(scope: Scope, id: string): Promise<void> {
-  const [row] = await scope.db
-    .select({ id: monthBills.id })
-    .from(monthBills)
-    .where(and(eq(monthBills.id, id), mine(monthBills, scope), isNull(monthBills.droppedAt)));
-  if (!row) throw new HttpError(404, 'not_found');
-  if (!(await deleteMonthBillPayment(scope, id))) throw new HttpError(404, 'not_paid');
+  // A paid row never followed its bill's edits, so a row of a later month that is unpaid now catches up in the same
+  // transaction. The row stays locked, so a bill edit waits for the unpay and then follows the unpaid row itself.
+  await scope.db.transaction(async (tx) => {
+    const inTx = { ...scope, db: tx };
+    const [row] = await tx
+      .select()
+      .from(monthBills)
+      .where(and(eq(monthBills.id, id), mine(monthBills, scope), isNull(monthBills.droppedAt)))
+      .for('update');
+    if (!row) throw new HttpError(404, 'not_found');
+    if (!(await deleteMonthBillPayment(inTx, id))) throw new HttpError(404, 'not_paid');
+    if (row.billId === null) return;
+    const today = scope.clock.today();
+    if (row.month <= monthOf(today)) return;
+    const [bill] = await tx
+      .select()
+      .from(bills)
+      .where(and(eq(bills.id, row.billId), mine(bills, scope)));
+    if (bill) await followBillInLaterMonths(inTx, bill, today, id);
+  });
 }
 
 /**
@@ -265,12 +279,13 @@ export async function removeMonthBill(scope: Scope, id: string): Promise<void> {
  * (switched off, archived, or a schedule that leaves the month) is deleted, and the month the bill now falls in gets it
  * when that month is stored; any other row takes the bill's name, amount, currency, category, account and due date.
  * Paid and dropped rows, and the rows of the current and past months, keep their copies. Run it in the transaction
- * that changed the bill: the rows are locked, so a payment of one either finished first or waits and pays the new copy.
+ * that changed the bill (`onlyRowId` limits it to one row, as an unpay does): the rows are locked, so a payment of one either finished first or waits and pays the new copy.
  */
 export async function followBillInLaterMonths(
   scope: Scope,
   bill: typeof bills.$inferSelect,
   today: string,
+  onlyRowId?: string,
 ): Promise<void> {
   const tx = scope.db;
   const rows = await tx
@@ -282,6 +297,7 @@ export async function followBillInLaterMonths(
         eq(monthBills.billId, bill.id),
         gt(monthBills.month, monthOf(today)),
         isNull(monthBills.droppedAt),
+        onlyRowId === undefined ? undefined : eq(monthBills.id, onlyRowId),
       ),
     )
     .orderBy(asc(monthBills.id))

@@ -24,6 +24,9 @@ export function useGoals(kind: GoalKind, period: string) {
   });
 }
 
+/** Changes to one period's goals share a scope, so the server applies them in the order they were made. */
+const goalsScope = (kind: GoalKind, period: string) => `goals:${kind}:${period}`;
+
 /** The ticks of one period share a key, so a tick in one period never holds back another period's reload. */
 const tickKey = (kind: GoalKind, period: string) => ['goals', 'tick', kind, period];
 
@@ -41,6 +44,7 @@ export function useTickGoal(kind: GoalKind, period: string) {
   const key = goalKeys.period(kind, period);
   const mutationKey = tickKey(kind, period);
   return useMutation({
+    scope: { id: goalsScope(kind, period) },
     mutationKey,
     mutationFn: ({ id, done }: { id: string; done: boolean }) =>
       api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: { done } }),
@@ -76,6 +80,7 @@ function useRefreshGoals(kind: GoalKind, period: string) {
 export function useAddGoal(kind: GoalKind, period: string) {
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
+    scope: { id: goalsScope(kind, period) },
     mutationFn: (body: GoalCreate) => api<GoalView>('/api/goals', { method: 'POST', body }),
     onSettled: refreshGoals,
   });
@@ -84,6 +89,7 @@ export function useAddGoal(kind: GoalKind, period: string) {
 export function useUpdateGoal(kind: GoalKind, period: string) {
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
+    scope: { id: goalsScope(kind, period) },
     mutationFn: ({ id, patch }: { id: string; patch: GoalPatch }) =>
       api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: patch }),
     onSettled: refreshGoals,
@@ -114,6 +120,7 @@ export function useReorderGoals(kind: GoalKind, period: string) {
   // The order of the active goals before the first of the saves that overlap.
   const before = useRef<string[] | undefined>(undefined);
   return useMutation({
+    scope: { id: goalsScope(kind, period) },
     mutationKey,
     mutationFn: (ids: string[]) => api<void>('/api/goals/reorder', { method: 'POST', body: { kind, period, ids } }),
     onMutate: async (ids) => {
@@ -146,6 +153,7 @@ export function useMoveGoal(kind: GoalKind, period: string) {
   const client = useQueryClient();
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
+    scope: { id: goalsScope(kind, period) },
     mutationFn: (id: string) => api<GoalView>(`/api/goals/${id}/move`, { method: 'POST' }),
     onSuccess: () => {
       refresh(client, goalKeys.period(kind, nextPeriod(kind, period)));

@@ -119,11 +119,14 @@ function withRow(month: MonthView, id: string, change: (row: MonthBillView) => M
   return { ...month, bills: month.bills.map((row) => (row.id === id ? change(row) : row)) };
 }
 
+/** Changes to one month's bill rows share a scope, so the server applies them in the order they were made. */
+const monthScope = (month: string) => `month:${month}`;
+
 /**
- * Pay, unpay and remove of one month share this key prefix, so each can tell whether another is still waiting for its
- * answer.
+ * Pay, unpay, remove and add of one month share this key prefix, so each can tell whether another is still waiting
+ * for its answer.
  */
-const monthActionKey = (month: string, action: 'pay' | 'unpay' | 'remove') =>
+const monthActionKey = (month: string, action: 'pay' | 'unpay' | 'remove' | 'add') =>
   [...expensesKeys.month(month), action] as const;
 
 /** A month's change reaches its list and Home's bills tile. */
@@ -151,6 +154,7 @@ export type PayBillInput = {
 export function usePayBill(month: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: monthScope(month) },
     mutationKey: monthActionKey(month, 'pay'),
     mutationFn: ({ bill, accountId, amount }: PayBillInput) => {
       const body: BillPay = amount === undefined ? { accountId } : { accountId, amount };
@@ -183,6 +187,7 @@ export function useUnpayBill(month: string) {
   const toast = useToast();
   const key = expensesKeys.month(month);
   return useMutation({
+    scope: { id: monthScope(month) },
     mutationKey: monthActionKey(month, 'unpay'),
     mutationFn: (bill: MonthBillView) => api<void>(`/api/expenses/month-bills/${bill.id}/pay`, { method: 'DELETE' }),
     onMutate: (bill) =>
@@ -207,9 +212,11 @@ export function useUnpayBill(month: string) {
 export function useAddOneOffBill(month: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: monthScope(month) },
+    mutationKey: monthActionKey(month, 'add'),
     mutationFn: (body: OneOffBillCreate) =>
       api<MonthBillView>(`/api/expenses/months/${month}/bills`, { method: 'POST', body }),
-    onSettled: () => refreshMonth(client, month),
+    onSettled: () => refreshMonthWhenIdle(client, month),
   });
 }
 
@@ -224,6 +231,7 @@ export function useRemoveMonthBill(month: string) {
   const toast = useToast();
   const key = expensesKeys.month(month);
   return useMutation({
+    scope: { id: monthScope(month) },
     mutationKey: monthActionKey(month, 'remove'),
     mutationFn: async (bill: MonthBillView) => {
       const path = bill.preview
@@ -257,17 +265,31 @@ export function useRemoveMonthBill(month: string) {
   });
 }
 
-/** Saves the month's note. A page that opens again shows the cached month first, so the cache holds the saved note. */
+/**
+ * Saves the month's note. A page that opens again shows the cached month first, so the cache holds the note from the
+ * moment it is sent. Saves of one month go to the server one after another, and an answer only writes the cache, and
+ * the month only reloads, once no newer save is waiting, so an older save never puts its text over a newer one.
+ */
 export function useSaveMonthNote(month: string) {
   const client = useQueryClient();
   const toast = useToast();
+  const key = expensesKeys.month(month);
+  const mutationKey = ['month-note', month];
   return useMutation({
+    scope: { id: `month-note:${month}` },
+    mutationKey,
     mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
       api<void>(`/api/expenses/months/${month}/note`, { method: 'PUT', body: { body }, keepalive }),
-    onSuccess: (_result, { body }) => {
-      client.setQueryData<MonthView>(expensesKeys.month(month), (view) => view && { ...view, note: body });
-      refreshMonth(client, month);
+    onMutate: async ({ body }) => {
+      await changeCache<MonthView>(client, key, (view) => ({ ...view, note: body }));
     },
+    onSuccess: (_result, { body }) => {
+      // This save still counts as pending here, so 1 means no newer save is waiting.
+      if (client.isMutating({ mutationKey }) <= 1) {
+        client.setQueryData<MonthView>(key, (view) => view && { ...view, note: body });
+      }
+    },
+    onSettled: () => afterLastMutation(client, mutationKey, () => refreshMonth(client, month)),
     // Here, not per call: a save sent as the note goes away has no component left to report it.
     onError: () => toast(tr(messages).noteFailed, 'error'),
   });

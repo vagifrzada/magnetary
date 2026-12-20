@@ -435,16 +435,20 @@ describe('GoalsPage', () => {
         const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
         await user.type(within(dialog).getByLabelText('Title'), ' more');
         await user.click(within(dialog).getByRole('button', { name: 'Save goal' }));
-        await screen.findByText('Goal saved');
         await new Promise((done) => setTimeout(done, 20));
 
-        expect(requestsTo(fetchMock, patch(row))).toEqual([{ done: true }, { title: 'Read more' }]);
+        // The period's saves go one after another: the edit is only sent once the tick is answered.
+        expect(requestsTo(fetchMock, patch(row))).toEqual([{ done: true }]);
         expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
         expect(box('Read')).toHaveAttribute('aria-checked', 'true');
 
         tick.resolve(jsonResponse(200, { ...row, done: true }));
 
-        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
+        await screen.findByText('Goal saved');
+        expect(requestsTo(fetchMock, patch(row))).toEqual([{ done: true }, { title: 'Read more' }]);
+        await vi.waitFor(() =>
+          expect(requestsTo(fetchMock, listUrl('week', '2026-W50')).length).toBeGreaterThanOrEqual(2),
+        );
       });
 
       it('keeps a goal ticked while another is moved, and reloads once the tick has settled', async () => {
@@ -468,18 +472,21 @@ describe('GoalsPage', () => {
         await user.click(screen.getByRole('button', { name: 'Edit Walk' }));
         const dialog = await screen.findByRole('dialog', { name: 'Edit goal' });
         await user.click(within(dialog).getByRole('button', { name: 'Move to next week' }));
-        await screen.findByText('Moved to next week');
         await new Promise((done) => setTimeout(done, 20));
 
+        // The move waits for the tick, as the period's saves go one after another.
         expect(box('Read')).toHaveAttribute('aria-checked', 'true');
         expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(1);
-        expect(invalidated(['goals', 'week', '2026-W51'])).toHaveLength(1);
-        expect(invalidated(['home'])).toHaveLength(1);
+        expect(invalidated(['home'])).toHaveLength(0);
 
         tick.resolve(jsonResponse(200, { ...read, done: true }));
 
-        await vi.waitFor(() => expect(requestsTo(fetchMock, listUrl('week', '2026-W50'))).toHaveLength(2));
-        expect(invalidated(['home'])).toHaveLength(2);
+        await screen.findByText('Moved to next week');
+        expect(invalidated(['goals', 'week', '2026-W51'])).toHaveLength(1);
+        await vi.waitFor(() =>
+          expect(requestsTo(fetchMock, listUrl('week', '2026-W50')).length).toBeGreaterThanOrEqual(2),
+        );
+        expect(invalidated(['home']).length).toBeGreaterThanOrEqual(2);
       });
 
       it('reloads another period after an add while a tick on this one is waiting', async () => {

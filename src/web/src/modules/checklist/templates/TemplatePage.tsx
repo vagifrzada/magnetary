@@ -1,5 +1,5 @@
 import type { SubItemNode, TemplateDetailView, TemplateItemView } from '@magnetary/shared';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useId, useRef, useState, type FormEvent } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { ConfirmDialog } from '../../../components/ConfirmDialog';
 import {
@@ -23,9 +23,12 @@ import {
   useDeleteTemplate,
   useDeleteTemplateItem,
   usePatchTemplate,
+  usePatchTemplateItem,
   useReorderTemplate,
   useTemplate,
 } from './hooks';
+import { messages as dayMessages } from '../messages';
+import { siblingIds } from '../outline';
 import { EditItemSheet } from './EditItemSheet';
 import { messages } from './messages';
 import { failure, useSwitchTemplate } from './switching';
@@ -213,6 +216,7 @@ function ItemsTile({ template, today }: { template: TemplateDetailView; today: s
             {active.map((item) => (
               <li key={item.id}>
                 <ItemText item={item} today={today} />
+                <SubItemTree label={item.text} nodes={item.subItems ?? []} className="mr-2 mb-2 ml-2" />
               </li>
             ))}
           </ul>
@@ -251,56 +255,142 @@ type ItemRowProps = {
   onDelete: () => void;
 };
 
-/** An item: its text and sub-items, which open Edit item, and a trash button that deletes it at once. */
+/**
+ * An item: its text, which opens Edit item, and a trash button that deletes it at once. Its sub-items sit under it,
+ * each level reordered among its siblings like the day's to-dos.
+ */
 function ItemRow({ item, templateId, today, deleting, onDelete }: ItemRowProps) {
   const t = useT(messages);
   const [renaming, setRenaming] = useState(false);
   const startsId = useId();
+  const patch = usePatchTemplateItem(templateId);
+  const toast = useToast();
+  const subItems = item.subItems ?? [];
   return (
-    <div className="flex items-center">
-      <button
-        type="button"
-        aria-label={t.editItemAria(item.text)}
-        aria-describedby={startsLabel(item.activeFrom, today) === null ? undefined : startsId}
-        onClick={() => setRenaming(true)}
-        className="min-w-0 flex-1 rounded-xl text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/5"
-      >
-        <ItemText item={item} today={today} startsId={startsId} />
-      </button>
-      <button
-        type="button"
-        aria-label={t.deleteItemAria(item.text)}
-        disabled={deleting}
-        onClick={onDelete}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
-          <path
-            d="M4.5 6h11M8 6V4.5h4V6m-6.5 0 .8 9.5h7.4L14.5 6"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={1.75}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+    <div>
+      <div className="flex items-center">
+        <button
+          type="button"
+          aria-label={t.editItemAria(item.text)}
+          aria-describedby={startsLabel(item.activeFrom, today) === null ? undefined : startsId}
+          onClick={() => setRenaming(true)}
+          className="min-w-0 flex-1 rounded-xl text-left outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-ink/5"
+        >
+          <ItemText item={item} today={today} startsId={startsId} />
+        </button>
+        <button
+          type="button"
+          aria-label={t.deleteItemAria(item.text)}
+          disabled={deleting}
+          onClick={onDelete}
+          className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 disabled:opacity-60"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+            <path
+              d="M4.5 6h11M8 6V4.5h4V6m-6.5 0 .8 9.5h7.4L14.5 6"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth={1.75}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </div>
+      {subItems.length > 0 && (
+        <SubItemTree
+          label={item.text}
+          nodes={subItems}
+          className="mr-11 mb-2 ml-2"
+          onReorder={(path, list) =>
+            patch.mutateAsync({ id: item.id, patch: { subItems: withListAt(subItems, path, list) } }).catch((error) => {
+              toast(failure(error, t.reorderSubItemsFailed), 'error');
+              throw error;
+            })
+          }
+        />
+      )}
       <EditItemSheet open={renaming} templateId={templateId} item={item} onClose={() => setRenaming(false)} />
     </div>
   );
 }
 
-/** Sub-item texts under an item, each level indented under its parent. Spans, so they can sit inside a button. */
-function SubItemTexts({ nodes }: { nodes: readonly SubItemNode[] }) {
+/** The sub-items with the list at `path` (the item's own list for `[]`) replaced by `list`. */
+function withListAt(nodes: readonly SubItemNode[], path: readonly number[], list: SubItemNode[]): SubItemNode[] {
+  const [head, ...rest] = path;
+  if (head === undefined) return list;
+  return nodes.map((node, i) =>
+    i === head ? { ...node, subItems: withListAt(node.subItems ?? [], rest, list) } : node,
+  );
+}
+
+/**
+ * Sub-item texts under an item, each level indented under its parent. With `onReorder` each level is reordered among
+ * its siblings like the day's to-dos: a press held on a row drags it (an inner row lifts only itself), or its Move up
+ * and Move down buttons. `path` is where this list sits under the item.
+ */
+function SubItemTree({
+  label,
+  nodes,
+  path = [],
+  onReorder,
+  className = '',
+}: {
+  label: string;
+  nodes: readonly SubItemNode[];
+  path?: number[];
+  onReorder?: (path: number[], list: SubItemNode[]) => Promise<unknown>;
+  className?: string;
+}) {
+  const listLabel = useT(dayMessages).subItemsOf(label);
+  const listClass = `border-l-2 border-ink/15 pl-3 ${className}`;
+
+  function renderRow(node: SubItemNode, index: number) {
+    return (
+      <Fragment>
+        <span className="flex min-h-11 items-center py-1 text-sm text-ink/80">{node.text}</span>
+        {node.subItems && node.subItems.length > 0 && (
+          <SubItemTree
+            label={node.text}
+            nodes={node.subItems}
+            path={[...path, index]}
+            onReorder={onReorder}
+            className="ml-1"
+          />
+        )}
+      </Fragment>
+    );
+  }
+
+  if (!onReorder) {
+    return (
+      <ul aria-label={listLabel} className={listClass}>
+        {nodes.map((node, index) => (
+          <li key={index}>{renderRow(node, index)}</li>
+        ))}
+      </ul>
+    );
+  }
+
+  const ids = siblingIds(nodes);
+  const idOf = new Map(nodes.map((node, i) => [node, ids[i]!]));
+  const byId = new Map(nodes.map((node, i) => [ids[i]!, node]));
   return (
-    <span className="mt-1 flex flex-col gap-0.5 border-l-2 border-ink/15 pl-3">
-      {nodes.map((sub, i) => (
-        <span key={i} className="block">
-          <span className="block text-sm text-ink/80">{sub.text}</span>
-          {sub.subItems && sub.subItems.length > 0 && <SubItemTexts nodes={sub.subItems} />}
-        </span>
-      ))}
-    </span>
+    <ReorderList
+      items={nodes}
+      idOf={(node) => idOf.get(node)!}
+      labelOf={(node) => node.text}
+      onReorder={(order) =>
+        onReorder(
+          path,
+          order.flatMap((id) => byId.get(id) ?? []),
+        )
+      }
+      renderRow={(node) => renderRow(node, nodes.indexOf(node))}
+      trailingButtons={0}
+      label={listLabel}
+      className={listClass}
+    />
   );
 }
 
@@ -310,7 +400,6 @@ function ItemText({ item, today, startsId }: { item: TemplateItemView; today: st
   return (
     <span className="block min-h-12 px-2 py-2.5">
       <span className="block text-base text-ink">{item.text}</span>
-      {item.subItems && item.subItems.length > 0 && <SubItemTexts nodes={item.subItems} />}
       {starts && (
         <span id={startsId} className="block text-sm text-ink/72">
           {starts}

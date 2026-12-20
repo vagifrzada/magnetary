@@ -131,3 +131,16 @@ export function moveRow(rows: readonly OutlineRow[], index: number, by: -1 | 1):
   [list[at], list[other]] = [list[other]!, list[at]!];
   return rowsOfBranches(top);
 }
+
+/**
+ * Names for sub-items among their siblings that stay the same when they are reordered: the text, and which one of
+ * that text it is. The server keeps ticks the same way, so two sub-items with one text never trade places.
+ */
+export function siblingIds(list: readonly { text: string }[]): string[] {
+  const seen = new Map<string, number>();
+  return list.map((sub) => {
+    const n = seen.get(sub.text) ?? 0;
+    seen.set(sub.text, n + 1);
+    return `${n}:${sub.text}`;
+  });
+}

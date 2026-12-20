@@ -1,4 +1,4 @@
-import { type Currency, occurrenceIn } from '@magnetary/shared';
+import { type Currency, occurrenceIn, periodState } from '@magnetary/shared';
 import { and, asc, isNull } from 'drizzle-orm';
 import {
   type EnsureMode,
@@ -25,15 +25,16 @@ export type BillCandidate = ListCandidate & {
  * copies the bill's fields (for the scope's user) and is stored in one statement: the unique (bill_id, month) index decides which of several
  * concurrent callers stores a row.
  */
-export function billsStore(scope: Scope): PeriodListStore<BillCandidate> {
+export function billsStore(scope: Scope, lockBills = false): PeriodListStore<BillCandidate> {
   return {
     kind: 'month',
     async candidates() {
-      const rows = await scope.db
+      const query = scope.db
         .select()
         .from(bills)
         .where(and(mine(bills, scope), isNull(bills.archivedAt)))
         .orderBy(asc(bills.name), asc(bills.id));
+      const rows = await (lockBills ? query.for('share') : query);
       return rows.map((row) => ({
         templateItemId: row.id,
         schedule: toMonthSchedule(row),
@@ -64,12 +65,21 @@ export function billsStore(scope: Scope): PeriodListStore<BillCandidate> {
   };
 }
 
-/** Stores the month's missing rows when the month is the current one (or, when acting, a future one). */
+/**
+ * Stores the month's missing rows when the month is the current one (or, when acting, a future one). A future month is
+ * stored in a transaction that holds a share lock on the bills it copies, so a bill edit (`patchBill` takes `FOR NO KEY
+ * UPDATE` on its bill, then follows the stored later months) either commits before the copy is read or waits for the
+ * month to be stored, and `followBillInLaterMonths` then updates the new rows. Both take their locks in the bills'
+ * own order and never wait for each other's month rows, so they cannot deadlock.
+ */
 export function ensureMonth(
   scope: Scope,
   month: string,
   today: string,
   mode: EnsureMode,
 ): Promise<EnsureResult<BillCandidate>> {
+  if (mode === 'act' && periodState('month', month, today) === 'future') {
+    return scope.db.transaction((tx) => ensurePeriod(billsStore({ ...scope, db: tx }, true), month, today, mode));
+  }
   return ensurePeriod(billsStore(scope), month, today, mode);
 }

@@ -19,6 +19,7 @@ import {
   useToggleDayItem,
 } from './hooks';
 import { messages } from './messages';
+import { siblingIds } from './outline';
 
 /**
  * Acting on a preview stores the day, so once it reloads the preview comes back as a stored row with a new id. If
@@ -92,19 +93,6 @@ function withListAt(views: readonly SubItemView[], path: readonly number[], list
   return views.map((view, i) =>
     i === head ? { ...view, subItems: withListAt(view.subItems ?? [], rest, list) } : view,
   );
-}
-
-/**
- * Names for sub-items among their siblings that stay the same when they are reordered: the text, and which one of
- * that text it is. The server keeps ticks the same way, so two sub-items with one text never trade places.
- */
-function siblingIds(list: readonly SubItemView[]): string[] {
-  const seen = new Map<string, number>();
-  return list.map((sub) => {
-    const n = seen.get(sub.text) ?? 0;
-    seen.set(sub.text, n + 1);
-    return `${n}:${sub.text}`;
-  });
 }
 
 /**

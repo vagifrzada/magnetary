@@ -1,10 +1,15 @@
 import { formatMoney, type BillDetailView, type BillView } from '@magnetary/shared';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
-import { PRIMARY_BUTTON_CLASS, SECONDARY_BUTTON_CLASS } from '../../../components/formControls';
+import {
+  ArchiveIcon,
+  CardIconButton,
+  CARD_ACTIONS_CLASS,
+  PencilIcon,
+  RestoreIcon,
+} from '../../../components/CardActions';
 import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { Switch } from '../../../components/Switch';
-import { TileFrame } from '../../../components/Tile';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { formatDay, formatMonthYear } from '../../../lib/format';
@@ -57,6 +62,7 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
   const categories = useAllCategories();
   const accounts = useAllAccounts();
   const [editing, setEditing] = useState(false);
+  const paidId = useId();
 
   const starts = startsLabel(bill.activeFrom, today);
   const switchHint = !bill.on ? t.switchOnHint : starts !== null ? `${starts}.` : t.joinsHint;
@@ -91,91 +97,88 @@ function BillDetailPage({ bill }: { bill: BillDetailView }) {
 
   return (
     <>
-      <div className="flex items-start justify-between gap-3">
-        <h1 className="min-w-0 text-[32px] leading-tight font-extrabold tracking-[-0.02em] [overflow-wrap:anywhere] text-ink">
-          {bill.name}
-        </h1>
-        {!bill.archived && (
-          <button type="button" onClick={() => setEditing(true)} className={`shrink-0 ${SECONDARY_BUTTON_CLASS}`}>
-            {t.editButton}
-          </button>
-        )}
-      </div>
-
-      <TileFrame title={t.details} hideTitle>
-        <p className="num text-[26px] leading-tight font-extrabold text-ink">
+      <header
+        aria-label={t.details}
+        role="region"
+        className={`rounded-[30px] px-[18px] py-4 text-ink ${bill.archived ? 'bg-track' : 'bg-white'}`}
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-xl leading-tight font-extrabold [overflow-wrap:anywhere]">{bill.name}</h1>
+            <p className="mt-1 flex flex-wrap items-center gap-2 text-xs font-semibold text-ink/72">
+              {scheduleLabel(bill.schedule)}
+              {category && <span className="rounded-full bg-mist px-2 py-0.5 font-bold text-ink">{category}</span>}
+            </p>
+          </div>
+          <div className={CARD_ACTIONS_CLASS}>
+            {bill.archived ? (
+              <CardIconButton label={t.restore(bill.name)} disabled={patch.isPending} onClick={() => archive(false)}>
+                <RestoreIcon />
+              </CardIconButton>
+            ) : (
+              <>
+                <CardIconButton label={t.edit(bill.name)} onClick={() => setEditing(true)}>
+                  <PencilIcon />
+                </CardIconButton>
+                <CardIconButton label={t.archive(bill.name)} disabled={patch.isPending} onClick={() => archive(true)}>
+                  <ArchiveIcon />
+                </CardIconButton>
+              </>
+            )}
+          </div>
+        </div>
+        <p className="num mt-3 text-[34px] leading-none font-extrabold tracking-[-0.03em] [overflow-wrap:anywhere]">
           {formatBillAmount(bill.amountMinor, bill.currency)}
         </p>
-        <p className="mt-1 text-base text-ink">{scheduleLabel(bill.schedule)}</p>
-        {category && <p className="text-sm text-ink/72">{category}</p>}
         {bill.accountId === null ? (
-          <p className="text-sm text-ink/72">{t.noDefaultAccount}</p>
+          <p className="mt-1 text-sm font-semibold text-ink/72">{t.noDefaultAccount}</p>
         ) : (
           accountName(bill.accountId) !== null && (
-            <p className="text-sm text-ink/72">{t.paidFrom(accountName(bill.accountId) ?? undefined)}</p>
+            <p className="mt-1 text-sm font-semibold text-ink/72">
+              {t.paidFrom(accountName(bill.accountId) ?? undefined)}
+            </p>
           )
         )}
-      </TileFrame>
-
-      {bill.archived ? (
-        <>
-          <p className="text-base text-ink">{t.isArchived}</p>
-          <button
-            type="button"
-            disabled={patch.isPending}
-            onClick={() => archive(false)}
-            className={`self-start ${PRIMARY_BUTTON_CLASS}`}
-          >
-            {t.restoreBill}
-          </button>
-        </>
-      ) : (
-        <div className="rounded-[26px] bg-white p-3.5">
-          <Switch
-            label={t.fillsMonthlyBills}
-            hint={switchHint}
-            checked={bill.on}
-            onChange={switchTo}
-            disabled={patch.isPending}
-          />
-        </div>
-      )}
-
-      <TileFrame title={t.paid} tone="white">
-        {bill.payments.length === 0 ? (
-          <p className="mt-1 text-base text-ink">{t.notPaid}</p>
+        {bill.archived ? (
+          <p className="mt-3 border-t border-ink/10 pt-3 text-base text-ink">{t.isArchived}</p>
         ) : (
-          <ul className="mt-1">
+          <div className="mt-3 border-t border-ink/10 pt-1">
+            <Switch
+              label={t.fillsMonthlyBills}
+              hint={switchHint}
+              checked={bill.on}
+              onChange={switchTo}
+              disabled={patch.isPending}
+            />
+          </div>
+        )}
+      </header>
+
+      <section aria-labelledby={paidId} className="rounded-[26px] bg-white p-5">
+        <h2 id={paidId} className="text-lg leading-tight font-extrabold text-ink">
+          {t.paid}
+        </h2>
+        {bill.payments.length === 0 ? (
+          <p className="mt-2 text-base text-ink">{t.notPaid}</p>
+        ) : (
+          <ul className="mt-2">
             {bill.payments.map((payment) => (
               <li
                 key={payment.transactionId}
-                className="flex min-h-14 items-center justify-between gap-3 border-b border-ink/10 py-2 last:border-b-0"
+                className="grid min-h-14 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 border-b border-ink/10 py-2 last:border-b-0 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_8rem]"
               >
-                <span className="min-w-0">
-                  <span className="block text-base font-medium text-ink">{formatMonthYear(payment.month)}</span>
-                  <span className="block text-sm text-ink/72">
-                    {t.paymentLine(formatDay(payment.date), accountName(payment.accountId))}
-                  </span>
+                <span className="text-base font-medium text-ink">{formatMonthYear(payment.month)}</span>
+                <span className="col-start-1 text-sm text-ink/72 lg:col-start-auto">
+                  {t.paymentLine(formatDay(payment.date), accountName(payment.accountId))}
                 </span>
-                <span className="num shrink-0 text-base text-ink">
+                <span className="num row-span-2 col-start-2 row-start-1 text-right text-base text-ink lg:col-start-3 lg:row-span-1">
                   {formatMoney(Math.abs(payment.amountMinor), payment.currency)}
                 </span>
               </li>
             ))}
           </ul>
         )}
-      </TileFrame>
-
-      {!bill.archived && (
-        <button
-          type="button"
-          disabled={patch.isPending}
-          onClick={() => archive(true)}
-          className={`self-start ${SECONDARY_BUTTON_CLASS}`}
-        >
-          {t.archiveBill}
-        </button>
-      )}
+      </section>
       <BillSheet open={editing} bill={bill} onClose={() => setEditing(false)} />
     </>
   );

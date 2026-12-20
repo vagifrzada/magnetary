@@ -1109,13 +1109,15 @@ describe('ChecklistPage: overlapping ticks', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Call supplier' }));
     await user.click(screen.getByRole('checkbox', { name: 'Stretch' }));
 
-    await waitFor(() =>
-      expect(calls(fetchMock, `PATCH /api/checklist/days/${future}/template-items/ti-stretch`)).toHaveLength(1),
-    );
+    // The day's saves go one after another: the preview's save is only sent once the first one is answered.
     await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls(fetchMock, `PATCH /api/checklist/days/${future}/template-items/ti-stretch`)).toHaveLength(0);
     expect(calls(fetchMock, dayUrl(future))).toHaveLength(1);
 
     held.resolve(jsonResponse(200, { ...CALL, done: true }));
+    await waitFor(() =>
+      expect(calls(fetchMock, `PATCH /api/checklist/days/${future}/template-items/ti-stretch`)).toHaveLength(1),
+    );
     await waitFor(() => expect(calls(fetchMock, dayUrl(future))).toHaveLength(2));
   });
 

@@ -366,12 +366,13 @@ describe('the checklist tiles', () => {
       renderHome();
       await user.click(within(await today()).getByRole('checkbox', { name: 'Gym' }));
       await user.click(within(await today()).getByRole('checkbox', { name: 'Call' }));
-      await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
+      // The ticks go one after another: the second is sent once the first is answered.
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(1));
 
-      // Answers with no body settle both ticks in the same microtask drain.
       server.tick('gym', true);
       server.tick('call', true);
       saves[0]!.resolve(jsonResponse(204));
+      await waitFor(() => expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(2));
       saves[1]!.resolve(jsonResponse(204));
 
       await waitFor(() => expect(requestsTo(fetchMock, HOME)).toHaveLength(2));

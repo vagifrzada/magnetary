@@ -1,7 +1,6 @@
 import { MAX_SUB_DEPTH, type SubItemNode } from '@magnetary/shared';
-import { Reorder, useDragControls, useReducedMotion } from 'motion/react';
 import { useLocale, useT } from '../../lib/i18n';
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   branchesOf,
   moveRow,
@@ -10,16 +9,21 @@ import {
   rowsOfNodes,
   settleLevels,
   shiftRow,
-  type OutlineBranch,
   type OutlineRow,
 } from './outline';
+import {
+  IndentIcon,
+  MoveButtons,
+  OutlineTree,
+  ROW_BUTTON_CLASS,
+  RowGrip,
+  useOutlineFocus,
+  withTrailingRow,
+} from './outlineParts';
 import { messages } from './messages';
 
 /** How far in a sub-item can go here: a sub-item, then its own sub-items. */
 const MAX_LEVEL = MAX_SUB_DEPTH - 1;
-
-/** Where focus goes after a change: a row's box, or one of its Move buttons. */
-type FocusTarget = { key: number; move?: -1 | 1 };
 
 /**
  * An item's sub-items, one box each, with an empty box at the end that adds the next one. A sub-item can have
@@ -44,42 +48,13 @@ export function SubItemsField({
   const labelId = useId();
   const hintId = useId();
   const errorId = useId();
-  const reduceMotion = useReducedMotion() ?? false;
   const nextKey = useRef(0);
   const newKey = () => nextKey.current++;
   const [rows, setRows] = useState<OutlineRow[]>(() => {
     const start = rowsOfNodes(initial, newKey);
     return [...start, { key: newKey(), text: '', level: 0 }];
   });
-  const [focusTarget, setFocusTarget] = useState<FocusTarget | null>(null);
-  const inputs = useRef(new Map<number, HTMLInputElement>());
-  const field = useRef<HTMLDivElement>(null);
-
-  // A box that moved to another list is a new element, so focus is put back on it here, at the end of its text.
-  useEffect(() => {
-    if (focusTarget === null) return;
-    setFocusTarget(null);
-    const { key, move } = focusTarget;
-    if (move !== undefined) {
-      const buttons = [
-        ...(field.current?.querySelectorAll<HTMLButtonElement>(`[data-row="${key}"] [data-move]`) ?? []),
-      ];
-      const [up, down] = buttons;
-      const target = [move === -1 ? up : down, move === -1 ? down : up].find((button) => button && !button.disabled);
-      if (target) {
-        target.focus();
-        return;
-      }
-    }
-    const input = inputs.current.get(key);
-    if (!input) return;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }, [focusTarget]);
-
-  const focusRow = (key: number | undefined, move?: -1 | 1) => {
-    if (key !== undefined) setFocusTarget({ key, move });
-  };
+  const { field, focusRow, inputRef } = useOutlineFocus();
 
   /** Keeps one empty box at the end, at the level of the box above it, and reports the sub-items. */
   function update(next: OutlineRow[]) {
@@ -89,13 +64,6 @@ export function SubItemsField({
     );
     setRows(settled);
     onChange(nodesOfRows(settled));
-  }
-
-  /** The rows with the empty box at the end put back after `moved`, no deeper than the row now above it. */
-  function withTrailing(moved: OutlineRow[]): OutlineRow[] {
-    const trailing = rows.at(-1)!;
-    const level = Math.min(trailing.level, moved.at(-1)?.level ?? 0);
-    return [...moved, { ...trailing, level }];
   }
 
   function remove(index: number) {
@@ -119,7 +87,7 @@ export function SubItemsField({
   function move(index: number, by: -1 | 1, focus?: -1 | 1) {
     const next = moved(index, by);
     if (!next) return false;
-    update(withTrailing(next));
+    update(withTrailingRow(rows, next));
     focusRow(rows[index]!.key, focus);
     return true;
   }
@@ -129,7 +97,7 @@ export function SubItemsField({
     const trailing = rows.at(-1)!.key;
     const order = keys.filter((key) => key !== trailing);
     if (order.length === 0) return;
-    const next = withTrailing(reorderSiblings(rows.slice(0, -1), order[0]!, order));
+    const next = withTrailingRow(rows, reorderSiblings(rows.slice(0, -1), order[0]!, order));
     if (next.map((row) => row.key).join() !== rows.map((row) => row.key).join()) update(next);
   }
 
@@ -181,26 +149,10 @@ export function SubItemsField({
             <path d="M10 4v12M4 10h12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
         ) : (
-          // The grip a mouse or a finger drags the row by; the keyboard uses Alt+Up and Alt+Down or the Move buttons.
-          <span
-            aria-hidden="true"
-            title={t.dragToReorder}
-            data-grip=""
-            onPointerDown={(event) => {
-              if (event.button !== 0) return;
-              event.preventDefault();
-              startDrag(event);
-            }}
-            className="-my-1 grid h-11 w-4 shrink-0 cursor-grab touch-none place-items-center text-ink/40 hover:text-ink/72 active:cursor-grabbing"
-          >
-            <GripIcon />
-          </span>
+          <RowGrip startDrag={startDrag} />
         )}
         <input
-          ref={(element) => {
-            if (element) inputs.current.set(row.key, element);
-            else inputs.current.delete(row.key);
-          }}
+          ref={inputRef(row.key)}
           type="text"
           value={row.text}
           maxLength={200}
@@ -208,7 +160,7 @@ export function SubItemsField({
           placeholder={isNew ? (row.level > 0 ? t.addNestedSubItem : t.addSubItem) : undefined}
           onChange={(event) => update(rows.map((r, i) => (i === index ? { ...r, text: event.target.value } : r)))}
           onKeyDown={(event) => keyDown(event, index)}
-          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/55"
+          className="h-11 min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink/72"
         />
         {canIndent && (
           <button
@@ -240,42 +192,14 @@ export function SubItemsField({
           </button>
         )}
         {!isNew && (
-          // For the keyboard and screen readers; hidden until focus reaches them, as in every reorderable list.
-          <div role="group" aria-label={label} className="flex shrink-0 gap-0.5 not-focus-within:sr-only">
-            <MoveButton direction="up" disabled={!canMoveUp} onClick={() => move(index, -1, -1)} />
-            <MoveButton direction="down" disabled={!canMoveDown} onClick={() => move(index, 1, 1)} />
-          </div>
+          <MoveButtons
+            label={label}
+            canMoveUp={canMoveUp}
+            canMoveDown={canMoveDown}
+            onMove={(by) => move(index, by, by)}
+          />
         )}
       </div>
-    );
-  }
-
-  function renderList(branches: OutlineBranch[], top: boolean): ReactNode {
-    return (
-      <Reorder.Group
-        as="ul"
-        axis="y"
-        values={branches.map((branch) => branch.row.key)}
-        onReorder={reorder}
-        {...(top
-          ? {
-              'aria-labelledby': labelId,
-              'aria-describedby': [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined,
-              className: 'mt-1.5 rounded-[14px] border border-teal/55 bg-white',
-            }
-          : {})}
-      >
-        {branches.map((branch) => (
-          <SortableRow key={branch.row.key} value={branch.row.key} reduceMotion={reduceMotion}>
-            {(startDrag) => (
-              <>
-                {renderRow(branch.row, startDrag)}
-                {branch.children.length > 0 && renderList(branch.children, false)}
-              </>
-            )}
-          </SortableRow>
-        ))}
-      </Reorder.Group>
     );
   }
 
@@ -291,7 +215,16 @@ export function SubItemsField({
           </span>
         )}
       </div>
-      {renderList(branchesOf(rows), true)}
+      <OutlineTree
+        branches={branchesOf(rows)}
+        onReorder={reorder}
+        renderRow={renderRow}
+        rootProps={{
+          'aria-labelledby': labelId,
+          'aria-describedby': [hint ? hintId : null, error ? errorId : null].filter(Boolean).join(' ') || undefined,
+          className: 'mt-1.5 rounded-[14px] border border-teal/55 bg-white',
+        }}
+      />
       {error && (
         <p id={errorId} className="mt-1.5 text-sm text-pomegranate">
           {error}
@@ -300,93 +233,3 @@ export function SubItemsField({
     </div>
   );
 }
-
-/** One row of the field with the rows under it, dragged by its grip. */
-function SortableRow({
-  value,
-  reduceMotion,
-  children,
-}: {
-  value: number;
-  reduceMotion: boolean;
-  children: (startDrag: (event: PointerEvent) => void) => ReactNode;
-}) {
-  const controls = useDragControls();
-  const [dragging, setDragging] = useState(false);
-  return (
-    <Reorder.Item
-      as="li"
-      value={value}
-      dragListener={false}
-      dragControls={controls}
-      onDragStart={() => setDragging(true)}
-      onDragEnd={() => setDragging(false)}
-      whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: 'var(--color-white)' }}
-      transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-      className={`relative ${dragging ? 'z-10 rounded-[14px] shadow-[0_8px_24px_rgba(20,30,40,0.14)]' : ''}`}
-    >
-      {children((event) => controls.start(event))}
-    </Reorder.Item>
-  );
-}
-
-function MoveButton({
-  direction,
-  disabled,
-  onClick,
-}: {
-  direction: 'up' | 'down';
-  disabled: boolean;
-  onClick: () => void;
-}) {
-  const t = useT(messages);
-  return (
-    <button
-      type="button"
-      aria-label={direction === 'up' ? t.moveUp : t.moveDown}
-      data-move={direction}
-      disabled={disabled}
-      onClick={onClick}
-      className="grid size-9 place-items-center rounded-full text-teal outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal enabled:hover:bg-white disabled:text-teal/30"
-    >
-      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4">
-        <path
-          d={direction === 'up' ? 'M5 12.5l5-5 5 5' : 'M5 7.5l5 5 5-5'}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={2.25}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
-    </button>
-  );
-}
-
-/** Six dots: the row can be picked up. */
-function GripIcon() {
-  return (
-    <svg viewBox="0 0 8 14" className="h-3.5 w-2" fill="currentColor">
-      {[1.5, 7, 12.5].flatMap((y) => [1.5, 6.5].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r={1.25} />))}
-    </svg>
-  );
-}
-
-/** An arrow into a margin line, or out of it. */
-export function IndentIcon({ out }: { out: boolean }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 20 20" className="size-4">
-      <path
-        d={out ? 'M12 6l-4 4 4 4M8 10h8M4 4v12' : 'M8 6l4 4-4 4M12 10H4M16 4v12'}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-export const ROW_BUTTON_CLASS =
-  'grid size-9 shrink-0 place-items-center rounded-full text-ink/55 opacity-0 outline-offset-[-2px] group-focus-within:opacity-100 group-hover:opacity-100 hover:bg-white hover:text-ink focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-teal';

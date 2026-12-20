@@ -46,6 +46,7 @@ const en = {
   items: 'Items',
   itemDeleted: 'Item deleted',
   deleteItemFailed: 'Couldn’t delete the item. Try again.',
+  reorderSubItemsFailed: 'Couldn’t reorder the sub-items. Try again.',
   noItemsAddFirst: 'No items yet. Add the first one.',
   newItemsStart: 'New items start tomorrow. Use Fill from template on Checklist to add them today.',
   addItem: 'Add an item',
@@ -158,6 +159,7 @@ const az: typeof en = {
   items: 'Bəndlər',
   itemDeleted: 'Bənd silindi',
   deleteItemFailed: 'Bəndi silmək alınmadı. Yenidən cəhd edin.',
+  reorderSubItemsFailed: 'Alt bəndlərin sırasını dəyişmək alınmadı. Yenidən cəhd edin.',
   noItemsAddFirst: 'Hələ bənd yoxdur. İlkini əlavə edin.',
   newItemsStart:
     'Yeni bəndlər sabahdan başlayır. Bu gün əlavə etmək üçün Gündəlikdə “Şablondan doldur” düyməsindən istifadə edin.',

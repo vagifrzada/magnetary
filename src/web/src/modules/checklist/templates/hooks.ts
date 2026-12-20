@@ -20,6 +20,9 @@ export const checklistKeys = {
   template: (id: string) => ['template', id] as const,
 };
 
+/** Changes to one template's items share a scope, so the server applies them in the order they were made. */
+const templateScope = (id: string) => `template:${id}`;
+
 /** The active templates, or with `all` the archived ones too. */
 export function useTemplates(all = false) {
   return useQuery({
@@ -57,6 +60,7 @@ export function useCreateTemplate() {
 export function usePatchTemplate(id: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: templateScope(id) },
     mutationFn: (patch: TemplatePatch) =>
       api<TemplateDetailView>(`/api/checklist/templates/${id}`, { method: 'PATCH', body: patch }),
     onSuccess: (view) => client.setQueryData(checklistKeys.template(id), view),
@@ -67,6 +71,7 @@ export function usePatchTemplate(id: string) {
 export function useAddTemplateItem(id: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: templateScope(id) },
     mutationFn: (body: TemplateItemCreate) =>
       api<TemplateItemView>(`/api/checklist/templates/${id}/items`, { method: 'POST', body }),
     onSettled: () => refreshTemplates(client, id),
@@ -77,6 +82,7 @@ export function useAddTemplateItem(id: string) {
 export function useDeleteTemplate(id: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: templateScope(id) },
     mutationFn: () => api<void>(`/api/checklist/templates/${id}`, { method: 'DELETE' }),
     onSuccess: () => client.removeQueries({ queryKey: checklistKeys.template(id) }),
     onSettled: () => refreshTemplates(client),
@@ -87,6 +93,7 @@ export function useDeleteTemplate(id: string) {
 export function useDeleteTemplateItem(templateId: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: templateScope(templateId) },
     mutationFn: (id: string) => api<void>(`/api/checklist/template-items/${id}`, { method: 'DELETE' }),
     onSettled: () => refreshTemplates(client, templateId),
   });
@@ -96,6 +103,7 @@ export function useDeleteTemplateItem(templateId: string) {
 export function usePatchTemplateItem(templateId: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: templateScope(templateId) },
     mutationFn: ({ id, patch }: { id: string; patch: TemplateItemPatch }) =>
       api<TemplateItemView>(`/api/checklist/template-items/${id}`, { method: 'PATCH', body: patch }),
     onSettled: () => refreshTemplates(client, templateId),
@@ -115,6 +123,7 @@ export function useReorderTemplate(id: string) {
   // The template as it was before the first of the saves that overlap.
   const before = useRef<TemplateDetailView | undefined>(undefined);
   return useMutation({
+    scope: { id: templateScope(id) },
     mutationKey,
     mutationFn: (ids: string[]) =>
       api<void>(`/api/checklist/templates/${id}/reorder`, { method: 'POST', body: { ids } }),

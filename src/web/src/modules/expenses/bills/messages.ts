@@ -47,13 +47,10 @@ const en = {
   paidFrom: (account: string | undefined) => (account === undefined ? 'Paid from an account' : `Paid from ${account}`),
   paymentLine: (date: string, account: string | null | undefined) =>
     account === null ? date : `${date} from ${account ?? 'an account'}`,
-  editButton: 'Edit',
   isArchived: 'This bill is archived.',
-  restoreBill: 'Restore bill',
   fillsMonthlyBills: 'Fills monthly bills',
   paid: 'Paid',
   notPaid: 'Not paid in any month yet.',
-  archiveBill: 'Archive bill',
 };
 
 const az: typeof en = {
@@ -100,13 +97,10 @@ const az: typeof en = {
   noDefaultAccount: 'Susmaya görə hesab yoxdur',
   paidFrom: (account) => (account === undefined ? 'Hesabdan ödənilib' : `Ödənilən hesab: ${account}`),
   paymentLine: (date, account) => (account === null ? date : `${date} · ${account ?? 'hesab'}`),
-  editButton: 'Redaktə et',
   isArchived: 'Bu ödəniş arxivdədir.',
-  restoreBill: 'Ödənişi bərpa et',
   fillsMonthlyBills: 'Aylıq ödənişlərə əlavə olunur',
   paid: 'Ödənilib',
   notPaid: 'Heç bir ayda hələ ödənilməyib.',
-  archiveBill: 'Ödənişi arxivlə',
 };
 
 export const messages = { en, az };

@@ -19,6 +19,12 @@ import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, queryKeys, refresh } from '../../lib/queries';
 import { messages } from './messages';
 
+/**
+ * Mutations that change one day's to-dos share this scope, so the server applies them in the order they were made (a
+ * tick, then an untick, or a sub-item tick after a reorder of the same to-do) while each still shows at once.
+ */
+const dayScope = (date: string) => `day:${date}`;
+
 /* Another day's list must never stand in for this one while it loads, so it opts out of keepPreviousData. */
 export function useDay(date: string) {
   return useQuery({
@@ -32,6 +38,7 @@ export function useAddDayItem(date: string) {
   const client = useQueryClient();
   const key = queryKeys.day(date);
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: (text: string) =>
       api<DayItemView>(`/api/checklist/days/${date}/items`, { method: 'POST', body: { text } }),
     onSuccess: (item) => {
@@ -76,6 +83,7 @@ export function useToggleDayItem(date: string) {
   const key = queryKeys.day(date);
   const mutationKey = ['day', 'toggle', date];
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationKey,
     mutationFn: ({ item, done, sub }: { item: DayItemView; done: boolean; sub?: readonly number[] }) =>
       api<DayItemView>(itemUrl(item, date), {
@@ -119,6 +127,8 @@ function withTick(view: HomeView, id: string, done: boolean): HomeView {
 }
 
 const TILE_TICK_KEY = ['checklist', 'tile-tick'];
+/** The tile's date comes with each tick, so all of its ticks share one scope and reach the server in order. */
+const TILE_TICK_SCOPE = 'checklist:tile-tick';
 
 /**
  * Ticks a to-do on Home's Today tile, on the date the tile was loaded for (the phone's clock may have passed midnight
@@ -130,6 +140,7 @@ export function useToggleTileItem() {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
+    scope: { id: TILE_TICK_SCOPE },
     mutationKey: TILE_TICK_KEY,
     mutationFn: ({ id, done, date }: { id: string; done: boolean; date: string }) =>
       api<DayItemView>(`/api/checklist/day-items/${id}`, { method: 'PATCH', body: { done, on: date } }),
@@ -155,6 +166,7 @@ export function useToggleTileItem() {
 export function useEditDayItem(date: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: ({ item, patch }: { item: DayItemView; patch: { text?: string; subItems?: SubItemNode[] } }) =>
       api<DayItemView>(itemUrl(item, date), {
         method: 'PATCH',
@@ -175,6 +187,7 @@ export function useEditDayItem(date: string) {
 export function useDeleteDayItem(date: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: async (item: DayItemView) => {
       try {
         await api<void>(itemUrl(item, date), { method: 'DELETE' });
@@ -204,6 +217,7 @@ export function useArchiveDay(date: string) {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: () => api<DayView>(`/api/checklist/days/${date}/archive`, { method: 'POST' }),
     onSuccess: (day) => {
       client.setQueryData(queryKeys.day(date), day);
@@ -219,6 +233,7 @@ export function useRestoreDay(date: string) {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: () => api<DayView>(`/api/checklist/days/${date}/restore`, { method: 'POST' }),
     onSuccess: (day) => {
       client.setQueryData(queryKeys.day(date), day);
@@ -233,6 +248,7 @@ export function useRestoreDay(date: string) {
 export function useDeleteArchived(date: string) {
   const client = useQueryClient();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: () => api<void>(`/api/checklist/days/${date}/archived`, { method: 'DELETE' }),
     onSuccess: () => {
       client.setQueriesData<DayView>({ queryKey: queryKeys.day(date) }, (day) => day && { ...day, archived: [] });
@@ -250,6 +266,7 @@ export function useFillDay(date: string) {
   const client = useQueryClient();
   const toast = useToast();
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationFn: ({ templateId }: { templateId: string; name: string }) =>
       api<FillResult>(`/api/checklist/days/${date}/fill`, { method: 'POST', body: { templateId } }),
     onSuccess: ({ added, day }, { name }) => {
@@ -263,15 +280,20 @@ export function useFillDay(date: string) {
 
 /**
  * Saves the day's note. A page that opens again shows the cached day first, so the cache holds the note from the
- * moment it is sent: coming back to the day while the save is on its way shows what was typed. If the save fails the
- * note from before comes back, unless a later save has replaced it, and the day reloads. The failure is reported
+ * moment it is sent: coming back to the day while the save is on its way shows what was typed. Saves of one day go to
+ * the server one after another, and an answer only writes the cache, and the day only reloads, once no newer save is
+ * waiting, so an older save never puts its text over a newer one. If a save fails the note from before comes back,
+ * unless a later save has replaced it. The failure is reported
  * here, not per call: a save sent as the owner leaves the day has no component left to report it.
  */
 export function useSaveNote(date: string) {
   const client = useQueryClient();
   const toast = useToast();
   const key = queryKeys.day(date);
+  const mutationKey = ['day', 'note', date];
   return useMutation({
+    scope: { id: `day-note:${date}` },
+    mutationKey,
     mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
       api<void>(`/api/checklist/days/${date}/note`, { method: 'PUT', body: { body }, keepalive }),
     onMutate: async ({ body }) => {
@@ -279,17 +301,19 @@ export function useSaveNote(date: string) {
       return { note: previous?.note };
     },
     onSuccess: (_result, { body }) => {
-      client.setQueryData<DayView>(key, (day) => (day === undefined ? day : { ...day, note: body }));
-      refresh(client, key);
+      // This save still counts as pending here, so 1 means no newer save is waiting.
+      if (client.isMutating({ mutationKey }) <= 1) {
+        client.setQueryData<DayView>(key, (day) => (day === undefined ? day : { ...day, note: body }));
+      }
     },
     onError: (_error, { body }, context) => {
       const before = context?.note;
       if (before !== undefined) {
         client.setQueryData<DayView>(key, (day) => (day?.note === body ? { ...day, note: before } : day));
       }
-      refresh(client, key);
       toast(tr(messages).saveNoteFailed, 'error');
     },
+    onSettled: () => afterLastMutation(client, mutationKey, () => refresh(client, key)),
   });
 }
 
@@ -307,6 +331,7 @@ export function useReorderDay(date: string) {
   // The day as it was before the first of the saves that overlap.
   const before = useRef<DayView | undefined>(undefined);
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationKey,
     mutationFn: (ids: string[]) => api<void>(`/api/checklist/days/${date}/reorder`, { method: 'POST', body: { ids } }),
     onMutate: async (ids) => {
@@ -348,6 +373,7 @@ export function useReorderSubItems(date: string) {
   // The day as it was before the first of the saves that overlap.
   const before = useRef<DayView | undefined>(undefined);
   return useMutation({
+    scope: { id: dayScope(date) },
     mutationKey,
     mutationFn: ({ item, subItems }: { item: DayItemView; subItems: SubItemNode[] }) =>
       api<DayItemView>(`/api/checklist/day-items/${item.id}`, { method: 'PATCH', body: { subItems, on: date } }),

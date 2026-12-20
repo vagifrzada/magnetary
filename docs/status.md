@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-18. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-20. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -167,9 +167,9 @@ Grouped by feature, oldest first.
 
 17. **Reordering sub-items** (2026-12-14): in the day list (nested `ReorderList`, saved as the whole `subItems`
     list through the existing PATCH, so ticks follow by text) and in the edit sheets (`SubItemsField`: six-dot grip,
-    Alt+↑/↓, hidden Move up/down). Not in the new-template editor or the template page's item list. Known small race:
-    a sub-item tick goes by position, so ticking during an unfinished reorder save of the same to-do can tick the
-    wrong one until the day reloads.
+    Alt+↑/↓, hidden Move up/down); since 2026-12-20 also in the new-template editor and the template page's item list.
+    The race where a sub-item tick during an unfinished reorder save hit the wrong sub-item is gone (2026-12-20): a
+    day's to-do changes share one mutation `scope` and reach the server in order.
     `ReorderList` wraps its rows in Motion's `LayoutGroup`: without it, rows after a to-do whose sub-items changed kept
     a stale offset (measured while a leaving sub-item still took room) and overlapped Add a to-do.
 
@@ -192,7 +192,8 @@ Grouped by feature, oldest first.
       `GET /api/checklist/templates/:id` per card, two "Add template" buttons).
     - **All bills redesign**: summary row, category cards, a quick on/off switch per bill. Its "Every month" card adds
       every currency up in the display currency at today's rate (`?currency=` on the bills list), with the
-      per-currency figures under it; category totals stay per currency. `BillPage.tsx` not restyled yet.
+      per-currency figures under it; category totals stay per currency. `BillPage.tsx` got the new look on 2026-12-20 (a header card with the
+      amount, schedule, account, the switch and the card's own pencil and archive icons; payments in aligned columns).
     - **Cards** react as a whole on hover and carry pencil and trash (or archive) icons (see CLAUDE.md, Cards):
       account, wallet and template cards, All bills rows, Settings and Home. All bills is now full-width category
       sections with aligned columns. Stale tests: `BillsPage` (Restore is an icon, new summary labels), templates.
@@ -247,8 +248,8 @@ test database for its whole length, and a second one waits.
 
 - Plan and word list: `docs/superpowers/plans/2026-12-16-accounts-3-azerbaijani.md`. Every screen in English or
   Azerbaijani (Settings → Appearance → Language; EN | AZ on the login page). New members start in English with
-  English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner still has to
-  read the Azerbaijani in the app and point out wording to change.
+  English default categories (the owner's answers). Dates in Azerbaijani, numbers unchanged. The owner read the
+  Azerbaijani in the app on 2026-12-20 and found it all fine.
 - Phase 4, LLM spending insights, is postponed (owner, 2026-12-16): don't start it until they bring it back.
 
 ## Mac app (built and committed 2026-12-18, after 99665c7)
@@ -259,7 +260,8 @@ Windows build, no GitHub Actions (owner: paid), no tray icon, no auto-update unt
 private). Built with `npm run desktop:build`; it talks to `http://localhost:7887` until the VPS exists (Change on
 the login page points it elsewhere). In Analytics a click opens Spending in the same window, ⌘-click in a new one.
 - **Backlog: offline sync** (owner, 2026-12-18): the cache on disk and the queue of changes made while the server is
-  down are designed (spec section 4) but not built. About 1.5–2 days of work.
+  down are designed (spec section 4) but not built. About 1.5–2 days of work. Parked again on 2026-12-20: the server
+  runs in Docker on the same Mac, so "offline" only means Docker is down; it pays off once the server is on the VPS.
 - Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
 
 ## Things worth knowing
@@ -267,16 +269,14 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - **The owner's Dec 12 and Dec 13 checklists are empty.** They were cleared on 2026-12-13 at 01:39 (UTC+4),
   probably while the owner tried the first version of the clear button. Dec 13 only has "Test".
   Fill from template restores them if the owner asks.
-- **Follow-ups the last full review parked.** None of them block anything.
-  - Goals `reorderGoals` locks rows without `ORDER BY id`.
-  - Overlapping day-note saves can show an older note.
-  - Storing a future month during a bill edit can copy the old bill.
-  - A paid future month row that is later unpaid keeps its old copy.
-  - Queueing rapid taps with a TanStack mutation `scope`.
-  - `remark-gfm` needs iOS 16.4 or newer.
+- **Follow-ups the last full review parked.** All fixed by 2026-12-20 (goal reorder lock order, overlapping note
+  saves, a future month stored during a bill edit, a paid future row unpaid later, rapid taps in order through
+  mutation scopes; see CLAUDE.md) except one that doesn't matter on the Mac: `remark-gfm` needs iOS 16.4 or newer.
+  - Known edge: a note save made while an earlier save of the same note is still in flight waits for it, so quitting
+    the app in that instant can drop the last few typed characters.
 - **Wallet ideas not built yet.** These need new Alchemy calls; the owner chose 1 to 5 of the list, which use the
   existing data.
-  - 6, staked SOL: it isn't counted today, so Solana totals read low.
+  - 6, staked SOL: it isn't counted today, so Solana totals read low. The owner said to leave it for now (2026-12-20).
   - 7, token approvals: the contracts allowed to spend the Ethereum tokens.
   - 8, gas spent: in ETH and dollars.
   - 9, Ethereum NFTs: Alchemy's Solana NFT service kept answering 503.

@@ -59,7 +59,7 @@ describe('BillPage', () => {
     expect(screen.getByRole('link', { name: 'Bills' })).toHaveAttribute('href', '/expenses/bills');
     const details = screen.getByRole('region', { name: 'Details' });
     const amount = within(details).getByText('$100.00');
-    expect(amount).toHaveClass('num', 'text-[26px]', 'font-extrabold');
+    expect(amount).toHaveClass('num', 'text-[34px]', 'font-extrabold');
     expect(within(details).getByText('Monthly on the 1st')).toBeInTheDocument();
     expect(await within(details).findByText('Subscriptions')).toBeInTheDocument();
     expect(await within(details).findByText('Paid from Kapital USD')).toBeInTheDocument();
@@ -210,7 +210,7 @@ describe('BillPage', () => {
     });
     open();
 
-    await user.click(await screen.findByRole('button', { name: 'Archive bill' }));
+    await user.click(await screen.findByRole('button', { name: 'Archive Claude' }));
 
     expect(await screen.findByText('Bill archived')).toBeInTheDocument();
     expect(requestsTo(fetchMock, URLS.patchBill('bill-claude'))).toEqual([{ archived: true }]);
@@ -231,7 +231,7 @@ describe('BillPage', () => {
     });
     open(onOld);
 
-    await user.click(await screen.findByRole('button', { name: 'Restore bill' }));
+    await user.click(await screen.findByRole('button', { name: 'Restore Old gym' }));
 
     expect(await screen.findByText('Bill restored. Starts Jan 1.')).toBeInTheDocument();
   });
@@ -251,10 +251,10 @@ describe('BillPage', () => {
     expect(await screen.findByText('This bill is archived.')).toBeInTheDocument();
     expect(screen.getByText('November 2026')).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Archive bill' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Archive Claude' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Restore bill' }));
+    await user.click(screen.getByRole('button', { name: 'Restore Old gym' }));
 
     // It is switched off, so nothing starts.
     expect(await screen.findByText('Bill restored')).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe('Edit bill', () => {
     open(bill);
     await screen.findByRole('heading', { level: 1, name: bill.name });
     await screen.findByTestId('categories-ready');
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: `Edit ${bill.name}` }));
     return screen.findByRole('dialog', { name: 'Edit bill' });
   }
 
@@ -351,7 +351,7 @@ describe('Edit bill', () => {
     const invalidate = vi.spyOn(client, 'invalidateQueries');
     await screen.findByRole('heading', { level: 1, name: 'Claude' });
     await screen.findByTestId('categories-ready');
-    await user.click(screen.getByRole('button', { name: 'Edit' }));
+    await user.click(screen.getByRole('button', { name: `Edit Claude` }));
     const dialog = await screen.findByRole('dialog', { name: 'Edit bill' });
 
     await user.type(within(dialog).getByLabelText('Name'), '2');

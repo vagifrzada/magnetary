@@ -180,7 +180,7 @@ export function WorthChart({
           />
         </svg>
       </div>
-      {estimated && <p className="mt-1 text-xs text-ink/60">{t.estimated}</p>}
+      {estimated && <p className="mt-1 text-xs text-ink/72">{t.estimated}</p>}
       <ChartTable
         caption={t.worthCaption}
         head={t.worthHead}

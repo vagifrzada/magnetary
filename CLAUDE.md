@@ -365,7 +365,9 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   new items and switched-on templates due then join it when it becomes the current period. A stored row is a copy:
   later edits, switches and archiving never touch it, with one exception: a bill's change reaches its unpaid,
   not-dropped rows in stored months after the current one (an edit copies the new fields and due date; a switch-off,
-  an archive or a schedule that leaves the month deletes the row). Paid, dropped, current and past rows never change.
+  an archive or a schedule that leaves the month deletes the row). Paid, dropped, current and past rows never change,
+  except that unpaying a row in a month after the current one brings it up to date the same way. Storing a future
+  month locks its bills `FOR SHARE`, so a bill edit at the same moment is never copied in its old form.
 - **Notes are markdown stored as typed** (at most 5000 characters, `NOTE_MAX_LENGTH`); nothing is converted on save.
   An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters).
 
@@ -447,7 +449,11 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   or month's data must never show in their place. An optimistic change (a tick, a reorder, an unpay) undoes only the
   failed item, reports a failure from the hook's own `onError` (a per-call callback dies with its component), and
   reloads through `afterLastMutation(client, mutationKey, then)` from `onSettled`, which runs once no mutation under
-  that key is pending, however their microtasks interleave.
+  that key is pending, however their microtasks interleave. Mutations that change one list share a TanStack mutation
+  `scope`, so fast taps reach the server in the order made (each still shows at once, as `onMutate` runs while it
+  waits): a day's to-dos `day:<date>`, a template `template:<id>`, goals `goals:<kind>:<period>`, a month's bill rows
+  `month:<month>`, and each note `day-note:<date>` / `month-note:<month>` (a note save writes the server's answer to
+  the cache only while no newer save of that note waits, so an older answer never replaces newer text).
 - **Notes and lists.** `Markdown` (`src/web/src/components/Markdown.tsx`) renders a note with react-markdown, GFM and
   `remark-breaks`: raw HTML is skipped, an address the URL transform clears becomes plain text, links open in a new tab
   with `rel="noopener noreferrer"`, an image is never loaded (it is a link named by its alt text), headings are two
@@ -468,7 +474,8 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   preview), with an `AddCard`; the switch logic both pages share is `templates/switching.ts`. Sub-items are typed as an outline (`outline.ts`, `SubItemsField`, `ItemsEditor`): Tab or the
   indent button nests a row under the one above it, Shift+Tab or outdent moves it back, and its grip (drag), Alt+Up
   and Alt+Down or its Move buttons reorder it among its siblings with its own sub-items; the empty Add a sub-item row
-  stays last. Reordering on the day (`useReorderSubItems`) sends the whole list as `subItems` in the existing PATCH and
+  stays last (the shared parts are `checklist/outlineParts.tsx`). The template page's item list reorders each item's
+  sub-items in place too (nested `ReorderList`, saved as the whole `subItems` through the item patch). Reordering on the day (`useReorderSubItems`) sends the whole list as `subItems` in the existing PATCH and
   shows it at once with the ticks the server keeps (`keepSubItemTicks`). On a day, a row's pencil opens
   `EditTodoSheet` (that day's text and sub-items), its trash deletes
   it at once with no confirmation, and Archive checklist at the top of the card archives the day at once (no
