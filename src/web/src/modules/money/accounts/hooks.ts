@@ -5,12 +5,13 @@ import type {
   CryptoMoveCreate,
   DisplayCurrency,
   SetBalance,
-  TransferCreate,
 } from '@magnetary/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
 import { zoneDate } from '../../../lib/today';
+import { queueable } from '../../../offline';
+import { createTransferFn } from '../offline';
 
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
@@ -98,14 +99,14 @@ export function useDeleteAccount() {
 }
 
 // The id, made when the sheet opens and sent again on a retry, lets the server save a move only once.
-// It is optional in the shared contract; the web always sends one.
-export type TransferWithId = TransferCreate & { id: string };
+// It is optional in the shared contract; the web always sends one (`TransferWithId`, in `../offline`).
 export type CryptoMoveWithId = CryptoMoveCreate & { id: string };
 
 export function useTransfer() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TransferWithId) => api<unknown>('/api/money/transfers', { method: 'POST', body }),
+    ...queueable('money.createTransfer'),
+    mutationFn: createTransferFn,
     onSuccess: () => invalidateMoney(client),
   });
 }

@@ -79,10 +79,16 @@ export async function monthFor(scope: Scope, month: string, today: string): Prom
     }
   }
   const [note] = await scope.db
-    .select({ body: monthNotes.body })
+    .select({ body: monthNotes.body, updatedAt: monthNotes.updatedAt })
     .from(monthNotes)
     .where(and(mine(monthNotes, scope), eq(monthNotes.month, month)));
-  return { month, state, bills: bills.sort(byDueDateNameId), note: note?.body ?? '' };
+  return {
+    month,
+    state,
+    bills: bills.sort(byDueDateNameId),
+    note: note?.body ?? '',
+    noteUpdatedAt: note?.updatedAt.toISOString() ?? null,
+  };
 }
 
 /**
@@ -323,14 +329,40 @@ export async function followBillInLaterMonths(
   }
 }
 
-/** An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. */
-export async function saveMonthNote(scope: Scope, month: string, body: string): Promise<void> {
-  if (body === '') {
-    await scope.db.delete(monthNotes).where(and(mine(monthNotes, scope), eq(monthNotes.month, month)));
-    return;
-  }
-  await scope.db
-    .insert(monthNotes)
-    .values({ userId: scope.userId, month, body })
-    .onConflictDoUpdate({ target: [monthNotes.userId, monthNotes.month], set: { body, updatedAt: sql`now()` } });
+/**
+ * An empty body deletes the note; otherwise it is inserted or replaced. Never touches the month's list. With
+ * `baseUpdatedAt` (offline mode: the `updatedAt` the text was typed over, null for no note) the stored note must still
+ * have that `updatedAt`, else 409 `note_conflict` with the stored note. Answers the note's new `updatedAt`, null when
+ * the body was empty and the note is gone.
+ */
+export async function saveMonthNote(
+  scope: Scope,
+  month: string,
+  body: string,
+  baseUpdatedAt?: string | null,
+): Promise<{ updatedAt: string | null }> {
+  return scope.db.transaction(async (tx) => {
+    const at = and(mine(monthNotes, scope), eq(monthNotes.month, month));
+    if (baseUpdatedAt !== undefined) {
+      const [stored] = await tx.select().from(monthNotes).where(at).for('update');
+      const storedAt = stored?.updatedAt.getTime() ?? null;
+      const baseAt = baseUpdatedAt === null ? null : new Date(baseUpdatedAt).getTime();
+      if (storedAt !== baseAt) {
+        throw new HttpError(409, 'note_conflict', {
+          body: stored?.body ?? '',
+          updatedAt: stored?.updatedAt.toISOString() ?? null,
+        });
+      }
+    }
+    if (body === '') {
+      await tx.delete(monthNotes).where(at);
+      return { updatedAt: null };
+    }
+    const [saved] = await tx
+      .insert(monthNotes)
+      .values({ userId: scope.userId, month, body })
+      .onConflictDoUpdate({ target: [monthNotes.userId, monthNotes.month], set: { body, updatedAt: sql`now()` } })
+      .returning({ updatedAt: monthNotes.updatedAt });
+    return { updatedAt: saved!.updatedAt.toISOString() };
+  });
 }

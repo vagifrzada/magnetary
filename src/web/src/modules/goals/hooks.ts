@@ -1,11 +1,13 @@
-import { nextPeriod, type GoalCreate, type GoalKind, type GoalPatch, type GoalView } from '@magnetary/shared';
+import { nextPeriod, type GoalKind, type GoalView } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, refresh } from '../../lib/queries';
+import { queueable } from '../../offline';
 import { messages } from './messages';
+import { goalFns } from './offline';
 
 export const goalKeys = {
   all: ['goals'] as const,
@@ -44,10 +46,9 @@ export function useTickGoal(kind: GoalKind, period: string) {
   const key = goalKeys.period(kind, period);
   const mutationKey = tickKey(kind, period);
   return useMutation({
-    scope: { id: goalsScope(kind, period) },
+    ...queueable('goals.tick', goalsScope(kind, period)),
     mutationKey,
-    mutationFn: ({ id, done }: { id: string; done: boolean }) =>
-      api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: { done } }),
+    mutationFn: goalFns.tick,
     onMutate: ({ id, done }) => changeCache<GoalView[]>(client, key, (goals) => withDone(goals, id, done)),
     onError: (_error, { id, done }) => {
       client.setQueryData<GoalView[]>(key, (goals) => goals && withDone(goals, id, !done));
@@ -80,18 +81,22 @@ function useRefreshGoals(kind: GoalKind, period: string) {
 export function useAddGoal(kind: GoalKind, period: string) {
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
-    scope: { id: goalsScope(kind, period) },
-    mutationFn: (body: GoalCreate) => api<GoalView>('/api/goals', { method: 'POST', body }),
+    ...queueable('goals.add', goalsScope(kind, period)),
+    mutationFn: goalFns.add,
     onSettled: refreshGoals,
   });
 }
 
-export function useUpdateGoal(kind: GoalKind, period: string) {
+/** `registryId` only says how a queued change is named while it waits: an edit, or a progress update. */
+export function useUpdateGoal(
+  kind: GoalKind,
+  period: string,
+  registryId: 'goals.edit' | 'goals.progress' = 'goals.edit',
+) {
   const refreshGoals = useRefreshGoals(kind, period);
   return useMutation({
-    scope: { id: goalsScope(kind, period) },
-    mutationFn: ({ id, patch }: { id: string; patch: GoalPatch }) =>
-      api<GoalView>(`/api/goals/${id}`, { method: 'PATCH', body: patch }),
+    ...queueable(registryId, goalsScope(kind, period)),
+    mutationFn: goalFns.edit,
     onSettled: refreshGoals,
   });
 }
@@ -120,10 +125,10 @@ export function useReorderGoals(kind: GoalKind, period: string) {
   // The order of the active goals before the first of the saves that overlap.
   const before = useRef<string[] | undefined>(undefined);
   return useMutation({
-    scope: { id: goalsScope(kind, period) },
+    ...queueable('goals.reorder', goalsScope(kind, period)),
     mutationKey,
-    mutationFn: (ids: string[]) => api<void>('/api/goals/reorder', { method: 'POST', body: { kind, period, ids } }),
-    onMutate: async (ids) => {
+    mutationFn: goalFns.reorder,
+    onMutate: async ({ ids }) => {
       const { previous } = await changeCache<GoalView[]>(client, key, (goals) => inOrder(goals, ids));
       before.current ??= previous?.filter((goal) => !goal.archived).map((goal) => goal.id);
     },

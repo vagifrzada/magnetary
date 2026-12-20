@@ -595,16 +595,16 @@ describe('PUT /api/expenses/months/:month/note', () => {
     const ctx = await setup();
     expect((await monthOn(ctx.agent, '2026-12')).note).toBe('');
     const saved = await put(ctx, '2026-12', '**Rent** goes up in January');
-    expect(saved.status).toBe(204);
+    expect(saved.status).toBe(200);
     expect((await monthOn(ctx.agent, '2026-12')).note).toBe('**Rent** goes up in January');
-    await put(ctx, '2026-12', 'Second thoughts').expect(204);
+    await put(ctx, '2026-12', 'Second thoughts').expect(200);
     expect((await monthOn(ctx.agent, '2026-12')).note).toBe('Second thoughts');
     expect(await ctx.deps.db.select().from(monthNotes)).toHaveLength(1);
-    await put(ctx, '2026-12', '').expect(204);
+    await put(ctx, '2026-12', '').expect(200);
     expect((await monthOn(ctx.agent, '2026-12')).note).toBe('');
     expect(await ctx.deps.db.select().from(monthNotes)).toEqual([]);
 
-    await put(ctx, '2027-02', 'Holiday month').expect(204);
+    await put(ctx, '2027-02', 'Holiday month').expect(200);
     expect(await storedRows(ctx.deps.db, '2027-02')).toEqual([]);
     const february = await monthOn(ctx.agent, '2027-02');
     expect([february.note, february.bills.every((bill) => bill.preview)]).toEqual(['Holiday month', true]);
@@ -612,7 +612,7 @@ describe('PUT /api/expenses/months/:month/note', () => {
 
   it('leaves the month’s list alone, a past month’s too', async () => {
     const ctx = await setup();
-    await put(ctx, '2026-11', 'Last month').expect(204);
+    await put(ctx, '2026-11', 'Last month').expect(200);
     expect(await monthOn(ctx.agent, '2026-11')).toMatchObject({ state: 'past', bills: [], note: 'Last month' });
     expect(await storedRows(ctx.deps.db, '2026-11')).toEqual([]);
   });

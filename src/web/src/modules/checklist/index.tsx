@@ -2,6 +2,7 @@ import { textOf } from '../../lib/i18n';
 import type { WebModule } from '../types';
 import { ChecklistPage } from './ChecklistPage';
 import { TickedBoxIcon } from './icons';
+import { checklistOffline } from './offline';
 import { greetingTile } from './tiles/GreetingTile';
 import { noteTile } from './tiles/NoteTile';
 import { todayTile } from './tiles/TodayTile';
@@ -33,6 +34,7 @@ export const checklistModule: WebModule = {
     ],
   },
   tiles: [greetingTile, todayTile, noteTile],
+  offline: checklistOffline,
   routes: [
     { path: '/checklist', element: <ChecklistPage /> },
     { path: '/checklist/templates', element: <TemplatesPage /> },

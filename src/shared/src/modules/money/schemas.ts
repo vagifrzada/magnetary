@@ -67,7 +67,7 @@ const categoryShape = {
 };
 
 export const CategoryCreate = z
-  .object(categoryShape)
+  .object({ id: Uuid.optional(), ...categoryShape })
   .superRefine(bothOrNeither('limitAmount', 'limitCurrency', LIMIT_MESSAGE));
 export type CategoryCreate = z.infer<typeof CategoryCreate>;
 
@@ -112,7 +112,7 @@ export const TagName = z
   .transform((name) => name.replace(/^#+/, '').trim())
   .pipe(z.string().min(1).max(40));
 
-export const TagCreate = z.object({ name: TagName });
+export const TagCreate = z.object({ id: Uuid.optional(), name: TagName });
 export type TagCreate = z.infer<typeof TagCreate>;
 
 export const TagPatch = z.object({ name: TagName });

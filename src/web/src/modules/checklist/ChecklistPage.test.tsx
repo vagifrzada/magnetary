@@ -350,7 +350,7 @@ describe('ChecklistPage: items', () => {
     await user.type(await screen.findByRole('textbox', { name: 'Add a to-do' }), 'Buy flowers{Enter}');
 
     expect(await screen.findByRole('checkbox', { name: 'Buy flowers' })).toBeInTheDocument();
-    expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/items')).toEqual([{ text: 'Buy flowers' }]);
+    expect(calls(fetchMock, 'POST /api/checklist/days/2026-12-12/items')).toEqual([{ id: expect.any(String), text: 'Buy flowers' }]);
   });
 
   it('tells the owner when a tick fails and puts it back', async () => {
@@ -476,7 +476,7 @@ describe('ChecklistPage: the note', () => {
     const user = userEvent.setup();
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07', [], '**Parcel** came')),
-      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(200, { updatedAt: null }),
     });
     renderChecklist('/checklist?date=2026-12-07');
     expect((await screen.findByText('Parcel')).tagName).toBe('STRONG');
@@ -496,7 +496,7 @@ describe('ChecklistPage: the note', () => {
   it('saves an edited note of a past day to that day', async () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
-      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(200, { updatedAt: null }),
     });
     renderChecklist('/checklist?date=2026-12-07');
     const note = await screen.findByRole('textbox', { name: 'Note' });
@@ -514,7 +514,7 @@ describe('ChecklistPage: the note', () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
       [dayUrl(TODAY)]: jsonResponse(200, day(TODAY)),
-      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(200, { updatedAt: null }),
     });
     renderChecklist('/checklist?date=2026-12-07');
     fireEvent.change(await screen.findByRole('textbox', { name: 'Note' }), {
@@ -566,7 +566,7 @@ describe('ChecklistPage: the note', () => {
     stepDay(-1);
 
     expect(await screen.findByText('Parcel came late')).toBeInTheDocument();
-    saving.resolve(jsonResponse(204));
+    saving.resolve(jsonResponse(200, { updatedAt: null }));
   });
 
   it('puts the old note back when the save fails, so the day shows what is stored', async () => {
@@ -595,7 +595,7 @@ describe('ChecklistPage: the note', () => {
   it('sends a waiting note with keepalive when the page is left, and an ordinary save without it', async () => {
     const fetchMock = mockApi({
       [dayUrl('2026-12-07')]: jsonResponse(200, day('2026-12-07')),
-      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(204),
+      'PUT /api/checklist/days/2026-12-07/note': jsonResponse(200, { updatedAt: null }),
     });
     renderChecklist('/checklist?date=2026-12-07');
     const note = await screen.findByRole('textbox', { name: 'Note' });

@@ -8,6 +8,8 @@ import { ReorderList } from '../../components/ReorderList';
 import { useToast } from '../../components/Toast';
 import { formatDay, formatDayHeading } from '../../lib/format';
 import { useT } from '../../lib/i18n';
+import { newId } from '../../lib/newId';
+import { useWhenQueued } from '../../offline';
 import { EditTodoSheet } from './EditTodoSheet';
 import {
   useAddDayItem,
@@ -49,13 +51,13 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
 
   const subItems = item.subItems ?? [];
   const doneSubs = subItems.filter((sub) => sub.done).length;
-  const tick = (done: boolean, sub: number[]) => toggle.mutate({ item, done, sub });
+  const tick = (done: boolean, sub: number[]) => toggle.mutate({ date, item, done, sub });
   const reorder = useReorderSubItems(date);
   // A preview has no stored sub-items to reorder yet.
   const reorderAt = item.preview
     ? undefined
     : (path: number[], list: SubItemView[]) =>
-        reorder.mutateAsync({ item, subItems: subItemNodesOf(withListAt(subItems, path, list)) });
+        reorder.mutateAsync({ date, item, subItems: subItemNodesOf(withListAt(subItems, path, list)) });
 
   return (
     <div ref={row} data-todo data-template-item={item.templateItemId ?? undefined}>
@@ -66,7 +68,7 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
             label={item.text}
             tag={item.preview ? t.preview : item.carriedFrom ? t.from(formatDay(item.carriedFrom)) : undefined}
             meta={subItems.length > 0 ? `${doneSubs}/${subItems.length}` : undefined}
-            onToggle={() => toggle.mutate({ item, done: !item.done })}
+            onToggle={() => toggle.mutate({ date, item, done: !item.done })}
           />
         </div>
         <EditTodo item={item} date={date} />
@@ -234,16 +236,19 @@ function DeleteTodo({ item, date }: { item: DayItemView; date: string }) {
   function press() {
     if (sending.current) return;
     sending.current = true;
-    remove.mutate(item, {
-      onSuccess: () => {
-        focusNeighbor(button.current);
-        toast(t.todoDeleted);
+    remove.mutate(
+      { date, item },
+      {
+        onSuccess: () => {
+          focusNeighbor(button.current);
+          toast(t.todoDeleted);
+        },
+        onError: () => toast(t.deleteTodoFailed, 'error'),
+        onSettled: () => {
+          sending.current = false;
+        },
       },
-      onError: () => toast(t.deleteTodoFailed, 'error'),
-      onSettled: () => {
-        sending.current = false;
-      },
-    });
+    );
   }
 
   return (
@@ -276,19 +281,36 @@ export function AddTodo({ date }: { date: string }) {
   const toast = useToast();
   // A ref, not the mutation state: a second Enter can land before React has re-rendered.
   const sending = useRef(false);
+  // A to-do waiting for the server shows on the list already, so the field clears and takes the next one at once.
+  const queued = useRef(false);
+  useWhenQueued(
+    add,
+    () => {
+      queued.current = true;
+      setText('');
+      sending.current = false;
+    },
+    { quiet: true },
+  );
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmed = text.trim();
     if (trimmed === '' || sending.current) return;
     sending.current = true;
-    add.mutate(trimmed, {
-      onSuccess: () => setText(''),
-      onError: () => toast(t.addTodoFailed, 'error'),
-      onSettled: () => {
-        sending.current = false;
+    queued.current = false;
+    add.mutate(
+      { date, id: newId(), text: trimmed },
+      {
+        onSuccess: () => {
+          if (!queued.current) setText('');
+        },
+        onError: () => toast(t.addTodoFailed, 'error'),
+        onSettled: () => {
+          sending.current = false;
+        },
       },
-    });
+    );
   }
 
   const empty = text.trim() === '';

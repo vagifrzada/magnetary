@@ -111,6 +111,15 @@ const en = {
   todayProgress: (done: number, total: number) => `Today, ${done} of ${total} done`,
   noTodosYet: 'No to-dos yet. Add one on the Checklist page.',
   seeAll: (count: number) => `See all ${count}`,
+
+  // Waiting to sync and Couldn’t sync (offline mode)
+  offlineAddTodo: (text: string) => `Add to-do “${text}”`,
+  offlineTick: (text: string, done: boolean) => (done ? `Tick “${text}”` : `Untick “${text}”`),
+  offlineEditTodo: (text: string) => `Edit to-do “${text}”`,
+  offlineDeleteTodo: (text: string) => `Delete to-do “${text}”`,
+  offlineReorderTodos: (day: string) => `Order of to-dos for ${day}`,
+  offlineReorderSubItems: (text: string) => `Order of sub-items of “${text}”`,
+  offlineNote: (day: string) => `Note for ${day}`,
 };
 
 const az: typeof en = {
@@ -215,6 +224,15 @@ const az: typeof en = {
   todayProgress: (done, total) => `Bu gün: ${done} / ${total} tamamlandı`,
   noTodosYet: 'Hələ tapşırıq yoxdur. Gündəlik səhifəsində əlavə edin.',
   seeAll: (count) => `Hamısına bax (${count})`,
+
+  // Waiting to sync and Couldn’t sync (offline mode)
+  offlineAddTodo: (text: string) => `Tapşırıq əlavə et: “${text}”`,
+  offlineTick: (text: string, done: boolean) => (done ? `“${text}” tamamlandı` : `“${text}” tamamlanmadı`),
+  offlineEditTodo: (text: string) => `Tapşırığı dəyiş: “${text}”`,
+  offlineDeleteTodo: (text: string) => `Tapşırığı sil: “${text}”`,
+  offlineReorderTodos: (day: string) => `${day} üçün tapşırıqların sırası`,
+  offlineReorderSubItems: (text: string) => `“${text}” alt bəndlərinin sırası`,
+  offlineNote: (day: string) => `${day} üçün qeyd`,
 };
 
 export const messages = { en, az };

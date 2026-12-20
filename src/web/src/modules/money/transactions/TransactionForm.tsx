@@ -17,6 +17,7 @@ import { useT } from '../../../lib/i18n';
 import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { describeDeleteError, describeSaveError } from '../../../lib/sheetErrors';
 import { useAsked } from '../../../lib/useAsked';
+import { useWhenQueued } from '../../../offline';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
 import { isEditable } from './describe';
@@ -235,6 +236,9 @@ function EditFields({
       ? amountMessage()
       : errors.fieldError('originalAmount');
 
+  // A change that waits in the offline queue closes the sheet at once (the toast comes from the hook).
+  useWhenQueued(patch, onClose);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current) return;
@@ -357,6 +361,7 @@ function DeleteAction({ transaction, onDeleted }: { transaction: TransactionView
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
   const words = t.kinds[transaction.kind];
+  useWhenQueued(remove, onDeleted);
 
   function press() {
     if (sending.current) return;

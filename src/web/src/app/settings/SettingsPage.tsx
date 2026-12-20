@@ -9,6 +9,8 @@ import { settingsSections, useModules } from '../../modules/context';
 import type { SettingsSection } from '../../modules/types';
 import { useMe } from '../../lib/me';
 import { saveToken } from '../../lib/platform';
+import { offlineEnabled } from '../../offline/enabled';
+import { useOfflineLogOut } from '../../offline/useOfflineLogOut';
 import { AppearanceIcon, FamilyIcon, HomeLayoutIcon, LogOutIcon, ProfileIcon, RegionIcon } from './icons';
 import { messages } from './messages';
 
@@ -159,8 +161,14 @@ function LogOut() {
   const navigate = useNavigate();
   const toast = useToast();
   const [pending, setPending] = useState(false);
+  const offline = useOfflineLogOut(t.logOutFailed);
 
   async function logOut() {
+    // Offline mode logs out without needing the server, and wipes what it kept on this device.
+    if (offlineEnabled()) {
+      offline.start();
+      return;
+    }
     if (pending) return;
     setPending(true);
     try {
@@ -178,10 +186,14 @@ function LogOut() {
     await navigate('/login', { replace: true });
   }
 
+  const busy = pending || offline.pending;
   return (
-    <button type="button" onClick={logOut} disabled={pending} className={PAGE_ACTION_CLASS}>
-      <LogOutIcon />
-      {pending ? t.loggingOut : t.logOut}
-    </button>
+    <>
+      <button type="button" onClick={logOut} disabled={busy} className={PAGE_ACTION_CLASS}>
+        <LogOutIcon />
+        {busy ? t.loggingOut : t.logOut}
+      </button>
+      {offlineEnabled() && offline.dialog}
+    </>
   );
 }

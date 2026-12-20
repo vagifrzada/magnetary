@@ -14,6 +14,7 @@ import { ApiError } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { newId } from '../../lib/newId';
 import { useFormErrors } from '../../lib/useFormErrors';
+import { useWhenQueued } from '../../offline';
 import { useAddGoal, useMoveGoal, useUpdateGoal } from './hooks';
 import { messages } from './messages';
 import { goalNumberError, goalNumberInput, readGoalNumber, targetFirstError, zeroTargetError } from './numberInput';
@@ -82,6 +83,8 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
   // Archiving has its own mutation, so its failure is a toast and not the form's message.
   const archive = useUpdateGoal(kind, period);
   const moveOn = useMoveGoal(kind, period);
+  useWhenQueued(save, onDone);
+  useWhenQueued(archive, onDone);
   const errors = useFormErrors(save, FIELDS, {
     goal_has_no_target: { message: targetFirstError() },
     id_conflict: { message: t.earlierTry },
@@ -130,13 +133,13 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
         toast(patch === null ? t.goalAdded : t.goalSaved);
         onDone();
       },
-      onError: (error: Error) => {
+      onError: (error: unknown) => {
         // The server knows this id with other contents: the next add is a new goal.
         if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
       },
     };
     if (opened === null || patch === null) add.mutate({ id, kind, period, title: trimmed, ...numbers }, callbacks);
-    else update.mutate({ id: opened.id, patch }, callbacks);
+    else update.mutate({ id: opened.id, patch, title: opened.title }, callbacks);
   }
 
   /** Moves the goal to the next period or archives it: a toast says how it went, and the sheet closes if it worked. */
@@ -176,7 +179,7 @@ function GoalForm({ kind, period, goal, onDone }: GoalFormProps) {
       disabled={busy}
       onClick={() =>
         void act(
-          () => archive.mutateAsync({ id: goal.id, patch: { archived: true } }),
+          () => archive.mutateAsync({ id: goal.id, patch: { archived: true }, title: goal.title }),
           t.goalArchivedToast,
           t.archiveFailed,
         )

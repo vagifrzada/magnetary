@@ -17,6 +17,7 @@ import { useT } from '../../../lib/i18n';
 import { useMe } from '../../../lib/me';
 import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { useAccounts, useCategories } from '../hooks';
 import { describeSaveError } from '../../../lib/sheetErrors';
 import { lastAccountKey, readStorage, writeStorage } from '../../../lib/storage';
@@ -215,6 +216,18 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
     if (next === '') setPaid('');
   }
 
+  function remember(accountId: string, category: string) {
+    // A wallet only takes income, so it is never the account the next expense starts on.
+    if (accounts.some((option) => option.id === accountId)) writeStorage(lastAccountKey(userId), accountId);
+    rememberCategory(category);
+  }
+
+  // A change that waits in the offline queue closes the sheet at once (the toast comes from the hook).
+  useWhenQueued(create, () => {
+    if (create.variables) remember(create.variables.accountId, create.variables.categoryId);
+    onClose();
+  });
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (sending.current) return;
@@ -248,9 +261,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
           sending.current = false;
         },
         onSuccess: () => {
-          // A wallet only takes income, so it is never the account the next expense starts on.
-          if (accounts.some((option) => option.id === account.id)) writeStorage(lastAccountKey(userId), account.id);
-          rememberCategory(categoryId);
+          remember(account.id, categoryId);
           toast(kind === 'expense' ? t.expenseAdded : t.incomeAdded);
           onClose();
         },

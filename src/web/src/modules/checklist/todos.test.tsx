@@ -732,7 +732,7 @@ describe('the to-dos of the day', () => {
       await user.type(input, '  Buy milk {Enter}');
 
       expect(await screen.findByRole('checkbox', { name: 'Buy milk' })).toBeInTheDocument();
-      expect(requestsTo(fetchMock, URLS.addItem)).toEqual([{ text: 'Buy milk' }]);
+      expect(requestsTo(fetchMock, URLS.addItem)).toEqual([{ id: expect.any(String), text: 'Buy milk' }]);
       expect(input).toHaveValue('');
       await waitFor(() => expect(requestsTo(fetchMock, URLS.day)).toHaveLength(2));
       expect(screen.getAllByRole('checkbox', { name: 'Buy milk' })).toHaveLength(1);
@@ -763,7 +763,7 @@ describe('the to-dos of the day', () => {
       await user.click(add);
 
       expect(await screen.findByRole('checkbox', { name: 'Buy milk' })).toBeInTheDocument();
-      expect(requestsTo(fetchMock, URLS.addItem)).toEqual([{ text: 'Buy milk' }]);
+      expect(requestsTo(fetchMock, URLS.addItem)).toEqual([{ id: expect.any(String), text: 'Buy milk' }]);
       expect(input).toHaveValue('');
       expect(add).toBeDisabled();
     });
@@ -831,7 +831,7 @@ describe('the to-dos of the day', () => {
           [URLS.day]: () => (++reads === 1 ? jsonResponse(200, { ...DAY, note }) : reopened.promise),
           [URLS.note]: () => {
             note = 'Ask about the parcel, call Murad';
-            return jsonResponse(204);
+            return jsonResponse(200, { updatedAt: null });
           },
         }),
       );

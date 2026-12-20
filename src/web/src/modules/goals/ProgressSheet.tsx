@@ -6,6 +6,7 @@ import { useToast } from '../../components/Toast';
 import { useT } from '../../lib/i18n';
 import { useFormErrors } from '../../lib/useFormErrors';
 import { formatGoalAmount } from './format';
+import { useWhenQueued } from '../../offline';
 import { useUpdateGoal } from './hooks';
 import { messages } from './messages';
 import { goalNumberError, goalNumberInput, readGoalNumber, targetFirstError } from './numberInput';
@@ -35,7 +36,7 @@ type ProgressFormProps = { kind: GoalKind; period: string; goal: GoalView; onDon
 function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
   const t = useT(messages);
   const [current, setCurrent] = useState(goalNumberInput(goal.current));
-  const update = useUpdateGoal(kind, period);
+  const update = useUpdateGoal(kind, period, 'goals.progress');
   const errors = useFormErrors(update, FIELDS, {
     goal_has_no_target: { message: targetFirstError(), field: 'current' },
     goal_archived: { message: t.goalArchived },
@@ -43,6 +44,7 @@ function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
+  useWhenQueued(update, onDone);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,7 +54,7 @@ function ProgressForm({ kind, period, goal, onDone }: ProgressFormProps) {
 
     sending.current = true;
     update.mutate(
-      { id: goal.id, patch: { current: read.value } },
+      { id: goal.id, patch: { current: read.value }, title: goal.title },
       {
         onSettled: () => {
           sending.current = false;

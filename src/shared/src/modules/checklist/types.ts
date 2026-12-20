@@ -26,6 +26,8 @@ export type DayView = {
    */
   archived?: DayItemView[];
   note: string;
+  /** The note's last save (ISO), null when the day has no note. Offline saves send it back as `baseUpdatedAt`. Always sent by the server; absent in older test fixtures. */
+  noteUpdatedAt?: string | null;
 };
 
 /** What filling a day from a template answers: how many to-dos it added or brought back, and the day after. */

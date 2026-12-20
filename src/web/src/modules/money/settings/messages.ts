@@ -111,7 +111,8 @@ const az: typeof en = {
   duplicateName: 'Bu adda kateqoriya artıq var.',
   systemCategory: 'Bu kateqoriyanı dəyişmək olmaz.',
   categoryGone: 'Bu kateqoriya artıq mövcud deyil.',
-  kindInUse: 'Çıxardığınız növdən olan əməliyyatlar və ya ödənişlər hələ bu kateqoriyadan istifadə edir. Əvəzinə «Hər ikisi» seçin.',
+  kindInUse:
+    'Çıxardığınız növdən olan əməliyyatlar və ya ödənişlər hələ bu kateqoriyadan istifadə edir. Əvəzinə «Hər ikisi» seçin.',
 
   deleteTitle: (name) => `${name} silinsin?`,
   transactionsAndBills: (transactions, bills) => {

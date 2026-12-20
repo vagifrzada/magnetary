@@ -65,22 +65,52 @@ export async function dayFor(scope: Scope, date: string, today: string): Promise
       });
     }
   }
-  return { date, items, archived, note: note?.body ?? '' };
+  return { date, items, archived, note: note?.body ?? '', noteUpdatedAt: note?.updatedAt.toISOString() ?? null };
 }
 
-/** Stores the day's template to-dos first, then adds the one-off to-do last. */
-export async function addOneOff(scope: Scope, date: string, today: string, text: string): Promise<DayItemView> {
+/**
+ * Stores the day's template to-dos first, then adds the one-off to-do last. With a client `id`, a repeat of the same
+ * request (same day and text) answers the stored to-do with `created: false`; an id held with other contents, or by
+ * another user, is 409 `id_conflict`.
+ */
+export async function addOneOff(
+  scope: Scope,
+  date: string,
+  today: string,
+  text: string,
+  id?: string,
+): Promise<{ view: DayItemView; created: boolean }> {
+  const replay = async (): Promise<{ view: DayItemView; created: boolean } | null> => {
+    if (id === undefined) return null;
+    const [existing] = await scope.db
+      .select()
+      .from(dayItems)
+      .where(and(mine(dayItems, scope), eq(dayItems.id, id)));
+    if (!existing) return null;
+    if (existing.text !== text || existing.createdFor !== date || existing.templateItemId !== null) {
+      throw new HttpError(409, 'id_conflict');
+    }
+    return { view: viewOf(existing), created: false };
+  };
+  const repeated = await replay();
+  if (repeated) return repeated;
   await ensureDay(scope, date, today, 'act');
   const [row] = await scope.db
     .insert(dayItems)
     .values({
+      ...(id === undefined ? {} : { id }),
       userId: scope.userId,
       createdFor: date,
       text,
       position: sql`(select coalesce(max(${dayItems.position}), -1) + 1 from ${dayItems} where ${dayItems.userId} = ${scope.userId} and ${dayItems.createdFor} = ${date})`,
     })
+    .onConflictDoNothing({ target: dayItems.id })
     .returning();
-  return viewOf(row!);
+  if (row) return { view: viewOf(row), created: true };
+  // A twin request won the race, or another user holds the id.
+  const twin = await replay();
+  if (!twin) throw new HttpError(409, 'id_conflict');
+  return twin;
 }
 
 /**

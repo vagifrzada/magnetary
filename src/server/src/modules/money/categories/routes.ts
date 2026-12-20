@@ -59,7 +59,9 @@ async function usageOf(scope: Scope, id: string): Promise<CategoryUsage> {
  * and bills when it stops being an expense category, incomes when it stops being an income one.
  */
 async function usedByDroppedKind(scope: Scope, id: string, from: CategoryKind, to: CategoryKind): Promise<boolean> {
-  const dropped = (['expense', 'income'] as const).filter((kind) => categoryCovers(from, kind) && !categoryCovers(to, kind));
+  const dropped = (['expense', 'income'] as const).filter(
+    (kind) => categoryCovers(from, kind) && !categoryCovers(to, kind),
+  );
   if (dropped.length === 0) return false;
   const { db } = scope;
   const [[rows], [recurring], [monthRows]] = await Promise.all([
@@ -110,6 +112,31 @@ export function categoriesRouter(deps: ModuleDeps): Router {
       body.limitAmount != null && body.limitCurrency != null
         ? { limitMinor: amountToMinor(body.limitAmount, 'limitAmount'), limitCurrency: body.limitCurrency }
         : {};
+    const wanted = {
+      name: body.name,
+      kind: body.kind,
+      limitMinor: limit.limitMinor ?? null,
+      limitCurrency: limit.limitCurrency ?? null,
+    };
+    // The same id with the same body answers the stored row; any other use of an id is a 409.
+    const replay = async () => {
+      if (!body.id) return null;
+      const [existing] = await scope.db.select().from(categories).where(eq(categories.id, body.id));
+      if (!existing) return null;
+      const same =
+        existing.userId === scope.userId &&
+        existing.name === wanted.name &&
+        existing.kind === wanted.kind &&
+        existing.limitMinor === wanted.limitMinor &&
+        existing.limitCurrency === wanted.limitCurrency;
+      if (!same) throw new HttpError(409, 'id_conflict');
+      return existing;
+    };
+    const repeated = await replay();
+    if (repeated) {
+      res.status(200).json(toCategoryView(repeated));
+      return;
+    }
     const [last] = await scope.db
       .select({ position: max(categories.position) })
       .from(categories)
@@ -118,15 +145,24 @@ export function categoriesRouter(deps: ModuleDeps): Router {
       scope.db
         .insert(categories)
         .values({
+          id: body.id,
           userId: scope.userId,
           name: body.name,
           kind: body.kind,
           ...limit,
           position: (last?.position ?? -1) + 1,
         })
+        .onConflictDoNothing({ target: categories.id })
         .returning(),
     );
-    res.status(201).json(toCategoryView(row!));
+    if (!row) {
+      // A twin request with the same id won the race between the check above and the insert.
+      const twin = await replay();
+      if (!twin) throw new HttpError(409, 'id_conflict');
+      res.status(200).json(toCategoryView(twin));
+      return;
+    }
+    res.status(201).json(toCategoryView(row));
   });
 
   router.patch('/:id', async (req, res) => {

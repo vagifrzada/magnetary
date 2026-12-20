@@ -57,7 +57,7 @@ export function monthBill(overrides: Partial<MonthBillView> = {}): MonthBillView
 
 /** The month as the server answers it: December, stored, with no note. */
 export function monthView(overrides: Partial<MonthView> = {}): MonthView {
-  return { month: MONTH, state: 'current', bills: [], note: '', ...overrides };
+  return { month: MONTH, state: 'current', bills: [], note: '', noteUpdatedAt: null, ...overrides };
 }
 
 /** Unpaid, no default account, due Dec 1 (overdue on Dec 8). */

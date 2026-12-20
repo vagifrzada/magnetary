@@ -42,9 +42,10 @@ export function checklistRouter(deps: ModuleDeps): Router {
 
   router.post('/days/:date/items', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
-    const { text } = DayItemCreate.parse(req.body);
+    const { text, id } = DayItemCreate.parse(req.body);
     const scope = scopeOf(req, deps);
-    res.status(201).json(await addOneOff(scope, date, scope.clock.today(), text));
+    const { view, created } = await addOneOff(scope, date, scope.clock.today(), text, id);
+    res.status(created ? 201 : 200).json(view);
   });
 
   router.post('/days/:date/fill', async (req, res) => {
@@ -93,17 +94,36 @@ export function checklistRouter(deps: ModuleDeps): Router {
 
   router.put('/days/:date/note', async (req, res) => {
     const date = IsoDate.parse(req.params.date);
-    const { body } = NoteBody.parse(req.body);
+    const { body, baseUpdatedAt } = NoteBody.parse(req.body);
     const scope = scopeOf(req, deps);
-    if (body === '') {
-      await scope.db.delete(dayNotes).where(and(mine(dayNotes, scope), eq(dayNotes.date, date)));
-    } else {
-      await scope.db
+    const updatedAt = await scope.db.transaction(async (tx) => {
+      const where = and(mine(dayNotes, scope), eq(dayNotes.date, date));
+      if (baseUpdatedAt !== undefined) {
+        // Locked, so two saves with the same base cannot both pass the check.
+        const [stored] = await tx.select().from(dayNotes).where(where).for('update');
+        const same =
+          stored === undefined
+            ? baseUpdatedAt === null
+            : baseUpdatedAt !== null && stored.updatedAt.getTime() === new Date(baseUpdatedAt).getTime();
+        if (!same) {
+          throw new HttpError(409, 'note_conflict', {
+            body: stored?.body ?? '',
+            updatedAt: stored?.updatedAt.toISOString() ?? null,
+          });
+        }
+      }
+      if (body === '') {
+        await tx.delete(dayNotes).where(where);
+        return null;
+      }
+      const [saved] = await tx
         .insert(dayNotes)
         .values({ userId: scope.userId, date, body })
-        .onConflictDoUpdate({ target: [dayNotes.userId, dayNotes.date], set: { body, updatedAt: sql`now()` } });
-    }
-    res.status(204).end();
+        .onConflictDoUpdate({ target: [dayNotes.userId, dayNotes.date], set: { body, updatedAt: sql`now()` } })
+        .returning({ updatedAt: dayNotes.updatedAt });
+      return saved!.updatedAt.toISOString();
+    });
+    res.json({ updatedAt });
   });
 
   router.patch('/day-items/:id', async (req, res) => {

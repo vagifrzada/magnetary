@@ -75,7 +75,7 @@ export function GoalRow({ goal, addButton }: { goal: GoalView; addButton: RefObj
           checked={goal.done}
           label={goal.title}
           tag={tag || undefined}
-          onToggle={() => tick.mutate({ id: goal.id, done: !goal.done })}
+          onToggle={() => tick.mutate({ id: goal.id, done: !goal.done, title: goal.title })}
         />
       </div>
       <button

@@ -4,13 +4,12 @@ import {
   type BillCreate,
   type BillDetailView,
   type BillPatch,
-  type BillPay,
   type BillView,
   type DisplayCurrency,
   type MonthBillView,
   type MonthView,
-  type OneOffBillCreate,
 } from '@magnetary/shared';
+import { queueable } from '../../offline';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useToast } from '../../components/Toast';
@@ -19,6 +18,19 @@ import { formatMonthName } from '../../lib/format';
 import { tr } from '../../lib/i18n';
 import { afterLastMutation, changeCache, invalidateMoney, queryKeys, refresh } from '../../lib/queries';
 import { messages } from './messages';
+import {
+  addOneOff,
+  payBill,
+  removeBill,
+  saveNote,
+  unpayBill,
+  type AddOneOffInput,
+  type MonthNoteInput,
+  type PayBillInput,
+  type RowInput,
+} from './offline';
+
+export type { PayBillInput };
 
 export const expensesKeys = {
   analytics: (month: string, currency: DisplayCurrency) => [...queryKeys.analytics, month, currency] as const,
@@ -143,26 +155,13 @@ function refreshMonthWhenIdle(client: QueryClient, month: string): void {
   afterLastMutation(client, expensesKeys.month(month), () => refreshMonth(client, month));
 }
 
-export type PayBillInput = {
-  bill: MonthBillView;
-  accountId: string;
-  /** In the account's currency. Left out, the server converts the bill amount at today's rate. */
-  amount?: string;
-};
-
 /** Pays a stored row; a preview is paid through its bill and month, which stores the month's list first. */
 export function usePayBill(month: string) {
   const client = useQueryClient();
   return useMutation({
-    scope: { id: monthScope(month) },
+    ...queueable('expenses.payBill', monthScope(month)),
     mutationKey: monthActionKey(month, 'pay'),
-    mutationFn: ({ bill, accountId, amount }: PayBillInput) => {
-      const body: BillPay = amount === undefined ? { accountId } : { accountId, amount };
-      const path = bill.preview
-        ? `/api/expenses/months/${month}/bills/${bill.billId}/pay`
-        : `/api/expenses/month-bills/${bill.id}/pay`;
-      return api<MonthBillView>(path, { method: 'POST', body });
-    },
+    mutationFn: payBill,
     // The answer is the stored row, so the row can show it right away; a preview has no row yet and reloads instead.
     onSuccess: (paid, { bill }) => {
       if (bill.preview) return;
@@ -187,12 +186,12 @@ export function useUnpayBill(month: string) {
   const toast = useToast();
   const key = expensesKeys.month(month);
   return useMutation({
-    scope: { id: monthScope(month) },
+    ...queueable('expenses.unpayBill', monthScope(month)),
     mutationKey: monthActionKey(month, 'unpay'),
-    mutationFn: (bill: MonthBillView) => api<void>(`/api/expenses/month-bills/${bill.id}/pay`, { method: 'DELETE' }),
-    onMutate: (bill) =>
+    mutationFn: unpayBill,
+    onMutate: ({ bill }) =>
       changeCache<MonthView>(client, key, (view) => withRow(view, bill.id, (row) => ({ ...row, paid: null }))),
-    onError: (_error, bill) => {
+    onError: (_error, { bill }) => {
       client.setQueryData<MonthView>(
         key,
         (view) => view && withRow(view, bill.id, (row) => ({ ...row, paid: bill.paid })),
@@ -212,10 +211,9 @@ export function useUnpayBill(month: string) {
 export function useAddOneOffBill(month: string) {
   const client = useQueryClient();
   return useMutation({
-    scope: { id: monthScope(month) },
+    ...queueable('expenses.addOneOffBill', monthScope(month)),
     mutationKey: monthActionKey(month, 'add'),
-    mutationFn: (body: OneOffBillCreate) =>
-      api<MonthBillView>(`/api/expenses/months/${month}/bills`, { method: 'POST', body }),
+    mutationFn: addOneOff,
     onSettled: () => refreshMonthWhenIdle(client, month),
   });
 }
@@ -231,25 +229,16 @@ export function useRemoveMonthBill(month: string) {
   const toast = useToast();
   const key = expensesKeys.month(month);
   return useMutation({
-    scope: { id: monthScope(month) },
+    ...queueable('expenses.removeBill', monthScope(month)),
     mutationKey: monthActionKey(month, 'remove'),
-    mutationFn: async (bill: MonthBillView) => {
-      const path = bill.preview
-        ? `/api/expenses/months/${month}/bills/${bill.billId}`
-        : `/api/expenses/month-bills/${bill.id}`;
-      try {
-        await api<void>(path, { method: 'DELETE' });
-      } catch (error) {
-        if (bill.preview || !(error instanceof ApiError && error.status === 404)) throw error;
-      }
-    },
-    onMutate: (bill) =>
+    mutationFn: removeBill,
+    onMutate: ({ bill }) =>
       changeCache<MonthView>(client, key, (view) => ({
         ...view,
         bills: view.bills.filter((row) => row.id !== bill.id),
       })),
     onSuccess: () => toast(tr(messages).removedFrom(formatMonthName(month))),
-    onError: (error, bill) => {
+    onError: (error, { bill }) => {
       client.setQueryData<MonthView>(
         key,
         (view) =>
@@ -276,17 +265,19 @@ export function useSaveMonthNote(month: string) {
   const key = expensesKeys.month(month);
   const mutationKey = ['month-note', month];
   return useMutation({
-    scope: { id: `month-note:${month}` },
+    ...queueable('expenses.saveMonthNote', `month-note:${month}`),
     mutationKey,
-    mutationFn: ({ body, keepalive }: { body: string; keepalive?: boolean }) =>
-      api<void>(`/api/expenses/months/${month}/note`, { method: 'PUT', body: { body }, keepalive }),
+    mutationFn: saveNote,
     onMutate: async ({ body }) => {
       await changeCache<MonthView>(client, key, (view) => ({ ...view, note: body }));
     },
-    onSuccess: (_result, { body }) => {
+    onSuccess: (result, { body }) => {
       // This save still counts as pending here, so 1 means no newer save is waiting.
       if (client.isMutating({ mutationKey }) <= 1) {
-        client.setQueryData<MonthView>(key, (view) => view && { ...view, note: body });
+        client.setQueryData<MonthView>(
+          key,
+          (view) => view && { ...view, note: body, noteUpdatedAt: result?.updatedAt ?? null },
+        );
       }
     },
     onSettled: () => afterLastMutation(client, mutationKey, () => refreshMonth(client, month)),

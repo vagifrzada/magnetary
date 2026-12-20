@@ -8,6 +8,7 @@ import { accountLabel } from '../../../lib/format';
 import { tr, useT } from '../../../lib/i18n';
 import { amountMessage, parseAmountInput } from '../../../lib/moneyInput';
 import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { zoneDate } from '../../../lib/today';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useCryptoMove, useTransfer } from './hooks';
@@ -47,7 +48,7 @@ const known = () => ({
  */
 function useMoveId() {
   const [id, setId] = useState(newId);
-  const onError = (error: Error) => {
+  const onError = (error: unknown) => {
     if (error instanceof ApiError && error.code === 'id_conflict') setId(newId());
   };
   return { id, onError };
@@ -153,6 +154,8 @@ function TransferForm({ accounts, onSaved, moveId }: TabProps) {
   const [received, setReceived] = useState('');
   const transfer = useTransfer();
   const errors = useFormErrors(transfer, TRANSFER_FIELDS, known());
+  // A transfer that waits in the offline queue closes the sheet at once (the toast comes from the hook).
+  useWhenQueued(transfer, onSaved);
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);

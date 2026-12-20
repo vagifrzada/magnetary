@@ -86,6 +86,13 @@ const en = {
   // Hooks
   tickFailed: 'Couldn’t update the goal. Try again.',
   orderFailed: 'Couldn’t save the order. Try again.',
+
+  // Waiting to sync and Couldn’t sync (offline mode)
+  offlineAddGoal: (title: string) => `Add goal “${title}”`,
+  offlineEditGoal: (title: string) => `Goal “${title}”`,
+  offlineTickGoal: (title: string, done: boolean) => (done ? `Tick goal “${title}”` : `Untick goal “${title}”`),
+  offlineProgress: (title: string) => `Progress of goal “${title}”`,
+  offlineReorderGoals: 'Order of goals',
 };
 
 const az: typeof en = {
@@ -163,6 +170,14 @@ const az: typeof en = {
 
   tickFailed: 'Hədəfi yeniləmək alınmadı. Yenidən cəhd edin.',
   orderFailed: 'Sıranı yadda saxlamaq alınmadı. Yenidən cəhd edin.',
+
+  // Waiting to sync and Couldn’t sync (offline mode)
+  offlineAddGoal: (title: string) => `Hədəf əlavə et: “${title}”`,
+  offlineEditGoal: (title: string) => `Hədəf: “${title}”`,
+  offlineTickGoal: (title: string, done: boolean) =>
+    done ? `Hədəf tamamlandı: “${title}”` : `Hədəf tamamlanmadı: “${title}”`,
+  offlineProgress: (title: string) => `Hədəfin irəliləyişi: “${title}”`,
+  offlineReorderGoals: 'Hədəflərin sırası',
 };
 
 export const messages = { en, az };

@@ -2,8 +2,8 @@
 
 Approved by the owner on 2026-12-18. Plan: `docs/superpowers/plans/2026-12-18-desktop-app.md`.
 
-**Status:** sections 1, 2, 3 and 5 are being built. Section 4 (offline and sync) is in the **backlog** (owner,
-2026-12-18): the app needs the server for now, and offline comes after the Mac app works.
+**Status:** sections 1, 2, 3 and 5 are built. Section 4 (offline and sync) was built on 2026-12-20, switched off in code
+(`OFFLINE_MODE`) until the production build; what changed from the text below is in `docs/superpowers/plans/2026-12-20-offline-sync.md`.
 
 ## Context
 

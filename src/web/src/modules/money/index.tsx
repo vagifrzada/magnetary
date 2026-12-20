@@ -7,6 +7,7 @@ import { CategoriesPage } from './settings/CategoriesPage';
 import { CategoriesIcon, TagsIcon } from './settings/icons';
 import { TagsPage } from './tags/TagsPage';
 import { labels } from './labels';
+import { moneyOffline } from './offline';
 import { netWorthTile } from './tiles/NetWorthTile';
 import { TransactionsPage } from './transactions/TransactionsPage';
 
@@ -65,6 +66,7 @@ export const moneyModule: WebModule = {
     },
   ],
   tiles: [netWorthTile],
+  offline: moneyOffline,
   routes: [
     { path: '/accounts', element: <AccountsPage /> },
     { path: '/accounts/:id', element: <AccountPage /> },

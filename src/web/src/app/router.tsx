@@ -10,6 +10,10 @@ import { MeProvider } from '../lib/me';
 import { setNavigator } from '../lib/platform';
 import { ModulesProvider } from '../modules/context';
 import { webModules } from '../modules';
+import { offlineEnabled } from '../offline';
+import { startConnection } from '../offline/connection';
+import { readSavedMe, saveMe } from '../offline/store';
+import { isUnreachable } from '../offline/unreachable';
 import type { WebModule } from '../modules/types';
 import { AppShell } from './AppShell';
 import { messages } from './messages';
@@ -26,9 +30,16 @@ import { SessionError } from './SessionError';
 /** Sends a visitor without a session to the login page and gives the layout who is logged in. Any other failure is reported to the layout. */
 async function requireSession(): Promise<{ me: MeView } | { me: null }> {
   try {
-    return { me: await api<MeView>('/api/auth/me') };
+    const me = await api<MeView>('/api/auth/me');
+    if (offlineEnabled()) saveMe(me);
+    return { me };
   } catch (error) {
     if (error instanceof ApiError && error.status === 401) throw redirect('/login');
+    // Offline mode opens on the `me` this device last saw when the server can't be reached.
+    if (offlineEnabled() && isUnreachable(error)) {
+      const saved = readSavedMe();
+      if (saved) return { me: saved };
+    }
     return { me: null };
   }
 }
@@ -100,6 +111,8 @@ export function redirectToLoginOnUnauthorized(router: Pick<DataRouter, 'state' |
 }
 
 export function createAppRouter(): DataRouter {
+  // Offline mode watches every answer of `api()` from the first request (the session check) on.
+  if (offlineEnabled()) startConnection();
   const router = createBrowserRouter(routes);
   redirectToLoginOnUnauthorized(router);
   setNavigator((path) => void router.navigate(path));

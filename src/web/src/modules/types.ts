@@ -33,6 +33,18 @@ export type TileSpec<T = unknown> = {
   size: TileSize;
   Component: ComponentType<TileProps<T>>;
 };
+/**
+ * A change offline mode may queue while the server is unreachable (`src/web/src/offline/`). Its hook spreads
+ * `queueable('<module>.<action>', …)` into `useMutation` and uses `fn` as its `mutationFn`, so a change queued before
+ * the app quit is sent after a restart from here. Variables must be plain JSON and carry everything `fn` needs.
+ */
+export type OfflineMutation<V = never> = {
+  fn: (variables: V) => Promise<unknown>;
+  /** Names the change in the Waiting to sync and Couldn’t sync lists, in the current language ('Expense 12.50 ₼'). */
+  describe: (variables: V) => string;
+  /** Text worth keeping when the change is refused (a note's body), shown under Couldn’t sync so nothing typed is lost. */
+  keep?: (variables: V) => string | undefined;
+};
 export type WebModule = {
   id: string;
   nav?: NavEntry;
@@ -40,7 +52,14 @@ export type WebModule = {
   more?: MoreEntry[];
   settings?: SettingsSection[];
   tiles?: TileSpec[];
+  /** The changes offline mode may queue, by id (`'<module id>.<action>'`, the id the hook passes to `queueable`). */
+  offline?: Record<string, OfflineMutation>;
 };
+
+/** Declares a queueable change over its own variables; the registry holds it over `never`. */
+export function defineOfflineMutation<V>(spec: OfflineMutation<V>): OfflineMutation {
+  return spec as unknown as OfflineMutation;
+}
 
 /** Declares a tile over its own data type; the registry holds it as a `TileSpec` over `unknown`. */
 export function defineTile<T>(spec: TileSpec<T>): TileSpec {

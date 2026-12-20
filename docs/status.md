@@ -259,9 +259,13 @@ app sees the same data (a local database per device was considered and dropped).
 Windows build, no GitHub Actions (owner: paid), no tray icon, no auto-update until the VPS (the repo stays
 private). Built with `npm run desktop:build`; it talks to `http://localhost:7887` until the VPS exists (Change on
 the login page points it elsewhere). In Analytics a click opens Spending in the same window, ⌘-click in a new one.
-- **Backlog: offline sync** (owner, 2026-12-18): the cache on disk and the queue of changes made while the server is
-  down are designed (spec section 4) but not built. About 1.5–2 days of work. Parked again on 2026-12-20: the server
-  runs in Docker on the same Mac, so "offline" only means Docker is down; it pays off once the server is on the VPS.
+- **Offline mode** (built 2026-12-20, off: `OFFLINE_MODE` in `src/web/src/offline/enabled.ts`, to be set true for
+  the production build; the owner wants the switch in code, not in Settings). The owner first
+  parked it (the server runs in Docker on the same Mac, so offline only means Docker is down), then asked for it the
+  same day as a feature flag with isolated code. See CLAUDE.md (Desktop → Offline mode) and
+  `docs/superpowers/plans/2026-12-20-offline-sync.md`. Not clicked through by hand yet: try it by setting the
+  constant to true, `make desktop-install`, then stopping the server container (`docker compose stop server`), never
+  `down -v`.
 - Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
 
 ## Things worth knowing

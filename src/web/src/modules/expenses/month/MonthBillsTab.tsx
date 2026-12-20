@@ -1,4 +1,5 @@
-import type { CategoryView, MonthBillView, PeriodState } from '@magnetary/shared';
+import type { CategoryView, MonthBillView, MonthView, PeriodState } from '@magnetary/shared';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRef, useState, type RefObject } from 'react';
 import { useSearchParams } from 'react-router';
 import { NoteEditor } from '../../../components/NoteEditor';
@@ -8,7 +9,7 @@ import { TileFrame } from '../../../components/Tile';
 import { formatMonthName } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
 import { useAllAccounts, useAllCategories } from '../../money/public';
-import { useMonth, useSaveMonthNote } from '../hooks';
+import { expensesKeys, useMonth, useSaveMonthNote } from '../hooks';
 import { GroupSection } from '../GroupSection';
 import { groupByCategory } from '../groups';
 import { PayBillSheet } from '../PayBillSheet';
@@ -244,12 +245,20 @@ function MonthBillList({
 function MonthNote({ month, saved }: { month: string; saved: string }) {
   const t = useT(messages);
   const saveNote = useSaveMonthNote(month);
+  const client = useQueryClient();
   return (
     <NoteEditor
       saved={saved}
       placeholder={t.notePlaceholder}
       heading={<h2 className="text-base font-extrabold text-ink">{t.note}</h2>}
-      onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
+      onSave={(body, options) =>
+        saveNote.mutate({
+          month,
+          body,
+          base: client.getQueryData<MonthView>(expensesKeys.month(month))?.noteUpdatedAt ?? null,
+          keepalive: options?.keepalive,
+        })
+      }
     />
   );
 }

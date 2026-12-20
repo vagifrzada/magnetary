@@ -42,7 +42,7 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
       <div className="min-w-0 flex-1">
         <CheckRow
           checked={paid !== null}
-          onToggle={() => (paid === null ? onPay(bill) : unpay.mutate(bill))}
+          onToggle={() => (paid === null ? onPay(bill) : unpay.mutate({ month, bill }))}
           label={bill.name}
           truncate
           tag={bill.preview ? t.previewTag : bill.billId === null ? t.oneOff : undefined}
@@ -110,7 +110,7 @@ function RemoveBill({
     // The row goes at once, taking this button with it, so focus moves first.
     focusNeighbor(button.current, addButton.current);
     // The hook reports a failure, so nothing here outlives the row.
-    remove.mutate(bill);
+    remove.mutate({ month, bill });
   }
 
   return (

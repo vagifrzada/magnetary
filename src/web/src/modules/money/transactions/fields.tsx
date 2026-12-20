@@ -6,6 +6,7 @@ import {
   TagName,
   type CategoryView,
   type Currency,
+  type TagView,
   type TransactionView,
 } from '@magnetary/shared';
 import { useId, useRef, useState, type KeyboardEvent, type Ref } from 'react';
@@ -13,6 +14,8 @@ import { DATE_FIELD_CLASS, DatePicker } from '../../../components/DatePicker';
 import { AmountInput, Field, PlusIcon, Select, TextInput } from '../../../components/formControls';
 import { ApiError } from '../../../lib/api';
 import { useT } from '../../../lib/i18n';
+import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { useTags } from '../hooks';
 import { useCreateCategory } from '../settings/hooks';
 import { useCreateTag } from '../tags/hooks';
@@ -117,19 +120,39 @@ export function CategoryPicker({
     create.reset();
   }
 
+  // A create that waits in the offline queue is picked at once (the category is already in the list); the one that
+  // finishes later must not pick it a second time.
+  const finished = useRef<string | null>(null);
+  function finish(category: CategoryView) {
+    if (finished.current === category.id) return;
+    finished.current = category.id;
+    setQuery('');
+    add(category.id);
+    onCreated?.(category);
+  }
+
+  useWhenQueued(
+    create,
+    () => {
+      const body = create.variables;
+      if (!body) return;
+      finish({
+        id: body.id,
+        name: body.name,
+        kind: body.kind,
+        limitMinor: null,
+        limitCurrency: null,
+        position: 0,
+        archived: false,
+      });
+    },
+    { quiet: true },
+  );
+
   function make() {
     const name = query.trim().slice(0, CATEGORY_NAME_MAX);
     if (name === '' || create.isPending) return;
-    create.mutate(
-      { name, kind },
-      {
-        onSuccess: (category) => {
-          setQuery('');
-          add(category.id);
-          onCreated?.(category);
-        },
-      },
-    );
+    create.mutate({ id: newId(), name, kind }, { onSuccess: finish });
   }
 
   function onSearchKey(event: KeyboardEvent<HTMLInputElement>) {
@@ -575,10 +598,27 @@ export function TagPicker({ value, onChange }: TagPickerProps) {
     create.reset();
   }
 
+  // A create that waits in the offline queue is picked at once (the tag is already in the list); the one that
+  // finishes later must not pick it a second time.
+  const finished = useRef<string | null>(null);
+  function finishTag(tag: TagView) {
+    if (finished.current === tag.id) return;
+    finished.current = tag.id;
+    add(tag.id);
+  }
+
+  useWhenQueued(
+    create,
+    () => {
+      if (create.variables) finishTag({ id: create.variables.id, name: create.variables.name, uses: 0 });
+    },
+    { quiet: true },
+  );
+
   function make() {
     const parsed = TagName.safeParse(query);
     if (!parsed.success || create.isPending || full) return;
-    create.mutate({ name: parsed.data }, { onSuccess: (tag) => add(tag.id) });
+    create.mutate({ id: newId(), name: parsed.data }, { onSuccess: finishTag });
   }
 
   function onKey(event: KeyboardEvent<HTMLInputElement>) {

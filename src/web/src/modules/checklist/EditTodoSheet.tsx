@@ -5,6 +5,7 @@ import { Field, SaveAlert, SubmitButton, TextInput } from '../../components/form
 import { useToast } from '../../components/Toast';
 import { useT } from '../../lib/i18n';
 import { useFormErrors } from '../../lib/useFormErrors';
+import { useWhenQueued } from '../../offline';
 import { useEditDayItem } from './hooks';
 import { messages } from './messages';
 import { SubItemsField } from './SubItemsField';
@@ -38,6 +39,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
+  useWhenQueued(edit, onDone);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,7 +56,7 @@ function EditForm({ date, item, onDone }: { date: string; item: DayItemView; onD
 
     sending.current = true;
     edit.mutate(
-      { item, patch },
+      { date, item, patch },
       {
         onSettled: () => {
           sending.current = false;

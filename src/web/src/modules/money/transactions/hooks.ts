@@ -1,7 +1,9 @@
-import type { DisplayCurrency, TransactionCreate, TransactionPatch, TransactionView, TxKind } from '@magnetary/shared';
+import type { DisplayCurrency, TransactionView, TxKind } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
+import { queueable } from '../../../offline';
+import { createTransactionFn, deleteTransactionFn, patchTransactionFn } from '../offline';
 
 type ListFilters = {
   month?: string;
@@ -72,7 +74,8 @@ function invalidateMoneyAndBills(client: QueryClient): void {
 export function useCreateTransaction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TransactionCreate) => api<TransactionView>('/api/money/transactions', { method: 'POST', body }),
+    ...queueable('money.createTransaction'),
+    mutationFn: createTransactionFn,
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -80,8 +83,8 @@ export function useCreateTransaction() {
 export function usePatchTransaction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: TransactionPatch }) =>
-      api<TransactionView>(`/api/money/transactions/${id}`, { method: 'PATCH', body: patch }),
+    ...queueable('money.patchTransaction'),
+    mutationFn: patchTransactionFn,
     onSuccess: () => invalidateMoneyAndBills(client),
   });
 }
@@ -90,13 +93,8 @@ export function usePatchTransaction() {
 export function useDeleteTransaction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async (id: string) => {
-      try {
-        await api<void>(`/api/money/transactions/${id}`, { method: 'DELETE' });
-      } catch (error) {
-        if (!(error instanceof ApiError && error.status === 404)) throw error;
-      }
-    },
+    ...queueable('money.deleteTransaction'),
+    mutationFn: deleteTransactionFn,
     onSuccess: () => invalidateMoneyAndBills(client),
   });
 }

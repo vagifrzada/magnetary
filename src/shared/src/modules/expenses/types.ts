@@ -62,6 +62,8 @@ export type MonthView = {
   bills: MonthBillView[];
   /** The month's markdown note; '' when there is none. */
   note: string;
+  /** When the note was last saved (ISO); null when there is none. Offline mode sends it back as `baseUpdatedAt`. */
+  noteUpdatedAt: string | null;
 };
 
 export type LimitView = {

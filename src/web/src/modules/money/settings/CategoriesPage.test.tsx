@@ -773,7 +773,9 @@ describe('New category', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add category' }));
 
     expect(await screen.findByText('Category added')).toBeInTheDocument();
-    expect(requestsTo(fetchMock, URLS.createCategory)).toEqual([{ name: 'Pets', kind: 'expense' }]);
+    expect(requestsTo(fetchMock, URLS.createCategory)).toEqual([
+      { id: expect.any(String), name: 'Pets', kind: 'expense' },
+    ]);
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(await findRow('Pets')).toBeInTheDocument();
   });
@@ -794,6 +796,7 @@ describe('New category', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.createCategory)).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.createCategory)[0]).toEqual({
+      id: expect.any(String),
       name: 'Pets',
       kind: 'expense',
       limitAmount: '80.50',
@@ -818,6 +821,7 @@ describe('New category', () => {
 
     await waitFor(() => expect(requestsTo(fetchMock, URLS.createCategory)).toHaveLength(1));
     expect(requestsTo(fetchMock, URLS.createCategory)[0]).toEqual({
+      id: expect.any(String),
       name: 'Freelance',
       kind: 'income',
     });

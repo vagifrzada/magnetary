@@ -25,6 +25,8 @@ import { ApiError } from '../../../lib/api';
 import { useCurrency } from '../../../lib/currency';
 import { tr, useT } from '../../../lib/i18n';
 import { parseAmountInput } from '../../../lib/moneyInput';
+import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { useAllCategories } from '../hooks';
 import { offlineError } from '../../../lib/sheetErrors';
 import { useFormErrors } from '../../../lib/useFormErrors';
@@ -242,6 +244,8 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
   const hasLimit = category !== null && category.limitMinor !== null;
+  // A change that waits in the offline queue closes the sheet at once (the toast comes from the hook).
+  useWhenQueued(category ? update : create, onDone);
 
   /** Sends a change to the category being edited, once, and closes the sheet when it is saved. */
   function patch(change: CategoryPatch, done: string) {
@@ -275,8 +279,9 @@ function CategoryForm({ category, onDone }: CategoryFormProps) {
 
     if (category === null) {
       sending.current = true;
-      const body: CategoryCreate =
-        limitAmount === null ? { name: trimmed, kind } : { name: trimmed, kind, limitAmount, limitCurrency };
+      const id = newId();
+      const body: CategoryCreate & { id: string } =
+        limitAmount === null ? { id, name: trimmed, kind } : { id, name: trimmed, kind, limitAmount, limitCurrency };
       create.mutate(body, {
         onSettled: () => {
           sending.current = false;

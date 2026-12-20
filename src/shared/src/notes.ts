@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
 export const NOTE_MAX_LENGTH = 5000;
-export const NoteBody = z.object({ body: z.string().max(NOTE_MAX_LENGTH) });
+/**
+ * `baseUpdatedAt` is the note's `updatedAt` the text was typed over (null: there was no note). Only offline mode sends
+ * it; when the stored note's `updatedAt` differs, the save answers 409 `note_conflict` with `{ body, updatedAt }` of
+ * the stored note, so a queued save never overwrites a newer note silently. Without it the save always wins.
+ */
+export const NoteBody = z.object({
+  body: z.string().max(NOTE_MAX_LENGTH),
+  baseUpdatedAt: z.string().datetime({ offset: true }).nullable().optional(),
+});
 export type NoteBody = z.infer<typeof NoteBody>;
 
 /** The first lines of a note shown on its tile. */

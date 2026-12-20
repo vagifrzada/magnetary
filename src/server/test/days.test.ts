@@ -40,7 +40,7 @@ describe('GET /api/checklist/days/:date', () => {
   it('returns an empty day when nothing exists', async () => {
     const res = await agent.get('/api/checklist/days/2026-12-08');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ date: '2026-12-08', items: [], archived: [], note: '' });
+    expect(res.body).toEqual({ date: '2026-12-08', items: [], archived: [], note: '', noteUpdatedAt: null });
   });
 
   it('rejects an invalid date', async () => {
@@ -263,7 +263,7 @@ describe('DELETE /api/checklist/day-items/:id', () => {
 describe('PUT /api/checklist/days/:date/note', () => {
   it('stores the note and returns it with that day only', async () => {
     const res = await agent.put('/api/checklist/days/2026-12-08/note').send({ body: 'Call the bank' });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
     expect((await view('2026-12-08')).note).toBe('Call the bank');
     expect((await view('2026-12-09')).note).toBe('');
   });
@@ -278,17 +278,17 @@ describe('PUT /api/checklist/days/:date/note', () => {
   it('deletes the note when the body is empty', async () => {
     await agent.put('/api/checklist/days/2026-12-08/note').send({ body: 'Something' });
     const res = await agent.put('/api/checklist/days/2026-12-08/note').send({ body: '' });
-    expect(res.status).toBe(204);
+    expect(res.status).toBe(200);
     expect((await view('2026-12-08')).note).toBe('');
     expect(await deps.db.select().from(dayNotes)).toHaveLength(0);
   });
 
   it('accepts an empty note for a day that has none', async () => {
-    expect((await agent.put('/api/checklist/days/2026-12-08/note').send({ body: '' })).status).toBe(204);
+    expect((await agent.put('/api/checklist/days/2026-12-08/note').send({ body: '' })).status).toBe(200);
   });
 
   it('accepts 5000 characters and rejects 5001', async () => {
-    expect((await agent.put('/api/checklist/days/2026-12-08/note').send({ body: 'x'.repeat(5000) })).status).toBe(204);
+    expect((await agent.put('/api/checklist/days/2026-12-08/note').send({ body: 'x'.repeat(5000) })).status).toBe(200);
     expect((await agent.put('/api/checklist/days/2026-12-08/note').send({ body: 'x'.repeat(5001) })).status).toBe(400);
   });
 

@@ -115,6 +115,11 @@ const en = {
   markPaid: 'Mark paid',
   markingPaid: 'Marking paid…',
   markedPaid: 'Marked paid',
+  queuedPay: (name: string, amount: string) => `Pay “${name}”${amount === '' ? '' : ` ${amount}`}`,
+  queuedUnpay: (name: string) => `Mark “${name}” unpaid`,
+  queuedRemove: (name: string, month: string) => `Remove “${name}” from ${month}`,
+  queuedAdd: (name: string, month: string) => `Add “${name}” to ${month}`,
+  queuedNote: (month: string) => `Note for ${month}`,
 };
 
 const az: typeof en = {
@@ -218,6 +223,11 @@ const az: typeof en = {
   markPaid: 'Ödənildi qeyd et',
   markingPaid: 'Qeyd edilir…',
   markedPaid: 'Ödənildi qeyd edildi',
+  queuedPay: (name, amount) => `“${name}” ödə${amount === '' ? '' : ` ${amount}`}`,
+  queuedUnpay: (name) => `“${name}” ödənilməyib qeyd et`,
+  queuedRemove: (name, month) => `“${name}” ${month} siyahısından çıxar`,
+  queuedAdd: (name, month) => `“${name}” ${month} siyahısına əlavə et`,
+  queuedNote: (month) => `${month} üçün qeyd`,
 };
 
 export const messages = { en, az };

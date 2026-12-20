@@ -9,6 +9,7 @@ import { useCurrency } from '../../../lib/currency';
 import { formatMonthName } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
 import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { useFormErrors } from '../../../lib/useFormErrors';
 import { useToday } from '../../../lib/useToday';
 import {
@@ -67,6 +68,7 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
+  useWhenQueued(add, onDone);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,7 +82,10 @@ function OneOffForm({ month, categories, onDone }: { month: string; categories: 
 
     sending.current = true;
     add.mutate(
-      { id, name: trimmed, amount: parsedAmount, currency, categoryId, accountId: accountId || null, dueDate },
+      {
+        month,
+        body: { id, name: trimmed, amount: parsedAmount, currency, categoryId, accountId: accountId || null, dueDate },
+      },
       {
         onSettled: () => {
           sending.current = false;

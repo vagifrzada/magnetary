@@ -310,7 +310,7 @@ describe('the checklist tiles', () => {
     await ctx.agent.put('/api/checklist/days/2026-12-07/note').send({ body: 'Yesterday only' });
     expect((await ctx.agent.patch(`/api/checklist/day-items/${gym}`).send({ done: true })).status).toBe(200);
     const note = 'Çay, şəkər\n\nrent\nbread\nmilk';
-    expect((await ctx.agent.put('/api/checklist/days/2026-12-08/note').send({ body: note })).status).toBe(204);
+    expect((await ctx.agent.put('/api/checklist/days/2026-12-08/note').send({ body: note })).status).toBe(200);
 
     const { tiles } = await home(ctx);
 
@@ -352,7 +352,7 @@ describe('the checklist tiles', () => {
   it('gives today’s note on its tile as plain text', async () => {
     const ctx = await setup();
     const note = '**Buy** milk\n- Call [Elvin](https://x.az)';
-    expect((await ctx.agent.put(`/api/checklist/days/${TEST_TODAY}/note`).send({ body: note })).status).toBe(204);
+    expect((await ctx.agent.put(`/api/checklist/days/${TEST_TODAY}/note`).send({ body: note })).status).toBe(200);
 
     const { tiles } = await home(ctx);
 

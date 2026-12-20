@@ -160,7 +160,9 @@ function DayList({ date, today }: { date: string; today: string }) {
             key={date}
             saved={day.data.note}
             heading={<h2 className="text-base font-extrabold text-ink">{t.note}</h2>}
-            onSave={(body, options) => saveNote.mutate({ body, keepalive: options?.keepalive })}
+            onSave={(body, options) =>
+              saveNote.mutate({ date, body, base: day.data.noteUpdatedAt ?? null, keepalive: options?.keepalive })
+            }
           />
         </section>
       )}
@@ -228,7 +230,7 @@ function OwnItems({ date, items }: { date: string; items: DayItemView[] }) {
       items={items}
       idOf={(item) => item.id}
       labelOf={(item) => item.text}
-      onReorder={(ids) => reorder.mutateAsync(ids)}
+      onReorder={(ids) => reorder.mutateAsync({ date, ids })}
       renderRow={(item) => <TodoRow item={item} date={date} />}
       trailingButtons={2}
     />

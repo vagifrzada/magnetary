@@ -40,7 +40,7 @@ function TodayTileView({ data }: TileProps<TodayTile>) {
                       ? `${item.subItems.filter((sub) => sub.done).length}/${item.subItems.length}`
                       : undefined
                   }
-                  onToggle={() => toggle.mutate({ id: item.id, done: !item.done, date: data.date })}
+                  onToggle={() => toggle.mutate({ id: item.id, done: !item.done, date: data.date, text: item.text })}
                 />
               </li>
             ))}

@@ -8,6 +8,8 @@ import { BackLink, LoadError, SkeletonRows } from '../../../components/parts';
 import { useToast } from '../../../components/Toast';
 import { ApiError } from '../../../lib/api';
 import { useT } from '../../../lib/i18n';
+import { newId } from '../../../lib/newId';
+import { useWhenQueued } from '../../../offline';
 import { useTags } from '../hooks';
 import { useCreateTag, useDeleteTag, useRenameTag } from './hooks';
 import { messages } from './messages';
@@ -114,12 +116,15 @@ function TagForm({ target, onDone }: { target: TagView | 'new'; onDone: () => vo
     onDone();
   }
 
+  // A change that waits in the offline queue closes the sheet at once (the toast comes from the hook).
+  useWhenQueued(mutation, onDone);
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
     if (!parsed.success || mutation.isPending) return;
     if (target === 'new') {
-      create.mutate({ name: parsed.data }, { onSuccess: () => saved(t.tagCreated) });
+      create.mutate({ id: newId(), name: parsed.data }, { onSuccess: () => saved(t.tagCreated) });
     } else if (parsed.data === target.name) {
       onDone();
     } else {

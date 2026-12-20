@@ -8,6 +8,7 @@ import { accountLabel, formatDay } from '../../lib/format';
 import { tr, useT } from '../../lib/i18n';
 import { useMe } from '../../lib/me';
 import { amountMessage, parseAmountInput } from '../../lib/moneyInput';
+import { useWhenQueued } from '../../offline';
 import { useAccounts } from '../money/public';
 import { usePayBill } from './hooks';
 import { messages } from './messages';
@@ -84,7 +85,7 @@ function amountFor(bill: MonthBillView, account: AccountView): string {
   return account.currency === bill.currency && bill.amountMinor !== null ? fromMinor(bill.amountMinor) : '';
 }
 
-function payErrorMessage(error: Error): string {
+function payErrorMessage(error: unknown): string {
   const t = tr(messages);
   const known: Record<string, string> = {
     already_paid: t.alreadyPaid,
@@ -120,6 +121,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
   const toast = useToast();
   // A ref, not the mutation state: a second tap can land before React has re-rendered.
   const sending = useRef(false);
+  useWhenQueued(pay, onPaid);
 
   function pickAccount(id: string) {
     const next = accounts.find((candidate) => candidate.id === id);
@@ -154,7 +156,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     }
     sending.current = true;
     pay.mutate(
-      { bill, accountId: account.id, amount: typed },
+      { month, bill, accountId: account.id, amount: typed },
       {
         onSettled: () => {
           sending.current = false;

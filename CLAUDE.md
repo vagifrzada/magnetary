@@ -303,8 +303,27 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   the browser; a `target="_blank"` app link (the analytics marks) opens in the same window, and any app link with ⌘ in a
   new window. `mac:` (`theme.css`) styles only the Mac app: the sidebar makes room for the window buttons, and the top
   bar, the sidebar's top strip and a strip on the logged-out pages carry `data-tauri-drag-region`.
-- **Backlog: offline sync** (design section 4): cache on disk, a queue of changes made while the server is down, sent
-  in order when it is back. Not built; the app needs the server.
+- **Offline mode** (built 2026-12-20, off; plan `docs/superpowers/plans/2026-12-20-offline-sync.md`, design section
+  4). The switch is in code, not the UI: `OFFLINE_MODE` in `src/web/src/offline/enabled.ts`, `false` until the
+  production build (the owner: on when the app goes to the VPS). All of it is in
+  `src/web/src/offline/`; modules import only its `index.ts` (`offlineEnabled`, `queueable`, `useWhenQueued`,
+  `noteBase`, `noteSaved`, `isUnreachable`), and the shell's seams (`api()`'s reachability listener, the query
+  client's options and outbox watcher, `OfflineQueryProvider` in AppShell, the pill, the session gate's saved `me`,
+  Log out) do nothing while it is off. On: the server's answers (network error, 502, 504, a 503 without our code)
+  drive `onlineManager` with a `/api/health` ping (10 s backing off to 60 s, at once on focus); the query cache and
+  the queued changes are saved per user in IndexedDB (30 days; `CACHE_BUSTER` in `offline/store.ts` drops all of it,
+  queued changes too, so bump it only for a shape change); queueable changes (each module's `WebModule.offline`
+  registry, `defineOfflineMutation({ fn, describe, keep? })`, ids `'<module>.<action>'`; the hook uses the same `fn`
+  and spreads `...queueable(id, listScope)`) share one `outbox` scope and retry while the server is unreachable, and
+  after a restart get `fn` back from the registry by `meta.offline`; every other mutation runs with
+  `networkMode: 'always'`, so it fails at once with its own toast. A refused queued change (or any `note_conflict`)
+  lands under Couldn’t sync in the sheet the top-bar pill opens ("Offline · 3 waiting", "Syncing…", "2 couldn’t
+  sync"; `OfflinePill`, `OfflineSheet`), with the text it would have lost; a 401 keeps it for after the next
+  login. Sheets close at once when their change is queued (`useWhenQueued`). Log out works offline and wipes the saved
+  cache, queue and `me`; the desktop token is revoked when the server is back. Queueable: money's expense and income
+  create, edit and delete, transfers, category and tag create and edit; a day's to-dos (add, tick, edit, delete,
+  reorder, sub-items) and its note; goals (add, edit, tick, progress, reorder); a month's bill rows (pay, unpay,
+  remove, one-off) and its note. Nothing is prefetched: offline shows what was opened in the last 30 days.
 
 ### Domain invariants (shared by server and web)
 
@@ -369,11 +388,14 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   except that unpaying a row in a month after the current one brings it up to date the same way. Storing a future
   month locks its bills `FOR SHARE`, so a bill edit at the same moment is never copied in its old form.
 - **Notes are markdown stored as typed** (at most 5000 characters, `NOTE_MAX_LENGTH`); nothing is converted on save.
-  An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters).
+  An empty body deletes the note. Home's note tile shows `noteExcerpt` (three plain-text lines, 160 characters). A
+  note save answers 200 `{ updatedAt }` (null once deleted), and the day and month views carry `noteUpdatedAt`. A save
+  with `baseUpdatedAt` (offline mode only) answers 409 `note_conflict` `{ body, updatedAt }` when the stored note's
+  `updatedAt` differs (compared in ms, the row locked), so a queued save never overwrites a newer note.
 
 ### Web
 
-- **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles? }`. The registry is
+- **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles?, offline? }`. The registry is
   `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto, quotes, weather); `ModulesProvider` and
   `useModules()` (`src/web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`src/web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,

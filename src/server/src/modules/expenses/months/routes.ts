@@ -44,8 +44,8 @@ export function monthsRouter(deps: ModuleDeps): Router {
   router.put('/months/:month/note', async (req, res) => {
     const scope = scopeOf(req, deps);
     const month = Month.parse(req.params.month);
-    await saveMonthNote(scope, month, NoteBody.parse(req.body).body);
-    res.status(204).end();
+    const { body, baseUpdatedAt } = NoteBody.parse(req.body);
+    res.json(await saveMonthNote(scope, month, body, baseUpdatedAt));
   });
 
   router.delete('/month-bills/:id', async (req, res) => {

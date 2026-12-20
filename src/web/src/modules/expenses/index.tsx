@@ -7,6 +7,7 @@ import { ExpensesPage } from './ExpensesPage';
 import { MonthlyBillsPage } from './MonthlyBillsPage';
 import { ReceiptIcon } from './icons';
 import { messages } from './messages';
+import { expensesOffline } from './offline';
 import { billsTile } from './tiles/BillsTile';
 import { paceTile } from './tiles/PaceTile';
 import { spentTile } from './tiles/SpentTile';
@@ -42,6 +43,7 @@ export const expensesModule: WebModule = {
     ],
   },
   tiles: [billsTile, paceTile, spentTile],
+  offline: expensesOffline,
   routes: [
     { path: '/expenses', element: <ExpensesPage /> },
     { path: '/expenses/monthly-bills', element: <MonthlyBillsPage /> },

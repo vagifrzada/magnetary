@@ -29,9 +29,9 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
   const restore = useUpdateGoal(kind, period);
   const toast = useToast();
 
-  async function restoreGoal(id: string) {
+  async function restoreGoal(id: string, title: string) {
     try {
-      await restore.mutateAsync({ id, patch: { archived: false } });
+      await restore.mutateAsync({ id, patch: { archived: false }, title });
       toast(t.goalRestored);
     } catch {
       toast(t.restoreFailed, 'error');
@@ -62,7 +62,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
               items={goals}
               idOf={(goal) => goal.id}
               labelOf={(goal) => goal.title}
-              onReorder={(ids) => reorder.mutateAsync(ids)}
+              onReorder={(ids) => reorder.mutateAsync({ kind, period, ids })}
               renderRow={(goal) => <GoalRow goal={goal} addButton={addButton} />}
             />
           </div>
@@ -94,7 +94,7 @@ export function GoalList({ kind, period, today }: { kind: GoalKind; period: stri
                     key={goal.id}
                     goal={goal}
                     restoring={restore.isPending}
-                    onRestore={() => void restoreGoal(goal.id)}
+                    onRestore={() => void restoreGoal(goal.id, goal.title)}
                     addButton={addButton}
                   />
                 ))}

@@ -1,7 +1,9 @@
-import type { CategoryCreate, CategoryPatch, CategoryUsage, CategoryView } from '@magnetary/shared';
+import type { CategoryUsage, CategoryView } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../lib/api';
 import { queryKeys } from '../../../lib/queries';
+import { offlineEnabled, queueable } from '../../../offline';
+import { createCategoryFn, updateCategoryFn, type CategoryCreateWithId } from '../offline';
 
 /** Names and limits show on Home (the limit bars) and in the analytics, so those reload too. */
 function useRefreshCategories() {
@@ -20,13 +22,42 @@ function useRefreshCategories() {
 export function useCreateCategory() {
   const client = useQueryClient();
   const refresh = useRefreshCategories();
+  const add = (created: CategoryView) => (list: CategoryView[] | undefined) =>
+    list === undefined || list.some((category) => category.id === created.id) ? list : [...list, created];
+  const addToLists = (created: CategoryView) => {
+    client.setQueryData<CategoryView[]>(queryKeys.categories, add(created));
+    client.setQueryData<CategoryView[]>([...queryKeys.categories, 'all'], add(created));
+  };
   return useMutation({
-    mutationFn: (body: CategoryCreate) => api<CategoryView>('/api/money/categories', { method: 'POST', body }),
+    ...queueable('money.createCategory'),
+    mutationFn: createCategoryFn,
+    // Offline mode: the category is usable at once, even while its create waits in the queue.
+    onMutate: (body: CategoryCreateWithId) => {
+      if (!offlineEnabled()) return;
+      addToLists({
+        id: body.id,
+        name: body.name,
+        kind: body.kind,
+        limitMinor: null,
+        limitCurrency: null,
+        position: Number.MAX_SAFE_INTEGER,
+        archived: false,
+      });
+    },
+    onError: (_error, body) => {
+      if (!offlineEnabled()) return;
+      const remove = (list: CategoryView[] | undefined) => list?.filter((category) => category.id !== body.id);
+      client.setQueryData<CategoryView[]>(queryKeys.categories, remove);
+      client.setQueryData<CategoryView[]>([...queryKeys.categories, 'all'], remove);
+    },
     onSuccess: (created) => {
-      const add = (list: CategoryView[] | undefined) =>
-        list === undefined || list.some((category) => category.id === created.id) ? list : [...list, created];
-      client.setQueryData<CategoryView[]>(queryKeys.categories, add);
-      client.setQueryData<CategoryView[]>([...queryKeys.categories, 'all'], add);
+      // The stored category replaces the stand-in made when the change was queued.
+      const replace = (list: CategoryView[] | undefined) =>
+        list?.some((category) => category.id === created.id)
+          ? list.map((category) => (category.id === created.id ? created : category))
+          : add(created)(list);
+      client.setQueryData<CategoryView[]>(queryKeys.categories, replace);
+      client.setQueryData<CategoryView[]>([...queryKeys.categories, 'all'], replace);
       refresh();
     },
   });
@@ -35,8 +66,8 @@ export function useCreateCategory() {
 export function useUpdateCategory() {
   const refresh = useRefreshCategories();
   return useMutation({
-    mutationFn: ({ id, patch }: { id: string; patch: CategoryPatch }) =>
-      api<CategoryView>(`/api/money/categories/${id}`, { method: 'PATCH', body: patch }),
+    ...queueable('money.updateCategory'),
+    mutationFn: updateCategoryFn,
     onSuccess: refresh,
   });
 }

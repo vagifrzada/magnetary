@@ -42,10 +42,34 @@ export function tagsRouter(deps: ModuleDeps): Router {
   router.post('/', async (req, res) => {
     const scope = scopeOf(req, deps);
     const body = TagCreate.parse(req.body);
+    // The same id with the same name answers the stored tag; any other use of an id is a 409.
+    const replay = async () => {
+      if (!body.id) return null;
+      const [existing] = await scope.db.select().from(tags).where(eq(tags.id, body.id));
+      if (!existing) return null;
+      if (existing.userId !== scope.userId || existing.name !== body.name) throw new HttpError(409, 'id_conflict');
+      return (await listTags(scope, existing.id))[0]!;
+    };
+    const repeated = await replay();
+    if (repeated) {
+      res.status(200).json(repeated);
+      return;
+    }
     const [row] = await nameUnique(
-      scope.db.insert(tags).values({ userId: scope.userId, name: body.name }).returning({ id: tags.id }),
+      scope.db
+        .insert(tags)
+        .values({ id: body.id, userId: scope.userId, name: body.name })
+        .onConflictDoNothing({ target: tags.id })
+        .returning({ id: tags.id }),
     );
-    const [view] = await listTags(scope, row!.id);
+    if (!row) {
+      // A twin request with the same id won the race between the check above and the insert.
+      const twin = await replay();
+      if (!twin) throw new HttpError(409, 'id_conflict');
+      res.status(200).json(twin);
+      return;
+    }
+    const [view] = await listTags(scope, row.id);
     res.status(201).json(view);
   });
 

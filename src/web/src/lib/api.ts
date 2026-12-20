@@ -18,6 +18,13 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
   unauthorizedHandler = handler;
 }
 
+let reachabilityListener: ((error: ApiError | null) => void) | null = null;
+
+/** Offline mode listens to every answer: the error of a failed call (a network failure counts), or null for a success. */
+export function setReachabilityListener(listener: ((error: ApiError | null) => void) | null): void {
+  reachabilityListener = listener;
+}
+
 type ApiInit = {
   method?: string;
   body?: unknown;
@@ -63,11 +70,14 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
       ...(init.keepalive && base === '' ? { keepalive: true } : {}),
     });
   } catch {
-    throw new ApiError(0, 'network');
+    const error = new ApiError(0, 'network');
+    reachabilityListener?.(error);
+    throw error;
   }
 
   if (!response.ok) {
     const error = await errorFrom(response);
+    reachabilityListener?.(error);
     // A wrong email or password at login is also a 401, but the user is already on the login page.
     if (error.status === 401 && error.code !== 'invalid_credentials') {
       if (authToken() !== null) void saveToken(null);
@@ -76,6 +86,7 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     throw error;
   }
 
+  reachabilityListener?.(null);
   if (response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;

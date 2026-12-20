@@ -383,7 +383,9 @@ describe('QuickAddSheet', () => {
       await user.click(screen.getByRole('button', { name: /Create “Taxi”/ }));
 
       expect(await screen.findByRole('checkbox', { name: 'Taxi' })).toBeChecked();
-      expect(requestsTo(fetchMock, 'POST /api/money/categories')).toEqual([{ name: 'Taxi', kind: 'expense' }]);
+      expect(requestsTo(fetchMock, 'POST /api/money/categories')).toEqual([
+        { id: expect.any(String), name: 'Taxi', kind: 'expense' },
+      ]);
       await user.click(save());
 
       await screen.findByText('Expense added');

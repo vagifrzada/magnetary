@@ -13,6 +13,9 @@ import { CurrencyProvider } from '../lib/currency';
 import { useT } from '../lib/i18n';
 import { useSaveSettings, useSettings } from '../lib/me';
 import { createQueryClient } from '../lib/queryClient';
+import { offlineEnabled } from '../offline';
+import { OfflinePill } from '../offline/OfflinePill';
+import { OfflineQueryProvider } from '../offline/Provider';
 import { useSidebarCollapsed } from '../lib/sidebar';
 import { useDesktop } from '../lib/useMediaQuery';
 import { useToday } from '../lib/useToday';
@@ -23,6 +26,8 @@ const WIDE_PAGES = ['/', '/expenses/analytics'];
 
 export function AppShell() {
   const t = useT(messages);
+  // Offline mode saves the cache on this device; without it the plain provider is all there is.
+  const QueryProvider = offlineEnabled() ? OfflineQueryProvider : QueryClientProvider;
   const [queryClient] = useState(createQueryClient);
   const { settings, timeZone } = useSettings();
   const saveSettings = useSaveSettings();
@@ -44,7 +49,7 @@ export function AppShell() {
     : 'lg:max-w-6xl 2xl:max-w-7xl';
 
   return (
-    <QueryClientProvider client={queryClient}>
+    <QueryProvider client={queryClient}>
       <CurrencyProvider
         initial={settings.currency}
         onChange={(currency) => void saveSettings({ currency }).catch(() => undefined)}
@@ -65,6 +70,7 @@ export function AppShell() {
                     {today.label}
                   </span>
                   <div data-tauri-drag-region className="flex items-center gap-2">
+                    <OfflinePill />
                     {/* On a desktop the add buttons live here, beside the toggles; a phone has them above its nav. */}
                     {desktop && (
                       <div className="mr-2 flex items-center gap-2">
@@ -128,6 +134,6 @@ export function AppShell() {
           </ToastProvider>
         </MotionConfig>
       </CurrencyProvider>
-    </QueryClientProvider>
+    </QueryProvider>
   );
 }

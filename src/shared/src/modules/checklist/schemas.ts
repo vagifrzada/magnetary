@@ -5,7 +5,7 @@ import { SubItemPath, SubItemsInput, type SubItemNode } from './subItems';
 
 export const DayItemText = z.string().trim().min(1).max(200);
 
-export const DayItemCreate = z.object({ text: DayItemText });
+export const DayItemCreate = z.object({ id: Uuid.optional(), text: DayItemText });
 export type DayItemCreate = z.infer<typeof DayItemCreate>;
 
 /**
