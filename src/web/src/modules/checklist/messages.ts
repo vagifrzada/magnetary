@@ -34,6 +34,8 @@ const en = {
   deleteTodo: (text: string) => `Delete ${text}`,
   todoDeleted: 'To-do deleted',
   deleteTodoFailed: 'Couldn’t delete the to-do. Try again.',
+  subItemDeleted: 'Sub-item deleted',
+  deleteSubItemFailed: 'Couldn’t delete the sub-item. Try again.',
   addTodoFailed: 'Couldn’t add the to-do. Try again.',
   addTodo: 'Add a to-do',
   addTodoPlaceholder: 'Add a to-do…',
@@ -66,6 +68,11 @@ const en = {
   writeTodo: 'Write what the to-do is.',
   todoSaved: 'To-do saved',
   todo: 'To-do',
+  editSubItemTitle: 'Edit sub-item',
+  subItemGone: 'That sub-item no longer exists.',
+  writeSubItem: 'Write what the sub-item is.',
+  subItemSaved: 'Sub-item saved',
+  subItem: 'Sub-item',
   save: 'Save',
   saving: 'Saving…',
 
@@ -126,6 +133,7 @@ const en = {
   offlineDeleteTodo: (text: string) => `Delete to-do “${text}”`,
   offlineReorderTodos: (day: string) => `Order of to-dos for ${day}`,
   offlineReorderSubItems: (text: string) => `Order of sub-items of “${text}”`,
+  offlineDeleteSubItem: (text: string, todo: string) => `Delete sub-item “${text}” of “${todo}”`,
   offlineNote: (day: string) => `Note for ${day}`,
 };
 
@@ -162,6 +170,8 @@ const az: typeof en = {
   deleteTodo: (text) => `Sil: ${text}`,
   todoDeleted: 'Tapşırıq silindi',
   deleteTodoFailed: 'Tapşırığı silmək alınmadı. Yenidən cəhd edin.',
+  subItemDeleted: 'Alt bənd silindi',
+  deleteSubItemFailed: 'Alt bəndi silmək alınmadı. Yenidən cəhd edin.',
   addTodoFailed: 'Tapşırığı əlavə etmək alınmadı. Yenidən cəhd edin.',
   addTodo: 'Tapşırıq əlavə et',
   addTodoPlaceholder: 'Tapşırıq əlavə et…',
@@ -192,6 +202,11 @@ const az: typeof en = {
   writeTodo: 'Tapşırığın nə olduğunu yazın.',
   todoSaved: 'Tapşırıq yadda saxlanıldı',
   todo: 'Tapşırıq',
+  editSubItemTitle: 'Alt bəndi redaktə et',
+  subItemGone: 'Bu alt bənd artıq mövcud deyil.',
+  writeSubItem: 'Alt bəndin nə olduğunu yazın.',
+  subItemSaved: 'Alt bənd yadda saxlanıldı',
+  subItem: 'Alt bənd',
   save: 'Yadda saxla',
   saving: 'Saxlanılır…',
 
@@ -245,6 +260,7 @@ const az: typeof en = {
   offlineDeleteTodo: (text: string) => `Tapşırığı sil: “${text}”`,
   offlineReorderTodos: (day: string) => `${day} üçün tapşırıqların sırası`,
   offlineReorderSubItems: (text: string) => `“${text}” alt bəndlərinin sırası`,
+  offlineDeleteSubItem: (text: string, todo: string) => `“${todo}” tapşırığının alt bəndini sil: “${text}”`,
   offlineNote: (day: string) => `${day} üçün qeyd`,
 };
 

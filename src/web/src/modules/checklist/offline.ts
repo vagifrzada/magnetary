@@ -24,6 +24,8 @@ export type EditTodoVariables = {
 export type DeleteTodoVariables = { date: string; item: DayItemView };
 export type ReorderTodosVariables = { date: string; ids: string[] };
 export type ReorderSubItemsVariables = { date: string; item: DayItemView; subItems: SubItemNode[] };
+/** `subItems` is the to-do's whole list without the deleted sub-item, whose text is `text`. */
+export type DeleteSubItemVariables = { date: string; item: DayItemView; subItems: SubItemNode[]; text: string };
 /** `base` is the day's `noteUpdatedAt` when the save was made (null: no note); `keepalive` lets it outlive the page. */
 export type SaveNoteVariables = { date: string; body: string; base: string | null; keepalive?: boolean };
 
@@ -81,6 +83,12 @@ const reorderSubItems = {
   describe: ({ item }) => tr(messages).offlineReorderSubItems(item.text),
 } satisfies OfflineMutation<ReorderSubItemsVariables>;
 
+// Through the to-do's own address, so a preview's sub-item is deleted too (the day is stored first).
+const deleteSubItem = {
+  fn: ({ date, item, subItems }) => editTodo.fn({ date, item, patch: { subItems } }),
+  describe: ({ item, text }) => tr(messages).offlineDeleteSubItem(text, item.text),
+} satisfies OfflineMutation<DeleteSubItemVariables>;
+
 const saveNote = {
   fn: async ({ date, body, base, keepalive }) => {
     const noteKey = `day:${date}`;
@@ -105,6 +113,7 @@ export const checklistOffline = {
   'checklist.deleteTodo': defineOfflineMutation(deleteTodo),
   'checklist.reorderTodos': defineOfflineMutation(reorderTodos),
   'checklist.reorderSubItems': defineOfflineMutation(reorderSubItems),
+  'checklist.deleteSubItem': defineOfflineMutation(deleteSubItem),
   'checklist.saveNote': defineOfflineMutation(saveNote),
 };
 
@@ -117,5 +126,6 @@ export const todoFns = {
   deleteTodo: deleteTodo.fn,
   reorderTodos: reorderTodos.fn,
   reorderSubItems: reorderSubItems.fn,
+  deleteSubItem: deleteSubItem.fn,
   saveNote: saveNote.fn,
 };

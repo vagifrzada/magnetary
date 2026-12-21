@@ -538,7 +538,10 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   stays last (the shared parts are `checklist/outlineParts.tsx`). The template page's item list reorders each item's
   sub-items in place too (nested `ReorderList`, saved as the whole `subItems` through the item patch). Reordering on the day (`useReorderSubItems`) sends the whole list as `subItems` in the existing PATCH and
   shows it at once with the ticks the server keeps (`keepSubItemTicks`). On a day, a row's pencil opens
-  `EditTodoSheet` (that day's text and sub-items), its trash deletes
+  `EditTodoSheet` (that day's text and sub-items), and each sub-item's own pencil opens it with `path` for that sub-item
+  alone (its text and, above the deepest level, its own sub-items; saved as the to-do's whole `subItems` through the
+  same PATCH, so a renamed sub-item starts unticked) and its trash deletes it with its own sub-items at once
+  (`useDeleteSubItem`, the whole list without it, shown at once; offline id `checklist.deleteSubItem`), the to-do's trash deletes
   it at once with no confirmation, and Archive checklist at the top of the card archives the day at once (no
   confirmation, since it can be restored): its to-dos go into an "Archived checklist (n)" fold under the list
   (`ArchivedDay` in `todos.tsx`) that shows them as they were, with Restore, and Delete, which asks in `ConfirmDialog`

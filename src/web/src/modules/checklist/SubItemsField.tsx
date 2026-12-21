@@ -37,11 +37,14 @@ export function SubItemsField({
   onChange,
   hint,
   error,
+  maxLevel = MAX_LEVEL,
 }: {
   initial: readonly SubItemNode[];
   onChange: (subItems: SubItemNode[]) => void;
   hint?: string;
   error?: string | null;
+  /** How far in a box can go: 0 keeps every box at the outermost level (a sub-item's own sub-items). */
+  maxLevel?: number;
 }) {
   const t = useT(messages);
   const locale = useLocale();
@@ -73,7 +76,7 @@ export function SubItemsField({
   }
 
   function shift(index: number, delta: number) {
-    const next = shiftRow(rows, index, delta, MAX_LEVEL);
+    const next = shiftRow(rows, index, delta, maxLevel);
     if (next) {
       update(next);
       focusRow(rows[index]!.key);
@@ -134,7 +137,7 @@ export function SubItemsField({
     const index = indexOf.get(row.key)!;
     const isNew = index === rows.length - 1 && row.text === '';
     const label = row.text.trim() || names[index]!.toLocaleLowerCase(locale);
-    const canIndent = shiftRow(rows, index, 1, MAX_LEVEL) !== null;
+    const canIndent = shiftRow(rows, index, 1, maxLevel) !== null;
     const canMoveUp = moved(index, -1) !== null;
     const canMoveDown = moved(index, 1) !== null;
     return (

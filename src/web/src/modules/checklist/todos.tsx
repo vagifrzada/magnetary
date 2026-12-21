@@ -1,4 +1,4 @@
-import { subItemNodesOf, type DayItemView, type SubItemView } from '@magnetary/shared';
+import { subItemNodesOf, type DayItemView, type SubItemNode, type SubItemView } from '@magnetary/shared';
 import { useLayoutEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
 import { ArchivedGroup } from '../../components/ArchivedGroup';
 import { CheckRow } from '../../components/CheckRow';
@@ -16,6 +16,7 @@ import {
   useArchiveDay,
   useDeleteArchived,
   useDeleteDayItem,
+  useDeleteSubItem,
   useReorderSubItems,
   useRestoreDay,
   useToggleDayItem,
@@ -58,6 +59,9 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
     ? undefined
     : (path: number[], list: SubItemView[]) =>
         reorder.mutateAsync({ date, item, subItems: subItemNodesOf(withListAt(subItems, path, list)) });
+  const removeSub = useDeleteSubItem(date);
+  const deleteAt = (path: number[], text: string) =>
+    removeSub.mutate({ date, item, subItems: withoutAt(subItemNodesOf(subItems), path), text });
 
   return (
     <div ref={row} data-todo data-template-item={item.templateItemId ?? undefined}>
@@ -76,12 +80,15 @@ export function TodoRow({ item, date }: { item: DayItemView; date: string }) {
       </div>
       {subItems.length > 0 && (
         <SubItemList
+          item={item}
+          date={date}
           label={item.text}
           subItems={subItems}
           path={[]}
           onTick={tick}
           onReorder={reorderAt}
-          className="mr-11 mb-1 ml-[19px]"
+          onDelete={deleteAt}
+          className="mb-1 ml-[19px]"
         />
       )}
     </div>
@@ -97,24 +104,42 @@ function withListAt(views: readonly SubItemView[], path: readonly number[], list
   );
 }
 
+/** The sub-items without the one at `path`. */
+function withoutAt(nodes: readonly SubItemNode[], path: readonly number[]): SubItemNode[] {
+  const [head, ...rest] = path;
+  if (rest.length === 0) return nodes.filter((_, i) => i !== head);
+  return nodes.map((node, i) => {
+    if (i !== head) return node;
+    const subItems = withoutAt(node.subItems ?? [], rest);
+    return subItems.length > 0 ? { ...node, subItems } : { text: node.text };
+  });
+}
+
 /**
- * A to-do's sub-items, each with its own box; one with sub-items of its own shows how many are done and lists them
- * under it, indented. `path` is where this list sits under the to-do. With `onReorder` each level is reordered among
- * its siblings like the day's to-dos: a press held on a row drags it, or its Move up and Move down buttons.
+ * A to-do's sub-items, each with its own box, a pencil that edits it and a trash that deletes it; one with sub-items of its own shows how many
+ * are done and lists them under it, indented. `path` is where this list sits under the to-do. With `onReorder` each
+ * level is reordered among its siblings like the day's to-dos: a press held on a row drags it, or its Move up and Move
+ * down buttons.
  */
 function SubItemList({
+  item,
+  date,
   label,
   subItems,
   path,
   onTick,
   onReorder,
+  onDelete,
   className = '',
 }: {
+  item: DayItemView;
+  date: string;
   label: string;
   subItems: readonly SubItemView[];
   path: number[];
   onTick: (done: boolean, sub: number[]) => void;
   onReorder?: (path: number[], list: SubItemView[]) => Promise<unknown>;
+  onDelete: (path: number[], text: string) => void;
   className?: string;
 }) {
   const listLabel = useT(messages).subItemsOf(label);
@@ -125,20 +150,29 @@ function SubItemList({
     const children = sub.subItems ?? [];
     return (
       <>
-        <CheckRow
-          compact
-          checked={sub.done}
-          label={sub.text}
-          meta={children.length > 0 ? `${children.filter((c) => c.done).length}/${children.length}` : undefined}
-          onToggle={() => onTick(!sub.done, at)}
-        />
+        <div className="flex items-center">
+          <div className="min-w-0 flex-1">
+            <CheckRow
+              compact
+              checked={sub.done}
+              label={sub.text}
+              meta={children.length > 0 ? `${children.filter((c) => c.done).length}/${children.length}` : undefined}
+              onToggle={() => onTick(!sub.done, at)}
+            />
+          </div>
+          <EditTodo item={item} date={date} path={at} label={sub.text} />
+          <DeleteSubItem label={sub.text} onDelete={() => onDelete(at, sub.text)} />
+        </div>
         {children.length > 0 && (
           <SubItemList
+            item={item}
+            date={date}
             label={sub.text}
             subItems={children}
             path={at}
             onTick={onTick}
             onReorder={onReorder}
+            onDelete={onDelete}
             className="ml-[15px]"
           />
         )}
@@ -171,26 +205,30 @@ function SubItemList({
         )
       }
       renderRow={(sub) => renderRow(sub, subItems.indexOf(sub))}
-      trailingButtons={0}
+      trailingButtons={2}
       label={listLabel}
       className={listClass}
     />
   );
 }
 
-/** A quiet pencil before the delete: opens Edit to-do for this day's copy of the to-do. */
-function EditTodo({ item, date }: { item: DayItemView; date: string }) {
+/**
+ * A quiet pencil: before the delete it opens Edit to-do for this day's copy of the to-do; with `path`, at the end of a
+ * sub-item, Edit sub-item for that one (`label` is its text). A sub-item's is the same 44 px target in its shorter row.
+ */
+function EditTodo({ item, date, path, label }: { item: DayItemView; date: string; path?: number[]; label?: string }) {
   const t = useT(messages);
   const [open, setOpen] = useState(false);
+  const sub = path !== undefined;
   return (
     <>
       <button
         type="button"
         onClick={() => setOpen(true)}
-        aria-label={t.editTodo(item.text)}
-        className="grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
+        aria-label={t.editTodo(label ?? item.text)}
+        className={`grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10 ${sub ? '-my-0.5' : ''}`}
       >
-        <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5">
+        <svg viewBox="0 0 20 20" aria-hidden="true" className={sub ? 'size-4.5' : 'size-5'}>
           <path
             d="M12.5 4.5l3 3L8 15H5v-3l7.5-7.5zM11 6l3 3"
             fill="none"
@@ -201,8 +239,49 @@ function EditTodo({ item, date }: { item: DayItemView; date: string }) {
           />
         </svg>
       </button>
-      <EditTodoSheet open={open} date={date} item={item} onClose={() => setOpen(false)} />
+      <EditTodoSheet open={open} date={date} item={item} path={path} onClose={() => setOpen(false)} />
     </>
+  );
+}
+
+/**
+ * A quiet trash at the end of a sub-item: one tap deletes it with its own sub-items. The keyboard moves on to the next
+ * box of the to-do, else the one before it.
+ */
+function DeleteSubItem({ label, onDelete }: { label: string; onDelete: () => void }) {
+  const t = useT(messages);
+  const button = useRef<HTMLButtonElement>(null);
+
+  function press() {
+    const row = button.current?.closest('li');
+    const todo = button.current?.closest('[data-todo]');
+    if (row && todo && row.contains(document.activeElement)) {
+      const boxes = [...todo.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+      const first = boxes.findIndex((box) => row.contains(box));
+      (boxes.slice(first + 1).find((box) => !row.contains(box)) ?? boxes[first - 1])?.focus();
+    }
+    onDelete();
+  }
+
+  return (
+    <button
+      ref={button}
+      type="button"
+      onClick={press}
+      aria-label={t.deleteTodo(label)}
+      className="-my-0.5 grid size-11 shrink-0 place-items-center rounded-full text-ink/72 outline-offset-2 hover:bg-ink/5 focus-visible:outline-2 focus-visible:outline-teal active:bg-teal/10"
+    >
+      <svg viewBox="0 0 20 20" aria-hidden="true" className="size-4.5">
+        <path
+          d="M4.5 6h11M8 6V4.5h4V6m-6.5 0 .8 9.5h7.4L14.5 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth={1.75}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
   );
 }
 

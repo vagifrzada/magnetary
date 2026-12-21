@@ -413,3 +413,48 @@ export function useReorderSubItems(date: string) {
       }),
   });
 }
+
+/**
+ * Deletes one sub-item of a to-do: `subItems` is its whole list without it. The sub-item leaves at once and the rest
+ * keep their ticks (a to-do whose sub-items left are all ticked shows ticked, as the server makes it). A failure is
+ * reported here; when no other change of a sub-item list is waiting the day from before comes back. The day reloads
+ * once the last of them is over.
+ */
+export function useDeleteSubItem(date: string) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const key = queryKeys.day(date);
+  // Shared with the order saves, so neither puts back a day the other has changed since.
+  const mutationKey = ['day', 'sub-order', date];
+  const before = useRef<DayView | undefined>(undefined);
+  return useMutation({
+    ...queueable('checklist.deleteSubItem', dayScope(date)),
+    mutationKey,
+    mutationFn: todoFns.deleteSubItem,
+    onMutate: async ({ item, subItems }) => {
+      const { previous } = await changeCache<DayView>(client, key, (day) => ({
+        ...day,
+        items: day.items.map((other) => {
+          if (other.id !== item.id) return other;
+          const subs = keepSubItemTicks(other.subItems ?? [], subItems);
+          return { ...other, subItems: subs, done: subs.length > 0 ? subs.every((sub) => sub.done) : other.done };
+        }),
+      }));
+      before.current ??= previous;
+    },
+    onSuccess: () => toast(tr(messages).subItemDeleted),
+    onError: async () => {
+      toast(tr(messages).deleteSubItemFailed, 'error');
+      await Promise.resolve();
+      if (client.isMutating({ mutationKey }) <= 1 && before.current !== undefined) {
+        client.setQueryData(key, before.current);
+      }
+    },
+    onSettled: () =>
+      afterLastMutation(client, mutationKey, () => {
+        before.current = undefined;
+        refresh(client, key);
+        void client.invalidateQueries({ queryKey: ['home'] });
+      }),
+  });
+}
