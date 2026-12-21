@@ -16,7 +16,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
   shell around a desktop build of `src/web` (`dist-desktop/`), talking to the same server. See Desktop below.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos and Templates), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -88,7 +88,7 @@ web. Each module has a server half and a web half, and neither registry changes 
 | Module      | API              | What it owns                                                                                               |
 | ----------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
 | `money`     | `/api/money`     | accounts, categories and limits, transactions, transfers, crypto moves, exchange rates, net worth          |
-| `checklist` | `/api/checklist` | the to-dos and the note of each day, and checklist templates (`/templates`)                                |
+| `checklist` | `/api/checklist` | the to-dos and the note of each day, checklist templates (`/templates`) and the stats (`/stats`)            |
 | `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
@@ -124,7 +124,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
   and its `public.ts`. `src/server/src/modules/crypto` has the Alchemy clients (Solana and EVM, one key) and the DefiLlama client, the token math
   (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
-  `modules/checklist/dayview.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
+  `modules/checklist/dayview.ts`, `modules/checklist/stats.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
   `src/shared/src/schedules.ts`. `DbExecutor` (`src/server/src/db/client.ts`, re-exported by `money/public`) is either the db or a
   transaction handle, so service functions compose inside `db.transaction`.
 - **Every personal row belongs to a user** (`user_id`, `ownerId()` in `src/server/src/db/columns.ts`, cascade on delete).
@@ -257,6 +257,22 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **Analytics.** `GET /api/expenses/analytics?month=&currency=` answers all seven charts of one month in one call,
   built by the pure functions in `modules/expenses/analytics/charts.ts`; Home's pace and spent tiles use the same ones,
   so they always agree with Analytics.
+- **Checklist stats** (design `docs/superpowers/specs/2026-12-21-checklist-stats-design.md`; its counting rules are the
+  contract). `day_items.completed_at` (migration `0028`) is the moment a to-do became done: `patchDayItem` sets it from
+  `scope.clock.now()` when `completed_on` goes from null to a date and clears it with it (rows ticked before have
+  none). `GET /api/checklist/stats?kind=week|month|year&period=` answers `ChecklistStatsView`, built by the pure
+  `checklistStats` in `modules/checklist/stats.ts` from `loadStatsInput` (`statsService.ts`: every template, item and
+  day row of the user, moments read as days and minutes by the scope's clock, `Clock.minuteOf`); the Home tile
+  `checklist-streak` uses `streakTile` on the same input, so they agree. A habit is a template item, due on its
+  template's schedule (`none`: every day) from the day of its first row until its item or template is deleted or
+  archived; a day with a live row is due too. A due day is done (ticked; removed or archived rows too), rest (removed
+  from the day or archived, not ticked: excused, never breaks a streak), partial (leaf sub-items ticked / all) or miss
+  (nothing ticked, or for a `none` template no row: never opened); a scheduled template's day with no row is not due
+  (the job fills every day it is on, so it was off or archived; no history of either is stored); today counts only
+  once done. Longest streak on the page is today's, from `streakTile`, whatever period is shown. A day's score is its own live rows by credit
+  plus one-offs carried in and ticked on it (a carried one-off never counts on the days it only waited); a day with
+  nothing counted has no score. Tick times count only ticks made on the day they count for. A deleted habit with no
+  counted day in the period is left out. Tested in `test/checklist-stats.test.ts`.
 - **Goals** live in the `goals` module (`src/server/src/modules/goals`, `/api/goals`), one row per goal, keyed by its kind
   (`week`, `month` or `year`) and period key (`2026-W50`, `2026-12`, `2026`, from `src/shared/src/periods.ts`). Target and
   progress are decimals kept as integer hundredths, and go over the API as decimal strings. A progress update that
@@ -271,7 +287,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   `{ ok: false, error }`. A provider that throws `HttpError` gives its code as the error (`rates_missing`), one that
   takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
   The tile ids and data types are in `src/shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`src/shared/src/modules/index.ts`)
-  lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `expenses-bills`,
+  lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `checklist-streak`, `expenses-bills`,
   `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`, `quotes-today`, `home-clock`, `weather-now`. Both registries are tested against it.
 - **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.ts`): per-token
   results that sum to the wallet ROI (sold-out tokens included), worth over time (holdings walked back from today's,
@@ -480,7 +496,7 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   ink: a live 24-hour clock with raised seconds, the weekday, date and time left today, and the day as 24 coins, the
   hours gone in `coin` and the current one filling like a pie, in the user's time zone, `src/web/src/lib/useNow.ts`),
   the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
-  days ahead; hand-drawn icons from tokens), today 30 (tall, butter), monthly bills 40 (half, blush), spending pace 60
+  days ahead; hand-drawn icons from tokens), today 30 (tall, butter), streak 35 (half, white: the longest current habit streak, its habit and best, then three more habits; opens the stats), monthly bills 40 (half, blush), spending pace 60
   (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
   white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,
   `src/web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
@@ -527,6 +543,13 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   confirmation, since it can be restored): its to-dos go into an "Archived checklist (n)" fold under the list
   (`ArchivedDay` in `todos.tsx`) that shows them as they were, with Restore, and Delete, which asks in `ConfirmDialog`
   first (the owner chose the fold on the day over a separate Archive page).
+  `/checklist/stats` (`stats/StatsPage.tsx`; sidebar child Stats, and a Stats pill beside Templates on phones) has
+  Week | Month | Year tabs and the period switcher as on Goals (`?tab=`, `?period=`; both pages use
+  `components/PeriodTabs.tsx` and `lib/periodLabel.ts`), then four summary tiles (day score against the period before,
+  perfect days, best and weakest weekday, longest current streak), the habits (`HabitGrid`: a cell per day, per week in
+  a year, with done rate, current and best streak and usual tick time), the day score heatmap (`DayHeatmap`: seven
+  days, a calendar, or a 53 × 7 grid) and When you tick (`TickHours`: 24 bars). `useChecklistStats` refetches on every
+  visit.
 - **Expenses** (`src/web/src/modules/expenses/`): three month pages share `ExpensesHeader` (title, a Spending | Bills |
   Analytics switcher on phones that keeps `?month=`, and the month switcher). `/expenses` is the month's spending: every
   expense (bill payments tagged Bill) from `GET /api/money/transactions?kind=expense`, a teal total card, category chips

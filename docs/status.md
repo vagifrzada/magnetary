@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-20. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-21. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -284,6 +284,18 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - Next plans in the spec: voice (waits for the paid key; includes the Azerbaijani speech check and a stable signing
   certificate so macOS remembers the mic permission), then the chat (answer only, forgotten on close), the reviews and
   the Home insight tile, then goal breakdown and note to to-dos.
+
+## Checklist stats (built 2026-12-21; merged into main and pushed)
+
+- Design `docs/superpowers/specs/2026-12-21-checklist-stats-design.md`, plan
+  `docs/superpowers/plans/2026-12-21-checklist-stats.md`. Built: `day_items.completed_at` (migration `0028`, applied to
+  the owner's database), `GET /api/checklist/stats`, the Checklist → Stats page (habits, day score, tick times) and
+  the Home streak tile (`checklist-streak`, order 35).
+- The owner chose the counting rule "strict, removal excused": a day never opened is a miss, removing a habit from a
+  day (or archiving the day) is a rest day. They chose no "Track as habits" switch per template for now: every
+  template item is a habit. Offered and not picked: one-off to-do stats, goals and note stats.
+- Ticks before 2026-12-21 have no time, so When you tick and usual times fill up from now on. The new test is
+  `src/server/test/checklist-stats.test.ts` (the counting rules) plus one line in `isolation.test.ts`.
 
 ## Things worth knowing
 

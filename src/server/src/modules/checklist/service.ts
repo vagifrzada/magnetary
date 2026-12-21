@@ -147,7 +147,12 @@ export async function patchDayItem(scope: Scope, id: string, patch: DayItemPatch
     const set: Partial<typeof dayItems.$inferInsert> = {};
     if (text !== undefined && text !== row.text) set.text = text;
     if (JSON.stringify(subs) !== JSON.stringify(row.subItems)) set.subItems = subs;
-    if (completedOn !== row.completedOn) set.completedOn = completedOn;
+    if (completedOn !== row.completedOn) {
+      set.completedOn = completedOn;
+      // The tick's moment: kept while it stays ticked, even when the day it counts for moves.
+      if (row.completedOn === null) set.completedAt = scope.clock.now();
+      if (completedOn === null) set.completedAt = null;
+    }
     if (Object.keys(set).length === 0) return viewOf(row);
     const [updated] = await tx.update(dayItems).set(set).where(live).returning();
     return viewOf(updated!);

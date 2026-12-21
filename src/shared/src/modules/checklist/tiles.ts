@@ -4,6 +4,7 @@ export const CHECKLIST_TILES = {
   greeting: 'checklist-greeting',
   today: 'checklist-today',
   note: 'checklist-note',
+  streak: 'checklist-streak',
 } as const;
 
 export type GreetingTile = {
@@ -21,4 +22,10 @@ export type NoteTile = {
   excerpt: string;
   /** Something was left out. */
   more: boolean;
+};
+
+/** The current streaks of the habits still in use, the longest first. */
+export type StreakTile = {
+  date: string;
+  habits: { templateItemId: string; text: string; current: number; best: number }[];
 };

@@ -5,6 +5,8 @@ export type Clock = {
   dayOf(moment: Date): string;
   /** Minutes since midnight now, in the clock's zone (0 to 1439). */
   minuteOfDay(): number;
+  /** Minutes since midnight at `moment`, in the clock's zone (0 to 1439). */
+  minuteOf(moment: Date): number;
 };
 export type FixedClock = Clock & { advance(ms: number): void };
 
@@ -18,11 +20,11 @@ export function systemClock(tz: string, nowFn: () => Date = () => new Date()): C
     return `${parts.year}-${parts.month}-${parts.day}`;
   };
   const time = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' });
-  const minuteOfDay = () => {
-    const parts = Object.fromEntries(time.formatToParts(nowFn()).map((p) => [p.type, p.value]));
+  const minuteOf = (moment: Date) => {
+    const parts = Object.fromEntries(time.formatToParts(moment).map((p) => [p.type, p.value]));
     return Number(parts.hour) * 60 + Number(parts.minute);
   };
-  return { today: () => dayOf(nowFn()), now: () => nowFn(), dayOf, minuteOfDay };
+  return { today: () => dayOf(nowFn()), now: () => nowFn(), dayOf, minuteOfDay: () => minuteOf(nowFn()), minuteOf };
 }
 
 /** The same moments as `base` (it keeps moving, or stays fixed, with it), read in the zone `tz`. */

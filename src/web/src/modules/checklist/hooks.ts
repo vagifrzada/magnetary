@@ -1,5 +1,7 @@
 import {
   CHECKLIST_TILES,
+  type ChecklistStatsView,
+  type StatsKind,
   keepSubItemTicks,
   tickAll,
   tickSubItem,
@@ -31,6 +33,15 @@ export function useDay(date: string) {
   return useQuery({
     queryKey: queryKeys.day(date),
     queryFn: () => api<DayView>(`/api/checklist/days/${date}`),
+    placeholderData: undefined,
+  });
+}
+
+/* Another period's stats must never stand in for this one while it loads. Fetched afresh on every visit. */
+export function useChecklistStats(kind: StatsKind, period: string) {
+  return useQuery({
+    queryKey: ['checklist-stats', kind, period],
+    queryFn: () => api<ChecklistStatsView>(`/api/checklist/stats?kind=${kind}&period=${period}`),
     placeholderData: undefined,
   });
 }

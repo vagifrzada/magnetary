@@ -12,9 +12,6 @@ const en = {
   next: { week: 'Next week', month: 'Next month', year: 'Next year' } as ByKind,
 
   // Periods
-  thisPeriod: { week: 'This week', month: 'This month', year: 'This year' } as ByKind,
-  lastPeriod: { week: 'Last week', month: 'Last month', year: 'Last year' } as ByKind,
-  nextPeriod: { week: 'Next week', month: 'Next month', year: 'Next year' } as ByKind,
   thatPeriod: { week: 'that week', month: 'that month', year: 'that year' } as ByKind,
   addGoalFor: (when: string) => `Add goal for ${when}`,
   noGoalsWereSet: (that: string) => `No goals were set for ${that}.`,
@@ -102,9 +99,6 @@ const az: typeof en = {
   previous: { week: 'Əvvəlki həftə', month: 'Əvvəlki ay', year: 'Əvvəlki il' },
   next: { week: 'Növbəti həftə', month: 'Növbəti ay', year: 'Növbəti il' },
 
-  thisPeriod: { week: 'Bu həftə', month: 'Bu ay', year: 'Bu il' },
-  lastPeriod: { week: 'Keçən həftə', month: 'Keçən ay', year: 'Keçən il' },
-  nextPeriod: { week: 'Növbəti həftə', month: 'Növbəti ay', year: 'Növbəti il' },
   thatPeriod: { week: 'həmin həftə', month: 'həmin ay', year: 'həmin il' },
   addGoalFor: (when) => `${cap(when)} üçün hədəf əlavə et`,
   noGoalsWereSet: (that) => `${cap(that)} üçün hədəf qoyulmayıb.`,

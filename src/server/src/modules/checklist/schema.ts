@@ -73,6 +73,8 @@ export const dayItems = pgTable(
     /** Copied from the template item when the row is stored, so a later template change never rewrites a day. */
     subItems: jsonb('sub_items').$type<SubItemView[]>().notNull().default([]),
     completedOn: date('completed_on', { mode: 'string' }),
+    /** The moment the to-do was ticked (null before the column existed, and while it is not ticked). */
+    completedAt: timestamp('completed_at', { withTimezone: true }),
     position: integer('position').notNull().default(0),
     templateItemId: uuid('template_item_id'),
     droppedAt: droppedAt(),

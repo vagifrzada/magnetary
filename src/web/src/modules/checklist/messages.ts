@@ -2,6 +2,7 @@ const en = {
   // The day page
   title: 'Checklist',
   templatesLink: 'Templates',
+  statsLink: 'Stats',
   today: 'Today',
   yesterday: 'Yesterday',
   tomorrow: 'Tomorrow',
@@ -18,6 +19,12 @@ const en = {
   nothingPlannedYet: 'Nothing planned yet. Add a to-do or fill from a template.',
   previewLine: 'Preview: templates add these when the day starts.',
   fillFromTemplate: 'Fill from template',
+
+  // The streak tile
+  streakTitle: 'Streak',
+  streakDays: (n: number) => (n === 1 ? '1 day' : `${n} days`),
+  streakBest: (n: number) => `best ${n}`,
+  noStreaksYet: 'Fill a day from a template and tick its items to start a streak.',
 
   // A to-do row
   preview: 'Preview',
@@ -125,6 +132,7 @@ const en = {
 const az: typeof en = {
   title: 'Gündəlik',
   templatesLink: 'Şablonlar',
+  statsLink: 'Statistika',
   today: 'Bu gün',
   yesterday: 'Dünən',
   tomorrow: 'Sabah',
@@ -141,6 +149,11 @@ const az: typeof en = {
   nothingPlannedYet: 'Hələ heç nə planlaşdırılmayıb. Tapşırıq əlavə edin və ya şablondan doldurun.',
   previewLine: 'Önbaxış: şablonlar bunları gün başlayanda əlavə edəcək.',
   fillFromTemplate: 'Şablondan doldur',
+
+  streakTitle: 'Seriya',
+  streakDays: (n) => `${n} gün`,
+  streakBest: (n) => `ən çox ${n}`,
+  noStreaksYet: 'Seriyaya başlamaq üçün bir günü şablondan doldurun və maddələrini işarələyin.',
 
   preview: 'Önbaxış',
   from: (day) => `${day} tarixindən`,

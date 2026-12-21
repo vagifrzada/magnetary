@@ -36,6 +36,11 @@ export function formatWeekday(date: string): string {
   return dateFormat({ weekday: 'short' }).format(dayOf(date));
 }
 
+/** '2026-12-12' → 'Saturday' ('Şənbə') */
+export function formatWeekdayLong(date: string): string {
+  return capitalized(dateFormat({ weekday: 'long' }).format(dayOf(date)));
+}
+
 /** '2026-12-08' → 'Tue, Dec 8' ('8 dekabr, çərşənbə axşamı') */
 export function formatDayHeading(date: string): string {
   const options: Intl.DateTimeFormatOptions =

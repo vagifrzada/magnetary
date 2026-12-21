@@ -4,8 +4,11 @@ import {
   FillBody,
   type FillResult,
   IsoDate,
+  isPeriodKey,
   NoteBody,
+  periodKey,
   ReorderBody,
+  StatsQuery,
 } from '@magnetary/shared';
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import { Router } from 'express';
@@ -25,6 +28,8 @@ import {
   restoreDay,
   storedTemplateRow,
 } from './service';
+import { checklistStats } from './stats';
+import { loadStatsInput } from './statsService';
 import { templateRoutes } from './templateRoutes';
 
 const Uuid = z.uuid();
@@ -33,6 +38,17 @@ const Uuid = z.uuid();
 export function checklistRouter(deps: ModuleDeps): Router {
   const router = Router();
   router.use(templateRoutes(deps));
+
+  /** Habits, day scores and tick times of one week, month or year (`?kind=week|month|year&period=<key>`). */
+  router.get('/stats', async (req, res) => {
+    const scope = scopeOf(req, deps);
+    const { kind, period } = StatsQuery.refine(({ kind, period }) => period === undefined || isPeriodKey(kind, period), {
+      message: 'Not a period of that kind.',
+      path: ['period'],
+    }).parse(req.query);
+    const input = await loadStatsInput(scope);
+    res.json(checklistStats(input, kind, period ?? periodKey(kind, input.today)));
+  });
 
   router.get('/days/:date', async (req, res) => {
     const scope = scopeOf(req, deps);

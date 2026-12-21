@@ -105,6 +105,7 @@ const emptyTileData = (date: string) =>
     [WEATHER_TILES.now]: { weather: null },
     [CHECKLIST_TILES.today]: { date, items: [] },
     [CHECKLIST_TILES.note]: { date, excerpt: '', more: false },
+    [CHECKLIST_TILES.streak]: { date, habits: [] },
     [EXPENSES_TILES.bills]: { month: date.slice(0, 7), paid: 0, total: 0, hasBills: false, dueMinor: 0, next: null },
     [EXPENSES_TILES.pace]: {
       month: date.slice(0, 7),

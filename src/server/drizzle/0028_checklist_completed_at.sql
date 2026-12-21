@@ -1,0 +1,1 @@
+ALTER TABLE "day_items" ADD COLUMN "completed_at" timestamp with time zone;

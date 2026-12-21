@@ -49,9 +49,14 @@ export function ChecklistPage() {
     <div className="flex flex-col gap-5">
       <div className="flex items-center justify-between gap-3">
         <h1 className={PAGE_TITLE_CLASS}>{t.title}</h1>
-        <Link to="/checklist/templates" className={`${PAGE_ACTION_CLASS} lg:hidden`}>
-          {t.templatesLink}
-        </Link>
+        <div className="flex gap-2 lg:hidden">
+          <Link to="/checklist/stats" className={PAGE_ACTION_CLASS}>
+            {t.statsLink}
+          </Link>
+          <Link to="/checklist/templates" className={PAGE_ACTION_CLASS}>
+            {t.templatesLink}
+          </Link>
+        </div>
       </div>
       <div className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,15 @@
-import { CHECKLIST_TILES, type GreetingTile, noteExcerpt, type NoteTile, type TodayTile } from '@magnetary/shared';
+import {
+  CHECKLIST_TILES,
+  type GreetingTile,
+  noteExcerpt,
+  type NoteTile,
+  type StreakTile,
+  type TodayTile,
+} from '@magnetary/shared';
 import type { TileProvider } from '../types';
 import { dayFor } from './service';
+import { streakTile } from './stats';
+import { loadStatsInput } from './statsService';
 
 const greetingTile: TileProvider<GreetingTile> = {
   id: CHECKLIST_TILES.greeting,
@@ -26,4 +35,11 @@ const noteTile: TileProvider<NoteTile> = {
   },
 };
 
-export const CHECKLIST_TILE_PROVIDERS: readonly TileProvider[] = [greetingTile, todayTile, noteTile];
+const streakTileProvider: TileProvider<StreakTile> = {
+  id: CHECKLIST_TILES.streak,
+  async load(_deps, { scope }) {
+    return streakTile(await loadStatsInput(scope));
+  },
+};
+
+export const CHECKLIST_TILE_PROVIDERS: readonly TileProvider[] = [greetingTile, todayTile, noteTile, streakTileProvider];

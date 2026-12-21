@@ -49,7 +49,7 @@ export async function fillFromTemplate(scope: Scope, date: string, today: string
     const subItems = untickedSubItems(subsOf.get(row.templateItemId!));
     const back = await scope.db
       .update(dayItems)
-      .set({ droppedAt: null, archivedFor: null, completedOn: null, subItems })
+      .set({ droppedAt: null, archivedFor: null, completedOn: null, completedAt: null, subItems })
       .where(
         and(
           mine(dayItems, scope),

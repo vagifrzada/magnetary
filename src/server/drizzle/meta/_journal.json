@@ -197,6 +197,13 @@
       "when": 1797786257971,
       "tag": "0027_llm_usage",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1797851139022,
+      "tag": "0028_checklist_completed_at",
+      "breakpoints": true
     }
   ]
 }
