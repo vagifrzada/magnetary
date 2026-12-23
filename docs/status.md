@@ -298,7 +298,7 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - Ticks before 2026-12-21 have no time, so When you tick and usual times fill up from now on. The new tests are
   the counting rules (now the unit tests in `src/server/src/modules/checklist/stats.rs`) and one line in `isolation.test.ts`.
 
-## The server in Rust (built 2026-12-23 on branch `rust-server`)
+## The server in Rust (built 2026-12-23, committed in 9c9febe)
 
 - The owner asked for the whole backend in Rust, still dockerized. `src/server` is now a Rust crate (axum, sqlx); the
   TypeScript server is in git up to 89ef369. The web app, `src/shared`, the API and the database schema did not change, and
@@ -309,7 +309,7 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   small differences it left (a slash at the end of a path, capitals, `OPTIONS`, impossible years, a stuck request at
   shutdown) are fixed too, and the assistant's requests match the old server's against a fake provider.
 - Running in Docker on the owner's data since 2026-12-23 (backup before it: `backups/magnetary-2026-12-23-1508.dump`).
-  Committed on `rust-server`; not merged into `develop` and not pushed.
+  Committed in 9c9febe and merged into `develop`.
 - Running the app needs only Docker (the first build compiles for about 4 minutes, later ones reuse the cache). Changing the
   server or running its tests needs Rust on the Mac.
 - Rolling back: check out the older commit and run `npm run up`.
