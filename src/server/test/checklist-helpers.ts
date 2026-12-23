@@ -1,8 +1,8 @@
 import type { DayItemView, DayView, TemplateCreate, TemplateDetailView } from '@magnetary/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import type { Db } from '../src/db/client';
-import { dayItems } from '../src/modules/checklist/schema';
+import type { Db } from './support/db';
+import { dayItems } from './support/schema';
 import { assertTestDatabase } from './db-guard';
 import type { loggedInAgent } from './helpers';
 

@@ -24,10 +24,10 @@ bottom bar:
 
 Every amount is in USD or AZN, switched at the top, using the Central Bank of Azerbaijan's daily rates.
 
-It is an npm-workspaces monorepo: `src/shared/` (money and date helpers, schemas, API types), `src/server/` (Express 5 API on
-PostgreSQL through Drizzle) and `src/web/` (React with Vite, Tailwind and Motion). Each feature is a module (money,
+It is an npm-workspaces monorepo: `src/shared/` (money and date helpers, schemas, API types), `src/server/` (the API in Rust,
+axum and sqlx on PostgreSQL) and `src/web/` (React with Vite, Tailwind and Motion). Each feature is a module (money,
 checklist, expenses, crypto, goals, home) with its own folder in all three, and a new module is added to the registry in
-`src/server/src/modules/index.ts` and `src/web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
+`src/server/src/modules/mod.rs` and `src/web/src/modules/index.ts`. `CLAUDE.md` describes the module contract.
 
 ## Run it in Docker
 
@@ -41,7 +41,7 @@ npm run down     # stops it; the data stays in the pgdata volume
 
 ## Run it locally
 
-You need Node.js 22 or newer and Docker.
+You need Node.js 22 or newer, Docker, and Rust for the server (`brew install rustup && rustup default stable`).
 
 ```sh
 npm i
@@ -54,9 +54,7 @@ Put the printed hash into `.env` in single quotes, so its `$` signs stay as they
 `MAGNETARY_PASSWORD_HASH='$2b$12$...'`. Then:
 
 ```sh
-npm run db:migrate -w src/server
-npm run seed -w src/server         # the default categories and monthly bills (every module's seed)
-npm run dev                    # API on :4000, web on :5173
+npm run dev                    # API on :4000 (it migrates and seeds itself), web on :5173
 ```
 
 Open http://localhost:5173 and log in with your password. To try it at phone size, use the
@@ -71,7 +69,7 @@ file.
 | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `DATABASE_URL`                      | The app's database.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `TEST_DATABASE_URL`                 | The database the server tests use.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `MAGNETARY_PASSWORD_HASH`           | The bcrypt hash of your login password.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `MAGNETARY_PASSWORD_HASH`           | The bcrypt hash of the owner's first password.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | `APP_TZ`                            | The time zone that decides what "today" is. Default `Asia/Baku`.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `PORT`                              | The API port. Default `4000`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `COOKIE_SECURE`                     | `true` behind HTTPS, `false` on localhost.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
@@ -95,7 +93,7 @@ The chains are Solana and Ethereum. Prices come from DefiLlama, which needs no k
 DefiLlama too, so a token it has no price for shows by its shortened address, and Solana tokens have no icons (SOL keeps
 its own). Alchemy's Solana DAS calls, which carry names and icons, answered 503 when this was built. Adding another Ethereum-style chain
 later means adding it to `EVM_CHAINS` in `src/shared/src/modules/crypto/crypto.ts`, to `CHAIN_NAMES` and `NATIVE_SYMBOL`, to
-`ALCHEMY_SLUG` in `src/server/src/modules/crypto/evm.ts` and to the price prefixes in `src/server/src/modules/crypto/prices.ts`;
+the chains of the server in `src/server/src/modules/crypto/chain.rs`, `evm.rs` and `prices.rs`;
 giving the add wallet sheet a chain picker; and inserting `wallet_chains` rows for the EVM wallets that already exist.
 `docs/superpowers/research/2026-12-10-crypto-data-sources.md` has the Alchemy names and the free-tier gaps of each chain
 (no internal transfers on Arbitrum and OP Mainnet, no block timestamps on BNB Chain).
@@ -132,27 +130,25 @@ ones you are happy to commit.
 
 ### Passwords and sessions
 
-A login lasts 90 days. Changing the password ends every session: put the new hash in
-`MAGNETARY_PASSWORD_HASH`, restart the server, and everybody (including you) logs in again with the new
-password. Each session remembers a short fingerprint of the hash it was made under, and the server
-rejects a session whose fingerprint no longer matches. The next login deletes those old sessions, so
-putting an old hash back does not bring them to life.
-
-To log everybody out without changing the password (a lost phone, say):
+Each person logs in with their own email and password. A login lasts 90 days. The owner's account is set up from `.env` on
+the first boot; after that a password is changed in Settings → Profile, or, when it is forgotten, with the commands below.
+They run in Docker, so they need no Rust.
 
 ```sh
-npm run revoke-sessions -w src/server   # empties the sessions table of DATABASE_URL
+npm run set-password -w src/server -- <email> 'new password'   # anyone's password; ends their sessions
+npm run revoke-sessions -w src/server                          # logs everybody out (a lost phone, say)
+npm run revoke-sessions -w src/server -- --user <email>        # logs one person out
 ```
 
 ## Tests
 
 ```sh
 npm test              # unit and API tests for shared, server and web
-npm run typecheck
+npm run typecheck     # TypeScript, and clippy on the server
 ```
 
-The server tests need the Docker database up (`npm run db:up`). They use `TEST_DATABASE_URL`, which
-is created and migrated on first run.
+The server tests need Rust and the Docker database up (`npm run db:up`). They build the server and call it over HTTP, on
+databases named after `TEST_DATABASE_URL` that are created and migrated on first run.
 
 ### Design checks
 

@@ -1,6 +1,11 @@
 // Dates are 'YYYY-MM-DD' strings and months 'YYYY-MM'. Arithmetic runs in UTC so no local
 // timezone or DST shift can move a calendar date.
 
+/** The years the app takes, 1900 to 2999, so arithmetic on any date or period that got in stays within four digits. */
+export function inYears(key: string): boolean {
+  return /^(19|2\d)\d{2}/.test(key);
+}
+
 export function monthOf(date: string): string {
   return date.slice(0, 7);
 }

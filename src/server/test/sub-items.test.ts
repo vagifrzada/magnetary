@@ -1,9 +1,9 @@
 import type { DayItemView, TemplateCreate } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
 import { addTemplate, itemsOn } from './checklist-helpers';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -19,7 +19,7 @@ let agent: Agent;
 beforeEach(async () => {
   const deps = await testDeps({ clock: fixedClock(TEST_TODAY) });
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const tick = (id: string, body: object) => agent.patch(`/api/checklist/day-items/${id}`).send(body);

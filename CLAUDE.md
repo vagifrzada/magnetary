@@ -9,8 +9,10 @@ monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (
 markdown note per day) and goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
 - `src/shared/`: zod schemas, API types, money, date and period helpers, grouped per module in `src/shared/src/modules/<id>/`.
-  It ships TypeScript source (no build step); the server bundle inlines it (`src/server/tsup.config.ts`).
-- `src/server/`: Express 5 API on PostgreSQL 17 through Drizzle, one folder per module in `src/server/src/modules/<id>/`.
+  It ships TypeScript source (no build step) and is used by the web app and the server's HTTP tests. The server keeps its
+  own copy of these rules in Rust (`src/server/src/shared/`, `src/server/src/schema.rs`, each module's schemas): change both.
+- `src/server/`: the API in Rust (axum) on PostgreSQL 17 through sqlx, one folder per module in
+  `src/server/src/modules/<id>/`. It was TypeScript (Express, Drizzle) until 2026-12-23.
 - `src/web/`: React 19 SPA (Vite, Tailwind 4, Motion, TanStack Query, React Router), one folder per module in
   `src/web/src/modules/<id>/`.
 - `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
@@ -27,9 +29,10 @@ data that has no backup, how the owner likes to work): `docs/status.md`. Keep it
 
 ## Commands
 
-Node 22+ and Docker. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
-`docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: the
-bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
+Node 22+ and Docker; to develop the server or run its tests also Rust (`brew install rustup && rustup default stable`;
+the package scripts put rustup's folder on PATH themselves). Running the app needs no Rust: Docker compiles it. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
+`docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: one
+Rust binary, `magnetary-server`, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
 `docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
 `MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change. The root `Makefile` wraps the commands below (`make` lists them: `make up`, `make down`, `make logs`, `make backup`, …).
 
@@ -37,17 +40,18 @@ bundled API, which migrates, seeds and starts its jobs on boot) and `web` (the `
 npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :7887
 npm run down                       # stops it (the database volume stays)
 npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test)
-npm run dev                        # API on :4000 (tsx watch) + Vite on :5173, which proxies /api
-npm test                           # Vitest: shared, then server, then web
-npm run typecheck                  # tsc --noEmit for all three packages
+npm run dev                        # API on :4000 (cargo run, again on every change) + Vite on :5173, which proxies /api
+npm test                           # shared (Vitest), then server (cargo test, then Vitest over HTTP), then web (Vitest)
+npm run typecheck                  # tsc --noEmit for all three packages, and clippy on the server
 
-npm test -w src/server -- test/bills.test.ts               # one file
+npm run test:http -w src/server -- test/bills.test.ts      # one file of HTTP tests (builds the server first)
+npm run test:unit -w src/server                            # the Rust unit tests alone
+npm run format -w src/server                               # cargo fmt
 npm test -w src/web -- src/modules/checklist -t '<test name>'  # a path and a test name
 
-npm run db:generate -w src/server      # after editing a module's schema.ts: writes SQL to src/server/drizzle/
 npm run db:migrate -w src/server
-npm run seed -w src/server             # every module's seed: default categories, bills
-npm run hash-password -w src/server -- 'password'   # for MAGNETARY_PASSWORD_HASH; single-quote it in .env (it has $ signs)
+npm run seed -w src/server             # every user's missing defaults: the categories
+npm run hash-password -w src/server -- 'password'   # for MAGNETARY_PASSWORD_HASH; single-quote it in .env (it has $ signs); this and the next two run in Docker
 npm run set-password -w src/server -- <email> 'password'   # anyone's password (the way back in: nothing is ever emailed)
 npm run revoke-sessions -w src/server [-- --user <email>]
 npm run crypto:probe -w src/server -- <solana|ethereum> <address> [--record <dir>]   # reads one address live with the keys in .env
@@ -62,18 +66,24 @@ npx tsx src/web/scripts/check-contrast.ts   # text colors meet WCAG AA on every 
 npx tsx src/web/scripts/check-font.ts       # the font has every Azerbaijani letter and tabular figures
 ```
 
-There is no ESLint and no format script. Follow `.prettierrc.json`: single quotes, 120 columns.
+There is no ESLint and no format script for TypeScript. Follow `.prettierrc.json`: single quotes, 120 columns.
 
-- **Server tests** need `npm run db:up`. They use `TEST_DATABASE_URL`, which `src/server/test/global-setup.ts` creates and
-  migrates. Test files run one at a time because they share one database, and a whole run holds a Postgres advisory
-  lock on it (`lockTestDatabase` in `global-setup.ts`), so a second run started meanwhile waits instead of emptying
-  tables under the first.
-- **Migrations**: a module's tables live in `src/server/src/modules/<id>/schema.ts`, re-exported from
-  `src/server/src/db/schema.ts`, which drizzle-kit reads. Every pending migration runs in one transaction, and Postgres
-  cannot use a new enum value in the transaction that adds it: `0002` adds `'wallet'` to `account_type` and `0025` adds
-  `'both'` to `category_kind`, so no migration that can run in the same batch as either may use that value. `src/server/test/migrations.ts` tests a data migration:
-  `freshTestDatabase` makes a scratch database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts
-  old-shape rows with raw SQL, and `runMigrations` applies the rest (see `src/server/test/checklist-migration.test.ts`).
+- **Server tests** are two kinds. Unit tests sit beside the Rust code they test. Everything the API promises is tested over
+  HTTP in TypeScript (`src/server/test/`, Vitest and supertest) against the real binary, built with the cargo feature
+  `test-hooks` (`src/server/src/test_hooks.rs`, never in a release build): a request can carry a fixed clock, environment
+  values and fakes for outbound calls, and `/__test/…` runs a job, a boot or a wallet sync. They need `npm run db:up`.
+  `src/server/test/global-setup.ts` gives each worker its own database (`TEST_DATABASE_URL` plus `_1`, `_2`, …) and its own
+  server on it, and a run holds a Postgres advisory lock (`lockTestDatabase`), so a second run started meanwhile waits
+  instead of emptying tables under the first. The tests read and set up rows through Drizzle tables in
+  `src/server/test/support/schema.ts`; keep them equal to the migrations.
+- **Migrations** are hand-written SQL in `src/server/migrations/`, one numbered file each plus an entry in
+  `journal.json` (its `when` must be later than the one before), built into the binary. What has run is in
+  `drizzle.__drizzle_migrations`, the table the TypeScript server used, so the owner's database carried on. Every pending
+  migration runs in one transaction, and Postgres cannot use a new enum value in the transaction that adds it: `0002` adds
+  `'wallet'` to `account_type` and `0025` adds `'both'` to `category_kind`, so no migration that can run in the same batch
+  as either may use that value. `src/server/test/migrations.ts` tests a data migration: `freshTestDatabase` empties a scratch
+  database, `migrateThrough(db, '<tag>')` stops at a migration, the test inserts old-shape rows with raw SQL, and
+  `runMigrations` applies the rest (see `src/server/test/checklist-migration.test.ts`).
 - **Anything that empties tables** goes through `src/server/test/db-guard.ts`, which only allows a database whose name
   starts with `magnetary_test` on localhost.
 
@@ -83,7 +93,8 @@ There is no ESLint and no format script. Follow `.prettierrc.json`: single quote
 
 Every feature is a module: money, checklist, expenses, crypto, goals, quotes, weather, llm and home. The ids are kebab-case, unique and never
 `auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `src/shared/` and on the
-web. Each module has a server half and a web half, and neither registry changes when a module is added beyond one line.
+web (with `_` for `-` in Rust). Each module has a server half and a web half, and neither registry changes when a module
+is added beyond one line.
 
 | Module      | API              | What it owns                                                                                               |
 | ----------- | ---------------- | ---------------------------------------------------------------------------------------------------------- |
@@ -103,58 +114,60 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
 
 ### Server
 
-- **The server contract** is `src/server/src/modules/types.ts`: `ServerModule = { id, router?, seed?, seedUser?, onBoot?,
-jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/index.ts`, and its order is seed, boot and job
-  order (the web lays out Home's tiles by each tile's `order`): money before expenses (a user's categories exist
-  before anything of expenses runs), `home` last (it reads every other module's tiles).
-  `src/server/src/modules/runtime.ts` checks the registry (`assertModules`: a repeated, reserved or badly spelled id, or a
-  repeated tile id throws) and walks it: `mountModules` puts each router at `/api/<id>` behind the session check,
-  `seedModules`, `seedAllUsers` (every active user's `seedUser`) and `bootModules` run the hooks one module at a time,
-  `seedNewUser` runs every `seedUser` when someone joins, and `src/server/src/jobs` (`startModuleJobs`)
-  registers the jobs. `src/server/test/modules.test.ts` enforces the contract.
-- **Dependencies are injected.** `createApp(deps, modules = serverModules)` (`src/server/src/app.ts`) takes
-  `AppDeps = { db, clock, fetchImpl, env, secureCookies, llm? }`; a module gets
-  `ModuleDeps = { db, clock, fetchImpl, env, llm, modules }` (`llm` is null without `LLM_PROVIDER`). Only `src/server/src/index.ts` wires real ones: it runs
-  migrations, `bootstrapOwner`, then `seedModules`, `seedAllUsers` and `bootModules` on every boot, then starts the jobs. The crypto module builds its own
-  sync queue and providers from its env keys. Tests use `testDeps()` from `src/server/test/helpers.ts`: a fixed clock on
-  `TEST_TODAY`, and a `fetchImpl` that throws on any call; `testScope(email = TEST_EMAIL)` (finds or creates that user
-  with its defaults; TEST_EMAIL is the admin), `testUser(db, {...})` and `loggedInAgent(app, email)`; and `testModules()`, the real registry with an inert crypto
-  queue (or one the test passes in). Tests never touch the network. External clients take `fetchImpl` and are tested
-  against fixtures in `src/server/test/fixtures/`.
-- **Each module folder** holds its `routes.ts` (a `xxxRouter(deps)` factory), its `service.ts` files, its `schema.ts`
-  and its `public.ts`. `src/server/src/modules/crypto` has the Alchemy clients (Solana and EVM, one key) and the DefiLlama client, the token math
-  (`units.ts`) and the sync queue (`sync.ts`). Pure logic lives in its own file for unit tests:
-  `modules/checklist/dayview.ts`, `modules/checklist/stats.ts`, `modules/expenses/analytics/charts.ts`, and `occurrenceIn` in
-  `src/shared/src/schedules.ts`. `DbExecutor` (`src/server/src/db/client.ts`, re-exported by `money/public`) is either the db or a
-  transaction handle, so service functions compose inside `db.transaction`.
-- **Every personal row belongs to a user** (`user_id`, `ownerId()` in `src/server/src/db/columns.ts`, cascade on delete).
+- **The server contract** is `ServerModule { id, router, seed_user, on_boot, jobs, tiles }` in
+  `src/server/src/modules/mod.rs`; each module exports one as `MODULE`. The registry is `MODULES` in the same file, and its
+  order is seed, boot and job order (the web lays out Home's tiles by each tile's `order`): money before expenses (a user's
+  categories exist before anything of expenses runs), `home` last (it reads every other module's tiles). `app.rs` mounts
+  each router at `/api/<id>` behind the session check, `seed_all_users` runs every active user's `seed_user` and
+  `boot_modules` the boot hooks, one module at a time, `seed_new_user` runs every `seed_user` when someone joins, and
+  `src/server/src/jobs.rs` runs the jobs. The unit tests in `modules/mod.rs` enforce the contract: ids, tile ids, cron lines,
+  table ownership and that only `src/llm/` names a provider.
+- **Paths** are taken with a slash at the end or in capitals too (`usual_path` in `app.rs`, before routing; a one-time
+  link's token keeps its case), and `OPTIONS` answers with a path's methods. A body must arrive within a minute (408
+  `timeout`), and a stop waits at most 8 seconds for requests under way.
+- **Every handler, job and tile gets `Deps`** (`src/server/src/deps.rs`): the pool, the app's clock, outbound HTTP, the
+  environment, the model (None without `LLM_PROVIDER`), the login counters and the crypto runtime (sync queue and prices).
+  `main.rs` wires it: it runs the migrations, `bootstrap_owner`, `seed_all_users` and `boot_modules` on every boot, then
+  starts the jobs. The binary also has the owner's tools (`magnetary-server help`). Services take a connection
+  (`&mut Conn`, a pooled one or a transaction's), so they compose inside a transaction; never take a second connection from
+  the pool while holding one. Outbound calls go through `deps.http` and need a timeout. The HTTP tests use `testDeps()` from
+  `src/server/test/helpers.ts`: a fixed clock on `TEST_TODAY`, and a `fetchImpl` that throws on any call; `testScope(email =
+  TEST_EMAIL)` (finds or creates that user with its defaults; TEST_EMAIL is the admin), `testUser(db, {...})` and
+  `loggedInAgent(app, email)`; `createApp(deps, fakes)` and `runJob` are in `test/support/app.ts`. Tests never touch the
+  network; replies of outside services are fixtures in `src/server/test/fixtures/`, which the unit tests use too.
+- **Each module folder** holds its routes, its services and, when another module needs it, its `public.rs`. Pure logic
+  lives in its own file for unit tests: `checklist/day_view.rs`, `checklist/stats.rs`, `expenses/charts.rs`, and
+  `occurrence_in` in `src/server/src/shared/schedules.rs`. `src/server/src/modules/crypto` has the Alchemy clients (Solana and
+  EVM, one key) and the DefiLlama client, the token math (`units.rs`), the sync (`sync.rs`) and its queue (`queue.rs`).
+- **SQL is written by hand** with sqlx and bound values. Text put together from constants (column lists) goes through the
+  `sql!` macro; a value never does. Dates, enums and `numeric` are read as `::text`, `sum()` is cast to `bigint`.
+- **Every personal row belongs to a user** (`user_id`, cascade on delete).
   Only `fx_rates`, `token_meta`, `crypto_day_prices`, `daily_quotes`, `weather_reports`, `users`, `sessions` and
-  `auth_links` are shared; `src/server/test/modules.test.ts` fails on any other table without a non-null `user_id`.
+  `auth_links` are shared; `src/server/test/tables.test.ts` fails on any other table without a non-null `user_id`.
   Keys that were app-wide are per user (`categories (user_id, name)`, `day_notes`, `month_notes` and
   `networth_snapshots` keyed by `(user_id, …)`, `token_modes (user_id, chain, token)`, wallets `(user_id, family,
   address)`), and every id a request can carry is a composite foreign key `(x_id, user_id)` onto its parent's
   `unique (id, user_id)`, so a row can never point at another user's (`ON DELETE SET NULL (account_id)` keeps
-  `user_id`). A service that touches a personal table takes a `Scope = { db, userId, clock }`
-  (`src/server/src/modules/scope.ts`) instead of `db`: routes build it with `scopeOf(req, deps)`, jobs get one per user
-  from `forEachUser(deps, fn, label)`, a transaction passes `{ ...scope, db: tx }`; every read, update and delete adds
-  `mine(table, scope)` and every insert sets `userId`. Another user's row reads exactly like an unknown id (same status
-  and code, never 403); `src/server/test/isolation.test.ts` checks it for every module. Shared-table functions
-  (`loadRateBook`, quotes, weather, token prices) keep `db`. `TileContext` carries the `scope`, the user's
-  `settings` and the `timeZone` in effect. The scope's clock is in the user's time zone (`zonedClock`, set from
-  `req.auth.timeZone` by `scopeOf`, and per user by `userScope` and `forEachUser`), so "today" is each person's own.
-- **A module reaches another only through its `public.ts`.** Money's exports are the account, rate, net worth,
-  transaction, bill payment, expense and income reads; expenses exports `monthFor`, `computeLimits` and `spendingPace`;
-  crypto exports `cryptoUsdMinor` and `walletViews`. A module's `schema.ts` may import another's
-  `schema.ts` to declare a foreign key. The one recorded exception is crypto importing money's `accounts` table, because
-  a wallet is an `accounts` row of type `wallet`. `src/server/test/modules.test.ts` fails on any other import.
-- **Tables and migrations.** A module's tables are in `src/server/src/modules/<id>/schema.ts`, re-exported from
-  `src/server/src/db/schema.ts`. Only the owning module touches its tables, except that bill payments are money's
-  `transactions` rows (see below). `npm run db:generate -w src/server -- --name=<id>_<change>` writes the migration.
-- **Validation and errors.** Handlers call `Schema.parse(req.body)` with schemas from `@magnetary/shared`. Express 5 passes
-  errors thrown in async handlers to `errorHandler` (`src/server/src/errors.ts`). A `ZodError` becomes 400
-  `{ error: 'validation', issues }`. `HttpError(status, code, details)` becomes `{ error: code, details }`. The codes
+  `user_id`). A service that touches a personal table takes a `Scope { user_id, clock }`
+  (`src/server/src/scope.rs`) beside the connection: a handler takes it as an argument (`scope: Scope`), jobs get one per user
+  from `for_each_user(deps, label, work)`; every read, update and delete has `user_id = $n` and every insert sets it.
+  Another user's row reads exactly like an unknown id (same status and code, never 403);
+  `src/server/test/isolation.test.ts` checks it for every module. Shared-table functions (rates, quotes, weather, token
+  prices) take no scope. `TileContext` carries the scope, the user's settings and the time zone in effect. The scope's
+  clock is in the user's time zone, so "today" is each person's own.
+- **A module reaches another only through its `public.rs`** (its other files are private, so the compiler checks it).
+  Money's exports are the account, rate, net worth, transaction, bill payment, expense and income reads; crypto exports what
+  the wallets are worth; llm exports `scoped_llm`. Only the owning module's SQL names its tables; the recorded exceptions
+  are crypto reading and writing money's `accounts` (a wallet is an `accounts` row of type `wallet`) and money counting and
+  moving `bills` and `month_bills` when a category is deleted. Bill payments are money's `transactions` rows (see below).
+  A test in `modules/mod.rs` holds the list of tables and fails on any other use, so add a new table there.
+- **Validation and errors.** Handlers call `body.parse(&SCHEMA)?` or `query.parse(…)?` with schemas built from
+  `src/server/src/schema.rs`, which answers the same `issues` as zod does for the twin schema in `src/shared` (the web maps
+  their messages). Handlers return `Res<Response>`, and `ApiError` (`src/server/src/errors.rs`) becomes the answer. A failed
+  parse is 400
+  `{ error: 'validation', issues }`. `ApiError::new(status, code)`, with details or not, becomes `{ error: code, details }`. The codes
   are snake_case strings that the web app matches on (`id_conflict`, `account_archived`, `rates_missing`, …).
-- **Auth.** Each person is a `users` row (`src/server/src/db/auth.ts`): email (unique, stored lowercased; the login name,
+- **Auth.** Each person is a `users` row (`src/server/src/auth/users.rs`): email (unique, stored lowercased; the login name,
   nothing is ever emailed), name, bcrypt `password_hash`, role `admin` (the owner) or `member`, `disabled_at`.
   `POST /api/auth/login { email, password }` answers 401 `invalid_credentials` for an unknown email, a wrong password or
   a turned-off user alike (an unknown email still runs one bcrypt compare), limited to 5 failures per IP and 10 per
@@ -162,44 +175,44 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   user, with its `user_agent` and `last_used_at` (bumped at most hourly); `requireAuth` sets
   `req.auth = { userId, sessionId, role, timeZone }`, and a turned-off user's sessions stop working at once. The Mac
   app logs in with the header `X-Magnetary-Client: desktop` and gets `200 { token }` instead of the cookie, then sends
-  `Authorization: Bearer <token>` (`sessionToken` in `sessions.ts` reads the header first, then the cookie); a bearer
+  `Authorization: Bearer <token>` (`src/server/src/auth/sessions.rs` reads the header first, then the cookie); a bearer
   session's expiry slides to 90 days from its last use (moved with the hourly `last_used_at` bump), a cookie session
-  keeps 90 days from login. `appCors` (`src/server/src/cors.ts`) answers CORS only for `tauri://localhost` and
+  keeps 90 days from login. `app.rs` answers CORS only for `tauri://localhost` and
   `http(s)://tauri.localhost`, without credentials; the device list names the app `Magnetary` from its user agent.
   `GET /api/auth/me` answers `MeView = { user, llm, settings, timeZone, defaults }` (`llm = { available, audio }` from `deps.llm`: the server has a model, and it hears audio); `GET /api/account/sessions` gives each device's `browser` and `system` so the web names it in either language. Family members join through one-time links (`auth_links`, token kept as
   sha256): the admin's `POST /api/admin/invites` (7 days) and `POST /api/admin/users/:id/reset-link` (24 hours, only
   the newest works) answer `{ path }`; `GET /api/auth/links/:token`, `POST /api/auth/join` (creates a member, runs
-  `seedNewUser`, logs in; 409 `email_taken`) and `POST /api/auth/reset` (ends all their sessions) use them, 410
+  `seed_new_user`, logs in; 409 `email_taken`) and `POST /api/auth/reset` (ends all their sessions) use them, 410
   `link_expired` otherwise. `/api/admin` (403 `forbidden` for members) also lists the family and turns people off
   (`PATCH /users/:id { disabled }`, never yourself: 409 `cannot_disable_self`); it never shows anyone's data.
   `/api/account` is your own: `PATCH /profile { name?, email? }` (409 `email_taken`), `POST /password { current,
   next }` (400 `wrong_password`, 429 `too_many_attempts` after 5 wrong in 15 minutes; ends every other session),
-  `GET /sessions` (each browser: `deviceLabel` of its user agent, last used, `current`), `DELETE /sessions/:id` (409
-  `current_session` for this one) and `DELETE /sessions` (all but this one), `GET`/`PATCH /settings` and `POST /locate { timeZone }` (the web app sends it on every load: the device's zone becomes the user's, and while `weatherAuto` is on the city of the request's IP, found by ipwho.is in `src/server/src/auth/locate.ts` and cached per IP, becomes `weather`; a private IP, as in local Docker, asks for the server's own address; `trust proxy` is 1, so `req.ip` is the client behind Caddy).
-  **Settings** are one jsonb row per user (`user_settings`), read through `readSettings`
-  (`src/shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
+  `GET /sessions` (each browser, read from its user agent, last used, `current`), `DELETE /sessions/:id` (409
+  `current_session` for this one) and `DELETE /sessions` (all but this one), `GET`/`PATCH /settings` and `POST /locate { timeZone }` (the web app sends it on every load: the device's zone becomes the user's, and while `weatherAuto` is on the city of the request's IP, found by ipwho.is in `src/server/src/auth/locate.rs` and cached per IP, becomes `weather`; a private IP, as in local Docker, asks for the server's own address; the client's IP is the last address in `X-Forwarded-For`, which Caddy sets).
+  **Settings** are one jsonb row per user (`user_settings`), read through `read_settings`
+  (`src/server/src/shared/settings.rs` and its twin `src/shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
   and patched key by key (`SettingsPatch`, merged in SQL): `currency`, `theme`, `locale` (`'en'` or `'az'`), `timeZone` (null: `APP_TZ`), `weather`
   (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city), `home { hidden, order }` (Home skips a
   hidden tile's provider) and `llm { enabled }` (the person's assistant switch, off by default). The migration that added users (`0020_users`) made one admin
-  with an empty password and gave it every existing row; `bootstrapOwner` fills it at boot from
+  with an empty password and gave it every existing row; `bootstrap_owner` fills it at boot from
   `MAGNETARY_OWNER_EMAIL`, `MAGNETARY_OWNER_NAME` and `MAGNETARY_PASSWORD_HASH` (and refuses to boot without them while
   it is empty); after that the env is not read. Everything under `/api` needs a session except `/api/health` and
   `/api/auth`.
-- **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `syncRates`
-  (`src/server/src/modules/money/fx/store.ts`) tries valyuta.com first, because cbar.az resets connections from outside
+- **Exchange rates.** `fx_rates` stores AZN per 1 unit for each bulletin date. `sync_rates`
+  (`src/server/src/modules/money/fx/mod.rs`) tries valyuta.com first, because cbar.az resets connections from outside
   Azerbaijan and production runs abroad. If that fails it falls back to CBAR's XML. Nothing is written unless one source
-  is complete. `createRateBook` (`fx/ratebook.ts`) converts minor units through AZN at the latest rate on or before the
+  is complete. `RateBook` (`fx/ratebook.rs`) converts minor units through AZN at the latest rate on or before the
   row's date, falling back to the earliest rate. With no rate at all it answers 503 `rates_missing`.
-- **Seeds** are each module's `seed` (shared) and `seedUser` (per user) hooks, run on every boot and by
-  `npm run seed -w src/server`, and `seedUser` also when someone joins; they are safe to repeat. Money's `seedUser` adds
+- **Seeds** are each module's `seed_user` hooks (per user), run on every boot and by
+  `npm run seed -w src/server`, and when someone joins; they are safe to repeat. Money's `seed_user` adds
   the default categories only while that user has no expense or income category, so renames survive, and always makes
   sure their system category "Unrecorded" exists, found by kind. Set balance records the difference as a `correction`
   in that category. There are no default bills.
-- **Boot hooks** (`onBoot`) run on every boot whatever `MAGNETARY_JOBS` says. Crypto's settles the chains a restart left
+- **Boot hooks** (`on_boot`) run on every boot whatever `MAGNETARY_JOBS` says. Crypto's settles the chains a restart left
   `queued` or `syncing`: an archived wallet's rest as `ok`, and with jobs off an active wallet's become errors.
-- **Jobs** (each module's `jobs`, `{ name, cron, run, atStart? }`, started by `startModuleJobs`) run on node-cron inside
-  the API process, in `APP_TZ`; a job over personal data runs often and acts by each user's own clock; `atStart` catches up a run the server missed while it was down. A job over personal data runs once per
-  active user through `forEachUser` (one user's failure is logged and the rest go on). Money: the rates sync at
+- **Jobs** (each module's `jobs`, `JobSpec { name, cron, run, at_start }`) run inside
+  the API process on the cron matcher in `jobs.rs`, in `APP_TZ`; a job over personal data runs often and acts by each user's own clock; `at_start` catches up a run the server missed while it was down. A job over personal data runs once per
+  active user through `for_each_user` (one user's failure is logged and the rest go on). Money: the rates sync at
   10:15 (and at start when today has no rate row), a retry every 5 minutes while no rate row exists at all, and each
   user's net worth snapshot (checked every 5 minutes: once their clock reads 23:55 and they have none for their today).
   Checklist: filling each user's today from their templates every 15 minutes (and at start). Expenses: filling each
@@ -208,31 +221,31 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   every distinct place (the `WEATHER_LATITUDE`/`WEATHER_LONGITUDE` default, `WEATHER_PLACE` naming it, Baku when unset,
   plus each active user's city, asked in the place's own zone) every 30 minutes and at start, upserted per place; the
   tile reads the table (`stale` past 3 hours) and fetches only a just-picked city with nothing stored yet. The city
-  search is Open-Meteo's geocoding (`weather/geocoding.ts`, 502 `weather_unavailable`). Crypto: the wallet sync every 6 hours (at start it queues
+  search is Open-Meteo's geocoding (`weather/geocoding.rs`, 502 `weather_unavailable`). Crypto: the wallet sync every 6 hours (at start it queues
   the wallets that did not finish before the last restart) and the token price refresh hourly. `MAGNETARY_JOBS=off` turns
   all of these off, but adding or refreshing a wallet still syncs it, so with real keys in `.env` that makes live calls.
 - **Lists and templates.** A day's to-do list and a month's bill list are stored from templates by one toolkit:
-  `src/shared/src/periods.ts`, `src/shared/src/schedules.ts` and `src/shared/src/notes.ts`, with `src/server/src/lists/ensure.ts` on
-  the server. A module gives `ensurePeriod(store, key, today, mode)` a `PeriodListStore` (its candidates, and
-  `insertMissing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
+  `periods`, `schedules` and `notes` in `src/shared/src/` and in `src/server/src/shared/`, with `src/server/src/lists.rs` on
+  the server. A module gives `ensure_period(conn, store, key, today, mode)` a `PeriodListStore` (its candidates, and
+  `insert_missing`, which is `ON CONFLICT DO NOTHING` on the unique index `(template item, period)`). A past period
   reads and stores nothing; the current one stores its missing rows on every read; a future one is only previewed on
-  `'read'` and stored on `'act'`. Reads ensure too, so `MAGNETARY_JOBS=off` still works. Templates and bills follow
-  `src/server/src/db/columns.ts`: `active_from` is null for off, else the first period it fills (creating joins the current
+  `Read` and stored on `Act`. Reads ensure too, so `MAGNETARY_JOBS=off` still works. Templates and bills share
+  two columns: `active_from` is null for off, else the first period it fills (creating joins the current
   period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
   `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
   `<thing>_archived`.
-- **Checklist days** use `modules/checklist/lists.ts` (`checklistStore`, `ensureDay`). A future day shows its due
+- **Checklist days** use `modules/checklist/lists.rs`. A future day shows its due
   template items as previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes
   through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
   to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
-  deleted. Archive checklist (`POST /api/checklist/days/:date/archive`, `archiveDay`; migration `0026`) sets
+  deleted. Archive checklist (`POST /api/checklist/days/:date/archive`, `archive_day`; migration `0026`) sets
   `archived_for` to that date on every to-do the day shows, carried ones included: an archived row is on no day, in no
   tile and carries nowhere, still counts as stored (the template never adds it again; Fill from template brings its
-  own back), and `GET /days/:date` lists it under `archived`. `POST …/restore` (`restoreDay`) brings them back with
-  their ticks; `DELETE …/archived` (`deleteArchived`) deletes them for good as the trash would (templated rows dropped,
+  own back), and `GET /days/:date` lists it under `archived`. `POST …/restore` (`restore_day`) brings them back with
+  their ticks; `DELETE …/archived` (`delete_archived`) deletes them for good as the trash would (templated rows dropped,
   one-offs deleted); templates and other days are untouched. A to-do and a template item carry `subItems` (jsonb), a tree at most
   `MAX_SUB_DEPTH` (2) levels under the to-do and 30 per list (`src/shared/src/modules/checklist/subItems.ts`; a template
-  item saved before nesting holds plain strings, which `toSubItemNodes` reads). Ticking the to-do ticks them all, a
+  item saved before nesting holds plain strings, which `sub_items.rs` reads). Ticking the to-do ticks them all, a
   patch with `sub` (an index, or a path like `[0, 1]`) ticks that sub-item and everything under it, a sub-item with
   sub-items is done exactly while all of them are (up to the to-do), and replacing the list keeps the tick of a
   sub-item whose text stays among its siblings. Templates live under `/api/checklist/templates` (their items under `/template-items`). A template is archived or
@@ -240,14 +253,14 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   while the days' stored copies keep their link, so they still act as templated to-dos (never carried over). Schedule kind `'none'`
   never fills a day. Fill from template (`POST /api/checklist/days/:date/fill`) ignores the switch and the schedule.
 - **Bills** are templates (`/api/expenses/bills`), and each month's list is stored in `month_bills` by the toolkit
-  above (`modules/expenses/months/lists.ts`): the job on the 1st fills the new month, and reading the current month
+  above (`modules/expenses/lists.rs`): the job on the 1st fills the new month, and reading the current month
   fills it too. `GET /api/expenses/months/:month` gives the month's bills and its markdown note. A future month is only
   previewed (`preview:<billId>`) until a bill in it is paid, removed or added to. Paying a row inserts an expense
   (dated the day it is paid; only a row of a month that has ended keeps its due date) through money's
-  `insertTransaction`, linked to the row and unique on it; unpaying deletes that expense
-  (`deleteMonthBillPayment`). Removing a bill drops its row from one month (a one-off bill is deleted), and a paid row
-  cannot be removed. Inside its transaction, `patchBill` brings the change to the bill's unpaid, not-dropped rows in
-  stored months after the current one (`followBillInLaterMonths`): new name, amount, currency, category, account and
+  `insert_transaction`, linked to the row and unique on it; unpaying deletes that expense
+  (`delete_month_bill_payment`). Removing a bill drops its row from one month (a one-off bill is deleted), and a paid row
+  cannot be removed. Inside its transaction, `patch_bill` brings the change to the bill's unpaid, not-dropped rows in
+  stored months after the current one (`follow_bill_in_later_months`): new name, amount, currency, category, account and
   due date, or the row is deleted when the bill is switched off, archived or rescheduled out of that month (the month it
   now falls in gets it when that month is stored).
 - **Bills without an amount.** A bill's and a month row's `amount_minor` may be null (migration `0016`): the amount
@@ -255,65 +268,65 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
   row needs the amount (400 `amount_required` without one), and until it is paid it adds nothing to the bills tile,
   the limits or All bills' monthly totals.
 - **Analytics.** `GET /api/expenses/analytics?month=&currency=` answers all seven charts of one month in one call,
-  built by the pure functions in `modules/expenses/analytics/charts.ts`; Home's pace and spent tiles use the same ones,
+  built by the pure functions in `modules/expenses/charts.rs`; Home's pace and spent tiles use the same ones,
   so they always agree with Analytics.
 - **Checklist stats** (design `docs/superpowers/specs/2026-12-21-checklist-stats-design.md`; its counting rules are the
-  contract). `day_items.completed_at` (migration `0028`) is the moment a to-do became done: `patchDayItem` sets it from
-  `scope.clock.now()` when `completed_on` goes from null to a date and clears it with it (rows ticked before have
+  contract). `day_items.completed_at` (migration `0028`) is the moment a to-do became done: `patch_day_item` sets it from
+  `scope.now()` when `completed_on` goes from null to a date and clears it with it (rows ticked before have
   none). `GET /api/checklist/stats?kind=week|month|year&period=` answers `ChecklistStatsView`, built by the pure
-  `checklistStats` in `modules/checklist/stats.ts` from `loadStatsInput` (`statsService.ts`: every template, item and
-  day row of the user, moments read as days and minutes by the scope's clock, `Clock.minuteOf`); the Home tile
-  `checklist-streak` uses `streakTile` on the same input, so they agree. A habit is a template item, due on its
+  `checklist_stats` in `modules/checklist/stats.rs` from what `stats_input.rs` loads ( every template, item and
+  day row of the user, moments read as days and minutes by the scope's clock); the Home tile
+  `checklist-streak` uses `streak_tile` on the same input, so they agree. A habit is a template item, due on its
   template's schedule (`none`: every day) from the day of its first row until its item or template is deleted or
   archived; a day with a live row is due too. A due day is done (ticked; removed or archived rows too), rest (removed
   from the day or archived, not ticked: excused, never breaks a streak), partial (leaf sub-items ticked / all) or miss
   (nothing ticked, or for a `none` template no row: never opened); a scheduled template's day with no row is not due
   (the job fills every day it is on, so it was off or archived; no history of either is stored); today counts only
-  once done. Longest streak on the page is today's, from `streakTile`, whatever period is shown. A day's score is its own live rows by credit
+  once done. Longest streak on the page is today's, from `streak_tile`, whatever period is shown. A day's score is its own live rows by credit
   plus one-offs carried in and ticked on it (a carried one-off never counts on the days it only waited); a day with
   nothing counted has no score. Tick times count only ticks made on the day they count for. A deleted habit with no
-  counted day in the period is left out. Tested in `test/checklist-stats.test.ts`.
+  counted day in the period is left out. Tested in `stats.rs`.
 - **Goals** live in the `goals` module (`src/server/src/modules/goals`, `/api/goals`), one row per goal, keyed by its kind
   (`week`, `month` or `year`) and period key (`2026-W50`, `2026-12`, `2026`, from `src/shared/src/periods.ts`). Target and
   progress are decimals kept as integer hundredths, and go over the API as decimal strings. A progress update that
   takes the goal from below its target to the target or past it ticks it. Move copies an unfinished goal into the next
   period once, as `moved_from` is unique, and answers the existing copy if there is one. Archiving sets `archived_at`;
   lists leave archived goals out unless asked with `all=1`. The Home tile `goals-week`
-  (`src/server/src/modules/goals/tiles.ts`) gives this week's ticked count and the unfinished goal with a target that is
+  (`src/server/src/modules/goals/tiles.rs`) gives this week's ticked count and the unfinished goal with a target that is
   furthest along this week, this month or this year; a tie goes to the week, then the month, then the year, then the
   goal's position.
-- **Home tiles.** A module lists `tiles: [{ id, load(deps, { today, currency }) }]`; `homeRouter` asks every provider
+- **Home tiles.** A module lists `tiles` (`TileProvider { id, load(deps, ctx) }`); the home module asks every provider
   at once and answers `HomeView { today, currency, tiles }`, each `TileResult` either `{ ok: true, data }` or
-  `{ ok: false, error }`. A provider that throws `HttpError` gives its code as the error (`rates_missing`), one that
+  `{ ok: false, error }`. A provider that fails with a coded `ApiError` gives that code as the error (`rates_missing`), one that
   takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
   The tile ids and data types are in `src/shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`src/shared/src/modules/index.ts`)
   lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `checklist-streak`, `expenses-bills`,
   `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`, `quotes-today`, `home-clock`, `weather-now`. Both registries are tested against it.
-- **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.ts`): per-token
+- **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.rs`): per-token
   results that sum to the wallet ROI (sold-out tokens included), worth over time (holdings walked back from today's,
   priced per day from DefiLlama and cached in `crypto_day_prices`, nulls too; the nearest transfer's price when none,
   which sets `worthEstimated`; at most 90 points on an epoch-fixed grid), 12 months of money in and out, and up to 100
-  activity rows. Money is converted at today's rate, like the wallet header. `Clock.dayOf` gives a moment's app-zone date.
-- **Wallet sync** runs one wallet at a time through `createSyncQueue`. A chain whose provider returns no new cursor
+  activity rows. Money is converted at today's rate, like the wallet header. `Clock::day_of` gives a moment's app-zone date.
+- **Wallet sync** runs one wallet at a time through `SyncQueue` (`queue.rs`). A chain whose provider returns no new cursor
   ends in `error`; an archived wallet is skipped. Provider replies are untrusted: an unreadable item is skipped, and a
-  reply that is not the expected shape is a `ProviderError`.
+  reply that is not the expected shape is a `CryptoError::Provider`.
 - **The LLM wrapper** (`src/server/src/llm/`, design `docs/superpowers/specs/2026-12-20-llm-design.md`) is our own
-  code on `fetchImpl`, with no LLM library: `config.ts` reads `LLM_PROVIDER` (`gemini` | `openai-compatible`; empty:
+  code, with no LLM library: `config.rs` reads `LLM_PROVIDER` (`gemini` | `openai-compatible`; empty:
   no model, every assistant feature hidden), `LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL` (required for
   openai-compatible: DeepSeek, OpenRouter, …), `LLM_AUDIO` (empty: on for gemini only) and `LLM_MONTHLY_TOKENS`
-  (per person, default 2,000,000), and throws at boot on a bad value. Two adapters translate one model turn each
-  (`adapters/gemini.ts`, `adapters/openai-compatible.ts`, server-sent events through `sse.ts`); `loop.ts` runs tools
-  (at most 8 turns; on the last the tools stay declared with tool choice none), `extract.ts` gets one JSON answer checked by zod (one retry, then 503
-  `llm_bad_answer`). `createLlm(env, fetchImpl)` (`index.ts`, the only door: a test in `modules.test.ts` fails on any
-  import past `index`/`types` or a provider host named outside the folder) gives `deps.llm`; any provider failure or
+  (per person, default 2,000,000), and a bad value stops the boot. Two adapters translate one model turn each
+  (`adapters/gemini.rs`, `adapters/openai_compatible.rs`, server-sent events through `sse.rs`); `chat.rs` runs tools
+  (at most 8 turns; on the last the tools stay declared with tool choice none), `extract.rs` gets one JSON answer checked
+  by a schema (one retry, then 503 `llm_bad_answer`). `Llm` (`mod.rs`, the only door: the other files are private, and a
+  unit test fails on a provider host named outside the folder) is `deps.llm`; any provider failure or
   timeout (60 s chat, 30 s otherwise) is 503 `llm_unavailable`, logged with status and message only (a refused key: status alone), never the key
   or the prompt; audio while `LLM_AUDIO` is off is 400 `llm_audio_unsupported`. Swapping provider or model is a
   `.env` change; never run a model locally. **Every feature reaches the model through the llm module's
-  `scopedLlm(deps, scope)`** (`modules/llm/public.ts`): 409 `llm_off` while the person's switch is off, 429
+  `scoped_llm(deps, scope)`** (`modules/llm/public.rs`): 409 `llm_off` while the person's switch is off, 429
   `llm_limit_reached` once their month (their own zone) reaches the limit, and each call's tokens added to
-  `llm_usage`. `POST /api/money/drafts { kind, text }` (`money/drafts/`) turns one sentence into a `DraftView` for
+  `llm_usage`. `POST /api/money/drafts { kind, text }` (`money/drafts.rs`) turns one sentence into a `DraftView` for
   Add expense or Add income: the prompt lists the person's accounts, categories of that kind and tags, and
-  `cleanDraft` keeps only their own ids and well-formed values (an amount in another currency picks their only
+  `clean_draft` keeps only their own ids and well-formed values (an amount in another currency picks their only
   account in it, else it is left for the sheet's other currency; nothing is converted or saved).
 
 ### Desktop (Mac)
@@ -366,26 +379,26 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 
 ### Domain invariants (shared by server and web)
 
-- **Money is integer minor units**: `bigint` columns with `mode: 'number'`. The API takes and returns decimal strings
-  (`'12.50'`), converted with `toMinor` and `fromMinor` in `src/shared/src/money.ts`. Never use floats for money. Conversion
+- **Money is integer minor units**: `bigint` columns, `i64` in Rust. The API takes and returns decimal strings
+  (`'12.50'`), converted with `toMinor` and `fromMinor` in `src/shared/src/money.ts` (`to_minor`, `from_minor` in the server's `shared/money.rs`). Never use floats for money. Conversion
   rounds half away from zero.
 - **The sign follows the account.** Expense, `to_crypto` and transfer-out are negative. Income, `from_crypto` and
   transfer-in are positive. A correction can be either. Balance = opening balance + Σ transactions.
-- **Token amounts are raw integer strings** (`numeric(78,0)`, Drizzle `mode: 'string'`) plus `decimals`, and all token
-  math is BigInt (`src/server/src/modules/crypto/units.ts`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as
+- **Token amounts are raw integer strings** (`numeric(78,0)`, read as text) plus `decimals`, and all token
+  math uses big integers (`src/server/src/modules/crypto/units.rs`). A USD value past `Number.MAX_SAFE_INTEGER` cents counts as
   unpriced.
-- **Wallets count in net worth only through crypto** (`cryptoUsdMinor`), never as manual accounts. They have
+- **Wallets count in net worth only through crypto** (`crypto_usd_minor`), never as manual accounts. They have
   `type = 'wallet'`, which `/api/money/accounts` refuses; they are read and changed through `/api/crypto/wallets`,
   whose list answers `{ wallets, totalMinor }`. A total in the display currency is always the summed USD converted
-  once (`cryptoTotalMinor`), so the Accounts page, the crypto tile and net worth agree to the cent.
+  once (`crypto_total_minor`), so the Accounts page, the crypto tile and net worth agree to the cent.
 - **Editing and deleting accounts.** `PATCH /api/money/accounts/:id` changes a bank or cash account's name, type and
   currency; a currency change keeps every amount's number and relabels it (nothing is converted). `DELETE` (and
   `DELETE /api/crypto/wallets/:id`, which first drops the wallet's chains, tokens and transfers) goes through money's
-  `deleteAccountRow`: every transaction on the account is deleted, a transfer's other side stays on the other account
+  `delete_account_row`: every transaction on the account is deleted, a transfer's other side stays on the other account
   as a `correction` in Unrecorded so that balance does not move, and bills and month rows that named the account keep
   none (their foreign keys `ON DELETE SET NULL`, migration `0015`). A wallet is never edited beyond its label, since
   the rest comes from the chain.
-- **The app never takes a private key or seed phrase.** `containsSecret` (`src/shared/src/modules/crypto/crypto.ts`) is
+- **The app never takes a private key or seed phrase.** `containsSecret` (`src/shared/src/modules/crypto/crypto.ts`, `contains_secret` in the server's `crypto/chain.rs`) is
   checked in the address and the label, on the server and in the web forms. A secret is never echoed, stored or logged.
 - **Only `expense` rows count** toward spending and limits. Transfers, crypto moves and corrections never do.
 - **Category kinds.** A category is `expense`, `income`, `both` (migration `0025`: it shows in both sheets and takes
@@ -411,7 +424,8 @@ jobs?, tiles? }`. The registry is `serverModules` in `src/server/src/modules/ind
 - **Currencies.** An account can be in AZN, USD, EUR, GEL, TRY, RUB or GBP. The display currency and limit currencies
   are only USD or AZN.
 - **Dates and months** are `YYYY-MM-DD` and `YYYY-MM` strings, with arithmetic in UTC (`src/shared/src/dates.ts`; day, week,
-  month and year periods are in `src/shared/src/periods.ts`). On the server, "today" is the date in the user's time zone (else
+  month and year periods are in `src/shared/src/periods.ts`), in the years 1900 to 2999 (`inYears`, `in_years`): another year
+  is refused like any bad date. On the server, "today" is the date in the user's time zone (else
   `APP_TZ`) and comes from the scope's `Clock`, never `new Date()`. The web app reads the same zone from `me`
   (`setAppTimeZone`, `zoneDate`, `zoneHour`, `msUntilMidnight` in `src/web/src/lib/today.ts`; `MeProvider` sets it), and a
   zone change reloads every query.
@@ -668,8 +682,9 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
 
 ## Conventions
 
-- Write TypeScript in every package. This is the owner's explicit choice for this project and overrides their global
-  "JavaScript only" rule. Strings use single quotes.
+- The server and the Mac shell are Rust, everything else is TypeScript. This is the owner's explicit choice for this
+  project (Rust for the backend since 2026-12-23) and overrides their global "JavaScript only" rule. TypeScript strings use
+  single quotes; Rust is formatted by `cargo fmt` (`src/server/rustfmt.toml`) and must pass clippy (`npm run typecheck`).
 - The remote is `origin` (`git@github.com:vagifrzada/magnetary.git`, since 2026-12-16), tracking `main` and
   `develop`. Push only when the owner asks. Commit messages are one plain sentence saying what changed and
   why (see `git log`), with no AI-attribution trailers.

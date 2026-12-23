@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-desktop/
+# Rust's build output.
+src/server/target/
 # Tauri's build output and generated schemas.
 src/desktop/src-tauri/target/
 src/desktop/src-tauri/gen/

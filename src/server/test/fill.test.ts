@@ -1,9 +1,9 @@
 import type { DayItemView, DayView, TemplateDetailView } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp, type AppDeps } from '../src/app';
-import { fixedClock, type FixedClock } from '../src/clock';
+import { createApp, type AppDeps } from './support/app';
+import { fixedClock, type FixedClock } from './support/clock';
 import { addTemplate, itemsOn, MORNING, storedRows, WEEKEND } from './checklist-helpers';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -19,7 +19,7 @@ beforeEach(async () => {
   clock = fixedClock(TEST_TODAY);
   deps = await testDeps({ clock });
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const texts = (items: DayItemView[]) => items.map((item) => item.text);

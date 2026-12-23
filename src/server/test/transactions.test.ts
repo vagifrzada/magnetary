@@ -2,20 +2,25 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { balanceOf } from '../src/modules/money/accounts/service';
-import { createApp } from '../src/app';
-import { accounts, bills, categories, fxRates, transactions } from '../src/db/schema';
-import { getUnrecordedId } from '../src/modules/money/seed';
-import { insertTransaction } from '../src/modules/money/transactions/service';
-import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
-import { seedWallet } from './wallet-fixtures';
+import { createApp } from './support/app';
+import { accounts, bills, categories, fxRates, transactions } from './support/schema';
+import {
+  loggedInAgent,
+  resetDb,
+  seedAll,
+  TEST_TODAY,
+  testDeps,
+  testScope,
+  balanceOf,
+  getUnrecordedId,
+} from './helpers';
+import { cryptoUsdMinor, seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { deps, app, agent: await loggedInAgent(app), scope: await testScope() };
 }
 
@@ -265,46 +270,6 @@ describe('POST /api/money/transactions', () => {
       .post('/api/money/transactions')
       .send(expenseBody(account.id, await categoryId(ctx, 'Groceries'), { amount: '99999999999999999.00' }));
     expect(res.status).toBe(400);
-  });
-});
-
-describe('insertTransaction', () => {
-  it('inserts inside a database transaction and rolls back with it', async () => {
-    const ctx = await setup();
-    const account = await createAccount(ctx.agent);
-    const groceries = await categoryId(ctx, 'Groceries');
-    await expect(
-      ctx.deps.db.transaction(async (tx) => {
-        const view = await insertTransaction(
-          { ...ctx.scope, db: tx },
-          {
-            accountId: account.id,
-            kind: 'expense',
-            amountMinor: -500,
-            categoryId: groceries,
-            date: TEST_TODAY,
-          },
-        );
-        expect(view).toMatchObject({ amountMinor: -500, currency: 'AZN', note: '' });
-        throw new Error('roll back');
-      }),
-    ).rejects.toThrow('roll back');
-    expect(await ctx.deps.db.select().from(transactions)).toHaveLength(0);
-  });
-
-  it('refuses an archived account', async () => {
-    const ctx = await setup();
-    const account = await createAccount(ctx.agent);
-    await archive(ctx, account.id);
-    await expect(
-      insertTransaction(ctx.scope, {
-        accountId: account.id,
-        kind: 'expense',
-        amountMinor: -500,
-        categoryId: await categoryId(ctx, 'Groceries'),
-        date: TEST_TODAY,
-      }),
-    ).rejects.toMatchObject({ status: 409, code: 'account_archived' });
   });
 });
 
@@ -1240,7 +1205,7 @@ describe('wallet accounts', () => {
     });
     expect(res.status).toBe(201);
     expect(res.body).toMatchObject({ accountId: walletId, kind: 'income', amountMinor: 25000, currency: 'USD' });
-    expect(await cryptoUsdMinor(ctx.scope)).toBe(10000);
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(10000);
     expect((await ctx.agent.get(`/api/crypto/wallets/${walletId}`)).body.wallet.valueMinor).toBe(10000);
   });
 
@@ -1323,7 +1288,7 @@ describe('authentication', () => {
 
   it.each(routes)('answers 401 to %s %s without a session', async (verb, path) => {
     const deps = await testDeps();
-    const app = createApp(deps, testModules());
+    const app = createApp(deps);
     const agent = request(app) as unknown as Record<string, (path: string) => request.Test>;
     const res = await agent[verb]!(path).send({});
     expect(res.status).toBe(401);

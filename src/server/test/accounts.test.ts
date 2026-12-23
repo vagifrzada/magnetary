@@ -1,18 +1,25 @@
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { balanceOf } from '../src/modules/money/accounts/service';
-import { createApp } from '../src/app';
-import { accounts, fxRates, transactions } from '../src/db/schema';
-import { getUnrecordedId } from '../src/modules/money/seed';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
+import { createApp } from './support/app';
+import { accounts, fxRates, transactions } from './support/schema';
+import {
+  loggedInAgent,
+  resetDb,
+  seedAll,
+  TEST_TODAY,
+  testDeps,
+  testScope,
+  balanceOf,
+  getUnrecordedId,
+} from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { deps, app, agent: await loggedInAgent(app), scope: await testScope() };
 }
 

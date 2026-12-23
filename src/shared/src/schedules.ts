@@ -2,7 +2,7 @@
 // fill days; monthly and yearly ones fill months. Dates and period keys are the strings from dates.ts and periods.ts.
 import { z } from 'zod';
 import { addDays, isoWeekday, lastDayOfMonth } from './dates';
-import { isPeriodKey, nextPeriod, type PeriodKind, periodKey, periodStart } from './periods';
+import { assertKey, nextPeriod, type PeriodKind, periodKey, periodStart } from './periods';
 
 export const WEEKDAYS = [1, 2, 3, 4, 5, 6, 7] as const; // ISO: 1 Monday … 7 Sunday
 export type Weekday = (typeof WEEKDAYS)[number];
@@ -57,7 +57,7 @@ function dayInMonth(month: string, day: number): string {
  */
 export function occurrenceIn(schedule: ListSchedule, key: string): string | null {
   const kind = scheduleKind(schedule);
-  if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
+  assertKey(kind, key);
   switch (schedule.kind) {
     case 'none':
       return null;
@@ -95,7 +95,7 @@ export function isActiveIn(activeFrom: string | null, kind: PeriodKind, key: str
 
 /** Throws RangeError for a key of another kind. */
 export function periodState(kind: PeriodKind, key: string, today: string): PeriodState {
-  if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
+  assertKey(kind, key);
   const current = periodKey(kind, today);
   if (key === current) return 'current';
   return key < current ? 'past' : 'future';

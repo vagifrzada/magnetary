@@ -1,4 +1,4 @@
-import { addDays, type DayItemView } from '@magnetary/shared';
+import { addDays, type DayItemView, isPeriodKey } from '@magnetary/shared';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { DatePicker } from '../../components/DatePicker';
@@ -18,19 +18,13 @@ import { TileFrame } from '../../components/Tile';
 /** The earliest day the date picker goes to. */
 const FIRST_DAY = '2000-01-01';
 
-/** The date if it is a real calendar day written as YYYY-MM-DD, else null. */
-function validDate(value: string | null): string | null {
-  if (value === null || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const parsed = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value ? value : null;
-}
-
 /** Past, present and future days: their to-dos (the day's own ones can be reordered) and their note. */
 export function ChecklistPage() {
   const t = useT(messages);
   const [params, setParams] = useSearchParams();
   const today = useToday().date;
-  const date = validDate(params.get('date')) ?? today;
+  const asked = params.get('date');
+  const date = asked !== null && isPeriodKey('day', asked) ? asked : today;
 
   function go(next: string) {
     setParams(next === today ? {} : { date: next });

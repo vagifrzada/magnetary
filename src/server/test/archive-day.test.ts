@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
 import { addTemplate, itemsOn } from './checklist-helpers';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 type Item = { id: string; text: string; done: boolean };
@@ -12,7 +12,7 @@ let agent: Agent;
 beforeEach(async () => {
   const deps = await testDeps({ clock: fixedClock(TEST_TODAY) });
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const texts = async (date: string) => (await itemsOn(agent, date)).map((item) => item.text);
@@ -76,7 +76,7 @@ describe('archiving a day’s checklist', () => {
 
   it('archives a carried to-do under the day it was archived on, so it carries no further', async () => {
     const clockDeps = await testDeps({ clock: fixedClock('2026-12-10') });
-    const later = await loggedInAgent(createApp(clockDeps, testModules()));
+    const later = await loggedInAgent(createApp(clockDeps));
     await later.post('/api/checklist/days/2026-12-09/items').send({ text: 'Renew the card' });
     expect((await later.get('/api/checklist/days/2026-12-10')).body.items.map((item: Item) => item.text)).toEqual([
       'Renew the card',

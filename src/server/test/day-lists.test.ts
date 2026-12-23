@@ -1,13 +1,11 @@
 import type { DayItemView, TemplateDetailView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp, type AppDeps } from '../src/app';
-import { fixedClock, type FixedClock } from '../src/clock';
-import { checklistModule } from '../src/modules/checklist';
-import { dayItems } from '../src/modules/checklist/schema';
-import { moduleDepsOf } from '../src/modules/runtime';
+import { createApp, type AppDeps, runJob } from './support/app';
+import { fixedClock, type FixedClock } from './support/clock';
+import { dayItems } from './support/schema';
 import { addTemplate, forgetStoredDays, itemsOn, MORNING, storedRows, WEEKEND } from './checklist-helpers';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -24,7 +22,7 @@ beforeEach(async () => {
   clock = fixedClock(TEST_TODAY);
   deps = await testDeps({ clock });
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const texts = (items: DayItemView[]) => items.map((item) => item.text);
@@ -32,7 +30,7 @@ const textsOn = async (date: string) => texts(await itemsOn(agent, date));
 const itemOf = (template: TemplateDetailView, text: string) => template.items.find((item) => item.text === text)!;
 const templateItemUrl = (date: string, templateItemId: string) =>
   `/api/checklist/days/${date}/template-items/${templateItemId}`;
-const runJob = () => checklistModule.jobs![0]!.run(moduleDepsOf(deps, [checklistModule]));
+const runChecklistJob = () => runJob(deps, 'checklist', 'ensure today');
 
 async function addOneOff(date: string, text: string): Promise<DayItemView> {
   const res = await agent.post(`/api/checklist/days/${date}/items`).send({ text });
@@ -173,7 +171,7 @@ describe('a day’s list from the templates', () => {
     expect((await agent.delete(`/api/checklist/day-items/${stretch!.id}`)).status).toBe(204);
     expect(await textsOn(TEST_TODAY)).toEqual(['Water the plants']);
     expect(await textsOn(TEST_TODAY)).toEqual(['Water the plants']);
-    await runJob();
+    await runChecklistJob();
     expect(await textsOn(TEST_TODAY)).toEqual(['Water the plants']);
 
     const rows = await storedRows(deps.db, TEST_TODAY);
@@ -252,7 +250,7 @@ describe('a day’s list from the templates', () => {
         agent.get(`/api/checklist/days/${TEST_TODAY}`),
         agent.get(`/api/checklist/days/${TEST_TODAY}`),
         agent.get('/api/home?currency=USD'),
-        runJob(),
+        runChecklistJob(),
       ]);
       expect(answers.slice(0, 4).map((res) => (res as { status: number }).status)).toEqual([200, 200, 200, 200]);
       const rows = await storedRows(deps.db, TEST_TODAY);

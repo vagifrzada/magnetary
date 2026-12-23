@@ -1,29 +1,20 @@
-import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
-import { createApp } from '../src/app';
-import { createLoginLimiter } from '../src/auth/limiter';
-import { hashPassword, verifyPassword } from '../src/auth/password';
-import { fixedClock } from '../src/clock';
-import { revokeSessions } from '../src/auth/sessions';
-import { bootstrapOwner, setPassword } from '../src/auth/users';
-import { sessions, users } from '../src/db/schema';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { sessions, users } from './support/schema';
 import { testDatabaseUrl } from './global-setup';
-import { loggedInAgent, resetDb, TEST_EMAIL, TEST_PASSWORD, testDeps, testModules, testUser } from './helpers';
+import { runServer } from './support/server';
+import { loggedInAgent, resetDb, TEST_EMAIL, TEST_PASSWORD, testDeps, testUser, hashPassword } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
-const run = promisify(execFile);
-const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 
 async function setup(overrides: Parameters<typeof testDeps>[0] = {}) {
   const clock = fixedClock('2026-12-08');
   const deps = await testDeps({ clock, ...overrides });
-  return { clock, deps, app: createApp(deps, testModules()) };
+  return { clock, deps, app: createApp(deps) };
 }
 
 function sessionCookie(res: request.Response): string {
@@ -135,16 +126,6 @@ describe('login limiter', () => {
     for (let i = 0; i < 5; i++) await login(app, 'nope');
     clock.advance(15 * 60_000 + 1);
     expect((await login(app, TEST_PASSWORD)).status).toBe(204);
-  });
-
-  it('blocks an email after 10 failures in 15 minutes, wherever they came from', () => {
-    const clock = fixedClock('2026-12-08');
-    const limiter = createLoginLimiter(clock, 10, 15 * 60_000);
-    for (let i = 0; i < 10; i++) limiter.recordFailure(TEST_EMAIL);
-    expect(limiter.isBlocked(TEST_EMAIL)).toBe(true);
-    expect(limiter.isBlocked('other@test.local')).toBe(false);
-    clock.advance(15 * 60_000 + 1);
-    expect(limiter.isBlocked(TEST_EMAIL)).toBe(false);
   });
 
   it('forgets earlier failures after a successful login', async () => {
@@ -314,13 +295,12 @@ describe('sessions and passwords', () => {
     expect(row?.userId).toBe(owner!.id);
   });
 
-  it('setPassword ends every session of that user and none of anyone else', async () => {
+  it('the set-password command ends every session of that user and none of anyone else', async () => {
     const { app, deps } = await setup();
     const member = await testUser(deps.db, { email: 'b@test.local' });
     const ownerCookie = await loginCookie(app);
     const memberCookie = await loginCookie(app, 'b@test.local');
-    const [owner] = await deps.db.select().from(users).where(eq(users.email, TEST_EMAIL));
-    await setPassword(deps.db, owner!.id, await hashPassword('another-pass', 4));
+    runServer(testDatabaseUrl(), ['set-password', TEST_EMAIL, 'another-pass']);
     expect((await request(app).get('/api/auth/me').set('cookie', ownerCookie)).status).toBe(401);
     expect((await request(app).get('/api/auth/me').set('cookie', memberCookie)).status).toBe(200);
     expect((await login(app, 'another-pass')).status).toBe(204);
@@ -336,7 +316,10 @@ describe('sessions and passwords', () => {
   });
 });
 
-describe('bootstrapOwner', () => {
+describe('the owner account', () => {
+  /** Boots a server on the test database with these owner settings, only as far as it takes to run its seed. */
+  const boot = (owner: Record<string, string>) => runServer(testDatabaseUrl(), ['bootstrap-owner'], owner);
+
   async function pendingAdmin() {
     const { db } = await testDeps();
     await resetDb(db);
@@ -346,8 +329,8 @@ describe('bootstrapOwner', () => {
 
   it('fills the migration’s admin from the env, so the owner logs in with the email and the old password', async () => {
     const db = await pendingAdmin();
-    const hash = await hashPassword('old-pass', 4);
-    await bootstrapOwner(db, { email: ' Me@Example.com ', name: 'Sam', passwordHash: hash });
+    const hash = await hashPassword('old-pass');
+    boot({ MAGNETARY_OWNER_EMAIL: ' Me@Example.com ', MAGNETARY_OWNER_NAME: 'Sam', MAGNETARY_PASSWORD_HASH: hash });
     const [row] = await db.select().from(users);
     expect(row).toMatchObject({ email: 'me@example.com', name: 'Sam', passwordHash: hash, role: 'admin' });
     const { app } = await setup();
@@ -357,66 +340,35 @@ describe('bootstrapOwner', () => {
   it('leaves an admin that already has a password alone', async () => {
     const { db } = await testDeps();
     const [before] = await db.select().from(users);
-    await bootstrapOwner(db, { email: 'other@example.com', passwordHash: await hashPassword('x', 4) });
+    boot({ MAGNETARY_OWNER_EMAIL: 'other@example.com', MAGNETARY_PASSWORD_HASH: await hashPassword('x') });
     const [after] = await db.select().from(users);
     expect(after).toEqual(before);
   });
 
   it('says what to set when the env lacks the email or the hash', async () => {
-    const db = await pendingAdmin();
-    await expect(bootstrapOwner(db, { passwordHash: 'h' })).rejects.toThrow(
+    await pendingAdmin();
+    expect(() => boot({ MAGNETARY_PASSWORD_HASH: 'h' })).toThrow(
       'Set MAGNETARY_OWNER_EMAIL and MAGNETARY_PASSWORD_HASH in .env to finish setting up the owner account.',
     );
   });
 });
 
-describe('revoking sessions', () => {
-  it('revokeSessions empties the table and says how many it ended', async () => {
-    const { app, deps } = await setup();
-    await loggedInAgent(app);
-    await loggedInAgent(app);
-    expect(await revokeSessions(deps.db)).toBe(2);
-    expect(await deps.db.select().from(sessions)).toEqual([]);
-  });
-
-  it('revokeSessions for one user ends only theirs', async () => {
-    const { app, deps } = await setup();
-    const member = await testUser(deps.db, { email: 'b@test.local' });
-    await loginCookie(app);
-    await loginCookie(app, 'b@test.local');
-    expect(await revokeSessions(deps.db, member.id)).toBe(1);
-    expect(await deps.db.select().from(sessions)).toHaveLength(1);
-  });
-
-  it('revokeSessions on an empty table ends none', async () => {
-    const { deps } = await setup();
-    expect(await revokeSessions(deps.db)).toBe(0);
-  });
-
-  it('the revoke-sessions script empties the table of the database named by DATABASE_URL', async () => {
+describe('the revoke-sessions command', () => {
+  it('logs everyone out and says how many sessions it ended', async () => {
     const { app, deps } = await setup();
     const cookie = await loginCookie(app);
     await loginCookie(app);
-    const { stdout } = await run('npm', ['run', 'revoke-sessions'], {
-      cwd: serverDir,
-      env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
-    });
-    expect(stdout).toContain('Ended 2 sessions');
+    expect(runServer(testDatabaseUrl(), ['revoke-sessions'])).toContain('Ended 2 sessions');
     expect(await deps.db.select().from(sessions)).toEqual([]);
     expect((await request(app).get('/api/auth/me').set('cookie', cookie)).status).toBe(401);
-  }, 30_000);
-});
-
-describe('password hashing', () => {
-  it('hashes with bcrypt cost 12 by default and verifies only the right password', async () => {
-    const hash = await hashPassword('dev-pass');
-    expect(hash).toMatch(/^\$2[ab]\$12\$/);
-    expect(await verifyPassword('dev-pass', hash)).toBe(true);
-    expect(await verifyPassword('dev-pas', hash)).toBe(false);
   });
 
-  it('never accepts a password when the stored hash is empty or malformed', async () => {
-    expect(await verifyPassword('anything', '')).toBe(false);
-    expect(await verifyPassword('anything', 'not-a-hash')).toBe(false);
+  it('ends only the sessions of the user it is given', async () => {
+    const { app, deps } = await setup();
+    await testUser(deps.db, { email: 'b@test.local' });
+    await loginCookie(app);
+    await loginCookie(app, 'b@test.local');
+    expect(runServer(testDatabaseUrl(), ['revoke-sessions', '--user', 'b@test.local'])).toContain('Ended 1 session.');
+    expect(await deps.db.select().from(sessions)).toHaveLength(1);
   });
 });

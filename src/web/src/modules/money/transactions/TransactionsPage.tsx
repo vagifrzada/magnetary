@@ -1,6 +1,7 @@
 import {
   formatMoney,
   fromMinor,
+  isPeriodKey,
   TX_KINDS,
   type DisplayCurrency,
   type TransactionView,
@@ -23,7 +24,6 @@ import { TransactionForm } from './TransactionForm';
 import { NoteChip } from '../../../components/NoteChip';
 import { RowChips } from './RowChips';
 
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** ('2026-01', -1) → '2025-12' */
@@ -41,7 +41,7 @@ function readFilters(params: URLSearchParams, currentMonth: string): Transaction
   const tagId = params.get('tagId');
   const kind = params.get('kind');
   return {
-    month: month !== null && MONTH.test(month) ? month : currentMonth,
+    month: month !== null && isPeriodKey('month', month) ? month : currentMonth,
     accountId: accountId !== null && ID.test(accountId) ? accountId : undefined,
     categoryId: categoryId !== null && ID.test(categoryId) ? categoryId : undefined,
     tagId: tagId !== null && ID.test(tagId) ? tagId : undefined,

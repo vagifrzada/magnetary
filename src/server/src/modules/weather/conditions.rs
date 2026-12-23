@@ -1,0 +1,31 @@
+/// The picture and words for a WMO weather code, as Open-Meteo sends them; a code this table lacks reads as plain cloud.
+pub fn condition_of(code: i64) -> (&'static str, &'static str) {
+    match code {
+        0 => ("clear", "Clear sky"),
+        1 => ("clear", "Mostly clear"),
+        2 => ("partly-cloudy", "Partly cloudy"),
+        3 => ("cloudy", "Overcast"),
+        45 => ("fog", "Fog"),
+        48 => ("fog", "Freezing fog"),
+        51 => ("drizzle", "Light drizzle"),
+        53 => ("drizzle", "Drizzle"),
+        55 => ("drizzle", "Heavy drizzle"),
+        56 | 57 => ("drizzle", "Freezing drizzle"),
+        61 => ("rain", "Light rain"),
+        63 => ("rain", "Rain"),
+        65 => ("rain", "Heavy rain"),
+        66 | 67 => ("rain", "Freezing rain"),
+        71 => ("snow", "Light snow"),
+        73 => ("snow", "Snow"),
+        75 => ("snow", "Heavy snow"),
+        77 => ("snow", "Snow grains"),
+        80 => ("rain", "Light showers"),
+        81 => ("rain", "Showers"),
+        82 => ("rain", "Heavy showers"),
+        85 => ("snow", "Snow showers"),
+        86 => ("snow", "Heavy snow showers"),
+        95 => ("thunder", "Thunderstorm"),
+        96 | 99 => ("thunder", "Thunderstorm with hail"),
+        _ => ("cloudy", "Cloudy"),
+    }
+}

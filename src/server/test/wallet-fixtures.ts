@@ -1,7 +1,7 @@
 import type { Chain, WalletFamily } from '@magnetary/shared';
-import { accounts, walletChains, walletTokens, wallets } from '../src/db/schema';
-import type { Db } from '../src/db/client';
-import { TEST_EMAIL, testScope } from './helpers';
+import { accounts, walletChains, walletTokens, wallets } from './support/schema';
+import type { Db } from './support/db';
+import { type loggedInAgent, TEST_EMAIL, testScope } from './helpers';
 
 export const SOL_ADDRESS = 'DYw8jCTfwHNRJhhmFcbXvVDTqWMEVFBX6ZKUmG5CNSKK';
 export const ETH_ADDRESS = '0xde0b295669a9fd93d5f28d9ec85e40f4cb697bae';
@@ -72,4 +72,11 @@ export async function seedWallet(
     );
   }
   return id;
+}
+
+/** The worth of every wallet that is not archived, in USD cents. */
+export async function cryptoUsdMinor(agent: Awaited<ReturnType<typeof loggedInAgent>>): Promise<number> {
+  const res = await agent.get('/api/crypto/wallets?currency=USD');
+  if (res.status !== 200) throw new Error(`Reading the wallets failed with ${res.status}: ${JSON.stringify(res.body)}`);
+  return (res.body as { totalMinor: number }).totalMinor;
 }

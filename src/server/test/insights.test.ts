@@ -1,10 +1,9 @@
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app';
-import { cryptoDayPrices, fxRates, tokenModes, walletTransfers } from '../src/db/schema';
-import { worthDays } from '../src/modules/crypto/insights';
-import { loggedInAgent, resetDb, testDeps, testModules, testScope } from './helpers';
+import { createApp } from './support/app';
+import { cryptoDayPrices, fxRates, tokenModes, walletTransfers } from './support/schema';
+import { loggedInAgent, resetDb, testDeps, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const SOL_ID = 'solana:So11111111111111111111111111111111111111112';
@@ -28,7 +27,7 @@ function fakePrices(byDay: Record<string, number>) {
 async function setup(byDay: Record<string, number> = {}) {
   const prices = fakePrices(byDay);
   const deps = await testDeps();
-  const app = createApp(deps, testModules({ crypto: { prices } }));
+  const app = createApp(deps, { prices });
   return { deps, prices, agent: await loggedInAgent(app), scope: await testScope() };
 }
 
@@ -268,25 +267,9 @@ describe('GET /api/crypto/wallets/:id/insights', () => {
     const missing = await ctx.agent.get('/api/crypto/wallets/00000000-0000-4000-8000-000000000000/insights');
     expect(missing.status).toBe(404);
     const deps = await testDeps();
-    const anonymous = await request(createApp(deps, testModules())).get(
+    const anonymous = await request(createApp(deps)).get(
       '/api/crypto/wallets/00000000-0000-4000-8000-000000000000/insights',
     );
     expect(anonymous.status).toBe(401);
-  });
-});
-
-describe('worthDays', () => {
-  it('is every day for a short history', () => {
-    expect(worthDays('2026-12-05', '2026-12-08')).toEqual(['2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
-    expect(worthDays('2026-12-08', '2026-12-08')).toEqual(['2026-12-08']);
-  });
-
-  it('samples a long history on a grid that stays put from one day to the next', () => {
-    const days = worthDays('2024-01-15', '2026-12-08');
-    expect(days.length).toBeLessThanOrEqual(92);
-    expect(days[0]).toBe('2024-01-15');
-    expect(days.at(-1)).toBe('2026-12-08');
-    const tomorrow = worthDays('2024-01-15', '2026-12-09');
-    expect(tomorrow.slice(1, -2)).toEqual(days.slice(1, -2));
   });
 });

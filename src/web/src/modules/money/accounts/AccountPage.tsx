@@ -1,6 +1,7 @@
 import {
   formatMoney,
   fromMinor,
+  isPeriodKey,
   monthOf,
   nextPeriod,
   previousPeriod,
@@ -32,8 +33,6 @@ import { useAccountsList, useArchiveAccount } from './hooks';
 import { messages } from './messages';
 import { NoteChip } from '../../../components/NoteChip';
 import { RowChips } from '../transactions/RowChips';
-
-const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 
 /** The balance steps down a size past this many characters, so a long one still fits a 390 px phone. */
 const LONG_BALANCE = 11;
@@ -78,7 +77,7 @@ function AccountBody({ account, accounts, displayCurrency }: AccountBodyProps) {
   const currentMonth = monthOf(today);
   const [params, setParams] = useSearchParams();
   const asked = params.get('month');
-  const month = asked !== null && MONTH.test(asked) && asked <= currentMonth ? asked : currentMonth;
+  const month = asked !== null && isPeriodKey('month', asked) && asked <= currentMonth ? asked : currentMonth;
 
   const all = useAccountTransactions(account.id);
   // A transfer's other side is another account's row, so the month's transfers are looked up apart.

@@ -1,11 +1,9 @@
 import type { BillView, MonthBillView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { bills } from '../src/db/schema';
-import { expensesModule } from '../src/modules/expenses';
-import { moduleDepsOf } from '../src/modules/runtime';
+import { createApp, runJob } from './support/app';
+import { fixedClock } from './support/clock';
+import { bills } from './support/schema';
 import {
   addAccount,
   addBill,
@@ -16,14 +14,14 @@ import {
   storedRows,
   seedTestBills,
 } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, testDeps, testModules, testScope } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, testScope } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 
 async function setup(today?: string) {
   const clock = fixedClock(today ?? '2026-12-08');
   const deps = await testDeps({ clock });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { clock, deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -192,13 +190,12 @@ describe('GET /api/expenses/months/:month', () => {
 
   it('stores each bill once when ensures run together', async () => {
     const ctx = await setup();
-    const job = expensesModule.jobs![0]!;
     await Promise.all([
       monthOn(ctx.agent, '2026-12'),
       monthOn(ctx.agent, '2026-12'),
       monthOn(ctx.agent, '2026-12'),
       ctx.agent.get('/api/home?currency=USD').expect(200),
-      job.run(moduleDepsOf(ctx.deps, [expensesModule])),
+      runJob(ctx.deps, 'expenses', 'ensure this month'),
     ]);
     expect(await storedRows(ctx.deps.db, '2026-12')).toHaveLength(2);
   });

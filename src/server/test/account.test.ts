@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { sessions } from '../src/db/schema';
-import { loggedInAgent, resetDb, TEST_EMAIL, TEST_PASSWORD, testDeps, testModules, testUser } from './helpers';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { sessions } from './support/schema';
+import { loggedInAgent, resetDb, TEST_EMAIL, TEST_PASSWORD, testDeps, testUser } from './helpers';
 
 const HOUR = 60 * 60 * 1000;
 const CHROME_MAC =
@@ -15,7 +15,7 @@ const SAFARI_IPHONE =
 async function setup() {
   const clock = fixedClock('2026-12-08');
   const deps = await testDeps({ clock });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { clock, deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -225,7 +225,7 @@ describe('POST /api/account/locate', () => {
       return reply();
     }) as unknown as typeof fetch;
     const deps = await testDeps({ clock: fixedClock('2026-12-08'), fetchImpl });
-    const app = createApp(deps, testModules());
+    const app = createApp(deps);
     return { urls, agent: await loggedInAgent(app) };
   }
   const found = () => new Response(fixture('203.0.113.7-found.json'));

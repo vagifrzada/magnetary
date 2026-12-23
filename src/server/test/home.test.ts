@@ -18,10 +18,9 @@ import {
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { userByEmail } from '../src/auth/users';
-import { fixedClock } from '../src/clock';
-import { accounts, categories, fxRates, networthSnapshots, transactions, walletTransfers } from '../src/db/schema';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { accounts, categories, fxRates, networthSnapshots, transactions, walletTransfers } from './support/schema';
 import {
   loggedInAgent,
   resetDb,
@@ -29,9 +28,9 @@ import {
   TEST_EMAIL,
   TEST_TODAY,
   testDeps,
-  testModules,
   testScope,
   testUser,
+  userByEmail,
 } from './helpers';
 import { addTemplate, forgetStoredDays, MORNING } from './checklist-helpers';
 import { addBill, billBody, seedTestBills } from './expenses-helpers';
@@ -40,8 +39,8 @@ import { seedWallet } from './wallet-fixtures';
 /** The owner starts with no categories, so each test sets up only what it counts; `seedDefaults` adds them. */
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
-  const app = createApp(deps, testModules());
-  if (!(await userByEmail(deps.db, TEST_EMAIL))) await testUser(deps.db, { seed: false, clock: deps.clock });
+  const app = createApp(deps);
+  if (!(await userByEmail(deps.db, TEST_EMAIL))) await testUser(deps.db, { seed: false });
   const agent = await loggedInAgent(app);
   return { deps, app, agent, scope: await testScope(TEST_EMAIL, deps.clock) };
 }

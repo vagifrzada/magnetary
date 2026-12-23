@@ -1,12 +1,10 @@
 import type { AccountView, BillCreate, BillView, Currency, MonthBillView, MonthView } from '@magnetary/shared';
 import { activeFromOnCreate } from '@magnetary/shared';
 import { and, asc, eq } from 'drizzle-orm';
-import type { Db } from '../src/db/client';
-import { scheduleColumns } from '../src/modules/expenses/bills/service';
-import { bills, monthBills } from '../src/modules/expenses/schema';
-import { categories } from '../src/modules/money/schema';
-import { mine, type Scope } from '../src/modules/scope';
-import type { loggedInAgent } from './helpers';
+import type { Db } from './support/db';
+import { bills, monthBills } from './support/schema';
+import { categories } from './support/schema';
+import { type loggedInAgent, mine, type Scope } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -36,7 +34,8 @@ export async function seedTestBills(scope: Scope): Promise<void> {
       userId: scope.userId,
       currency: 'USD' as const,
       categoryId: subscriptions.id,
-      ...scheduleColumns({ kind: 'monthly', day: 1 }),
+      cadence: 'monthly' as const,
+      dueDay: 1,
       activeFrom: activeFromOnCreate('month', scope.clock.today()),
     })),
   );

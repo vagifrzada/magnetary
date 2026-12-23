@@ -3,11 +3,11 @@ import type { BillCreate, BillDetailView, BillView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { accounts, bills, transactions } from '../src/db/schema';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { accounts, bills, transactions } from './support/schema';
 import { addAccount, addBill, billBody, categoryId, seedTestBills } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, testDeps, testModules, testScope } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps, testScope } from './helpers';
 import { seedWallet } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
@@ -15,7 +15,7 @@ const MONTH = '2026-12';
 
 async function setup(today?: string) {
   const deps = await testDeps(today ? { clock: fixedClock(today) } : {});
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { deps, app, agent: await loggedInAgent(app) };
 }
 

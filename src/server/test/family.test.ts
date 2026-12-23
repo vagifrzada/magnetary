@@ -1,8 +1,8 @@
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { loggedInAgent, resetDb, testDeps } from './helpers';
 
 const DAY = 24 * 60 * 60 * 1000;
 const MEMBER = { name: 'Leyla', email: 'leyla@test.local', password: 'member-pass' };
@@ -10,7 +10,7 @@ const MEMBER = { name: 'Leyla', email: 'leyla@test.local', password: 'member-pas
 async function setup() {
   const clock = fixedClock('2026-12-08');
   const deps = await testDeps({ clock });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   const admin = await loggedInAgent(app);
   return { clock, app, admin };
 }

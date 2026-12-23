@@ -1,11 +1,10 @@
 import type { DayItemView } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
-import type { Express } from 'express';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp, type AppDeps } from '../src/app';
-import { dayNotes } from '../src/db/schema';
-import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
+import { createApp, type AppDeps } from './support/app';
+import { dayNotes } from './support/schema';
+import { loggedInAgent, resetDb, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 type DayBody = {
@@ -15,13 +14,13 @@ type DayBody = {
 };
 
 let deps: AppDeps;
-let app: Express;
+let app: ReturnType<typeof createApp>;
 let agent: Agent;
 
 beforeEach(async () => {
   deps = await testDeps();
   await resetDb(deps.db);
-  app = createApp(deps, testModules());
+  app = createApp(deps);
   agent = await loggedInAgent(app);
 });
 

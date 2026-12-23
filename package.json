@@ -16,7 +16,7 @@
     "desktop:dev": "npm run dev -w src/desktop",
     "desktop:build": "npm run build -w src/desktop",
     "test": "npm test -w src/shared && npm test -w src/server && npm test -w src/web",
-    "typecheck": "tsc -p src/shared --noEmit && tsc -p src/server --noEmit && tsc -p src/web --noEmit"
+    "typecheck": "tsc -p src/shared --noEmit && npm run typecheck -w src/server && tsc -p src/web --noEmit"
   },
   "devDependencies": {
     "concurrently": "^10.1.0"

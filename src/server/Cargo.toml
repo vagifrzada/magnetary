@@ -1,0 +1,54 @@
+[package]
+name = "magnetary-server"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[features]
+# Hooks the black-box tests in test/ use (a fixed clock, fake upstreams, running one job). Never in a release build.
+test-hooks = []
+
+[dependencies]
+axum = "0.8"
+base64 = "0.23"
+bcrypt = "0.19"
+chrono = "0.4"
+chrono-tz = { version = "0.10", features = ["case-insensitive"] }
+fancy-regex = "0.22"
+futures = "0.3"
+http-body-util = "0.1"
+icu_collator = "2"
+icu_locale_core = "2"
+include_dir = "0.7"
+num-bigint = "0.5"
+percent-encoding = "2"
+rand = "0.10"
+regex = "1"
+reqwest = { version = "0.13", features = ["json", "stream"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip", "preserve_order"] }
+sha1 = "0.11"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["postgres", "runtime-tokio", "derive", "json", "chrono", "uuid"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "signal", "sync"] }
+url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+
+[lints.clippy]
+# A query's row is often read as a tuple.
+type_complexity = "allow"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+# bcrypt at cost 12 takes seconds without optimization.
+[profile.dev.package."*"]
+opt-level = 2

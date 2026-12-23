@@ -1,17 +1,10 @@
-import { execFile } from 'node:child_process';
-import { resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { promisify } from 'node:util';
 import { count, eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { categories } from '../src/db/schema';
-import { hashPassword } from '../src/auth/password';
-import { createUser } from '../src/auth/users';
-import { getUnrecordedId, seedCategories } from '../src/modules/money/seed';
-import { userScope } from '../src/modules/scope';
+import { createApp } from './support/app';
+import { categories } from './support/schema';
 import { testDatabaseUrl } from './global-setup';
+import { runServer } from './support/server';
 import {
   loggedInAgent,
   resetDb,
@@ -20,12 +13,12 @@ import {
   TEST_PASSWORD,
   TEST_TODAY,
   testDeps,
-  testModules,
   testScope,
+  getUnrecordedId,
+  seedDefaults,
+  testUser,
 } from './helpers';
 
-const run = promisify(execFile);
-const serverDir = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 const EXPENSES = [
@@ -47,7 +40,7 @@ const INCOME = ['Salary', 'Business', 'Crypto income', 'Other income'];
 /** The owner is logged in with no categories yet: a test seeds them with `reseed` when it needs them. */
 async function setup() {
   const deps = await testDeps();
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   await unseededScope();
   return { deps, app, agent: await loggedInAgent(app) };
 }
@@ -60,22 +53,17 @@ beforeEach(async () => {
 
 /** Runs the owner's category seed again, as every boot does. */
 async function reseed() {
-  await seedCategories(await testScope());
+  await seedDefaults(await testScope());
 }
 
 /** The owner as a user is before any seed has run for it. */
 async function unseededScope() {
   const deps = await testDeps();
-  const user = await createUser(deps.db, {
-    email: TEST_EMAIL,
-    name: 'Owner',
-    passwordHash: await hashPassword(TEST_PASSWORD, 4),
-    role: 'admin',
-  });
-  return userScope(deps, user.id);
+  const user = await testUser(deps.db, { seed: false });
+  return { db: deps.db, userId: user.id, clock: deps.clock };
 }
 
-describe('seedCategories', () => {
+describe('the default categories', () => {
   it('inserts 17 categories and stays at 17 when run twice', async () => {
     const { db } = await testDeps();
     await seedAll();
@@ -136,7 +124,7 @@ describe('seedCategories', () => {
     const { db } = await testDeps();
     const scope = await unseededScope();
     await db.insert(categories).values({ userId: scope.userId, name: 'Mine', kind: 'expense', position: 40 });
-    await seedCategories(scope);
+    await seedDefaults(scope);
     const rows = await db.select().from(categories).orderBy(categories.position);
     expect(rows.map((r) => r.name)).toEqual(['Mine', 'Unrecorded']);
     expect(rows[1]).toMatchObject({ kind: 'system', position: 41 });
@@ -173,27 +161,11 @@ describe('seedCategories', () => {
   });
 });
 
-describe('getUnrecordedId', () => {
-  it('returns the id of the system category', async () => {
-    const { db } = await testDeps();
-    await seedAll();
-    const [row] = await db.select().from(categories).where(eq(categories.name, 'Unrecorded'));
-    expect(await getUnrecordedId(await testScope())).toBe(row?.id);
-  });
-
-  it('throws when the defaults were never seeded', async () => {
-    await expect(getUnrecordedId(await unseededScope())).rejects.toThrow('Unrecorded');
-  });
-});
-
-describe('seed script', () => {
+describe('the seed command', () => {
   it('seeds the database named by DATABASE_URL and exits', async () => {
     const { db } = await testDeps();
     await unseededScope();
-    await run('npm', ['run', 'seed'], {
-      cwd: serverDir,
-      env: { ...process.env, DATABASE_URL: testDatabaseUrl() },
-    });
+    runServer(testDatabaseUrl(), ['seed']);
     const [row] = await db.select({ n: count() }).from(categories);
     expect(row?.n).toBe(17);
   }, 30_000);

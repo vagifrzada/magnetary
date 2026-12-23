@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { runMigrations, type Db } from '../src/db/client';
-import { freshTestDatabase, migrateThrough } from './migrations';
+import type { Db } from './support/db';
+import { freshTestDatabase, migrateThrough, runMigrations } from './migrations';
 
 const NOTE = 'Çay, şəkər\nCall Elvin';
 const ITEMS = [

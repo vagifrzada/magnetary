@@ -1,28 +1,30 @@
+// What a wallet sync writes, against fake chains and prices. The queue around it is tested in src/modules/crypto/queue.rs.
 import { and, eq } from 'drizzle-orm';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Chain } from '@magnetary/shared';
-import { fixedClock } from '../src/clock';
-import type { PriceClient } from '../src/modules/crypto/prices';
-import { priceId } from '../src/modules/crypto/prices';
-import { createSyncQueue, refreshPrices } from '../src/modules/crypto/sync';
+import { loggedInAgent, resetDb, testDeps, testScope } from './helpers';
 import {
-  MissingKeyError,
-  ProviderError,
+  type AppDeps,
   type ChainProvider,
   type ChainTransfer,
-  type Holding,
+  createApp,
+  type Fakes,
   type HistoryPage,
-} from '../src/modules/crypto/types';
-import { accounts, tokenMeta, tokenModes, walletChains, walletTokens, walletTransfers } from '../src/db/schema';
-import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { resetDb, testDeps, testScope } from './helpers';
-import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
+  type Holding,
+  ProviderError,
+  runJob,
+  syncWallet,
+} from './support/app';
+import type { Db } from './support/db';
+import { accounts, tokenMeta, tokenModes, walletChains, walletTokens, walletTransfers } from './support/schema';
+import { cryptoUsdMinor, ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
-const SOL = priceId('solana', 'native');
+type PriceClient = NonNullable<Fakes['prices']>;
+
+const SOL = 'solana:So11111111111111111111111111111111111111112';
 const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
-const USDC = priceId('solana', USDC_MINT);
-const ETH = priceId('ethereum', 'native');
-const OTHER_ETH_ADDRESS = '0x1111111111111111111111111111111111111111';
+const USDC = `solana:${USDC_MINT}`;
+const ETH = 'ethereum:0x0000000000000000000000000000000000000000';
 
 const SYNC_ERROR = 'Couldn’t sync. Try again later.';
 
@@ -92,8 +94,6 @@ function fakePrices(current: Record<string, number> = {}, historical: Record<str
   };
 }
 
-const quiet = () => vi.fn<(message: string, error: unknown) => void>();
-
 async function setup(
   options: {
     solana?: ReturnType<typeof fakeProvider>;
@@ -101,39 +101,30 @@ async function setup(
     prices?: ReturnType<typeof fakePrices>;
   } = {},
 ) {
-  const { db } = await testDeps();
-  const solana = options.solana ?? fakeProvider();
-  const evm = options.evm ?? fakeProvider();
-  const prices = options.prices ?? fakePrices();
-  const log = quiet();
-  const clock = fixedClock('2026-12-08');
-  const queue = createSyncQueue({ db, providers: { solana, evm }, prices, clock, log });
-  return { db, solana, evm, prices, log, clock, queue };
+  const deps = await testDeps();
+  const { solana = fakeProvider(), evm = fakeProvider(), prices = fakePrices() } = options;
+  /** One run of a wallet's sync. True when it stopped with history left. */
+  const run = (walletId: string) => syncWallet(deps, walletId, { chains: { solana, evm }, prices });
+  return { deps, db: deps.db, run };
 }
 
+const refreshPrices = (deps: AppDeps, prices: PriceClient) => runJob(deps, 'crypto', 'price refresh', { fakes: { prices } });
+const worth = async (deps: AppDeps) => cryptoUsdMinor(await loggedInAgent(createApp(deps)));
+
 /** A new wallet as the API leaves it: one `queued` chain row per chain, nothing synced. */
-async function newWallet(
-  db: Awaited<ReturnType<typeof setup>>['db'],
-  family: 'solana' | 'evm' = 'solana',
-  address?: string,
-) {
+async function newWallet(db: Db, family: 'solana' | 'evm' = 'solana', address?: string) {
   const id = await seedWallet(db, { family, address: address ?? (family === 'solana' ? SOL_ADDRESS : ETH_ADDRESS) });
   await db.update(walletChains).set({ status: 'queued' }).where(eq(walletChains.walletId, id));
   return id;
 }
 
-const chainRow = async (db: Awaited<ReturnType<typeof setup>>['db'], walletId: string, chain: Chain) =>
+const chainRow = async (db: Db, walletId: string, chain: Chain) =>
   (
     await db
       .select()
       .from(walletChains)
       .where(and(eq(walletChains.walletId, walletId), eq(walletChains.chain, chain)))
   )[0]!;
-
-const run = async (queue: Awaited<ReturnType<typeof setup>>['queue'], walletId: string) => {
-  queue.enqueue(walletId);
-  await queue.idle();
-};
 
 beforeEach(async () => {
   const { db } = await testDeps();
@@ -162,13 +153,12 @@ describe('syncing a wallet', () => {
       { [SOL]: 150, [USDC]: 1, [ETH]: 3000 },
       { [`${SOL}@${at}`]: 100, [`${USDC}@${at}`]: 1, [`${ETH}@${at}`]: 2000 },
     );
-    const { db, queue, clock } = await setup({ solana, evm, prices });
+    const { deps, db, run } = await setup({ solana, evm, prices });
     const solWallet = await newWallet(db, 'solana');
     const ethWallet = await newWallet(db, 'evm');
 
-    queue.enqueue(solWallet);
-    queue.enqueue(ethWallet);
-    await queue.idle();
+    await run(solWallet);
+    await run(ethWallet);
 
     const solTokens = await db.select().from(walletTokens).where(eq(walletTokens.walletId, solWallet));
     expect(
@@ -229,7 +219,7 @@ describe('syncing a wallet', () => {
         error: null,
         historyDone: true,
         cursor: 'end',
-        lastSyncedAt: clock.now(),
+        lastSyncedAt: deps.clock.now(),
       });
     }
     expect(solana.holdings).toHaveBeenCalledWith(SOL_ADDRESS, 'solana');
@@ -244,25 +234,25 @@ describe('syncing a wallet', () => {
       await gate;
       return onePage([]);
     });
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
 
-    queue.enqueue(id);
+    const running = run(id);
     await vi.waitFor(() => expect(solana.historyPage).toHaveBeenCalled());
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'syncing', historyDone: false });
     release();
-    await queue.idle();
+    await running;
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', historyDone: true });
   });
 
   it("replaces the chain's tokens and drops the ones no longer held", async () => {
     const solana = fakeProvider({ holdings: [sol('2000000000'), usdc('5000000')] });
-    const { db, queue } = await setup({ solana, prices: fakePrices({ [SOL]: 150, [USDC]: 1 }) });
+    const { db, run } = await setup({ solana, prices: fakePrices({ [SOL]: 150, [USDC]: 1 }) });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     solana.holdings.mockResolvedValue([sol('3000000000')]);
-    await run(queue, id);
+    await run(id);
 
     expect(
       await db
@@ -276,9 +266,9 @@ describe('syncing a wallet', () => {
   });
 
   it('stores a token with no price with null price and value', async () => {
-    const { db, queue } = await setup({ solana: fakeProvider({ holdings: [usdc('5000000')] }) });
+    const { db, run } = await setup({ solana: fakeProvider({ holdings: [usdc('5000000')] }) });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
     expect(
       await db
         .select({ priceUsd: walletTokens.priceUsd, valueUsdMinor: walletTokens.valueUsdMinor })
@@ -288,12 +278,12 @@ describe('syncing a wallet', () => {
 
   it('stores a token whose value is beyond a believable size as unpriced instead of failing the chain', async () => {
     // 1e9 SOL at 1e12 USD each is 1e23 cents, past what a bigint column holds as a number.
-    const { db, queue } = await setup({
+    const { db, run } = await setup({
       solana: fakeProvider({ holdings: [sol('1000000000000000000'), usdc('5000000')] }),
       prices: fakePrices({ [SOL]: 1e12, [USDC]: 1 }),
     });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', error: null });
     expect(
@@ -313,7 +303,7 @@ describe('syncing a wallet', () => {
   });
 
   it('never writes token modes: a hand-set hidden or shown token keeps its mode through a sync', async () => {
-    const { db, queue } = await setup({
+    const { db, run } = await setup({
       solana: fakeProvider({ holdings: [sol('1000000000'), usdc('5000000')] }),
       prices: fakePrices({ [SOL]: 150 }),
     });
@@ -323,8 +313,8 @@ describe('syncing a wallet', () => {
       { userId, chain: 'solana', token: 'native', mode: 'hidden' },
     ]);
     const id = await newWallet(db);
-    await run(queue, id);
-    await run(queue, id);
+    await run(id);
+    await run(id);
     expect((await db.select().from(tokenModes)).sort((a, b) => a.mode.localeCompare(b.mode))).toEqual([
       { userId, chain: 'solana', token: 'native', mode: 'hidden' },
       { userId, chain: 'solana', token: USDC_MINT, mode: 'shown' },
@@ -358,10 +348,10 @@ describe('history', () => {
       if (cursor === 'c1' && failOnce) throw new ProviderError('Helius is busy.');
       return pages.get(cursor)!;
     });
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
 
-    await run(queue, id);
+    await run(id);
     expect(await chainRow(db, id, 'solana')).toMatchObject({
       status: 'error',
       error: 'Helius is busy.',
@@ -371,7 +361,7 @@ describe('history', () => {
     expect(await db.select().from(walletTransfers)).toHaveLength(2);
 
     failOnce = false;
-    await run(queue, id);
+    await run(id);
     expect(await chainRow(db, id, 'solana')).toMatchObject({
       status: 'ok',
       error: null,
@@ -390,11 +380,19 @@ describe('history', () => {
       cursor: `p${++calls}`,
       done: calls === 51,
     }));
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
 
-    await run(queue, id);
+    expect(await run(id)).toBe(true);
+    // Not ok, not an error: it waits for its next turn.
+    expect(await chainRow(db, id, 'solana')).toMatchObject({
+      status: 'queued',
+      error: null,
+      cursor: 'p50',
+      historyDone: false,
+    });
 
+    expect(await run(id)).toBe(false);
     expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual([
       null,
       ...Array.from({ length: 50 }, (_, i) => `p${i + 1}`),
@@ -408,53 +406,13 @@ describe('history', () => {
     expect(await db.select().from(walletTransfers)).toHaveLength(51);
   });
 
-  it('leaves a chain that hit the page limit queued, behind the wallets that wait, until its history is done', async () => {
-    const other = 'So11111111111111111111111111111111111111112';
-    const order: string[] = [];
-    let bigRuns = 0;
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const solana = fakeProvider();
-    // The big wallet's first run never reports done, but its cursor moves on every page; its second run finishes.
-    let pages = 0;
-    solana.historyPage.mockImplementation(async (address) =>
-      address === SOL_ADDRESS && bigRuns < 2 ? { transfers: [], cursor: `more${++pages}`, done: false } : onePage([]),
-    );
-    solana.holdings.mockImplementation(async (address) => {
-      order.push(address === other ? 'small' : `big${++bigRuns}`);
-      if (address === other) await gate;
-      return [];
-    });
-    const { db, queue } = await setup({ solana });
-    const big = await newWallet(db, 'solana', SOL_ADDRESS);
-    const small = await newWallet(db, 'solana', other);
-
-    queue.enqueue(big);
-    await vi.waitFor(() => expect(order).toEqual(['big1']));
-    queue.enqueue(small);
-    await vi.waitFor(() => expect(order).toEqual(['big1', 'small']));
-    // The big wallet waits its turn: not ok, not an error, still loading its history.
-    expect(await chainRow(db, big, 'solana')).toMatchObject({
-      status: 'queued',
-      error: null,
-      cursor: 'more50',
-      historyDone: false,
-    });
-    release();
-    await queue.idle();
-
-    expect(order).toEqual(['big1', 'small', 'big2']);
-    expect(await chainRow(db, big, 'solana')).toMatchObject({ status: 'ok', historyDone: true });
-    expect(await chainRow(db, small, 'solana')).toMatchObject({ status: 'ok', historyDone: true });
-  });
-
   it('ends the chain in error, without queuing it again, when a page is not done and returns the cursor it was given', async () => {
     const solana = fakeProvider();
     solana.historyPage.mockImplementation(async () => ({ transfers: [], cursor: 'stuck', done: false }));
-    const { db, queue, log } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
 
-    await run(queue, id);
+    await run(id);
 
     // The first page moves the cursor from null to 'stuck'; the second gets 'stuck' back and stops the run.
     expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual([null, 'stuck']);
@@ -463,17 +421,16 @@ describe('history', () => {
       error: 'The provider’s history stopped moving forward. Try again later.',
       historyDone: false,
     });
-    expect(log).not.toHaveBeenCalled();
   });
 
   it('ends the chain in error when a page is not done and has no cursor to continue from', async () => {
     const solana = fakeProvider();
     solana.historyPage.mockImplementation(async () => ({ transfers: [], cursor: null, done: false }));
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
     await db.update(walletChains).set({ cursor: 'saved' }).where(eq(walletChains.walletId, id));
 
-    await run(queue, id);
+    await run(id);
 
     expect(solana.historyPage).toHaveBeenCalledTimes(1);
     expect(await chainRow(db, id, 'solana')).toMatchObject({
@@ -490,19 +447,19 @@ describe('history', () => {
       page += 1;
       return { transfers: [], cursor: `p${page}`, done: page === 50 };
     });
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
     expect(solana.historyPage).toHaveBeenCalledTimes(50);
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', historyDone: true, error: null });
   });
 
   it('keeps asking from the stored cursor on later runs once history is done', async () => {
     const solana = fakeProvider({ transfers: [transfer()] });
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
-    await run(queue, id);
-    await run(queue, id);
+    await run(id);
+    await run(id);
     expect(solana.historyPage.mock.calls.map((call) => call[2])).toEqual([null, 'end']);
     expect(await chainRow(db, id, 'solana')).toMatchObject({ historyDone: true });
   });
@@ -512,12 +469,12 @@ describe('history', () => {
     const unknownMint = 'UnknownMint111111111111111111111111111111111';
     const blank = (token: string) => transfer({ token, symbol: '', seq: token, decimals: 6 });
     const transfers = [blank(USDC_MINT), blank(cachedMint), blank(unknownMint)];
-    const { db, queue } = await setup({ solana: fakeProvider({ holdings: [usdc('5000000')], transfers }) });
+    const { db, run } = await setup({ solana: fakeProvider({ holdings: [usdc('5000000')], transfers }) });
     await db
       .insert(tokenMeta)
       .values({ chain: 'solana', token: cachedMint, symbol: 'CACHE', name: 'Cached', decimals: 6 });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     const rows = await db
       .select({ token: walletTransfers.token, symbol: walletTransfers.symbol })
@@ -533,67 +490,47 @@ describe('history', () => {
 describe('failures', () => {
   it('keeps the last value when a sync fails', async () => {
     const solana = fakeProvider({ holdings: [sol('2000000000')], transfers: [transfer()] });
-    const { db, queue } = await setup({ solana, prices: fakePrices({ [SOL]: 150 }) });
+    const { deps, db, run } = await setup({ solana, prices: fakePrices({ [SOL]: 150 }) });
     const id = await newWallet(db);
-    await run(queue, id);
-    const before = await cryptoUsdMinor(await testScope());
+    await run(id);
+    const before = await worth(deps);
     expect(before).toBe(30000);
 
     solana.holdings.mockRejectedValue(new ProviderError('Helius answered with HTTP 500.'));
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({
       status: 'error',
       error: 'Helius answered with HTTP 500.',
     });
-    expect(await cryptoUsdMinor(await testScope())).toBe(before);
+    expect(await worth(deps)).toBe(before);
     expect(await db.select().from(walletTransfers)).toHaveLength(1);
   });
 
   it('keeps the stored tokens when pricing fails after the holdings were read', async () => {
     const prices = fakePrices({ [SOL]: 150 });
-    const { db, queue } = await setup({ solana: fakeProvider({ holdings: [sol('2000000000')] }), prices });
+    const { deps, db, run } = await setup({ solana: fakeProvider({ holdings: [sol('2000000000')] }), prices });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     prices.current.mockRejectedValue(
       new ProviderError('The provider at https://coins.llama.fi/prices/current answered with HTTP 500.'),
     );
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'error' });
-    expect(await cryptoUsdMinor(await testScope())).toBe(30000);
+    expect(await worth(deps)).toBe(30000);
   });
 
-  it('shows a generic message for an unexpected error and logs the real one', async () => {
+  it('shows a generic message for an unexpected error', async () => {
     const cause = new Error('connection reset by peer');
     const solana = fakeProvider({ holdings: [sol('1')] });
     solana.holdings.mockRejectedValue(cause);
-    const { db, queue, log } = await setup({ solana });
+    const { deps, db, run } = await setup({ solana });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'error', error: SYNC_ERROR });
-    expect(log).toHaveBeenCalledWith(expect.stringContaining(`wallet ${id} solana`), cause);
-  });
-
-  it('marks a missing key as an error on that family only', async () => {
-    const solana = fakeProvider();
-    solana.holdings.mockRejectedValue(new MissingKeyError('Add ALCHEMY_API_KEY to .env to sync Solana wallets.'));
-    const evm = fakeProvider({ holdings: [eth('1000000000000000000')] });
-    const { db, queue, log } = await setup({ solana, evm, prices: fakePrices({ [ETH]: 3000 }) });
-    const solWallet = await newWallet(db, 'solana');
-    const ethWallet = await newWallet(db, 'evm');
-    queue.enqueue(solWallet);
-    queue.enqueue(ethWallet);
-    await queue.idle();
-
-    expect(await chainRow(db, solWallet, 'solana')).toMatchObject({
-      status: 'error',
-      error: 'Add ALCHEMY_API_KEY to .env to sync Solana wallets.',
-    });
-    expect(await chainRow(db, ethWallet, 'ethereum')).toMatchObject({ status: 'ok', error: null });
-    expect(log).not.toHaveBeenCalled();
   });
 
   it('carries on with the next chain after one fails', async () => {
@@ -602,97 +539,21 @@ describe('failures', () => {
       if (chain === 'solana') throw new ProviderError('No such chain.');
       return [eth('1000000000000000000')];
     });
-    const { db, queue } = await setup({ evm, prices: fakePrices({ [ETH]: 3000 }) });
+    const { deps, db, run } = await setup({ evm, prices: fakePrices({ [ETH]: 3000 }) });
     const id = await newWallet(db, 'evm');
     // Only Ethereum exists for EVM wallets today; a second chain row stands in for a chain added later.
     await db.insert(walletChains).values({ userId: (await testScope()).userId, walletId: id, chain: 'solana' });
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'error', error: 'No such chain.' });
     expect(await chainRow(db, id, 'ethereum')).toMatchObject({ status: 'ok' });
   });
 });
 
-describe('the queue', () => {
-  it('runs one wallet at a time and ignores duplicate enqueues', async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((resolve) => (release = resolve));
-    const seen: string[] = [];
-    const solana = fakeProvider();
-    solana.holdings.mockImplementation(async (address) => {
-      seen.push(address);
-      if (seen.length === 1) await gate;
-      return [];
-    });
-    const { db, queue } = await setup({ solana });
-    const a = await newWallet(db, 'solana', SOL_ADDRESS);
-    const b = await newWallet(db, 'solana', 'So11111111111111111111111111111111111111112');
-
-    queue.enqueue(a);
-    queue.enqueue(a);
-    queue.enqueue(b);
-    await vi.waitFor(() => expect(seen).toEqual([SOL_ADDRESS]));
-    queue.enqueue(a);
-    expect(await chainRow(db, b, 'solana')).toMatchObject({ status: 'queued' });
-    expect(seen).toEqual([SOL_ADDRESS]);
-
-    release();
-    await queue.idle();
-    expect(seen).toEqual([SOL_ADDRESS, 'So11111111111111111111111111111111111111112']);
-    expect(await chainRow(db, a, 'solana')).toMatchObject({ status: 'ok' });
-    expect(await chainRow(db, b, 'solana')).toMatchObject({ status: 'ok' });
-  });
-
-  it('syncs a wallet again when it is enqueued after its run ended', async () => {
-    const solana = fakeProvider({ holdings: [sol('1')] });
-    const { db, queue } = await setup({ solana });
-    const id = await newWallet(db);
-    await run(queue, id);
-    await run(queue, id);
-    expect(solana.holdings).toHaveBeenCalledTimes(2);
-  });
-
-  it('keeps going after a wallet fails in an unexpected way', async () => {
-    const solana = fakeProvider({ holdings: [sol('1')] });
-    const { db, queue, log } = await setup({ solana });
-    const first = await newWallet(db, 'solana', SOL_ADDRESS);
-    const second = await newWallet(db, 'solana', 'So11111111111111111111111111111111111111112');
-    // The database fails on the first wallet's first write, which is neither a provider error nor a missing key.
-    const broken = new Error('database is down');
-    const spy = vi.spyOn(db, 'update').mockImplementationOnce(() => {
-      throw broken;
-    });
-    queue.enqueue(first);
-    queue.enqueue(second);
-    await queue.idle();
-    spy.mockRestore();
-
-    expect(log).toHaveBeenCalledWith(expect.any(String), broken);
-    expect(await chainRow(db, second, 'solana')).toMatchObject({ status: 'ok' });
-  });
-
-  it('enqueueAll queues every wallet that is not archived', async () => {
-    const solana = fakeProvider({ holdings: [sol('1')] });
-    const { db, queue } = await setup({ solana });
-    const live = await newWallet(db, 'solana', SOL_ADDRESS);
-    const archived = await seedWallet(db, {
-      label: 'Old',
-      family: 'solana',
-      address: 'So11111111111111111111111111111111111111112',
-      archived: true,
-    });
-    queue.enqueueAll();
-    await queue.idle();
-
-    expect(solana.holdings).toHaveBeenCalledTimes(1);
-    expect(solana.holdings).toHaveBeenCalledWith(SOL_ADDRESS, 'solana');
-    expect(await chainRow(db, live, 'solana')).toMatchObject({ status: 'ok' });
-    expect(await chainRow(db, archived, 'solana')).toMatchObject({ status: 'ok', lastSyncedAt: null });
-  });
-
+describe('an archived wallet', () => {
   it('rests the queued chains of a wallet archived while it waited: ok, cursor and last sync kept, no provider called', async () => {
     const solana = fakeProvider({ holdings: [sol('1')] });
-    const { db, queue } = await setup({ solana });
+    const { db, run } = await setup({ solana });
     const id = await newWallet(db);
     const lastSyncedAt = new Date('2026-12-01T08:00:00.000Z');
     await db
@@ -701,7 +562,7 @@ describe('the queue', () => {
       .where(eq(walletChains.walletId, id));
     await db.update(accounts).set({ archived: true }).where(eq(accounts.id, id));
 
-    await run(queue, id);
+    await run(id);
 
     expect(solana.holdings).not.toHaveBeenCalled();
     expect(solana.historyPage).not.toHaveBeenCalled();
@@ -715,17 +576,10 @@ describe('the queue', () => {
     expect(await db.select().from(walletTokens)).toHaveLength(0);
   });
 
-  it("uses the provider of the wallet's family", async () => {
-    const { db, queue, solana, evm } = await setup({ evm: fakeProvider({ holdings: [] }) });
-    const id = await newWallet(db, 'evm', OTHER_ETH_ADDRESS);
-    await run(queue, id);
-    expect(solana.holdings).not.toHaveBeenCalled();
-    expect(evm.holdings).toHaveBeenCalledWith(OTHER_ETH_ADDRESS, 'ethereum');
-  });
 });
 
 describe('transfer prices', () => {
-  const insertPending = async (db: Awaited<ReturnType<typeof setup>>['db'], walletId: string, count: number) => {
+  const insertPending = async (db: Db, walletId: string, count: number) => {
     const { userId } = await testScope();
     await db.insert(walletTransfers).values(
       Array.from({ length: count }, (_, i) => ({
@@ -750,9 +604,9 @@ describe('transfer prices', () => {
     const unknownMint = 'UnknownMint111111111111111111111111111111111';
     const unpriceable = transfer({ token: unknownMint, symbol: 'JUNK', decimals: 6, at });
     const prices = fakePrices({}, { [`${SOL}@${at}`]: 100 });
-    const { db, queue } = await setup({ solana: fakeProvider({ transfers: [priced, unpriceable] }), prices });
+    const { db, run } = await setup({ solana: fakeProvider({ transfers: [priced, unpriceable] }), prices });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     const rows = await db
       .select({
@@ -767,7 +621,7 @@ describe('transfer prices', () => {
     ]);
     expect(prices.historical).toHaveBeenCalledTimes(1);
 
-    await run(queue, id);
+    await run(id);
     expect(prices.historical).toHaveBeenCalledTimes(1);
     expect((await db.select().from(walletTransfers)).filter((row) => row.priceStatus === 'pending')).toEqual([]);
   });
@@ -776,9 +630,9 @@ describe('transfer prices', () => {
     const at = '2026-11-03T10:00:00.000Z';
     const absurd = transfer({ at, amountRaw: '1000000000000000000' });
     const prices = fakePrices({}, { [`${SOL}@${at}`]: 1e12 });
-    const { db, queue } = await setup({ solana: fakeProvider({ transfers: [absurd] }), prices });
+    const { db, run } = await setup({ solana: fakeProvider({ transfers: [absurd] }), prices });
     const id = await newWallet(db);
-    await run(queue, id);
+    await run(id);
 
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok', error: null });
     expect(
@@ -790,10 +644,10 @@ describe('transfer prices', () => {
 
   it('prices pending transfers 100 at a time', async () => {
     const prices = fakePrices();
-    const { db, queue } = await setup({ prices });
+    const { db, run } = await setup({ prices });
     const id = await newWallet(db);
     await insertPending(db, id, 250);
-    await run(queue, id);
+    await run(id);
 
     expect(prices.historical.mock.calls.map(([requests]) => requests.length)).toEqual([100, 100, 50]);
     expect((await db.select().from(walletTransfers)).every((row) => row.priceStatus === 'missing')).toBe(true);
@@ -802,18 +656,18 @@ describe('transfer prices', () => {
   it('leaves transfers pending, and asks again next run, when the price service fails', async () => {
     const prices = fakePrices();
     prices.historical.mockRejectedValueOnce(new ProviderError('DefiLlama answered with HTTP 500.'));
-    const { db, queue } = await setup({ prices });
+    const { db, run } = await setup({ prices });
     const id = await newWallet(db);
     await insertPending(db, id, 3);
 
-    await run(queue, id);
+    await run(id);
     expect(await chainRow(db, id, 'solana')).toMatchObject({
       status: 'error',
       error: 'DefiLlama answered with HTTP 500.',
     });
     expect((await db.select().from(walletTransfers)).every((row) => row.priceStatus === 'pending')).toBe(true);
 
-    await run(queue, id);
+    await run(id);
     expect(await chainRow(db, id, 'solana')).toMatchObject({ status: 'ok' });
     expect((await db.select().from(walletTransfers)).every((row) => row.priceStatus === 'missing')).toBe(true);
   });
@@ -821,7 +675,7 @@ describe('transfer prices', () => {
 
 describe('refreshPrices', () => {
   it('refreshes prices hourly for all holdings', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     const solWallet = await seedWallet(db, {
       family: 'solana',
       address: SOL_ADDRESS,
@@ -847,7 +701,7 @@ describe('refreshPrices', () => {
     });
     const prices = fakePrices({ [SOL]: 150, [ETH]: 3000 });
 
-    await refreshPrices(db, prices);
+    await refreshPrices(deps, prices);
 
     expect(prices.current).toHaveBeenCalledTimes(1);
     const value = async (walletId: string, token: string) =>
@@ -864,7 +718,7 @@ describe('refreshPrices', () => {
   });
 
   it('clears the price and value of a token whose new value is beyond a believable size, and refreshes the rest', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     const id = await seedWallet(db, {
       family: 'solana',
       address: SOL_ADDRESS,
@@ -881,7 +735,7 @@ describe('refreshPrices', () => {
       ],
     });
 
-    await refreshPrices(db, fakePrices({ [SOL]: 1e12, [USDC]: 1 }));
+    await refreshPrices(deps, fakePrices({ [SOL]: 1e12, [USDC]: 1 }));
 
     const rows = await db
       .select({
@@ -898,7 +752,7 @@ describe('refreshPrices', () => {
   });
 
   it('leaves every row unchanged when the price call fails', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     await seedWallet(db, {
       family: 'solana',
       address: SOL_ADDRESS,
@@ -909,7 +763,7 @@ describe('refreshPrices', () => {
     const prices = fakePrices();
     prices.current.mockRejectedValue(new ProviderError('DefiLlama answered with HTTP 500.'));
 
-    await expect(refreshPrices(db, prices)).rejects.toThrow('DefiLlama answered with HTTP 500.');
+    await expect(refreshPrices(deps, prices)).rejects.toThrow('DefiLlama answered with HTTP 500.');
 
     expect(
       await db
@@ -919,7 +773,7 @@ describe('refreshPrices', () => {
   });
 
   it('leaves a row alone when its amount changed while the prices were fetched', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     const id = await seedWallet(db, {
       family: 'solana',
       address: SOL_ADDRESS,
@@ -938,7 +792,7 @@ describe('refreshPrices', () => {
       return new Map(ids.map((tokenId) => [tokenId, tokenId === SOL ? 150 : 1]));
     });
 
-    await refreshPrices(db, prices);
+    await refreshPrices(deps, prices);
 
     const rows = await db.select().from(walletTokens).where(eq(walletTokens.walletId, id));
     const byToken = Object.fromEntries(rows.map((row) => [row.token, row]));
@@ -947,7 +801,7 @@ describe('refreshPrices', () => {
   });
 
   it('asks for 100 ids per call and the same token held twice once', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     const tokens = Array.from({ length: 149 }, (_, i) => ({ token: `Mint${i}`, symbol: `T${i}` }));
     await seedWallet(db, { family: 'solana', address: SOL_ADDRESS, tokens });
     await seedWallet(db, {
@@ -959,9 +813,9 @@ describe('refreshPrices', () => {
         { token: 'Mint1', symbol: 'T1' },
       ],
     });
-    const prices = fakePrices({ [priceId('solana', 'Mint5')]: 2 });
+    const prices = fakePrices({ ['solana:Mint5']: 2 });
 
-    await refreshPrices(db, prices);
+    await refreshPrices(deps, prices);
 
     expect(prices.current.mock.calls.map(([ids]) => ids.length)).toEqual([100, 49]);
     expect(
@@ -973,9 +827,9 @@ describe('refreshPrices', () => {
   });
 
   it('does nothing when nothing is held', async () => {
-    const { db } = await setup();
+    const { deps, db } = await setup();
     const prices = fakePrices();
-    await refreshPrices(db, prices);
+    await refreshPrices(deps, prices);
     expect(prices.current).not.toHaveBeenCalled();
   });
 });

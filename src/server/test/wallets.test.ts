@@ -2,11 +2,10 @@ import { SECRET_MESSAGE } from '@magnetary/shared';
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp } from '../src/app';
-import { accounts, fxRates, tokenModes, walletChains, walletTransfers, wallets } from '../src/db/schema';
-import { cryptoUsdMinor } from '../src/modules/crypto/service';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
-import { ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
+import { createApp } from './support/app';
+import { accounts, fxRates, tokenModes, walletChains, walletTransfers, wallets } from './support/schema';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testScope } from './helpers';
+import { cryptoUsdMinor, ETH_ADDRESS, seedWallet, SOL_ADDRESS } from './wallet-fixtures';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const EXISTS_MESSAGE = 'That wallet is already added.';
@@ -14,7 +13,7 @@ const EXISTS_MESSAGE = 'That wallet is already added.';
 async function setup() {
   const enqueueSync = vi.fn<(walletId: string) => void>();
   const deps = await testDeps();
-  const app = createApp(deps, testModules({ crypto: { queue: { enqueue: enqueueSync, enqueueAll: vi.fn() } } }));
+  const app = createApp(deps, { queue: { enqueue: enqueueSync } });
   return { deps, app, agent: await loggedInAgent(app), enqueueSync, scope: await testScope() };
 }
 
@@ -95,7 +94,7 @@ describe('POST /api/crypto/wallets', () => {
   });
 
   it('adds a wallet with the inert queue the test registry uses', async () => {
-    const agent = await loggedInAgent(createApp(await testDeps(), testModules()));
+    const agent = await loggedInAgent(createApp(await testDeps()));
     const res = await agent.post('/api/crypto/wallets').send({ label: 'A', family: 'solana', address: SOL_ADDRESS });
     expect(res.status).toBe(201);
     expect(res.body.chains[0].status).toBe('queued');
@@ -504,15 +503,15 @@ describe('PATCH /api/crypto/wallets/:id', () => {
       family: 'evm',
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 2500 }],
     });
-    expect(await cryptoUsdMinor(await testScope())).toBe(12500);
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(12500);
 
     const archived = await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: true });
     expect(archived.body).toMatchObject({ archived: true, valueMinor: 10000 });
-    expect(await cryptoUsdMinor(await testScope())).toBe(2500);
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(2500);
     expect((await db.select().from(accounts).where(eq(accounts.id, id)))[0]!.archived).toBe(true);
 
     await ctx.agent.patch(`/api/crypto/wallets/${id}`).send({ archived: false });
-    expect(await cryptoUsdMinor(await testScope())).toBe(12500);
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(12500);
   });
 
   it('unarchiving queues every chain that is not syncing and asks for a sync', async () => {
@@ -647,9 +646,10 @@ describe('POST /api/crypto/wallets/refresh', () => {
   });
 });
 
-describe('cryptoUsdMinor', () => {
+describe('the total of the wallets', () => {
   it('adds up the visible tokens of every active wallet', async () => {
-    const { db } = await testDeps();
+    const ctx = await setup();
+    const { db } = ctx.deps;
     await seedWallet(db, {
       tokens: [
         { token: 'usdc', symbol: 'USDC', valueUsdMinor: 10000 },
@@ -663,11 +663,12 @@ describe('cryptoUsdMinor', () => {
       archived: true,
       tokens: [{ token: 'native', symbol: 'ETH', valueUsdMinor: 99999 }],
     });
-    expect(await cryptoUsdMinor(await testScope())).toBe(10000);
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(10000);
   });
 
   it('is 0 with no wallets', async () => {
-    expect(await cryptoUsdMinor(await testScope())).toBe(0);
+    const ctx = await setup();
+    expect(await cryptoUsdMinor(ctx.agent)).toBe(0);
   });
 });
 

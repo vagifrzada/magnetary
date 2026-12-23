@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fxRates, tokenModes, users } from '../src/db/schema';
-import { loggedInAgent, resetDb, TEST_EMAIL, testDeps, testModules } from './helpers';
+import { createApp } from './support/app';
+import { fxRates, tokenModes, users } from './support/schema';
+import { loggedInAgent, resetDb, TEST_EMAIL, testDeps } from './helpers';
 import { SOL_ADDRESS } from './wallet-fixtures';
 
 // User A owns one of everything; user B must not be able to see, change or point at any of it. A request B makes with
@@ -32,7 +32,7 @@ beforeAll(async () => {
   const deps = await testDeps();
   await resetDb(deps.db);
   await deps.db.insert(fxRates).values({ date: '2026-12-01', code: 'USD', aznPerUnit: 1.7 });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   a = await loggedInAgent(app);
   b = await loggedInAgent(app, 'b@test.local');
 

@@ -34,6 +34,7 @@ describe('tile ids', () => {
       greeting: 'checklist-greeting',
       today: 'checklist-today',
       note: 'checklist-note',
+      streak: 'checklist-streak',
     });
   });
 

@@ -2,12 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { MonthBillView } from '@magnetary/shared';
 import { eq, sql } from 'drizzle-orm';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { fxRates, monthBills, monthNotes, transactions } from '../src/db/schema';
-import { expensesModule } from '../src/modules/expenses';
-import { insertTransaction } from '../src/modules/money/public';
-import { moduleDepsOf } from '../src/modules/runtime';
+import { createApp, runJob } from './support/app';
+import { fixedClock } from './support/clock';
+import { fxRates, monthBills, monthNotes, transactions } from './support/schema';
 import {
   addAccount,
   addBill,
@@ -18,7 +15,7 @@ import {
   storedRows,
   seedTestBills,
 } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testScope } from './helpers';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 const DAY = 24 * 60 * 60 * 1000;
@@ -26,7 +23,7 @@ const DAY = 24 * 60 * 60 * 1000;
 async function setup() {
   const clock = fixedClock(TEST_TODAY);
   const deps = await testDeps({ clock });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { clock, deps, app, agent: await loggedInAgent(app) };
 }
 
@@ -240,8 +237,7 @@ describe('removing a bill from a month', () => {
     expect(res.status).toBe(204);
     expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Spotify']);
     expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Spotify']);
-    const job = expensesModule.jobs![0]!;
-    await job.run(moduleDepsOf(ctx.deps, [expensesModule]));
+    await runJob(ctx.deps, 'expenses', 'ensure this month');
     expect(names((await monthOn(ctx.agent, '2026-12')).bills)).toEqual(['Spotify']);
     const [stored] = await ctx.deps.db.select().from(monthBills).where(eq(monthBills.id, claude.id));
     expect(stored!.droppedAt).not.toBeNull();
@@ -474,6 +470,7 @@ describe('a bill change and the months stored after this one', () => {
     await storeEarly(ctx, '2027-01');
     const spotify = await rowOf(ctx, 'Spotify', '2027-01');
     const account = await addAccount(ctx.agent, 'USD');
+    const { userId } = await testScope();
     let patching: ReturnType<typeof ctx.agent.patch> | undefined;
     await ctx.deps.db.transaction(async (tx) => {
       // A payment locks its row first, and the change of the bill waits for it.
@@ -482,20 +479,18 @@ describe('a bill change and the months stored after this one', () => {
       void patching.then(() => undefined);
       await waitForLockWait(ctx.deps.db);
       // Then its expense names the bill, which must not wait on the change.
-      await insertTransaction(
-        { ...(await testScope()), db: tx },
-        {
-          accountId: account.id,
-          kind: 'expense',
-          amountMinor: -750,
-          categoryId: spotify.categoryId,
-          date: '2026-12-08',
-          note: 'Spotify',
-          billId: spotify.billId,
-          billMonth: '2027-01',
-          monthBillId: spotify.id,
-        },
-      );
+      await tx.insert(transactions).values({
+        userId,
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -750,
+        categoryId: spotify.categoryId,
+        date: '2026-12-08',
+        note: 'Spotify',
+        billId: spotify.billId,
+        billMonth: '2027-01',
+        monthBillId: spotify.id,
+      });
     });
     const res = await patching!;
     expect(res.status).toBe(200);
@@ -548,22 +543,21 @@ describe('a drop and a payment of the same row', () => {
     const ctx = await setup();
     const claude = await rowOf(ctx, 'Claude');
     const account = await addAccount(ctx.agent, 'USD');
+    const { userId } = await testScope();
     let dropping: ReturnType<typeof ctx.agent.delete> | undefined;
     await ctx.deps.db.transaction(async (tx) => {
-      await insertTransaction(
-        { ...(await testScope()), db: tx },
-        {
-          accountId: account.id,
-          kind: 'expense',
-          amountMinor: -10000,
-          categoryId: claude.categoryId,
-          date: '2026-12-08',
-          note: 'Claude',
-          billId: claude.billId,
-          billMonth: '2026-12',
-          monthBillId: claude.id,
-        },
-      );
+      await tx.insert(transactions).values({
+        userId,
+        accountId: account.id,
+        kind: 'expense',
+        amountMinor: -10000,
+        categoryId: claude.categoryId,
+        date: '2026-12-08',
+        note: 'Claude',
+        billId: claude.billId,
+        billMonth: '2026-12',
+        monthBillId: claude.id,
+      });
       dropping = ctx.agent.delete(`/api/expenses/month-bills/${claude.id}`);
       void dropping.then(() => undefined);
       await waitForLockWait(ctx.deps.db);

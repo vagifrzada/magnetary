@@ -9,14 +9,13 @@ import {
   transactions,
   walletTransfers,
   wallets,
-} from '../src/db/schema';
-import { createUser } from '../src/auth/users';
-import { resetDb, TEST_EMAIL, testDeps } from './helpers';
+} from './support/schema';
+import { resetDb, TEST_EMAIL, testDeps, testUser } from './helpers';
 
 async function setup() {
   const { db } = await testDeps();
   await resetDb(db);
-  const { id: userId } = await createUser(db, { email: TEST_EMAIL, name: 'Owner', passwordHash: '', role: 'admin' });
+  const { id: userId } = await testUser(db, { seed: false });
   const [category] = await db.insert(categories).values({ userId, name: 'Food', kind: 'expense' }).returning();
   const [account] = await db
     .insert(accounts)

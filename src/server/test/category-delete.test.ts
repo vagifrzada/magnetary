@@ -1,17 +1,17 @@
 import { eq } from 'drizzle-orm';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { bills, categories, monthBills, transactions } from '../src/db/schema';
+import { createApp } from './support/app';
+import { bills, categories, monthBills, transactions } from './support/schema';
 import { addAccount, addBill, billBody, categoryId, monthOn } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, seedAll, testDeps } from './helpers';
 
 const MISSING_ID = '00000000-0000-4000-8000-000000000000';
 
 async function setup() {
   const deps = await testDeps();
   await seedAll();
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { deps, app, agent: await loggedInAgent(app) };
 }
 

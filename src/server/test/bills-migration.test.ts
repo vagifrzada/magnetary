@@ -1,8 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { runMigrations, type Db } from '../src/db/client';
-import { freshTestDatabase, migrateThrough } from './migrations';
+import type { Db } from './support/db';
+import { freshTestDatabase, migrateThrough, runMigrations } from './migrations';
 
 const CATEGORY = '11111111-1111-4111-8111-111111111111';
 const ACTIVE_BILL = '22222222-2222-4222-8222-222222222222';

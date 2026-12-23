@@ -135,8 +135,8 @@ describe('CategoryPatch', () => {
     expect(ok(CategoryPatch, { limitAmount: '500', limitCurrency: null })).toBe(false);
   });
 
-  it('does not take a kind, so a category never changes between expense and income', () => {
-    expect(ok(CategoryPatch, { kind: 'income' })).toBe(false);
+  it('takes a kind, but never the system one', () => {
+    expect(ok(CategoryPatch, { kind: 'both' })).toBe(true);
     expect(ok(CategoryPatch, { kind: 'system' })).toBe(false);
     expect(ok(CategoryPatch, { name: 'Pets', archived: false })).toBe(true);
   });

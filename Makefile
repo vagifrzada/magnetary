@@ -4,7 +4,7 @@
 
 .DEFAULT_GOAL := help
 .PHONY: help install up start down stop restart status logs db psql backup dev test typecheck check \
-	migrate generate seed hash-password set-password revoke-sessions desktop-dev desktop-build desktop-install desktop-open
+	migrate seed hash-password set-password revoke-sessions desktop-dev desktop-build desktop-install desktop-open
 
 help: ## Show this list
 	@awk 'BEGIN { FS = ":.*## " } /^[a-z-]+:.*## / { printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
@@ -49,13 +49,10 @@ backup: ## Dump the database to backups/magnetary-<date>-<time>.dump
 migrate: ## Run the pending migrations
 	npm run db:migrate -w src/server
 
-generate: ## Write a migration after a schema change (NAME=<id>_<change>)
-	npm run db:generate -w src/server $(if $(NAME),-- --name=$(NAME))
-
 seed: ## Run every module's seed
 	npm run seed -w src/server
 
-# Local development
+# Local development (the server needs Rust: brew install rustup && rustup default stable)
 
 dev: ## API on :4000 and Vite on :5173 (start Postgres with make db first)
 	npm run dev
@@ -63,7 +60,7 @@ dev: ## API on :4000 and Vite on :5173 (start Postgres with make db first)
 test: ## Run every test (needs make db)
 	npm test
 
-typecheck: ## Typecheck all three packages
+typecheck: ## Typecheck all three packages and lint the server
 	npm run typecheck
 
 check: typecheck test ## Typecheck, then test

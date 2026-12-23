@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import type { GoalView } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
-import { createApp } from '../src/app';
-import { goals } from '../src/modules/goals/schema';
-import { loggedInAgent, resetDb, testDeps, testModules } from './helpers';
+import { createApp } from './support/app';
+import { goals } from './support/schema';
+import { loggedInAgent, resetDb, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -15,7 +15,7 @@ beforeEach(async () => {
   const deps = await testDeps();
   db = deps.db;
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const WEEK = { kind: 'week', period: '2026-W50' };
@@ -153,7 +153,7 @@ describe('POST and GET /api/goals', () => {
   });
 
   it('answers 401 without a session', async () => {
-    const anonymous = request(createApp(await testDeps(), testModules()));
+    const anonymous = request(createApp(await testDeps()));
     expect((await anonymous.get('/api/goals?kind=week&period=2026-W50')).status).toBe(401);
     expect((await anonymous.post('/api/goals').send({ ...WEEK, title: 'A' })).status).toBe(401);
   });
@@ -451,7 +451,7 @@ describe('POST /api/goals/:id/move', () => {
   });
 
   it('answers 401 without a session', async () => {
-    const anonymous = request(createApp(await testDeps(), testModules()));
+    const anonymous = request(createApp(await testDeps()));
     const id = randomUUID();
     expect((await anonymous.patch(`/api/goals/${id}`).send({ title: 'A' })).status).toBe(401);
     expect((await anonymous.post(`/api/goals/${id}/move`)).status).toBe(401);

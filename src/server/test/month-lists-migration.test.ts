@@ -1,11 +1,8 @@
 import { sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { runMigrations, type Db } from '../src/db/client';
-import { fixedClock } from '../src/clock';
-import { users } from '../src/db/schema';
-import { monthFor } from '../src/modules/expenses/months/service';
-import { freshTestDatabase, migrateThrough } from './migrations';
+import type { Db } from './support/db';
+import { freshTestDatabase, migrateThrough, runMigrations } from './migrations';
 
 const CATEGORY = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT = '22222222-2222-4222-8222-222222222222';
@@ -108,18 +105,5 @@ describe('the month lists migration', () => {
       { bill_id: null, bill_month: null, row_bill: null, row_month: null },
       { bill_id: A, bill_month: '2026-11', row_bill: A, row_month: '2026-11' },
     ]);
-  });
-
-  it('fills the current month on its first read', async () => {
-    // The migration hands every old row to the one owner it creates.
-    const [owner] = await db.select({ id: users.id }).from(users);
-    const scope = { db, userId: owner!.id, clock: fixedClock('2026-12-08') };
-    const view = await monthFor(scope, '2026-12', '2026-12-08');
-    expect(view.bills.map((bill) => [bill.name, bill.dueDate, bill.preview])).toEqual([
-      ['E', '2026-12-03', false],
-      ['A', '2026-12-31', false],
-    ]);
-    const { rows } = await db.execute(sql`select name from month_bills where month = '2026-12' order by due_date`);
-    expect(rows).toEqual([{ name: 'E' }, { name: 'A' }]);
   });
 });

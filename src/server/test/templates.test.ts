@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import type { TemplateDetailView, TemplateItemView, TemplateView } from '@magnetary/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock, type FixedClock } from '../src/clock';
+import { createApp } from './support/app';
+import { fixedClock, type FixedClock } from './support/clock';
 import { addTemplate, itemsOn, MORNING, WEEKEND } from './checklist-helpers';
-import { loggedInAgent, resetDb, TEST_TODAY, testDeps, testModules } from './helpers';
+import { loggedInAgent, resetDb, TEST_TODAY, testDeps } from './helpers';
 
 type Agent = Awaited<ReturnType<typeof loggedInAgent>>;
 
@@ -18,7 +18,7 @@ beforeEach(async () => {
   clock = fixedClock(TEST_TODAY);
   const deps = await testDeps({ clock });
   await resetDb(deps.db);
-  agent = await loggedInAgent(createApp(deps, testModules()));
+  agent = await loggedInAgent(createApp(deps));
 });
 
 const patch = (id: string, body: object) => agent.patch(`/api/checklist/templates/${id}`).send(body);

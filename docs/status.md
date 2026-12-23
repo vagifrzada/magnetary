@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-21. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-23. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -281,6 +281,7 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   must have billing on (the free tier lets Google use and read the data) and logging off or 7 days.
 - **Never run a model locally** (no Ollama; the owner, 2026-12-20). Tests stay minimal: the only new one is the
   isolation rule in `modules.test.ts`.
+- **Postponed by the owner on 2026-12-23**, the key included: don't start or suggest it until they raise it.
 - Next plans in the spec: voice (waits for the paid key; includes the Azerbaijani speech check and a stable signing
   certificate so macOS remembers the mic permission), then the chat (answer only, forgotten on close), the reviews and
   the Home insight tile, then goal breakdown and note to to-dos.
@@ -294,8 +295,24 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - The owner chose the counting rule "strict, removal excused": a day never opened is a miss, removing a habit from a
   day (or archiving the day) is a rest day. They chose no "Track as habits" switch per template for now: every
   template item is a habit. Offered and not picked: one-off to-do stats, goals and note stats.
-- Ticks before 2026-12-21 have no time, so When you tick and usual times fill up from now on. The new test is
-  `src/server/test/checklist-stats.test.ts` (the counting rules) plus one line in `isolation.test.ts`.
+- Ticks before 2026-12-21 have no time, so When you tick and usual times fill up from now on. The new tests are
+  the counting rules (now the unit tests in `src/server/src/modules/checklist/stats.rs`) and one line in `isolation.test.ts`.
+
+## The server in Rust (built 2026-12-23 on branch `rust-server`)
+
+- The owner asked for the whole backend in Rust, still dockerized. `src/server` is now a Rust crate (axum, sqlx); the
+  TypeScript server is in git up to 89ef369. The web app, `src/shared`, the API and the database schema did not change, and
+  the new server carries on from the same migrations table, so there is no data step.
+- The old API tests were kept and call the real binary over HTTP. On a copy of the owner's data both servers gave the
+  same answer to all 425 reads tried; only the order of the two sides of one transfer differed (money out now always comes
+  first). One Opus reviewer compared both code bases: nothing serious, five minor findings, all fixed. The
+  small differences it left (a slash at the end of a path, capitals, `OPTIONS`, impossible years, a stuck request at
+  shutdown) are fixed too, and the assistant's requests match the old server's against a fake provider.
+- Running in Docker on the owner's data since 2026-12-23 (backup before it: `backups/magnetary-2026-12-23-1508.dump`).
+  Committed on `rust-server`; not merged into `develop` and not pushed.
+- Running the app needs only Docker (the first build compiles for about 4 minutes, later ones reuse the cache). Changing the
+  server or running its tests needs Rust on the Mac.
+- Rolling back: check out the older commit and run `npm run up`.
 
 ## Things worth knowing
 
@@ -307,7 +324,7 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   mutation scopes; see CLAUDE.md) except one that doesn't matter on the Mac: `remark-gfm` needs iOS 16.4 or newer.
   - Known edge: a note save made while an earlier save of the same note is still in flight waits for it, so quitting
     the app in that instant can drop the last few typed characters.
-- **Wallet ideas not built yet.** These need new Alchemy calls; the owner chose 1 to 5 of the list, which use the
+- **Wallet ideas not built, and not planned** (the owner, 2026-12-23: ignore them). These need new Alchemy calls; the owner chose 1 to 5 of the list, which use the
   existing data.
   - 6, staked SOL: it isn't counted today, so Solana totals read low. The owner said to leave it for now (2026-12-20).
   - 7, token approvals: the contracts allowed to spend the Ethereum tokens.

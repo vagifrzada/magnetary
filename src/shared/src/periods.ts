@@ -1,7 +1,7 @@
 // Day, ISO week, month and year periods, named by a key: '2026-12-11', '2026-W50', '2026-12', '2026'.
 // Weeks follow ISO 8601: they start on Monday and belong to the year of their Thursday. All arithmetic goes
 // through the UTC date helpers in dates.ts.
-import { addDays, isoWeekday, lastDayOfMonth } from './dates';
+import { addDays, inYears, isoWeekday, lastDayOfMonth } from './dates';
 
 export type PeriodKind = 'day' | 'week' | 'month' | 'year';
 
@@ -47,7 +47,13 @@ export function periodKey(kind: PeriodKind, date: string): string {
   }
 }
 
+/** Whether `key` names a real period in a year the app takes. */
 export function isPeriodKey(kind: PeriodKind, key: string): boolean {
+  return wellFormed(kind, key) && inYears(key);
+}
+
+/** A real period in any year: a step back or forward may leave the years the app takes. */
+function wellFormed(kind: PeriodKind, key: string): boolean {
   switch (kind) {
     case 'day':
       return isDate(key);
@@ -65,8 +71,8 @@ export function isPeriodKey(kind: PeriodKind, key: string): boolean {
   }
 }
 
-function assertKey(kind: PeriodKind, key: string): void {
-  if (!isPeriodKey(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
+export function assertKey(kind: PeriodKind, key: string): void {
+  if (!wellFormed(kind, key)) throw new RangeError(`Not a ${kind} key: ${key}`);
 }
 
 /** The first day of the period, inclusive. */

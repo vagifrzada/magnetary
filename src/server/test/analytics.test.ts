@@ -1,15 +1,15 @@
 import type { AnalyticsView, DisplayCurrency } from '@magnetary/shared';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../src/app';
-import { fixedClock } from '../src/clock';
-import { fxRates } from '../src/db/schema';
+import { createApp } from './support/app';
+import { fixedClock } from './support/clock';
+import { fxRates } from './support/schema';
 import { addAccount, categoryId, monthOn, payRow, seedTestBills } from './expenses-helpers';
-import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testModules, testScope } from './helpers';
+import { loggedInAgent, resetDb, seedAll, TEST_TODAY, testDeps, testScope } from './helpers';
 
 async function setup(today = TEST_TODAY) {
   const deps = await testDeps({ clock: fixedClock(today) });
-  const app = createApp(deps, testModules());
+  const app = createApp(deps);
   return { deps, app, agent: await loggedInAgent(app) };
 }
 
