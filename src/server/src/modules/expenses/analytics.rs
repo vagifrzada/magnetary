@@ -60,14 +60,13 @@ async fn analytics_for(
     let month_end = |month: &str| format!("{month}-{}", last_day_of_month(month));
     let as_of = if state == PeriodState::Current { today.to_string() } else { month_end(&month) };
 
-    // The three months of income end before the current month, whose income is still coming in.
     let months = months_back(&month, 6);
-    let income_months = months_back(if state == PeriodState::Current { &months[4] } else { &month }, 3);
+    let income_months = months_back(&month, 3);
 
     let rates = load_rate_book(conn).await?;
     let rows = expenses_between(conn, scope, &format!("{}-01", months[0]), &as_of).await?;
     let points = to_spend_points(&rows, &rates, currency)?;
-    let income = income_between(conn, scope, &format!("{}-01", income_months[0]), &month_end(&income_months[2]))
+    let income = income_between(conn, scope, &format!("{}-01", income_months[0]), &as_of)
         .await?
         .into_iter()
         .map(|row| {

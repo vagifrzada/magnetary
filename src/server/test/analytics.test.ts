@@ -90,9 +90,9 @@ describe('GET /api/expenses/analytics', () => {
     });
     expect(usd.bills).toEqual({ billsMinor: 10000, otherMinor: 24000 });
     expect(usd.income).toEqual([
-      { month: '2026-09', incomeMinor: 0, spentMinor: 0 },
       { month: '2026-10', incomeMinor: 0, spentMinor: 0 },
       { month: '2026-11', incomeMinor: 0, spentMinor: 0 },
+      { month: '2026-12', incomeMinor: 0, spentMinor: 34000 },
     ]);
     expect(usd.biggest).toHaveLength(3);
     expect(usd.biggest[0]).toMatchObject({
@@ -175,7 +175,7 @@ describe('GET /api/expenses/analytics', () => {
     expect(view.biggest.map((e) => e.amountMinor)).toEqual([1000]);
   });
 
-  it('uses the three months before this one for income, and the three ending with a past month', async () => {
+  it('ends the three months of income with the month on screen, this month through today', async () => {
     const ctx = await setup();
     await addRates(ctx);
     const azn = await addAccount(ctx.agent, 'AZN', 'Kapital AZN');
@@ -187,15 +187,16 @@ describe('GET /api/expenses/analytics', () => {
       ['2026-10-15', '51.00'],
       ['2026-11-30', '68.00'],
       ['2026-12-01', '85.00'],
+      ['2026-12-09', '102.00'],
     ] as const) {
       await record(ctx, { accountId: azn.id, categoryId: salary, amount, date, kind: 'income' });
     }
     await record(ctx, { accountId: azn.id, categoryId: groceries, amount: '17.00', date: '2026-10-02' });
 
     expect((await analytics(ctx)).income).toEqual([
-      { month: '2026-09', incomeMinor: 2000, spentMinor: 0 },
       { month: '2026-10', incomeMinor: 3000, spentMinor: 1000 },
       { month: '2026-11', incomeMinor: 4000, spentMinor: 0 },
+      { month: '2026-12', incomeMinor: 5000, spentMinor: 0 },
     ]);
     expect((await analytics(ctx, '2026-10')).income).toEqual([
       { month: '2026-08', incomeMinor: 1000, spentMinor: 0 },
@@ -274,9 +275,9 @@ describe('GET /api/expenses/analytics', () => {
     expect(view.calendar).toEqual({ days: [0], costliest: null });
     expect(view.bills).toEqual({ billsMinor: 0, otherMinor: 0 });
     expect(view.income.map((m) => [m.month, m.incomeMinor, m.spentMinor])).toEqual([
-      ['2026-10', 0, 0],
       ['2026-11', 0, 0],
       ['2026-12', 0, 0],
+      ['2027-01', 0, 0],
     ]);
     expect(view.biggest).toEqual([]);
 

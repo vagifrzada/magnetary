@@ -578,7 +578,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `?category=<id>`: Mark paid opens `PayBillSheet`, a bill can be
   removed from the month, Add a bill for <month> adds a one-off, and the month has a note. `/expenses/analytics` draws
   seven tiles: the spending pace (teal), where it went (a category donut on white), the last six months (mint), day by
-  day (butter), bills against everyday spending (blush), income against spending (lilac) and the biggest expenses
+  day (butter), bills against everyday spending (blush), income against spending (lilac; three months ending with the one on screen, the current one through today and worded "so far") and the biggest expenses
   (white), each with a hidden table (`ChartTable`). Every data mark (a day, a slice or legend row, a month, the bills or
   everyday part, income or spending, a biggest expense, a pace column) is a real link that opens the filtered Spending
   page (income: `/transactions?month=&kind=income`) in a new browser tab. The old `/expenses?tab=analytics|bills` redirect. `/expenses/bills`

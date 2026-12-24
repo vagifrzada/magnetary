@@ -107,6 +107,11 @@ const NOVEMBER = analyticsView({
     { month: '2026-10', spentMinor: 420000 },
     { month: '2026-11', spentMinor: 547500 },
   ],
+  income: [
+    { month: '2026-09', incomeMinor: 600000, spentMinor: 330000 },
+    { month: '2026-10', incomeMinor: 700000, spentMinor: 420000 },
+    { month: '2026-11', incomeMinor: 800000, spentMinor: 547500 },
+  ],
 });
 
 describe('AnalyticsTab', () => {
@@ -695,14 +700,20 @@ describe('AnalyticsTab', () => {
   });
 
   describe('income against spending', () => {
-    it('shows income against spending with the share kept', async () => {
+    it('compares a past month’s share kept with the first of the three', async () => {
+      renderAnalytics('/expenses/analytics?month=2026-11', { [analyticsUrl('2026-11')]: jsonResponse(200, NOVEMBER) });
+
+      expect(await income()).toHaveTextContent('You kept 32% of November’s income, down from 45% in September.');
+    });
+
+    it('shows income against spending with the share kept so far this month', async () => {
       renderAnalytics();
       const tile = await income();
 
       expect(tile).toHaveClass('bg-lilac');
-      expect(tile).toHaveTextContent('You kept 32% of November’s income, down from 45% in September.');
+      expect(tile).toHaveTextContent('So far you’ve kept 68% of December’s income.');
       const chart = tile.querySelector('[data-chart="income"]')!;
-      expect(chart.textContent).toBe('SepOctNov');
+      expect(chart.textContent).toBe('OctNovDec');
       const incomeBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="income"]')];
       const spentBars = [...chart.querySelectorAll<HTMLElement>('[data-bar="spent"]')];
       expect(incomeBars).toHaveLength(3);
@@ -711,8 +722,8 @@ describe('AnalyticsTab', () => {
       expect(spentBars[0]).toHaveClass('bg-ink');
       // Both are scaled together: the largest figure, November's income of $8,000.00, fills 80 px.
       const heights = (bars: HTMLElement[]) => bars.map((bar) => parseFloat(bar.style.height));
-      expect(heights(incomeBars)).toEqual([60, 70, 80]);
-      heights(spentBars).forEach((height, i) => expect(height).toBeCloseTo([33, 42, 54.75][i]!));
+      expect(heights(incomeBars)).toEqual([70, 80, 40]);
+      heights(spentBars).forEach((height, i) => expect(height).toBeCloseTo([42, 54.75, 12.84][i]!));
 
       const legend = within(tile).getByRole('list', { name: 'Legend' });
       expect(
@@ -729,7 +740,7 @@ describe('AnalyticsTab', () => {
       ).toEqual(['Month', 'Income', 'Spent', 'Kept']);
       const rows = within(table).getAllByRole('row');
       expect(rows).toHaveLength(1 + 3);
-      expect(cellsOf(rows[3]!)).toEqual(['November 2026', '$8,000.00', '$5,475.00', '$2,525.00']);
+      expect(cellsOf(rows[3]!)).toEqual(['December 2026', '$4,000.00', '$1,284.00', '$2,716.00']);
     });
 
     it('opens a month’s income on Transactions and its spending on Expenses, each in a new tab', async () => {
@@ -738,13 +749,13 @@ describe('AnalyticsTab', () => {
 
       const links = [...chart.querySelectorAll<HTMLAnchorElement>('a')];
       expect(links.map((link) => link.getAttribute('href'))).toEqual(
-        ['2026-09', '2026-10', '2026-11'].flatMap((month) => [
+        ['2026-10', '2026-11', '2026-12'].flatMap((month) => [
           `/transactions?month=${month}&kind=income`,
           `/expenses?month=${month}`,
         ]),
       );
-      expect(links[0]).toHaveAttribute('aria-label', 'Open income in September 2026 in a new tab');
-      expect(links[1]).toHaveAttribute('aria-label', 'Open spending in September 2026 in a new tab');
+      expect(links[0]).toHaveAttribute('aria-label', 'Open income in October 2026 in a new tab');
+      expect(links[1]).toHaveAttribute('aria-label', 'Open spending in October 2026 in a new tab');
       for (const link of links) {
         expect(link).toHaveAttribute('target', '_blank');
         expect(link).toHaveAttribute('rel', 'noopener noreferrer');
@@ -752,23 +763,23 @@ describe('AnalyticsTab', () => {
     });
 
     it('leaves a bar of nothing without a link', async () => {
-      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 0, spentMinor: 30000 }] });
+      const view = analyticsView({ income: [{ month: '2026-12', incomeMinor: 0, spentMinor: 30000 }] });
       renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const chart = (await income()).querySelector<HTMLElement>('[data-chart="income"]')!;
 
       expect([...chart.querySelectorAll<HTMLAnchorElement>('a')].map((link) => link.getAttribute('href'))).toEqual([
-        '/expenses?month=2026-11',
+        '/expenses?month=2026-12',
       ]);
     });
 
     it('writes a month that spent more than it earned as a negative amount kept', async () => {
-      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 100000, spentMinor: 112000 }] });
+      const view = analyticsView({ income: [{ month: '2026-12', incomeMinor: 100000, spentMinor: 112000 }] });
       renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await income();
 
-      expect(tile).toHaveTextContent('You spent 12% more than November’s income.');
+      expect(tile).toHaveTextContent('So far you’ve spent 12% more than December’s income.');
       expect(cellsOf(within(tile).getAllByRole('row')[1]!)).toEqual([
-        'November 2026',
+        'December 2026',
         '$1,000.00',
         '$1,120.00',
         '-$120.00',
@@ -776,11 +787,11 @@ describe('AnalyticsTab', () => {
     });
 
     it('says when the last month has no income, and still draws the bars', async () => {
-      const view = analyticsView({ income: [{ month: '2026-11', incomeMinor: 0, spentMinor: 30000 }] });
+      const view = analyticsView({ income: [{ month: '2026-12', incomeMinor: 0, spentMinor: 30000 }] });
       renderAnalytics('/expenses/analytics', { [analyticsUrl('2026-12')]: jsonResponse(200, view) });
       const tile = await income();
 
-      expect(tile).toHaveTextContent('No income recorded in November.');
+      expect(tile).toHaveTextContent('No income recorded in December yet.');
       expect(tile.querySelectorAll('[data-bar="spent"]')).toHaveLength(1);
     });
   });

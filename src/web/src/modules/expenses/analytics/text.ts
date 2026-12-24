@@ -44,17 +44,19 @@ const keptShare = ({ incomeMinor, spentMinor }: AnalyticsIncomeMonth) =>
   roundHalfAwayFromZero(((incomeMinor - spentMinor) * 100) / incomeMinor);
 
 /**
- * What the last month kept of its income, against the first earlier month that had any. Null when no month has income
- * or spending.
+ * What the last month kept of its income, against the first earlier month that had any. The current month is only "so
+ * far", with no comparison, as a part of a month says nothing beside a whole one. Null when no month has income or
+ * spending.
  */
-export function keptSentence(months: AnalyticsIncomeMonth[]): string | null {
+export function keptSentence(months: AnalyticsIncomeMonth[], state: 'past' | 'current'): string | null {
   const last = months.at(-1);
   if (last === undefined || months.every((month) => month.incomeMinor === 0 && month.spentMinor === 0)) return null;
   const t = tr(messages);
   const name = formatMonthName(last.month);
-  if (last.incomeMinor === 0) return t.noIncomeRecorded(name);
+  if (last.incomeMinor === 0) return state === 'current' ? t.noIncomeYet(name) : t.noIncomeRecorded(name);
 
   const share = keptShare(last);
+  if (state === 'current') return share < 0 ? t.spentMoreSoFar(-share, name) : t.keptSoFar(share, name);
   if (share < 0) return t.spentMoreThanIncome(-share, name);
   const earlier = months.slice(0, -1).find((month) => month.incomeMinor > 0);
   if (earlier === undefined) return t.keptOnly(share, name);

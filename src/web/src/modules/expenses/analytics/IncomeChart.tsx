@@ -12,11 +12,11 @@ import { keptSentence } from './text';
 /** The height, in px, of the tallest bar. */
 const BAR_MAX = 80;
 
-/** Each month's income beside what was spent, scaled together, and the share the last month kept. */
+/** The income of the month and the two before it beside what was spent, scaled together, and the share it kept. */
 export function IncomeChart({ data }: { data: AnalyticsView }) {
   const t = useT(messages);
-  const { currency, income } = data;
-  const sentence = keptSentence(income);
+  const { currency, income, state } = data;
+  const sentence = keptSentence(income, state);
   const heights = barHeights(
     [...income.map((month) => month.incomeMinor), ...income.map((month) => month.spentMinor)],
     BAR_MAX,

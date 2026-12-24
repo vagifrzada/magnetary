@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-23. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-24. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -313,6 +313,11 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - Running the app needs only Docker (the first build compiles for about 4 minutes, later ones reuse the cache). Changing the
   server or running its tests needs Rust on the Mac.
 - Rolling back: check out the older commit and run `npm run up`.
+
+## Income against spending shows the current month (2026-12-24; merged into main and pushed)
+
+- The chart used to stop at the last finished month, so it was empty for the owner, whose data starts in December 2026. It
+  now ends with the month on screen, the current one through today, with a "so far" sentence and no comparison.
 
 ## Things worth knowing
 

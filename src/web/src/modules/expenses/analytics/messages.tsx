@@ -66,6 +66,9 @@ const en = {
   weekdays: ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'],
   costliest: (weekday: string, amount: string) => `${weekday} cost you the most, about ${amount} each.`,
   noIncomeRecorded: (month: string) => `No income recorded in ${month}.`,
+  noIncomeYet: (month: string) => `No income recorded in ${month} yet.`,
+  spentMoreSoFar: (percent: number, month: string) => `So far you’ve spent ${percent}% more than ${month}’s income.`,
+  keptSoFar: (percent: number, month: string) => `So far you’ve kept ${percent}% of ${month}’s income.`,
   spentMoreThanIncome: (percent: number, month: string) => `You spent ${percent}% more than ${month}’s income.`,
   keptOnly: (percent: number, month: string) => `You kept ${percent}% of ${month}’s income.`,
   keptSame: (percent: number, month: string, since: string) =>
@@ -136,6 +139,9 @@ const az: typeof en = {
   weekdays: ['bazar ertəsi', 'çərşənbə axşamı', 'çərşənbə', 'cümə axşamı', 'cümə', 'şənbə', 'bazar'],
   costliest: (weekday, amount) => `Ən çox xərc ${weekday} günlərinə düşür, hər gün orta hesabla təxminən ${amount}.`,
   noIncomeRecorded: (month) => `${month} üçün gəlir qeyd edilməyib.`,
+  noIncomeYet: (month) => `${month} üçün hələ gəlir qeyd edilməyib.`,
+  spentMoreSoFar: (percent, month) => `${month} gəlirindən hələlik ${percent}% çox xərcləmisiniz.`,
+  keptSoFar: (percent, month) => `${month} gəlirinin hələlik ${percent}% hissəsini saxlamısınız.`,
   spentMoreThanIncome: (percent, month) => `${month} gəlirindən ${percent}% çox xərcləmisiniz.`,
   keptOnly: (percent, month) => `${month} gəlirinin ${percent}% hissəsini saxlamısınız.`,
   keptSame: (percent, month, since) =>

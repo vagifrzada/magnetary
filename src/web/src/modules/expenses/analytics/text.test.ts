@@ -83,58 +83,71 @@ describe('keptSentence', () => {
   });
 
   it('says what share of the last month’s income was kept, and that it is down on the first earlier month', () => {
-    expect(keptSentence([month('09', 100000, 56000), month('10', 100000, 50000), month('11', 100000, 68000)])).toBe(
-      'You kept 32% of November’s income, down from 44% in September.',
-    );
+    expect(
+      keptSentence([month('09', 100000, 56000), month('10', 100000, 50000), month('11', 100000, 68000)], 'past'),
+    ).toBe('You kept 32% of November’s income, down from 44% in September.');
   });
 
   it('says up from', () => {
-    expect(keptSentence([month('09', 100000, 80000), month('10', 100000, 50000), month('11', 100000, 68000)])).toBe(
-      'You kept 32% of November’s income, up from 20% in September.',
-    );
+    expect(
+      keptSentence([month('09', 100000, 80000), month('10', 100000, 50000), month('11', 100000, 68000)], 'past'),
+    ).toBe('You kept 32% of November’s income, up from 20% in September.');
   });
 
   it('says up from a negative share when the earlier month spent more than it earned', () => {
-    expect(keptSentence([month('09', 100000, 105000), month('10', 100000, 50000), month('11', 100000, 68000)])).toBe(
-      'You kept 32% of November’s income, up from -5% in September.',
-    );
+    expect(
+      keptSentence([month('09', 100000, 105000), month('10', 100000, 50000), month('11', 100000, 68000)], 'past'),
+    ).toBe('You kept 32% of November’s income, up from -5% in September.');
   });
 
   it('says the same as when the shares are equal', () => {
-    expect(keptSentence([month('09', 100000, 68000), month('10', 100000, 50000), month('11', 200000, 136000)])).toBe(
-      'You kept 32% of November’s income, the same as in September.',
-    );
+    expect(
+      keptSentence([month('09', 100000, 68000), month('10', 100000, 50000), month('11', 200000, 136000)], 'past'),
+    ).toBe('You kept 32% of November’s income, the same as in September.');
   });
 
   it('compares with the first earlier month that has income, skipping one without', () => {
-    expect(keptSentence([month('09', 0, 90000), month('10', 100000, 50000), month('11', 100000, 68000)])).toBe(
+    expect(keptSentence([month('09', 0, 90000), month('10', 100000, 50000), month('11', 100000, 68000)], 'past')).toBe(
       'You kept 32% of November’s income, down from 50% in October.',
     );
   });
 
   it('has nothing to compare with when no earlier month has income', () => {
-    expect(keptSentence([month('09', 0, 0), month('10', 0, 5000), month('11', 100000, 68000)])).toBe(
+    expect(keptSentence([month('09', 0, 0), month('10', 0, 5000), month('11', 100000, 68000)], 'past')).toBe(
       'You kept 32% of November’s income.',
     );
-    expect(keptSentence([month('11', 100000, 68000)])).toBe('You kept 32% of November’s income.');
+    expect(keptSentence([month('11', 100000, 68000)], 'past')).toBe('You kept 32% of November’s income.');
   });
 
   it('rounds half up', () => {
-    expect(keptSentence([month('11', 200000, 135000)])).toBe('You kept 33% of November’s income.');
+    expect(keptSentence([month('11', 200000, 135000)], 'past')).toBe('You kept 33% of November’s income.');
   });
 
   it('says how much more was spent than earned below zero', () => {
-    expect(keptSentence([month('09', 100000, 56000), month('11', 100000, 112000)])).toBe(
+    expect(keptSentence([month('09', 100000, 56000), month('11', 100000, 112000)], 'past')).toBe(
       'You spent 12% more than November’s income.',
     );
   });
 
   it('says no income was recorded when the last month has none', () => {
-    expect(keptSentence([month('09', 100000, 56000), month('11', 0, 30000)])).toBe('No income recorded in November.');
+    expect(keptSentence([month('09', 100000, 56000), month('11', 0, 30000)], 'past')).toBe(
+      'No income recorded in November.',
+    );
+  });
+
+  it('says so far for the current month, with no comparison to a whole one', () => {
+    const before = month('11', 100000, 50000);
+    expect(keptSentence([before, month('12', 100000, 68000)], 'current')).toBe(
+      'So far you’ve kept 32% of December’s income.',
+    );
+    expect(keptSentence([before, month('12', 100000, 112000)], 'current')).toBe(
+      'So far you’ve spent 12% more than December’s income.',
+    );
+    expect(keptSentence([before, month('12', 0, 30000)], 'current')).toBe('No income recorded in December yet.');
   });
 
   it('says nothing when every month is 0, or there are none', () => {
-    expect(keptSentence([month('09', 0, 0), month('10', 0, 0), month('11', 0, 0)])).toBeNull();
-    expect(keptSentence([])).toBeNull();
+    expect(keptSentence([month('09', 0, 0), month('10', 0, 0), month('11', 0, 0)], 'past')).toBeNull();
+    expect(keptSentence([], 'past')).toBeNull();
   });
 });

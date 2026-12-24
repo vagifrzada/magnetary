@@ -38,9 +38,9 @@ export function analyticsView(overrides: Partial<AnalyticsView> = {}): Analytics
     calendar: { days: [0, 4500, 0, 16500, 0, 39000, 38000, 30400], costliest: { weekday: 5, averageMinor: 18700 } },
     bills: { billsMinor: 34000, otherMinor: 94400 },
     income: [
-      { month: '2026-09', incomeMinor: 600000, spentMinor: 330000 },
       { month: '2026-10', incomeMinor: 700000, spentMinor: 420000 },
       { month: '2026-11', incomeMinor: 800000, spentMinor: 547500 },
+      { month: '2026-12', incomeMinor: 400000, spentMinor: 128400 },
     ],
     biggest: [
       {

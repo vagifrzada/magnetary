@@ -130,7 +130,7 @@ export type AnalyticsView = {
   months: AnalyticsMonth[];
   calendar: AnalyticsCalendar;
   bills: { billsMinor: number; otherMinor: number };
-  /** Three, oldest first. */
+  /** Three, oldest first, ending with `month`. */
   income: AnalyticsIncomeMonth[];
   /** Up to five. */
   biggest: AnalyticsExpense[];
