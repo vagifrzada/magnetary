@@ -1,5 +1,5 @@
 // The tables as the migrations in src/server/migrations leave them, for the tests to set rows up and look at them.
-import { ACCOUNT_TYPES, BILL_CADENCES, CATEGORY_KINDS, CHAINS, type Chain, type Currency, DAY_SCHEDULE_KINDS, type DaySchedule, type DisplayCurrency, GOAL_KINDS, SYNC_STATUSES, type SubItemNode, type SubItemView, type SyncStatus, TX_KINDS, USER_ROLES, type UserRole, WALLET_FAMILIES, type WalletFamily } from '@magnetary/shared';
+import { ACCOUNT_TYPES, BILL_CADENCES, CATEGORY_KINDS, CHAINS, type Chain, type Currency, DAY_SCHEDULE_KINDS, type DaySchedule, type DisplayCurrency, GOAL_KINDS, SYNC_STATUSES, type SubItemNode, type SubItemView, type SyncStatus, TRADE_SIDES, type TradeSide, TX_KINDS, USER_ROLES, type UserRole, WALLET_FAMILIES, type WalletFamily } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -448,6 +448,76 @@ export const goals = pgTable(
     index('goals_period_idx').on(t.userId, t.kind, t.period, t.position),
   ],
 );
+
+/** One trading result in USD cents: a trade (coin and side) or a whole day's (neither). */
+export const trades = pgTable(
+  'trades',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    date: date('date', { mode: 'string' }).notNull(),
+    symbol: text('symbol'),
+    side: text('side').$type<TradeSide>(),
+    pnlMinor: bigint('pnl_minor', { mode: 'number' }).notNull(),
+    feeMinor: bigint('fee_minor', { mode: 'number' }).notNull().default(0),
+    marginMinor: bigint('margin_minor', { mode: 'number' }),
+    leverage: integer('leverage'),
+    note: text('note').notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    unique('trades_id_user').on(t.id, t.userId),
+    check('trades_side', sql`${t.side} in (${inList(TRADE_SIDES)})`),
+    check(
+      'trades_whole_day',
+      sql`(${t.symbol} is null) = (${t.side} is null) and (${t.symbol} is not null or (${t.marginMinor} is null and ${t.leverage} is null))`,
+    ),
+    check('trades_fee_not_negative', sql`${t.feeMinor} >= 0`),
+    check('trades_margin_positive', sql`${t.marginMinor} > 0`),
+    check('trades_leverage_positive', sql`${t.leverage} > 0`),
+    index('trades_user_date').on(t.userId, t.date),
+  ],
+);
+
+/** An image on a result; its file is in the storage bucket. Without a trade it is unused and gets cleared. */
+export const tradeImages = pgTable(
+  'trade_images',
+  {
+    id: uuid('id').primaryKey(),
+    userId: ownerId(),
+    tradeId: uuid('trade_id'),
+    contentType: text('content_type').notNull(),
+    sha256: text('sha256').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.tradeId, t.userId],
+      foreignColumns: [trades.id, trades.userId],
+      name: 'trade_images_trade_fk',
+    }),
+    index('trade_images_trade').on(t.tradeId),
+    index('trade_images_unused').on(t.userId).where(sql`${t.tradeId} is null`),
+  ],
+);
+
+export const tradingNotes = pgTable(
+  'trading_notes',
+  {
+    userId: ownerId(),
+    date: date('date', { mode: 'string' }).notNull(),
+    body: text('body').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.date] })],
+);
+
+export const tradingPlans = pgTable('trading_plans', {
+  userId: ownerId().primaryKey(),
+  capitalMinor: bigint('capital_minor', { mode: 'number' }),
+  monthTargetMinor: bigint('month_target_minor', { mode: 'number' }),
+  dayLossLimitMinor: bigint('day_loss_limit_minor', { mode: 'number' }),
+});
 
 // Crypto wallets. A wallet is an account of type 'wallet'; token amounts are raw integer strings plus decimals.
 

@@ -216,7 +216,8 @@ type SegmentedProps = {
   legend: string;
   value: string;
   onChange: (value: string) => void;
-  options: Option[];
+  /** `emoji` stands before the label, for the eye only. */
+  options: (Option & { emoji?: string })[];
 };
 
 /** A few exclusive choices as one pill: native radios, so the arrow keys move between them. */
@@ -244,7 +245,8 @@ export function Segmented({ legend, value, onChange, options }: SegmentedProps) 
               onChange={() => onChange(option.value)}
               className="peer sr-only"
             />
-            <span className="flex h-full cursor-pointer items-center justify-center rounded-full px-3 text-base font-medium text-ink peer-[:not(:checked)]:hover:bg-ink/7 peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
+            <span className="flex h-full cursor-pointer items-center justify-center gap-2 rounded-full px-3 text-base font-medium text-ink peer-[:not(:checked)]:hover:bg-ink/7 peer-checked:bg-ink peer-checked:text-white peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-teal">
+              {option.emoji && <span aria-hidden="true">{option.emoji}</span>}
               {option.label}
             </span>
           </label>

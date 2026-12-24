@@ -147,7 +147,7 @@ describe('AppShell', () => {
       within(menu)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Accounts', 'Transactions', 'Settings']);
+    ).toEqual(['Trading', 'Accounts', 'Transactions', 'Settings']);
     await user.click(within(menu).getByRole('link', { name }));
 
     expect(await screen.findByRole('heading', { level: 1, name })).toBeInTheDocument();

@@ -18,7 +18,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
   shell around a desktop build of `src/web` (`dist-desktop/`), talking to the same server. See Desktop below.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Trading, Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -31,7 +31,7 @@ data that has no backup, how the owner likes to work): `docs/status.md`. Keep it
 
 Node 22+ and Docker; to develop the server or run its tests also Rust (`brew install rustup && rustup default stable`;
 the package scripts put rustup's folder on PATH themselves). Running the app needs no Rust: Docker compiles it. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
-`docker-compose.yml` has three services: `postgres`, `server` (the `server` target of the root `Dockerfile`: one
+`docker-compose.yml` has four services: `postgres`, `rustfs` (files behind the S3 API, volume `magnetary_files`, no port of its own but in `npm run db:up`, which adds `docker/dev.yml`), `server` (the `server` target of the root `Dockerfile`: one
 Rust binary, `magnetary-server`, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
 `docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
 `MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change. The root `Makefile` wraps the commands below (`make` lists them: `make up`, `make down`, `make logs`, `make backup`, …).
@@ -39,7 +39,7 @@ Rust binary, `magnetary-server`, which migrates, seeds and starts its jobs on bo
 ```sh
 npm run up                         # the whole app in Docker: Postgres, the API, Caddy with the web app on :7887
 npm run down                       # stops it (the database volume stays)
-npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test)
+npm run db:up                      # only Postgres 17 on 127.0.0.1:5433 (creates magnetary and magnetary_test) and RustFS on :7889
 npm run dev                        # API on :4000 (cargo run, again on every change) + Vite on :5173, which proxies /api
 npm test                           # shared (Vitest), then server (cargo test, then Vitest over HTTP), then web (Vitest)
 npm run typecheck                  # tsc --noEmit for all three packages, and clippy on the server
@@ -91,7 +91,7 @@ There is no ESLint and no format script for TypeScript. Follow `.prettierrc.json
 
 ### Modules
 
-Every feature is a module: money, checklist, expenses, crypto, goals, quotes, weather, llm and home. The ids are kebab-case, unique and never
+Every feature is a module: money, checklist, expenses, crypto, goals, trading, quotes, weather, llm and home. The ids are kebab-case, unique and never
 `auth` or `health`; they are also the API path (`/api/<id>`) and the folder name on the server, in `src/shared/` and on the
 web (with `_` for `-` in Rust). Each module has a server half and a web half, and neither registry changes when a module
 is added beyond one line.
@@ -103,6 +103,7 @@ is added beyond one line.
 | `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
+| `trading`   | `/api/trading`   | crypto futures results day by day: the calendar, the stats, the days' notes and the plan, and the Home tile |
 | `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
 | `weather`   | `/api/weather`   | the weather on Home from Open-Meteo (free, no key) for the user's city, and the city search (`/places?q=`)  |
 | `llm`       | `/api/llm`       | the assistant: each person's monthly use (`llm_usage`), the gate every feature passes, `GET /status`        |
@@ -126,7 +127,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   link's token keeps its case), and `OPTIONS` answers with a path's methods. A body must arrive within a minute (408
   `timeout`), and a stop waits at most 8 seconds for requests under way.
 - **Every handler, job and tile gets `Deps`** (`src/server/src/deps.rs`): the pool, the app's clock, outbound HTTP, the
-  environment, the model (None without `LLM_PROVIDER`), the login counters and the crypto runtime (sync queue and prices).
+  environment, the model (None without `LLM_PROVIDER`), the file storage (None without `S3_ENDPOINT`), the login counters and the crypto runtime (sync queue and prices).
   `main.rs` wires it: it runs the migrations, `bootstrap_owner`, `seed_all_users` and `boot_modules` on every boot, then
   starts the jobs. The binary also has the owner's tools (`magnetary-server help`). Services take a connection
   (`&mut Conn`, a pooled one or a transaction's), so they compose inside a transaction; never take a second connection from
@@ -295,13 +296,36 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (`src/server/src/modules/goals/tiles.rs`) gives this week's ticked count and the unfinished goal with a target that is
   furthest along this week, this month or this year; a tie goes to the week, then the month, then the year, then the
   goal's position.
+- **Trading** (design `docs/superpowers/specs/2026-12-23-trading-design.md`; its counting rules are the contract, tested
+  in `modules/trading/stats.rs`). A journal of crypto futures results in USD cents (tables `trades`, `trading_notes`,
+  `trading_plans`, migration `0029`): it never writes a transaction and never touches an account or net worth. One row of
+  `trades` is a trade (coin and side, maybe margin and leverage) or a whole day's result (neither); every figure uses
+  net = result − fee, and a whole day counts as one result everywhere but by coin and by side. A coin is stored as its
+  base (`base_coin`, twin of `baseCoin` in shared: `BTC/USDT:USDT` is `BTC`). `GET /months/:month` answers a whole
+  calendar month at once, `GET /stats?kind=month|year|all&period=` the rest; totals are summed in USD and converted once
+  at today's rate (`shown_in`; zero needs no rate), while a trade's own row stays in USD. A result after the person's
+  today is 400 `future_date`. The plan (`PUT /plan`) holds the capital, the month's target and the daily loss limit,
+  each may be null. No exchange sync: it would need a stored API key.
+- **Images on trades** (`modules/trading/images.rs`, migration `0030`): `PUT /api/trading/trades/:id/images/:imageId` takes
+  the file itself as the body (PNG, JPEG or WebP by its first bytes, 415 `image_type`; 10 MB, 413 `image_too_large`; 10
+  per result, 400 `too_many_images`; the same file under the same id again is 200), `GET` and `DELETE
+  /api/trading/images/:id` read and delete it, and a trade lists its `imageIds`. A row of `trade_images` without a
+  `trade_id` is not in use (upload running or failed, trade deleted): `clear_unused` deletes the file, then the row, at
+  once after a delete and hourly for rows over an hour old, so no file is forgotten when the storage was down.
+- **Files** go through `deps.storage` (`src/server/src/storage.rs`): `put`, `get` and `delete` on one private bucket of an
+  S3 service, with signed addresses from `rusty-s3` sent by `deps.http`; any failure is 503 `storage_unavailable`. The
+  browser never talks to the bucket: files pass through the API, which checks whose they are. The service is only `S3_*`
+  in the environment: compose points it at its own `rustfs`, and Cloudflare R2 is the same keys in `.env` (see
+  `.env.example`; files already stored must be copied over, for example with rclone). The bucket is made on the first
+  upload when it is missing (an R2 key that can't make buckets needs it made by hand). In the HTTP tests
+  `fakeBucket()` (`test/support/bucket.ts`) stands in for it.
 - **Home tiles.** A module lists `tiles` (`TileProvider { id, load(deps, ctx) }`); the home module asks every provider
   at once and answers `HomeView { today, currency, tiles }`, each `TileResult` either `{ ok: true, data }` or
   `{ ok: false, error }`. A provider that fails with a coded `ApiError` gives that code as the error (`rates_missing`), one that
   takes over 5 seconds gives `timeout`, anything else is logged and gives `failed`. One failing tile never fails Home.
   The tile ids and data types are in `src/shared/src/modules/<id>/tiles.ts`, and `TILE_IDS` (`src/shared/src/modules/index.ts`)
   lists them all: `money-net-worth`, `checklist-greeting`, `checklist-today`, `checklist-note`, `checklist-streak`, `expenses-bills`,
-  `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`, `quotes-today`, `home-clock`, `weather-now`. Both registries are tested against it.
+  `expenses-pace`, `expenses-spent`, `crypto-wallets`, `goals-week`, `trading-month`, `quotes-today`, `home-clock`, `weather-now`. Both registries are tested against it.
 - **Wallet insights** (`GET /api/crypto/wallets/:id/insights?currency=`, `modules/crypto/insights.rs`): per-token
   results that sum to the wallet ROI (sold-out tokens included), worth over time (holdings walked back from today's,
   priced per day from DefiLlama and cached in `crypto_day_prices`, nulls too; the nearest transfer's price when none,
@@ -449,13 +473,13 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
 ### Web
 
 - **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles?, offline? }`. The registry is
-  `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, money, crypto, quotes, weather, llm); `ModulesProvider` and
+  `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, trading, money, crypto, quotes, weather, llm); `ModulesProvider` and
   `useModules()` (`src/web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`src/web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
   the More menu, the Settings sections, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
   `HomePage`.
 - **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at
-  most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Accounts 10,
+  most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Trading 5, Accounts 10,
   Transactions 20, Settings 30); a page under a More entry's path marks More as current. `settings: [{ id, label,
   description, to, order, icon }]` adds a card to the Settings hub (`src/web/src/app/settings/SettingsPage.tsx`, a shell
   route at `/settings` in `createRoutes`, with a small Log out pill beside its title, the cards two to a row and all one height): the shell gives Profile (order 8, `/settings/profile`: your details and the password side by side on a desktop, then the signed-in devices with Log out and Log out everywhere else), Appearance (10,
@@ -511,7 +535,8 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   hours gone in `coin` and the current one filling like a pie, in the user's time zone, `src/web/src/lib/useNow.ts`),
   the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
   days ahead; hand-drawn icons from tokens), today 30 (tall, butter), streak 35 (half, white: the longest current habit streak, its habit and best, then three more habits; opens the stats), monthly bills 40 (half, blush), spending pace 60
-  (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), crypto 80 (half, ink), today's note 90 (half,
+  (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), trading 75 (wide, white: the month's profit, today, and the month's days as
+  green and red squares), crypto 80 (half, ink), today's note 90 (half,
   white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,
   `src/web/src/lib/figureSize.ts`), so `1,234,567.89 ₼` stays inside it.
 - **API calls.** `api<T>()` in `src/web/src/lib/api.ts` throws `ApiError(status, code, issues)`. Any 401 except
@@ -561,7 +586,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (`ArchivedDay` in `todos.tsx`) that shows them as they were, with Restore, and Delete, which asks in `ConfirmDialog`
   first (the owner chose the fold on the day over a separate Archive page).
   `/checklist/stats` (`stats/StatsPage.tsx`; sidebar child Stats, and a Stats pill beside Templates on phones) has
-  Week | Month | Year tabs and the period switcher as on Goals (`?tab=`, `?period=`; both pages use
+  Week | Month | Year tabs and the period switcher as on Goals (`?tab=`, `?period=`; both pages and trading's stats use
   `components/PeriodTabs.tsx` and `lib/periodLabel.ts`), then four summary tiles (day score against the period before,
   perfect days, best and weakest weekday, longest current streak), the habits (`HabitGrid`: a cell per day, per week in
   a year, with done rate, current and best streak and usual tick time), the day score heatmap (`DayHeatmap`: seven
@@ -597,11 +622,22 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
+- **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its two pages share a
+  Calendar | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the month's figures, `MonthGrid` (days in
+  mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
+  (the day's results, Add trade, the loss limit's warning, the note). `TradeSheet` logs one trade or a whole day (a typed
+  minus means a loss; Save and add another keeps the day), `PlanSheet` the plan. Its screenshots (`ImagesField` in
+  `images.tsx`: pasted, dropped or chosen; `usableImage` redraws a HEIC or a file over 10 MB as a JPEG) are sent when the
+  form is saved: `useSaveTrade` remembers which steps worked, so Save after a failure goes on from there. An image is
+  fetched with `apiFile` (an `<img>` can't send the Mac app's token), shown as small ones under its trade and large in
+  `ImageViewer` (a native `<dialog>`), and blurred in privacy mode (`private-image`). `/trading/stats` (`?tab=year|all`,
+  `?period=`) has the figures, the running total, `MoneyBars` by month and weekday, coins and sides. It has no `offline`
+  registry.
 - **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the
   display currency, summed from each account's `displayMinor` (so it agrees with net worth), or says it is unavailable
   without exchange rates. A bank or cash card opens `/accounts/:id` (`AccountPage.tsx`): a header card with the
   balance and the card's own pencil, trash and archive, a month switcher (`?month=`, never past the current month),
-  money in, out and net, a day-by-day balance line (`BalanceChart.tsx`; each day is today's balance less every row
+  money in, out and net, a day-by-day balance line (`BalanceChart.tsx`, a wrapper of the shared `components/DayLineChart.tsx`; each day is today's balance less every row
   dated later, `activity.ts`) and the month's rows by day, each opening `TransactionForm`. One query fetches all of
   the account's transactions (`useAccountTransactions`) and everything is derived from it.
 - **Crypto** (`src/web/src/modules/crypto/`): the Accounts page shows wallets as cards (`WalletCard`, with bank accounts in

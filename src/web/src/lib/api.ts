@@ -27,6 +27,7 @@ export function setReachabilityListener(listener: ((error: ApiError | null) => v
 
 type ApiInit = {
   method?: string;
+  /** Sent as JSON, or as it is when it is a file. */
   body?: unknown;
   /** Lets the request finish after the page is gone. Browsers cap a keepalive body at 64 KB. */
   keepalive?: boolean;
@@ -45,9 +46,10 @@ async function errorFrom(response: Response): Promise<ApiError> {
   return new ApiError(response.status, code, issues);
 }
 
-/** The headers a request needs: JSON for a body, and in the desktop app its client name and bearer token. */
-function headersFor(hasBody: boolean): Record<string, string> {
-  const headers: Record<string, string> = hasBody ? { 'content-type': 'application/json' } : {};
+/** The headers a request needs: what its body is, and in the desktop app its client name and bearer token. */
+function headersFor(body: unknown): Record<string, string> {
+  const kind = body instanceof Blob ? body.type : 'application/json';
+  const headers: Record<string, string> = body === undefined ? {} : { 'content-type': kind };
   if (!isDesktop()) return headers;
   headers['x-magnetary-client'] = 'desktop';
   const token = authToken();
@@ -55,8 +57,9 @@ function headersFor(hasBody: boolean): Record<string, string> {
   return headers;
 }
 
-export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
-  const hasBody = init.body !== undefined;
+/** A successful answer; anything else is thrown as an `ApiError`. */
+async function send(path: string, init: ApiInit): Promise<Response> {
+  const { body } = init;
   // The desktop app may call a server on another origin: no cookie goes there (the token is a header), and a keepalive
   // request that needs a CORS preflight is refused by WebKit, so it is sent as a plain request.
   const base = serverUrl();
@@ -65,8 +68,8 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
     response = await fetch(base + path, {
       method: init.method ?? 'GET',
       credentials: base === '' ? 'include' : 'omit',
-      headers: headersFor(hasBody),
-      body: hasBody ? JSON.stringify(init.body) : undefined,
+      headers: headersFor(body),
+      body: body === undefined || body instanceof Blob ? body : JSON.stringify(body),
       ...(init.keepalive && base === '' ? { keepalive: true } : {}),
     });
   } catch {
@@ -87,6 +90,16 @@ export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
   }
 
   reachabilityListener?.(null);
+  return response;
+}
+
+/** A file the API answers with. It is fetched, as an `<img>` can't send the desktop app's token. */
+export async function apiFile(path: string): Promise<Blob> {
+  return (await send(path, {})).blob();
+}
+
+export async function api<T>(path: string, init: ApiInit = {}): Promise<T> {
+  const response = await send(path, init);
   if (response.status === 204) return undefined as T;
   try {
     return (await response.json()) as T;

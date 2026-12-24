@@ -244,7 +244,7 @@ describe('web module contract', () => {
       within(menu)
         .getAllByRole('link')
         .map((link) => link.textContent),
-    ).toEqual(['Accounts', 'Transactions', 'Dummy more', 'Settings']);
+    ).toEqual(['Trading', 'Accounts', 'Transactions', 'Dummy more', 'Settings']);
     await user.click(within(nav).getByRole('link', { name: 'Dummy' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Dummy page' })).toBeInTheDocument();

@@ -7,6 +7,8 @@ built; this file covers what state the work is in, what must not be broken and h
 
 - **The owner's data has no backup.** The only copy is the Docker volume `magnetary_pgdata`. Never run
   `docker compose down -v` and never delete that volume. `npm run down` is safe because it keeps the volume.
+- **The images on trades** are only in the Docker volume `magnetary_files` (RustFS); never delete that one either.
+  `make backup` saves the database and these files.
 - **Backup before the accounts migration**: `backups/magnetary-2026-12-15.dump` (`pg_dump -Fc`, restore-checked on
   2026-12-15; `backups/` is gitignored). Restore with `pg_restore -U magnetary -d <db>` inside the postgres container.
 - **Tests that empty tables** must go through `src/server/test/db-guard.ts`. It only allows `magnetary_test*` databases on
@@ -314,10 +316,28 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   server or running its tests needs Rust on the Mac.
 - Rolling back: check out the older commit and run `npm run up`.
 
+## Trading (built 2026-12-23; merged into main and pushed)
+
+- The owner asked for a trading module for crypto futures: the profit day by day, on a calendar, planned and built without
+  questions. Design with every choice made for them: `docs/superpowers/specs/2026-12-23-trading-design.md`.
+- Built: the `trading` module (migration `0029`), the calendar page with the day's results and note, the plan (capital,
+  month target, daily loss limit), the stats page (month, year, all time) and the Home tile `trading-month` (order 75).
+- It is a journal typed by hand, apart from accounts and net worth. The next step, if the owner wants it, is filling it from
+  their exchange with a read-only API key; it needs the exchange's name and encrypted storage for the key.
+- The new tests are the counting rules (unit tests in `src/server/src/modules/trading/`) and a few lines in
+  `isolation.test.ts`.
+
 ## Income against spending shows the current month (2026-12-24; merged into main and pushed)
 
 - The chart used to stop at the last finished month, so it was empty for the owner, whose data starts in December 2026. It
   now ends with the month on screen, the current one through today, with a "so far" sentence and no comparison.
+
+## Images on trades (built 2026-12-24; merged into main and pushed)
+
+- The owner asked for images and screenshots on a trade, stored in RustFS, maybe in Cloudflare R2 in production. The server
+  only speaks S3 (`src/server/src/storage.rs`), so R2 is the `S3_*` keys in `.env`. Checked against a real RustFS 1.1.0;
+  R2 itself has not been tried.
+- RustFS is pinned to 1.1.0: 1.0.7 and older have security holes fixed there (advisories of 2026-12-21).
 
 ## Things worth knowing
 

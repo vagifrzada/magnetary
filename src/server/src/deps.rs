@@ -11,6 +11,7 @@ use crate::clock::Clock;
 use crate::config::Env;
 use crate::llm::Llm;
 use crate::modules::crypto::runtime::CryptoRuntime;
+use crate::storage::Storage;
 
 /// Cheap to clone; derefs to its fields (`deps.db`, `deps.clock`).
 #[derive(Clone)]
@@ -25,6 +26,8 @@ pub struct Inner {
     /// The model behind the `LLM_*` keys, None without `LLM_PROVIDER`. Features reach it only through the llm module's
     /// `scoped_llm`, which checks the person's switch and monthly limit and counts their use.
     pub llm: Option<Llm>,
+    /// The bucket behind the `S3_*` keys, None without `S3_ENDPOINT`.
+    pub storage: Option<Storage>,
     pub secure_cookies: bool,
     /// Failed-login counters and the city lookup's cache.
     pub auth: AuthState,
@@ -40,11 +43,12 @@ impl Deref for Deps {
 }
 
 impl Deps {
-    /// Fails on a bad `LLM_*` value, so a typo stops the server at boot instead of on first use.
+    /// Fails on a bad `LLM_*` or `S3_*` value, so a typo stops the server at boot instead of on first use.
     pub fn new(db: PgPool, clock: Clock, env: Env, secure_cookies: bool) -> Result<Deps, String> {
         let http = Http::new();
         Ok(Deps(Arc::new(Inner {
             llm: Llm::from_env(&env, &http)?,
+            storage: Storage::from_env(&env, &http)?,
             crypto: CryptoRuntime::new(&db, clock, &http, &env),
             auth: AuthState::default(),
             db,
@@ -74,7 +78,7 @@ impl Http {
         self.request(Method::POST, url)
     }
 
-    fn request(&self, method: Method, url: &str) -> RequestBuilder {
+    pub fn request(&self, method: Method, url: &str) -> RequestBuilder {
         #[cfg(feature = "test-hooks")]
         if let Some((fake, app)) = crate::test_hooks::upstream() {
             return self.0.request(method, fake).header("x-test-url", url).header("x-test-app", app);

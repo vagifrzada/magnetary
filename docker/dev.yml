@@ -1,0 +1,5 @@
+# Added to docker-compose.yml by npm run db:up: the files on this machine, for a server run by npm run dev.
+services:
+  rustfs:
+    ports:
+      - '127.0.0.1:7889:9000'

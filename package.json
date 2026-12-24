@@ -9,7 +9,7 @@
     "src/desktop"
   ],
   "scripts": {
-    "db:up": "docker compose up -d --wait postgres",
+    "db:up": "docker compose -f docker-compose.yml -f docker/dev.yml up -d --wait postgres rustfs",
     "up": "docker compose up -d --build --wait",
     "down": "docker compose down",
     "dev": "concurrently -n server,web -c blue,green \"npm run dev -w src/server\" \"npm run dev -w src/web\"",

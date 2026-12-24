@@ -30,21 +30,23 @@ restart: ## Restart the containers without rebuilding
 status: ## Show the containers and their health
 	docker compose ps
 
-logs: ## Follow the logs (SERVICE=server|web|postgres for one)
+logs: ## Follow the logs (SERVICE=server|web|postgres|rustfs for one)
 	docker compose logs -f --tail=100 $(SERVICE)
 
 # The database
 
-db: ## Start only Postgres on 127.0.0.1:5433
-	docker compose up -d --wait postgres
+db: ## Start only Postgres (127.0.0.1:5433) and RustFS (127.0.0.1:7889)
+	docker compose -f docker-compose.yml -f docker/dev.yml up -d --wait postgres rustfs
 
 psql: ## Open psql on the magnetary database
 	docker compose exec postgres psql -U magnetary magnetary
 
-backup: ## Dump the database to backups/magnetary-<date>-<time>.dump
+backup: AT := $(shell date +%F-%H%M)
+backup: ## Dump the database and the files to backups/magnetary-<date>-<time>.dump and .files.tgz
 	@mkdir -p backups
-	docker compose exec -T postgres pg_dump -U magnetary -Fc magnetary > backups/magnetary-$$(date +%F-%H%M).dump
-	@ls -lh backups | tail -n 1
+	docker compose exec -T postgres pg_dump -U magnetary -Fc magnetary > backups/magnetary-$(AT).dump
+	docker compose exec -T rustfs tar czf - -C /data . > backups/magnetary-$(AT).files.tgz
+	@ls -lh backups/magnetary-$(AT).*
 
 migrate: ## Run the pending migrations
 	npm run db:migrate -w src/server

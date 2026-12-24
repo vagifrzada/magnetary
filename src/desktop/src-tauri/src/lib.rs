@@ -96,6 +96,8 @@ pub fn run() {
         .setup(|app| {
             let builder = WebviewWindowBuilder::new(app, MAIN, WebviewUrl::default())
                 .title("Magnetary")
+                // Dropped files go to the page, which takes a trade's screenshots.
+                .disable_drag_drop_handler()
                 .min_inner_size(frame::MIN_SIZE.0, frame::MIN_SIZE.1);
             // Built at its normal frame, then zoomed while still hidden, so un-zooming returns to that frame; full
             // screen waits until it is shown (`frame::show`).

@@ -64,7 +64,7 @@ export function setNavigator(next: ((path: string) => void) | null): void {
 
 /**
  * Runs before the first render: reads the kept token, marks `<html data-shell="mac">` for the title bar spacing in
- * `theme.css`, and takes over link clicks. Nothing happens in the browser.
+ * `theme.css`, and takes over link clicks and dropped files. Nothing happens in the browser.
  */
 export async function initPlatform(): Promise<void> {
   if (!isDesktop()) return;
@@ -72,6 +72,15 @@ export async function initPlatform(): Promise<void> {
   const { invoke } = await import('@tauri-apps/api/core');
   token = await invoke<string | null>('token_get').catch(() => null);
   document.addEventListener('click', onLinkClick);
+  document.addEventListener('dragover', refuseFiles);
+  document.addEventListener('drop', refuseFiles);
+}
+
+/** A file dropped where nothing takes it would open in place of the app. What does take files answers after this. */
+function refuseFiles(event: DragEvent): void {
+  if (!event.dataTransfer?.types.includes('Files')) return;
+  event.preventDefault();
+  event.dataTransfer.dropEffect = 'none';
 }
 
 /** Windows open hidden so a dark page never flashes light; the page shows its window once it has drawn. */
@@ -124,6 +133,7 @@ async function openWindow(path: string): Promise<void> {
     minHeight: 640,
     titleBarStyle: 'overlay',
     hiddenTitle: true,
+    dragDropEnabled: false,
     visible: false,
     userAgent: navigator.userAgent,
   });

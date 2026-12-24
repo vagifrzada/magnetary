@@ -20,6 +20,11 @@ export function serverEnv(databaseUrl: string, extra: Record<string, string> = {
     WEATHER_LATITUDE: '',
     WEATHER_LONGITUDE: '',
     LLM_PROVIDER: '',
+    // A bucket only a test's `fetchImpl` answers for.
+    S3_ENDPOINT: 'http://storage.test',
+    S3_BUCKET: 'files',
+    S3_ACCESS_KEY_ID: 'test',
+    S3_SECRET_ACCESS_KEY: 'test-secret',
     ...extra,
   };
 }

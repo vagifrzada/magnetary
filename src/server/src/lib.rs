@@ -15,6 +15,7 @@ pub mod modules;
 pub mod schema;
 pub mod scope;
 pub mod shared;
+pub mod storage;
 #[cfg(feature = "test-hooks")]
 pub mod test_hooks;
 pub mod web;

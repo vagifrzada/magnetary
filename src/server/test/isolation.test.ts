@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './support/app';
 import { fxRates, tokenModes, users } from './support/schema';
 import { loggedInAgent, resetDb, TEST_EMAIL, testDeps } from './helpers';
+import { fakeBucket, PNG } from './support/bucket';
 import { SOL_ADDRESS } from './wallet-fixtures';
 
 // User A owns one of everything; user B must not be able to see, change or point at any of it. A request B makes with
@@ -29,7 +30,7 @@ async function ok<T = Record<string, unknown>>(res: Promise<request.Response>, s
 const idOf = (body: unknown): string => (body as { id: string }).id;
 
 beforeAll(async () => {
-  const deps = await testDeps();
+  const deps = await testDeps({ fetchImpl: fakeBucket().fetchImpl });
   await resetDb(deps.db);
   await deps.db.insert(fxRates).values({ date: '2026-12-01', code: 'USD', aznPerUnit: 1.7 });
   const app = createApp(deps);
@@ -92,15 +93,21 @@ beforeAll(async () => {
   ids.monthBill = idOf(oneOff);
   await ok(a.put(`/api/expenses/months/${MONTH}/note`).send({ body: 'A month note' }));
   const template = await ok<{ id: string; items: { id: string }[] }>(
-    a
-      .post('/api/checklist/templates')
-      .send({ name: 'Morning', schedule: { kind: 'daily' }, items: ['Stretch'] }),
+    a.post('/api/checklist/templates').send({ name: 'Morning', schedule: { kind: 'daily' }, items: ['Stretch'] }),
   );
   ids.template = template.id;
   ids.templateItem = template.items[0]!.id;
   ids.dayItem = idOf(await ok(a.post(`/api/checklist/days/${TODAY}/items`).send({ text: 'A todo' })));
   await ok(a.put(`/api/checklist/days/${TODAY}/note`).send({ body: 'A day note' }));
   ids.goal = idOf(await ok(a.post('/api/goals').send({ kind: 'week', period: WEEK, title: 'A goal' })));
+  ids.trade = idOf(
+    await ok(a.post('/api/trading/trades').send({ date: TODAY, symbol: 'ONLYACOIN', side: 'long', pnl: '77.31' })),
+  );
+  ids.tradeImage = idOf(
+    await ok(a.put(`/api/trading/trades/${ids.trade}/images/${randomUUID()}`).type('png').send(PNG)),
+  );
+  await ok(a.put(`/api/trading/days/${TODAY}/note`).send({ body: 'A trading note' }));
+  await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null }));
   ids.wallet = idOf(
     await ok(a.post('/api/crypto/wallets').send({ label: 'A wallet', family: 'solana', address: SOL_ADDRESS })),
   );
@@ -167,6 +174,15 @@ describe('another user’s ids read as unknown', () => {
     await expectUnknown('post', (id) => `/api/goals/${id}/move`, ids.goal!);
   });
 
+  it('trading', async () => {
+    await expectUnknown('patch', (id) => `/api/trading/trades/${id}`, ids.trade!, { note: 'Mine now' });
+    await expectUnknown('delete', (id) => `/api/trading/trades/${id}`, ids.trade!);
+    await expectUnknown('get', (id) => `/api/trading/images/${id}`, ids.tradeImage!);
+    await expectUnknown('delete', (id) => `/api/trading/images/${id}`, ids.tradeImage!);
+    const image = await b.put(`/api/trading/trades/${ids.trade}/images/${randomUUID()}`).type('png').send(PNG);
+    expect([image.status, image.body]).toEqual([404, { error: 'not_found' }]);
+  });
+
   it('crypto', async () => {
     await expectUnknown('get', (id) => `/api/crypto/wallets/${id}`, ids.wallet!);
     await expectUnknown('get', (id) => `/api/crypto/wallets/${id}/insights?currency=USD`, ids.wallet!);
@@ -189,6 +205,8 @@ describe('another user’s rows never show up', () => {
       await ok(b.get(`/api/checklist/days/${TODAY}`)),
       await ok(b.get('/api/checklist/stats?kind=year')),
       await ok(b.get(`/api/goals?kind=week&period=${WEEK}&all=1`)),
+      await ok(b.get(`/api/trading/months/${MONTH}?currency=USD`)),
+      await ok(b.get('/api/trading/stats?kind=all&currency=USD')),
       await ok(b.get('/api/crypto/wallets')),
       await ok(b.get('/api/home?currency=USD')),
     ]);
@@ -204,6 +222,10 @@ describe('another user’s rows never show up', () => {
       'A todo',
       'A day note',
       'A goal',
+      'ONLYACOIN',
+      '7731',
+      '50000',
+      'A trading note',
     ]) {
       expect([text, seen.includes(text)]).toEqual([text, false]);
     }
@@ -276,6 +298,8 @@ describe('another user’s ids can’t be pointed at', () => {
     const mine = await bIds();
     const goal = await b.post('/api/goals').send({ id: ids.goal, kind: 'week', period: WEEK, title: 'A goal' });
     expect([goal.status, goal.body]).toEqual([409, { error: 'id_conflict' }]);
+    const trade = await b.post('/api/trading/trades').send({ id: ids.trade, date: TODAY, pnl: '1.00' });
+    expect([trade.status, trade.body]).toEqual([409, { error: 'id_conflict' }]);
     const tx = await b.post('/api/money/transactions').send({
       id: ids.transaction,
       accountId: mine.account,

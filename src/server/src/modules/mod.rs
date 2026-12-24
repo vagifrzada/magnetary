@@ -10,6 +10,7 @@ pub mod home;
 pub mod llm;
 pub mod money;
 pub mod quotes;
+pub mod trading;
 pub mod weather;
 
 use axum::Router;
@@ -74,12 +75,13 @@ impl ServerModule {
 
 /// Every module, in seed, boot and job order (Home's tiles are laid out by the web). Money comes before expenses, which
 /// needs its categories; home comes last, as it reads every other module's tiles.
-pub static MODULES: [&ServerModule; 9] = [
+pub static MODULES: [&ServerModule; 10] = [
     &money::MODULE,
     &checklist::MODULE,
     &expenses::MODULE,
     &crypto::MODULE,
     &goals::MODULE,
+    &trading::MODULE,
     &quotes::MODULE,
     &weather::MODULE,
     &llm::MODULE,
@@ -164,6 +166,7 @@ mod tests {
         ("expenses", &["bills", "month_bills", "month_notes"]),
         ("checklist", &["checklist_templates", "checklist_template_items", "day_items", "day_notes"]),
         ("goals", &["goals"]),
+        ("trading", &["trades", "trade_images", "trading_notes", "trading_plans"]),
         (
             "crypto",
             &[

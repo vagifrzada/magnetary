@@ -10,6 +10,7 @@ import {
   periodKey,
   QUOTES_TILES,
   TILE_IDS,
+  TRADING_TILES,
   WEATHER_TILES,
   DEFAULT_SETTINGS,
   type DisplayCurrency,
@@ -120,6 +121,15 @@ const emptyTileData = (date: string) =>
       comparedTo: date,
       lastMonthToDateMinor: 0,
       limits: [],
+    },
+    [TRADING_TILES.month]: {
+      month: date.slice(0, 7),
+      netMinor: 0,
+      todayMinor: null,
+      greenDays: 0,
+      redDays: 0,
+      targetMinor: null,
+      days: [],
     },
     [GOALS_TILES.week]: { week: periodKey('week', date), done: 0, total: 0, furthest: null },
   }) satisfies Record<TileId, unknown>;

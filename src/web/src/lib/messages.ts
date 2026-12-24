@@ -78,6 +78,11 @@ const az: typeof en = {
     'That looks like a private key or seed phrase. Paste the public address instead.':
       'Bu, şəxsi açar və ya bərpa ifadəsinə bənzəyir. Əvəzinə açıq ünvanı yapışdırın.',
     'Nothing to change.': 'Dəyişdiriləcək heç nə yoxdur.',
+    'Use an amount up to 999,999,999.99, with up to 2 decimals.':
+      'Ən çoxu 999,999,999.99 olan, ondalıq hissəsi ən çox 2 rəqəmli məbləğ daxil edin.',
+    'Must be more than zero.': 'Sıfırdan böyük olmalıdır.',
+    'Enter a coin, like BTC.': 'Koini yazın, məsələn BTC.',
+    'Pick long or short.': 'Long və ya short seçin.',
   },
   noRepeat: 'Təkrarlanmır',
   everyDay: 'Hər gün',

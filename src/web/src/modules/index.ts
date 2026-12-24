@@ -6,6 +6,7 @@ import { homeModule } from './home';
 import { llmModule } from './llm';
 import { moneyModule } from './money';
 import { quotesModule } from './quotes';
+import { tradingModule } from './trading';
 import type { WebModule } from './types';
 import { weatherModule } from './weather';
 
@@ -15,6 +16,7 @@ export const webModules: readonly WebModule[] = [
   expensesModule,
   checklistModule,
   goalsModule,
+  tradingModule,
   moneyModule,
   cryptoModule,
   quotesModule,

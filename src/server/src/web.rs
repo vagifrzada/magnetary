@@ -8,6 +8,7 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::body::Bytes;
 use axum::extract::{ConnectInfo, FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
@@ -177,6 +178,20 @@ const BODY_LIMIT: usize = 100 * 1024;
 /// A client that stops halfway through its body may not hold the request open for good.
 const BODY_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// A body that is a file, for a handler that takes the whole `Request`; 413 `too_large` past `limit` bytes.
+pub async fn read_file(request: Request, limit: usize, too_large: &'static str) -> Res<Bytes> {
+    read_all(request.into_body(), limit, too_large).await
+}
+
+async fn read_all(body: axum::body::Body, limit: usize, too_large: &'static str) -> Res<Bytes> {
+    let read = tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, limit).collect());
+    match read.await.map_err(|_| ApiError::new(408, "timeout"))? {
+        Ok(collected) => Ok(collected.to_bytes()),
+        Err(error) if error.is::<LengthLimitError>() => Err(ApiError::new(413, too_large)),
+        Err(_) => Err(ApiError::new(400, "bad_request")),
+    }
+}
+
 /// Reads a JSON body before anything else, so handlers find it in `Body`: 400 `invalid_json` for text that isn't a JSON
 /// object or array, 413 `bad_request` past 100 KB, 408 `timeout` when it does not arrive in a minute.
 pub async fn read_body(request: Request, next: Next) -> Result<Response, ApiError> {
@@ -187,12 +202,7 @@ pub async fn read_body(request: Request, next: Next) -> Result<Response, ApiErro
         return Ok(next.run(request).await);
     }
     let (mut parts, body) = request.into_parts();
-    let read = tokio::time::timeout(BODY_TIMEOUT, Limited::new(body, BODY_LIMIT).collect());
-    let bytes = match read.await.map_err(|_| ApiError::new(408, "timeout"))? {
-        Ok(collected) => collected.to_bytes(),
-        Err(error) if error.is::<LengthLimitError>() => return Err(ApiError::new(413, "bad_request")),
-        Err(_) => return Err(ApiError::new(400, "bad_request")),
-    };
+    let bytes = read_all(body, BODY_LIMIT, "bad_request").await?;
     let text = String::from_utf8_lossy(&bytes);
     let value = match text.trim_start_matches('\u{feff}') {
         // A client that says JSON and sends nothing means no fields.

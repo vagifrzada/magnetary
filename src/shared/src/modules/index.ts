@@ -5,6 +5,7 @@ import { GOALS_TILES } from './goals';
 import { HOME_TILES } from './home';
 import { MONEY_TILES } from './money';
 import { QUOTES_TILES } from './quotes';
+import { TRADING_TILES } from './trading';
 import { WEATHER_TILES } from './weather';
 
 export * from './checklist';
@@ -15,6 +16,7 @@ export * from './home';
 export * from './llm';
 export * from './money';
 export * from './quotes';
+export * from './trading';
 export * from './weather';
 
 export type TileId =
@@ -25,7 +27,8 @@ export type TileId =
   | (typeof GOALS_TILES)[keyof typeof GOALS_TILES]
   | (typeof QUOTES_TILES)[keyof typeof QUOTES_TILES]
   | (typeof HOME_TILES)[keyof typeof HOME_TILES]
-  | (typeof WEATHER_TILES)[keyof typeof WEATHER_TILES];
+  | (typeof WEATHER_TILES)[keyof typeof WEATHER_TILES]
+  | (typeof TRADING_TILES)[keyof typeof TRADING_TILES];
 
 /** Every tile id a module provides; both registries are tested against it. */
 export const TILE_IDS: readonly TileId[] = [
@@ -37,4 +40,5 @@ export const TILE_IDS: readonly TileId[] = [
   ...Object.values(QUOTES_TILES),
   ...Object.values(HOME_TILES),
   ...Object.values(WEATHER_TILES),
+  ...Object.values(TRADING_TILES),
 ];

@@ -2,34 +2,43 @@ import { useRef, type KeyboardEvent } from 'react';
 import type { WeekMonthYear } from '../lib/periodLabel';
 import { SEGMENTED_CLASS, segmentClass } from './formControls';
 
-const KINDS: readonly WeekMonthYear[] = ['week', 'month', 'year'];
+const WEEK_MONTH_YEAR: readonly WeekMonthYear[] = ['week', 'month', 'year'];
 
-type PeriodTabsProps = {
-  value: WeekMonthYear;
-  labels: Record<WeekMonthYear, string>;
+type PeriodTabsProps<K extends string> = {
+  value: K;
+  labels: Record<K, string>;
+  /** The tabs in order; Week, Month and Year when left out. */
+  kinds?: readonly K[];
   /** Names the tab list for a screen reader. */
   label: string;
   /** Ids: each tab is `<idBase>-<kind>` and controls the panel `<idBase>-panel`, which the page renders. */
   idBase: string;
-  onSelect: (kind: WeekMonthYear) => void;
+  onSelect: (kind: K) => void;
 };
 
 /**
- * Week | Month | Year as a segmented tab list. Arrow keys, Home and End move between the tabs; only the selected one
+ * Week | Month | Year (or `kinds`) as a segmented tab list. Arrow keys, Home and End move between the tabs; only the selected one
  * is in the tab order, and choosing the open tab only moves focus.
  */
-export function PeriodTabs({ value, labels, label, idBase, onSelect }: PeriodTabsProps) {
+export function PeriodTabs<K extends string = WeekMonthYear>({
+  value,
+  labels,
+  kinds = WEEK_MONTH_YEAR as readonly string[] as readonly K[],
+  label,
+  idBase,
+  onSelect,
+}: PeriodTabsProps<K>) {
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   function select(index: number) {
-    const kind = KINDS[index]!;
+    const kind = kinds[index]!;
     tabRefs.current[index]?.focus();
     if (kind !== value) onSelect(kind);
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    const here = KINDS.indexOf(value);
-    const last = KINDS.length - 1;
+    const here = kinds.indexOf(value);
+    const last = kinds.length - 1;
     const target = {
       ArrowRight: here === last ? 0 : here + 1,
       ArrowLeft: here === 0 ? last : here - 1,
@@ -43,7 +52,7 @@ export function PeriodTabs({ value, labels, label, idBase, onSelect }: PeriodTab
 
   return (
     <div role="tablist" aria-label={label} onKeyDown={onKeyDown} className={SEGMENTED_CLASS}>
-      {KINDS.map((kind, index) => {
+      {kinds.map((kind, index) => {
         const active = kind === value;
         return (
           <button

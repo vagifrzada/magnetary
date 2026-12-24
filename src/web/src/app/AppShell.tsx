@@ -22,7 +22,7 @@ import { useToday } from '../lib/useToday';
 import { messages } from './messages';
 
 /** Pages laid out in tile grids, which get the wider column on a desktop; every other page keeps a narrower one (1152 px, 1280 px on a very wide screen). The top bar is always the wide one, so its buttons stay put from page to page. */
-const WIDE_PAGES = ['/', '/expenses/analytics'];
+const WIDE_PAGES = ['/', '/expenses/analytics', '/trading', '/trading/stats'];
 
 export function AppShell() {
   const t = useT(messages);

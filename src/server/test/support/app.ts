@@ -74,7 +74,9 @@ async function askChain(call: string, body: string, { chains }: Fakes): Promise<
   const { family, address, chain, cursor } = JSON.parse(body) as Ask;
   try {
     const provider = chains![family];
-    return await (call === 'holdings' ? provider.holdings(address, chain) : provider.historyPage(address, chain, cursor));
+    return await (call === 'holdings'
+      ? provider.holdings(address, chain)
+      : provider.historyPage(address, chain, cursor));
   } catch (error) {
     return { error: (error as Error).message, kind: error instanceof ProviderError ? 'provider' : 'other' };
   }
@@ -107,7 +109,9 @@ const upstream = http.createServer((req, res) => {
       const headers = Object.fromEntries(
         Object.entries(req.headers).filter(([name]) => !name.startsWith('x-test-') && name !== 'host'),
       ) as Record<string, string>;
-      const init = { method: req.method, headers, ...(body.length > 0 ? { body: body.toString() } : {}) };
+      const file = /^image\//.test(headers['content-type'] ?? '');
+      const sent = file ? new Uint8Array(body) : body.toString();
+      const init = { method: req.method, headers, ...(body.length > 0 ? { body: sent } : {}) };
       const answer = await entry.deps.fetchImpl(url, init);
       res.statusCode = answer.status;
       answer.headers.forEach((value, name) => {
@@ -152,7 +156,10 @@ function register(deps: AppDeps, fakes: Fakes): string {
 
 /** The wallets a request handed to the sync queue, which is asleep in a test. */
 function reportEnqueued(header: unknown, fakes: Fakes): void {
-  for (const wallet of String(header ?? '').split(',').filter(Boolean)) fakes.queue?.enqueue(wallet);
+  for (const wallet of String(header ?? '')
+    .split(',')
+    .filter(Boolean))
+    fakes.queue?.enqueue(wallet);
 }
 
 /** Each app has its own login counters and caches. */
@@ -180,7 +187,12 @@ export function createApp(deps: AppDeps, fakes: Fakes = {}): http.RequestListene
 }
 
 /** `POST /__test/<op>` on the server with a test's clock, environment and fetch. */
-export async function hook(op: string, body: string, deps: AppDeps, fakes: Fakes = {}): Promise<Record<string, unknown>> {
+export async function hook(
+  op: string,
+  body: string,
+  deps: AppDeps,
+  fakes: Fakes = {},
+): Promise<Record<string, unknown>> {
   const res = await fetch(new URL(`/__test/${op}`, target), {
     method: 'POST',
     body,

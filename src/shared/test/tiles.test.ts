@@ -8,6 +8,7 @@ import {
   MONEY_TILES,
   QUOTES_TILES,
   TILE_IDS,
+  TRADING_TILES,
   WEATHER_TILES,
 } from '../src/modules';
 
@@ -23,6 +24,7 @@ describe('tile ids', () => {
         ...Object.values(QUOTES_TILES),
         ...Object.values(HOME_TILES),
         ...Object.values(WEATHER_TILES),
+        ...Object.values(TRADING_TILES),
       ].sort(),
     );
     expect(new Set(TILE_IDS).size).toBe(TILE_IDS.length);

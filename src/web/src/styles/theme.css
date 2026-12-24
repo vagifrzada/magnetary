@@ -246,11 +246,16 @@ html[data-theme='dark'] .tile-dark {
 
 /*
  * Privacy mode (the eye in the top bar) blurs every amount: everything drawn with `num`, except form fields and the
- * figures marked `num-public`, which are not money (dates, counts, goal progress).
+ * figures marked `num-public`, which are not money (dates, counts, goal progress). A picture that can show amounts, like
+ * a trade's screenshot, is blurred too (`private-image`).
  */
 html[data-privacy] .num:not(input, select, textarea, .num-public) {
   filter: blur(0.4em);
   user-select: none;
+}
+
+html[data-privacy] .private-image {
+  filter: blur(1rem);
 }
 
 /* Put on every amount so the digits line up in columns and don't jitter while they roll. */

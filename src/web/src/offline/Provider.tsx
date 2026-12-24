@@ -1,4 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query';
+import { defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useState, type ReactNode } from 'react';
 import { useMe } from '../lib/me';
@@ -28,6 +29,8 @@ export function OfflineQueryProvider({ client, children }: { client: QueryClient
         maxAge: CACHE_MAX_AGE_MS,
         buster: CACHE_BUSTER,
         dehydrateOptions: {
+          // The cache is saved as text, which can't hold a file.
+          shouldDehydrateQuery: (query) => defaultShouldDehydrateQuery(query) && !(query.state.data instanceof Blob),
           // The queued changes: every offline-capable change still on its way, paused or not (an app that quit while one
           // was in flight sends it again; creates carry a client id and edits are absolute, so that is safe).
           shouldDehydrateMutation: (mutation) =>
