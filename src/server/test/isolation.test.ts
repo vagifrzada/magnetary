@@ -17,6 +17,30 @@ type Method = 'get' | 'patch' | 'delete' | 'post' | 'put';
 const TODAY = '2026-12-08';
 const MONTH = '2026-12';
 const WEEK = '2026-W50';
+const SETUP = {
+  inputs: {
+    side: 'long',
+    riskMode: 'usdt',
+    risk: '30',
+    slMode: 'pct',
+    sl: '2,01',
+    tpMode: 'r',
+    tp: '3',
+    symbol: 'ONLYASETUP',
+    entry: '',
+    leverage: '10',
+  },
+  costs: {
+    balance: '',
+    makerFee: '0.02',
+    takerFee: '0.05',
+    entryOrder: 'market',
+    tpOrder: 'market',
+    bnbDiscount: false,
+    fitFees: false,
+    mmr: '0.5',
+  },
+};
 let a: Agent;
 let b: Agent;
 const ids: Record<string, string> = {};
@@ -108,6 +132,7 @@ beforeAll(async () => {
   await ok(a.patch(`/api/trading/trades/${ids.trade}`).send({ imageIds: [ids.tradeImage] }));
   await ok(a.put(`/api/trading/days/${TODAY}/note`).send({ body: 'A trading note' }));
   await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null }));
+  ids.setup = idOf(await ok(a.post('/api/trading/setups').send(SETUP)));
   ids.wallet = idOf(
     await ok(a.post('/api/crypto/wallets').send({ label: 'A wallet', family: 'solana', address: SOL_ADDRESS })),
   );
@@ -178,6 +203,9 @@ describe('another user’s ids read as unknown', () => {
     await expectUnknown('patch', (id) => `/api/trading/trades/${id}`, ids.trade!, { note: 'Mine now' });
     await expectUnknown('delete', (id) => `/api/trading/trades/${id}`, ids.trade!);
     await expectUnknown('get', (id) => `/api/trading/images/${id}`, ids.tradeImage!);
+    await expectUnknown('delete', (id) => `/api/trading/setups/${id}`, ids.setup!);
+    await ok(b.delete('/api/trading/setups'), [204]);
+    expect(await ok<{ id: string }[]>(a.get('/api/trading/setups'))).toMatchObject([{ id: ids.setup, ...SETUP }]);
     for (const image of [ids.tradeImage, ids.freeImage, randomUUID()]) {
       const taken = await b.post('/api/trading/trades').send({ date: TODAY, pnl: '1', imageIds: [image] });
       expect([taken.status, taken.body]).toEqual([400, { error: 'unknown_image' }]);
@@ -210,6 +238,7 @@ describe('another user’s rows never show up', () => {
       await ok(b.get(`/api/goals?kind=week&period=${WEEK}&all=1`)),
       await ok(b.get(`/api/trading/months/${MONTH}?currency=USD`)),
       await ok(b.get('/api/trading/stats?kind=all&currency=USD')),
+      await ok(b.get('/api/trading/setups')),
       await ok(b.get('/api/crypto/wallets')),
       await ok(b.get('/api/home?currency=USD')),
     ]);
@@ -226,6 +255,7 @@ describe('another user’s rows never show up', () => {
       'A day note',
       'A goal',
       'ONLYACOIN',
+      'ONLYASETUP',
       '7731',
       '50000',
       'A trading note',
@@ -303,6 +333,8 @@ describe('another user’s ids can’t be pointed at', () => {
     expect([goal.status, goal.body]).toEqual([409, { error: 'id_conflict' }]);
     const trade = await b.post('/api/trading/trades').send({ id: ids.trade, date: TODAY, pnl: '1.00' });
     expect([trade.status, trade.body]).toEqual([409, { error: 'id_conflict' }]);
+    const setup = await b.post('/api/trading/setups').send({ id: ids.setup, ...SETUP });
+    expect([setup.status, setup.body]).toEqual([409, { error: 'id_conflict' }]);
     const tx = await b.post('/api/money/transactions').send({
       id: ids.transaction,
       accountId: mine.account,

@@ -225,6 +225,13 @@
       "when": 1798214400000,
       "tag": "0031_trade_image_stored",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798218000000,
+      "tag": "0032_trading_setups",
+      "breakpoints": true
     }
   ]
 }

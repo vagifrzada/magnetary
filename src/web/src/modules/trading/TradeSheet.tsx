@@ -26,12 +26,16 @@ import { useDeleteTrade, usePictures, useSaveTrade } from './hooks';
 import { ImagesField } from './images';
 import { messages } from './messages';
 
+/** What a new result starts with, as the form's fields show it (a setup from the calculator). */
+export type TradeStart = { symbol: string; side: TradeSide; margin: string; leverage: string };
+
 type TradeSheetProps = {
   open: boolean;
   /** The day a new result goes on. */
   date: string;
   /** The result to edit, or null to add one. */
   trade: TradeView | null;
+  start?: TradeStart;
   /** The coins traded most, offered as shortcuts. */
   coins: string[];
   today: string;
@@ -84,6 +88,8 @@ function TradeForms({ switched = false, ...form }: FormProps & { onDone: () => v
       date={round.date}
       startWhole={round.whole}
       again={switched || round.at > 0}
+      // Only the first one is the setup's.
+      start={round.at === 0 ? form.start : undefined}
       onAnother={(date, whole) => setRound(({ at }) => ({ at: at + 1, date, whole }))}
     />
   );
@@ -99,18 +105,28 @@ type TradeFormProps = Omit<FormProps, 'switched'> & {
   onAnother: (date: string, whole: boolean) => void;
 };
 
-function TradeForm({ date: startDate, trade, coins, today, startWhole, again, onDone, onAnother }: TradeFormProps) {
+function TradeForm({
+  date: startDate,
+  trade,
+  start,
+  coins,
+  today,
+  startWhole,
+  again,
+  onDone,
+  onAnother,
+}: TradeFormProps) {
   const t = useT(messages);
   const toast = useToast();
   const [whole, setWhole] = useState(trade === null ? startWhole : trade.symbol === null);
-  const [symbol, setSymbol] = useState(trade?.symbol ?? '');
-  const [side, setSide] = useState<TradeSide>(trade?.side ?? 'long');
+  const [symbol, setSymbol] = useState(trade?.symbol ?? start?.symbol ?? '');
+  const [side, setSide] = useState<TradeSide>(trade?.side ?? start?.side ?? 'long');
   const [lost, setLost] = useState(trade !== null && trade.pnlMinor < 0);
   const [amount, setAmount] = useState(trade === null ? '' : usdInput(Math.abs(trade.pnlMinor)));
   const [date, setDate] = useState(trade?.date ?? startDate);
   const [fee, setFee] = useState(trade?.feeMinor ? usdInput(trade.feeMinor) : '');
-  const [margin, setMargin] = useState(trade?.marginMinor ? usdInput(trade.marginMinor) : '');
-  const [leverage, setLeverage] = useState(trade?.leverage ? String(trade.leverage) : '');
+  const [margin, setMargin] = useState(trade?.marginMinor ? usdInput(trade.marginMinor) : (start?.margin ?? ''));
+  const [leverage, setLeverage] = useState(trade?.leverage ? String(trade.leverage) : (start?.leverage ?? ''));
   const [note, setNote] = useState(trade?.note ?? '');
   const images = usePictures(trade?.imageIds ?? []);
   // The id belongs to this opening of the form, not to one request, so a retry cannot add the result twice.

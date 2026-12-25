@@ -1,5 +1,5 @@
 // The tables as the migrations in src/server/migrations leave them, for the tests to set rows up and look at them.
-import { ACCOUNT_TYPES, BILL_CADENCES, CATEGORY_KINDS, CHAINS, type Chain, type Currency, DAY_SCHEDULE_KINDS, type DaySchedule, type DisplayCurrency, GOAL_KINDS, SYNC_STATUSES, type SubItemNode, type SubItemView, type SyncStatus, TRADE_SIDES, type TradeSide, TX_KINDS, USER_ROLES, type UserRole, WALLET_FAMILIES, type WalletFamily } from '@magnetary/shared';
+import { ACCOUNT_TYPES, BILL_CADENCES, type CalculatorCosts, type CalculatorInputs, CATEGORY_KINDS, CHAINS, type Chain, type Currency, DAY_SCHEDULE_KINDS, type DaySchedule, type DisplayCurrency, GOAL_KINDS, SYNC_STATUSES, type SubItemNode, type SubItemView, type SyncStatus, TRADE_SIDES, type TradeSide, TX_KINDS, USER_ROLES, type UserRole, WALLET_FAMILIES, type WalletFamily } from '@magnetary/shared';
 import { sql } from 'drizzle-orm';
 import { bigint, boolean, check, date, doublePrecision, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable, primaryKey, text, timestamp, unique, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
@@ -519,6 +519,19 @@ export const tradingPlans = pgTable('trading_plans', {
   monthTargetMinor: bigint('month_target_minor', { mode: 'number' }),
   dayLossLimitMinor: bigint('day_loss_limit_minor', { mode: 'number' }),
 });
+
+/** A position size kept from the calculator: what was typed and the costs it was worked out with. */
+export const tradingSetups = pgTable(
+  'trading_setups',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: ownerId(),
+    inputs: jsonb('inputs').$type<CalculatorInputs>().notNull(),
+    costs: jsonb('costs').$type<CalculatorCosts>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index('trading_setups_user').on(t.userId, t.createdAt)],
+);
 
 // Crypto wallets. A wallet is an account of type 'wallet'; token amounts are raw integer strings plus decimals.
 

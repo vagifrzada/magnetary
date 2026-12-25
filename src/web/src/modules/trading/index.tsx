@@ -1,5 +1,6 @@
 import { textOf } from '../../lib/i18n';
 import type { WebModule } from '../types';
+import { CalculatorPage } from './calculator/CalculatorPage';
 import { CalendarPage } from './CalendarPage';
 import { TradingIcon } from './icons';
 import { StatsPage } from './StatsPage';
@@ -21,6 +22,7 @@ export const tradingModule: WebModule = {
   tiles: [tradingTile],
   routes: [
     { path: '/trading', element: <CalendarPage /> },
+    { path: '/trading/calculator', element: <CalculatorPage /> },
     { path: '/trading/stats', element: <StatsPage /> },
   ],
 };

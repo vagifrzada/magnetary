@@ -23,7 +23,7 @@ month and over time. The calendar is the main screen.
   natural next step once the owner names the exchange (read-only key, encrypted at rest).
 - **Net worth.** Trading results are a journal: they never create a transaction and never change an account or net worth.
   Money taken out of the exchange is logged with Add income as before.
-- Entry and exit prices, open positions, screenshots.
+- Entry and exit prices and open positions on a result.
 - Offline queueing: with offline mode on, a trading change fails at once with its own message.
 
 ## Approaches
@@ -79,3 +79,19 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
   unreachable from outside, one check decides whose a file is, and the page does the same whatever the storage is. The cost is
   that the server carries the bytes, which is nothing for a family's screenshots.
 - One small S3 client (`rusty-s3` signs, the server's own HTTP client sends) instead of the AWS SDK.
+
+## Position calculator (added 2026-12-25)
+
+- Asked for: the owner's own calculator (`~/Workspace/crypto/futures-calculator.html`) as a section of Trading. That page was
+  the spec, so nothing was asked and its formulas were not touched.
+- A third page, `/trading/calculator`, between the calendar and the stats. All the math is in the web app: it stores nothing
+  and has to answer on every key press.
+- Tied to the rest of Trading: the plan's capital is the balance unless one is typed, the plan's daily loss limit warns
+  when this trade's loss would pass it, and the coins traded most are shortcuts.
+- **Saved setups** are on the server, unlike in the original, which kept them in the browser: they are a record of real
+  trades, so they belong in the backup. Only what was typed and the costs are stored, and the figures are worked out again.
+  Log result opens the trade form with the setup's coin, side, margin and leverage. The setup stays until it is deleted.
+- The last inputs and the settings (balance, fees, order types) stay on the device.
+- Made compact the same day, at the owner's request, without the original's math section and with Reset at the top.
+- Left out: the number format switch (the app writes 1,492.54 everywhere; a comma can still be typed) and the phone's bar
+  with the size.

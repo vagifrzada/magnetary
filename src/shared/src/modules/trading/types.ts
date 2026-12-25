@@ -1,5 +1,5 @@
 import type { DisplayCurrency } from '../../money';
-import type { TRADE_SIDES, TRADING_STATS_KINDS } from './schemas';
+import type { CalculatorCosts, CalculatorInputs, TRADE_SIDES, TRADING_STATS_KINDS } from './schemas';
 
 // Trading results. The counting rules are in docs/superpowers/specs/2026-12-23-trading-design.md. Everything about one
 // trade is in USD cents; every sum is in the display currency's minor units.
@@ -88,6 +88,9 @@ export type TradingMonthView = {
   /** The coins traded most, for the form. */
   coins: string[];
 };
+
+/** A position kept from the calculator, as it was typed; the page works its figures out again. */
+export type SetupView = { id: string; createdAt: string; inputs: CalculatorInputs; costs: CalculatorCosts };
 
 export type TradingSlice = { netMinor: number; results: number; winRate: number | null };
 

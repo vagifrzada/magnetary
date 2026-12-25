@@ -103,7 +103,7 @@ is added beyond one line.
 | `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
-| `trading`   | `/api/trading`   | crypto futures results day by day: the calendar, the stats, the days' notes and the plan, and the Home tile |
+| `trading`   | `/api/trading`   | crypto futures results day by day: the calendar, the stats, the position calculator and its saved setups, the days' notes and the plan, and the Home tile |
 | `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
 | `weather`   | `/api/weather`   | the weather on Home from Open-Meteo (free, no key) for the user's city, and the city search (`/places?q=`)  |
 | `llm`       | `/api/llm`       | the assistant: each person's monthly use (`llm_usage`), the gate every feature passes, `GET /status`        |
@@ -314,6 +314,10 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   left out is deleted. `GET /api/trading/images/:id` reads one that a trade has. A row of `trade_images` without a
   `trade_id` is not in use (not saved yet, upload failed, trade deleted): `clear_unused` deletes the file, then the row, at
   once after a trade lets go of it and hourly for rows over a day old, so no file is forgotten when the storage was down.
+- **Setups** (`modules/trading/setups.rs`, migration `0032`): a position kept from the web's calculator. `trading_setups`
+  holds only what was typed (`inputs`) and the costs it was worked out with (`costs`, the balance in effect included), both
+  jsonb checked by `SetupCreate`; the server never does the calculator's math, and the page works a setup's figures out
+  again. `GET`, `POST` (idempotent by id) and `DELETE /api/trading/setups` (all of them), `DELETE /setups/:id`.
 - **Files** go through `deps.storage` (`src/server/src/storage.rs`): `put`, `get` and `delete` on one private bucket of an
   S3 service, with signed addresses from `rusty-s3` sent by `deps.http`; any failure is 503 `storage_unavailable`. The
   browser never talks to the bucket: files pass through the API, which checks whose they are. The service is only `S3_*`
@@ -624,8 +628,8 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
-- **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its two pages share a
-  Calendar | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the month's figures, `MonthGrid` (days in
+- **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its three pages share a
+  Calendar | Calculator | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the month's figures, `MonthGrid` (days in
   mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
   (the day's results, Add trade, the loss limit's warning, the note). A tap on any day opens it in `TradeSheet`, titled
   Trading day: the form (on the day's first result, else a new one) and under it `DayInfo` (the total, the results to
@@ -639,6 +643,17 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `ImageViewer` (a native `<dialog>`), and blurred in privacy mode (`private-image`). `/trading/stats` (`?tab=year|all`,
   `?period=`) has the figures, the running total, `MoneyBars` by month and weekday, coins and sides. It has no `offline`
   registry.
+- **Position calculator** (`src/web/src/modules/trading/calculator/`, `/trading/calculator`): the owner's own
+  futures-calculator.html moved in. `compute.ts` is its math, unchanged and pure (checked against the original on 300,000
+  random trades): size = money to lose / stop distance, then margin, quantity, fees, liquidation (isolated, estimate), safe
+  leverage and the ladder in R. It works in plain floats, the one place that may, as nothing it finds is stored as money.
+  Fields are text: a comma or a dot, small sums ('1500 / 50'), arrow keys; a new unit rewrites its field so the trade stays
+  the same (`patched`). The balance is the one typed in Calculator settings, else the plan's capital. The last inputs and the
+  settings stay on the device (`magnetary.calculator.<userId>`); saved setups are on the server, and Log result opens
+  `TradeSheet` with the setup's coin, side, margin and leverage (`start`). It warns when the loss would pass the plan's daily
+  loss limit. The page is compact on purpose (the owner asked): units are picked inside their field, what a value means is
+  the field's hint, Reset is beside Long | Short, and the chart sits beside its figures. The original's math sheet was
+  removed at the owner's request.
 - **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the
   display currency, summed from each account's `displayMinor` (so it agrees with net worth), or says it is unavailable
   without exchange rates. A bank or cash card opens `/accounts/:id` (`AccountPage.tsx`): a header card with the

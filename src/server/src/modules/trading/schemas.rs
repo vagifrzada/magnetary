@@ -3,11 +3,13 @@
 use std::sync::LazyLock;
 
 use serde::Deserialize;
+use serde_json::Value;
 use uuid::Uuid;
 
 use super::images::MAX_TRADE_IMAGES;
 use crate::schema::{
-    Schema, array, display_currency, has_nonzero_digit, iso_date, nullable, number, object, one_of, string, uuid,
+    Schema, array, boolean, display_currency, has_nonzero_digit, iso_date, nullable, number, object, one_of, string,
+    uuid,
 };
 use crate::shared::money::Currency;
 use crate::shared::notes::NOTE_MAX_LENGTH;
@@ -15,6 +17,7 @@ use crate::shared::notes::NOTE_MAX_LENGTH;
 const AMOUNT_MESSAGE: &str = "Use an amount up to 999,999,999.99, with up to 2 decimals.";
 const TRADE_NOTE_MAX: i64 = 500;
 const MAX_LEVERAGE: i64 = 1000;
+const CALCULATOR_FIELD_MAX: i64 = 40;
 /// What a contract's name ends with after its coin.
 const QUOTES: [&str; 4] = ["PERP", "USDT", "USDC", "USD"];
 
@@ -163,6 +166,57 @@ pub struct TradingNote {
 
 pub static TRADING_NOTE: LazyLock<Schema> =
     LazyLock::new(|| object([("body", string().max(NOTE_MAX_LENGTH))]).strict());
+
+/// What the calculator was given and its costs, kept whole: only the page reads them.
+#[derive(Deserialize)]
+pub struct SetupCreate {
+    pub id: Option<Uuid>,
+    pub inputs: Value,
+    pub costs: Value,
+}
+
+/// A calculator field as it was typed: '2.01', or a small sum like '1500 / 50'.
+fn typed() -> Schema {
+    string().max(CALCULATOR_FIELD_MAX)
+}
+
+pub static SETUP_CREATE: LazyLock<Schema> = LazyLock::new(|| {
+    let order = || one_of(&["market", "limit"]);
+    object([
+        ("id", uuid().optional()),
+        (
+            "inputs",
+            object([
+                ("side", side()),
+                ("riskMode", one_of(&["usdt", "pct"])),
+                ("risk", typed()),
+                ("slMode", one_of(&["pct", "price"])),
+                ("sl", typed()),
+                ("tpMode", one_of(&["r", "pct", "price"])),
+                ("tp", typed()),
+                ("symbol", typed()),
+                ("entry", typed()),
+                ("leverage", typed()),
+            ])
+            .strict(),
+        ),
+        (
+            "costs",
+            object([
+                ("balance", typed()),
+                ("makerFee", typed()),
+                ("takerFee", typed()),
+                ("entryOrder", order()),
+                ("tpOrder", order()),
+                ("bnbDiscount", boolean()),
+                ("fitFees", boolean()),
+                ("mmr", typed()),
+            ])
+            .strict(),
+        ),
+    ])
+    .strict()
+});
 
 #[derive(Deserialize)]
 pub struct MonthQuery {

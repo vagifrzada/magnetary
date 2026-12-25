@@ -55,3 +55,8 @@ export function msUntilMidnight(now: Date = new Date()): number {
 export function zoneHour(now: Date = new Date()): number {
   return Number(formatter('en-US', { hourCycle: 'h23', hour: 'numeric' }).format(now));
 }
+
+/** The 24-hour time on the app zone's clock, '09:42'. */
+export function zoneTime(now: Date = new Date()): string {
+  return formatter('en-US', { hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).format(now);
+}

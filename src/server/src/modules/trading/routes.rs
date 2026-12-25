@@ -1,16 +1,17 @@
-//! /api/trading: the month's calendar, the stats, the results, the days' notes and the plan.
+//! /api/trading: the month's calendar, the stats, the results, the days' notes, the plan and the calculator's setups.
 
 use axum::Router;
 use axum::extract::{Path, Request, State};
 use axum::http::header;
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, patch, post, put};
+use axum::routing::{delete, get, patch, post, put};
 use serde::Serialize;
 use serde_json::json;
 
 use super::images;
 use super::plan::{Plan, load_plan, save_plan};
 use super::schemas::*;
+use super::setups;
 use super::stats::{StatsRange, Summary, Week, day_totals, shown_in, stats_view, summary, weeks};
 use super::trades::{self, NoteView, TradeView};
 use crate::deps::Deps;
@@ -31,6 +32,8 @@ pub fn router() -> Router<Deps> {
         .route("/images/{image}", get(read_image).put(add_image))
         .route("/days/{date}/note", put(note))
         .route("/plan", put(edit_plan))
+        .route("/setups", get(read_setups).post(add_setup).delete(clear_setups))
+        .route("/setups/{id}", delete(remove_setup))
 }
 
 /// Before the first and after the last day the app takes.
@@ -197,4 +200,24 @@ async fn note(State(deps): State<Deps>, scope: Scope, Path(date): Path<String>, 
 async fn edit_plan(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
     let plan = body.parse(&PLAN_BODY)?;
     ok(save_plan(&mut *deps.db.acquire().await?, scope, plan).await?)
+}
+
+async fn read_setups(State(deps): State<Deps>, scope: Scope) -> Res<Response> {
+    ok(setups::list_setups(&mut *deps.db.acquire().await?, scope).await?)
+}
+
+async fn add_setup(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
+    let setup = body.parse(&SETUP_CREATE)?;
+    let (view, new) = setups::create_setup(&mut *deps.db.acquire().await?, scope, setup).await?;
+    created(view, new)
+}
+
+async fn remove_setup(State(deps): State<Deps>, scope: Scope, Path(id): Path<String>) -> Res<Response> {
+    setups::delete_setup(&mut *deps.db.acquire().await?, scope, id_param(&id)?).await?;
+    no_content()
+}
+
+async fn clear_setups(State(deps): State<Deps>, scope: Scope) -> Res<Response> {
+    setups::clear_setups(&mut *deps.db.acquire().await?, scope).await?;
+    no_content()
 }

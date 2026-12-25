@@ -344,6 +344,13 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   form on top and the day's total, results and note under Save, as the owner wanted every day to open.
 - RustFS is pinned to 1.1.0: 1.0.7 and older have security holes fixed there (advisories of 2026-12-21).
 
+## Position calculator (built 2026-12-25; merged into main and pushed)
+
+- The owner's own futures calculator page is now Trading → Calculator (`/trading/calculator`), with the same formulas and
+  saved setups on the server (migration `0032`). Choices made for them: the last section of
+  `docs/superpowers/specs/2026-12-23-trading-design.md`.
+- Setups saved in the old page are not moved over; they are in that page's browser storage.
+
 ## Things worth knowing
 
 - **The owner's Dec 12 and Dec 13 checklists are empty.** They were cleared on 2026-12-13 at 01:39 (UTC+4),

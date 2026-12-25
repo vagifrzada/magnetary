@@ -4,6 +4,7 @@ mod images;
 mod plan;
 mod routes;
 mod schemas;
+mod setups;
 mod stats;
 mod tiles;
 mod trades;

@@ -6,10 +6,11 @@ import { messages } from './messages';
 
 const PAGES = [
   { to: '/trading', label: 'calendar' },
+  { to: '/trading/calculator', label: 'calculator' },
   { to: '/trading/stats', label: 'stats' },
 ] as const;
 
-/** The title, the way between the two pages (a More entry has no sub-pages in the sidebar) and the page's own controls. */
+/** The title, the way between the three pages (a More entry has no sub-pages in the sidebar) and the page's own controls. */
 export function TradingHeader({ children }: { children?: ReactNode }) {
   const t = useT(messages);
   return (

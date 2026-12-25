@@ -78,6 +78,45 @@ export type TradingPlanBody = z.infer<typeof TradingPlanBody>;
 export const TradingNoteBody = z.strictObject({ body: z.string().max(NOTE_MAX_LENGTH) });
 export type TradingNoteBody = z.infer<typeof TradingNoteBody>;
 
+/** The longest text a calculator field takes. */
+export const CALCULATOR_FIELD_MAX = 40;
+/** A calculator field as it was typed: '2.01', or a small sum like '1500 / 50'. */
+const Typed = z.string().max(CALCULATOR_FIELD_MAX);
+const OrderType = z.enum(['market', 'limit']);
+
+/** What the position calculator is given. */
+export const CalculatorInputs = z.strictObject({
+  side: Side,
+  riskMode: z.enum(['usdt', 'pct']),
+  risk: Typed,
+  slMode: z.enum(['pct', 'price']),
+  sl: Typed,
+  tpMode: z.enum(['r', 'pct', 'price']),
+  tp: Typed,
+  symbol: Typed,
+  entry: Typed,
+  leverage: Typed,
+});
+export type CalculatorInputs = z.infer<typeof CalculatorInputs>;
+
+/** What it works with besides: the futures balance, the fees in % and the maintenance margin rate in %. */
+export const CalculatorCosts = z.strictObject({
+  balance: Typed,
+  makerFee: Typed,
+  takerFee: Typed,
+  entryOrder: OrderType,
+  tpOrder: OrderType,
+  bnbDiscount: z.boolean(),
+  /** The size shrinks until the loss at the stop, fees included, is the money to lose. */
+  fitFees: z.boolean(),
+  mmr: Typed,
+});
+export type CalculatorCosts = z.infer<typeof CalculatorCosts>;
+
+/** Keeps a position worked out in the calculator, to log its result later. The server never reads the numbers. */
+export const SetupCreate = z.strictObject({ id: Uuid.optional(), inputs: CalculatorInputs, costs: CalculatorCosts });
+export type SetupCreate = z.infer<typeof SetupCreate>;
+
 export const TradingMonthQuery = z.object({ currency: DisplayCurrencyCode });
 
 /** `period` is a month or a year key; missing means the current one, and `all` takes none. */

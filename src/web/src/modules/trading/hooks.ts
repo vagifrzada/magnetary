@@ -2,6 +2,8 @@ import {
   MAX_TRADE_IMAGES,
   monthOf,
   type DisplayCurrency,
+  type SetupCreate,
+  type SetupView,
   type TradeCreate,
   type TradeView,
   type TradingMonthView,
@@ -173,6 +175,31 @@ export function useSavePlan() {
   return useMutation({
     mutationFn: (body: TradingPlanBody) => api<TradingPlanView>('/api/trading/plan', { method: 'PUT', body }),
     onSettled: () => refreshTrading(client),
+  });
+}
+
+const SETUPS = [...ALL, 'setups'] as const;
+
+/** The positions kept from the calculator, newest first. */
+export function useSetups() {
+  return useQuery({ queryKey: SETUPS, queryFn: () => api<SetupView[]>('/api/trading/setups') });
+}
+
+export function useSaveSetup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SetupCreate) => api<SetupView>('/api/trading/setups', { method: 'POST', body }),
+    onSettled: () => refresh(client, SETUPS),
+  });
+}
+
+/** Deletes one setup, or every one of them with null. */
+export function useDeleteSetup() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string | null) =>
+      api<void>(`/api/trading/setups${id === null ? '' : `/${id}`}`, { method: 'DELETE' }),
+    onSettled: () => refresh(client, SETUPS),
   });
 }
 
