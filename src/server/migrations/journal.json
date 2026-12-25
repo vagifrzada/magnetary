@@ -218,6 +218,13 @@
       "when": 1798128000000,
       "tag": "0030_trade_images",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1798214400000,
+      "tag": "0031_trade_image_stored",
+      "breakpoints": true
     }
   ]
 }

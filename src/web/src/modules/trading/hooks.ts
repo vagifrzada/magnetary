@@ -1,4 +1,5 @@
 import {
+  MAX_TRADE_IMAGES,
   monthOf,
   type DisplayCurrency,
   type TradeCreate,
@@ -10,10 +11,12 @@ import {
   type TradingStatsView,
 } from '@magnetary/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { api, ApiError, apiFile } from '../../lib/api';
+import { api, apiFile } from '../../lib/api';
 import { tr } from '../../lib/i18n';
+import { usableImage } from '../../lib/images';
+import { newId } from '../../lib/newId';
 import { afterLastMutation, refresh } from '../../lib/queries';
 import { messages } from './messages';
 
@@ -45,8 +48,8 @@ function refreshTrading(client: QueryClient) {
   refresh(client, ['home']);
 }
 
-/** An image on a result: on the server already, or `file`, picked in the form and not saved yet. */
-export type Picture = { id: string; file?: Blob };
+/** An image on a result: one it had already, or `file`, picked in the form, with how its upload goes until it is done. */
+export type Picture = { id: string; file?: Blob; upload?: 'sending' | 'failed' };
 
 const imageKey = (id: string) => ['trade-image', id] as const;
 
@@ -63,37 +66,95 @@ export function useTradeImage({ id, file }: Picture) {
   });
 }
 
-type TradeSave = { id: string; body: Omit<TradeCreate, 'id'>; pictures: Picture[] };
+type Picked = { id: string; file: Blob };
 
 /**
- * Saves one form's result (`trade` when it is an edit), then takes off the images that were removed and sends the new
- * ones. What worked is remembered, so saving again after a failure goes on from there.
+ * The images of one form. A new one is sent as soon as it is picked, so a save only names it and is over at once. The
+ * server lets go of the ones that no result took within a day.
  */
+export function usePictures(stored: string[]) {
+  const client = useQueryClient();
+  const [pictures, setPictures] = useState<Picture[]>(() => stored.map((id) => ({ id })));
+  // What `pictures` holds by now, for work that began some renders ago.
+  const latest = useRef(pictures);
+  const reading = useRef<Promise<unknown>>(Promise.resolve());
+  const uploads = useRef(new Map<string, Promise<unknown>>());
+  const { mutateAsync } = useMutation({
+    // One after another, as they are listed in the order they arrive.
+    scope: { id: 'trade-images' },
+    mutationFn: ({ id, file }: Picked) =>
+      api<{ id: string }>(`/api/trading/images/${id}`, { method: 'PUT', body: file }),
+    onSuccess: (_answer, { id, file }) => client.setQueryData(imageKey(id), file),
+  });
+
+  function change(next: Picture[]) {
+    latest.current = next;
+    setPictures(next);
+  }
+
+  function send({ id, file }: Picked) {
+    const mark = (upload: Picture['upload']) =>
+      change(latest.current.map((picture) => (picture.id === id ? { id, file, upload } : picture)));
+    mark('sending');
+    const upload = mutateAsync({ id, file });
+    uploads.current.set(id, upload);
+    upload.then(
+      () => mark(undefined),
+      () => mark('failed'),
+    );
+  }
+
+  async function read(files: Blob[]): Promise<'unusable' | 'too_many' | null> {
+    const usable = (await Promise.all(files.map(usableImage))).filter((file) => file !== null);
+    const room = Math.max(0, MAX_TRADE_IMAGES - latest.current.length);
+    const picked = usable.slice(0, room).map((file) => ({ id: newId(), file }));
+    change([...latest.current, ...picked]);
+    picked.forEach(send);
+    if (usable.length < files.length) return 'unusable';
+    return usable.length > room ? 'too_many' : null;
+  }
+
+  return {
+    pictures,
+    /** Adds and sends the files; says what was wrong when some were left out. */
+    add(files: Blob[]) {
+      const added = read(files);
+      reading.current = Promise.all([reading.current, added]);
+      return added;
+    },
+    remove: (id: string) => change(latest.current.filter((picture) => picture.id !== id)),
+    /** The ids to save, once every upload is done. One that failed is tried once more, and throws if it fails again. */
+    async ready(): Promise<string[]> {
+      await reading.current;
+      for (const { id, file, upload } of latest.current) if (file && upload === 'failed') send({ id, file });
+      await Promise.all(latest.current.map(({ id }) => uploads.current.get(id)));
+      return latest.current.map(({ id }) => id);
+    },
+    /** The server no longer has the picked ones to give (a day has passed, or another result took them): sends them anew. */
+    sendAgain() {
+      const renewed = latest.current.map(({ id, file }) => (file ? { id: newId(), file } : { id }));
+      change(renewed);
+      for (const { id, file } of renewed) if (file) send({ id, file });
+    },
+  };
+}
+
+type TradeSave = {
+  id: string;
+  body: Omit<TradeCreate, 'id' | 'imageIds'>;
+  /** Waits for the images on their way and gives all of the result's. */
+  images: () => Promise<string[]>;
+};
+
+/** Saves one form's result with its images, all or nothing; `trade` when it is an edit. */
 export function useSaveTrade(trade: TradeView | null) {
   const client = useQueryClient();
-  const stored = useRef({ trade: trade !== null, images: new Set(trade?.imageIds) });
   return useMutation({
-    mutationFn: async ({ id, body, pictures }: TradeSave) => {
-      const path = `/api/trading/trades/${id}`;
-      const { images } = stored.current;
-      if (stored.current.trade) await api<TradeView>(path, { method: 'PATCH', body });
-      else await api<TradeView>('/api/trading/trades', { method: 'POST', body: { id, ...body } });
-      stored.current.trade = true;
-      for (const image of [...images]) {
-        if (pictures.some((picture) => picture.id === image)) continue;
-        await api<void>(`/api/trading/images/${image}`, { method: 'DELETE' }).catch((error: unknown) => {
-          // Gone already is as good.
-          if (!(error instanceof ApiError && error.status === 404)) throw error;
-        });
-        images.delete(image);
-      }
-      // One after another, as they are listed in the order they arrive.
-      for (const { id: image, file } of pictures) {
-        if (file === undefined || images.has(image)) continue;
-        await api(`${path}/images/${image}`, { method: 'PUT', body: file });
-        client.setQueryData(imageKey(image), file);
-        images.add(image);
-      }
+    mutationFn: async ({ id, body, images }: TradeSave) => {
+      const imageIds = await images();
+      if (trade === null)
+        return api<TradeView>('/api/trading/trades', { method: 'POST', body: { id, ...body, imageIds } });
+      return api<TradeView>(`/api/trading/trades/${id}`, { method: 'PATCH', body: { ...body, imageIds } });
     },
     onSettled: () => refreshTrading(client),
   });

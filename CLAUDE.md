@@ -306,12 +306,14 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   at today's rate (`shown_in`; zero needs no rate), while a trade's own row stays in USD. A result after the person's
   today is 400 `future_date`. The plan (`PUT /plan`) holds the capital, the month's target and the daily loss limit,
   each may be null. No exchange sync: it would need a stored API key.
-- **Images on trades** (`modules/trading/images.rs`, migration `0030`): `PUT /api/trading/trades/:id/images/:imageId` takes
-  the file itself as the body (PNG, JPEG or WebP by its first bytes, 415 `image_type`; 10 MB, 413 `image_too_large`; 10
-  per result, 400 `too_many_images`; the same file under the same id again is 200), `GET` and `DELETE
-  /api/trading/images/:id` read and delete it, and a trade lists its `imageIds`. A row of `trade_images` without a
-  `trade_id` is not in use (upload running or failed, trade deleted): `clear_unused` deletes the file, then the row, at
-  once after a delete and hourly for rows over an hour old, so no file is forgotten when the storage was down.
+- **Images on trades** (`modules/trading/images.rs`, migrations `0030` and `0031`): an image is sent before its trade is
+  saved. `PUT /api/trading/images/:id` takes the file itself as the body (PNG, JPEG or WebP by its first bytes, 415
+  `image_type`; 10 MB, 413 `image_too_large`; the same file under the same id again is 200), and `imageIds` in a trade's
+  create or patch is the whole list of its images (at most 10), set in the same transaction (`set_images`): one that is
+  not `stored` (its file is in the bucket) or is on another trade is 400 `unknown_image` and nothing is saved, and one
+  left out is deleted. `GET /api/trading/images/:id` reads one that a trade has. A row of `trade_images` without a
+  `trade_id` is not in use (not saved yet, upload failed, trade deleted): `clear_unused` deletes the file, then the row, at
+  once after a trade lets go of it and hourly for rows over a day old, so no file is forgotten when the storage was down.
 - **Files** go through `deps.storage` (`src/server/src/storage.rs`): `put`, `get` and `delete` on one private bucket of an
   S3 service, with signed addresses from `rusty-s3` sent by `deps.http`; any failure is 503 `storage_unavailable`. The
   browser never talks to the bucket: files pass through the API, which checks whose they are. The service is only `S3_*`
@@ -625,10 +627,14 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
 - **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its two pages share a
   Calendar | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the month's figures, `MonthGrid` (days in
   mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
-  (the day's results, Add trade, the loss limit's warning, the note). `TradeSheet` logs one trade or a whole day (a typed
-  minus means a loss; Save and add another keeps the day), `PlanSheet` the plan. Its screenshots (`ImagesField` in
-  `images.tsx`: pasted, dropped or chosen; `usableImage` redraws a HEIC or a file over 10 MB as a JPEG) are sent when the
-  form is saved: `useSaveTrade` remembers which steps worked, so Save after a failure goes on from there. An image is
+  (the day's results, Add trade, the loss limit's warning, the note). A tap on any day opens it in `TradeSheet`, titled
+  Trading day: the form (on the day's first result, else a new one) and under it `DayInfo` (the total, the results to
+  switch the form to, the note, shown only, since its editor is in `DayPanel`); a day still to come only says so. `TradeSheet` logs one trade or a whole day in a wide
+  sheet (`BottomSheet wide="extra"`) of two columns from `md` (a typed minus means a loss; Save and add another keeps the day), `PlanSheet` the plan. Its screenshots (`ImagesField` in
+  `images.tsx`: pasted, dropped or chosen) are sent as soon as they are picked (`usePictures`), so Save only names them;
+  one that failed is tried again on Save. `usableImage` redraws a HEIC or a file over 10 MB as a JPEG and always answers a
+  copy in memory: a picked `File` only points at the disk, and macOS deletes a screenshot dragged from its thumbnail, after
+  which WebKit shows a broken image. An image is
   fetched with `apiFile` (an `<img>` can't send the Mac app's token), shown as small ones under its trade and large in
   `ImageViewer` (a native `<dialog>`), and blurred in privacy mode (`private-image`). `/trading/stats` (`?tab=year|all`,
   `?period=`) has the figures, the running total, `MoneyBars` by month and weekday, coins and sides. It has no `offline`

@@ -39,13 +39,6 @@ export function MonthGrid({ data, today, selected, onSelect }: MonthGridProps) {
             {Array.from({ length: 7 }, (_, index) => {
               const date = addDays(week.start, index);
               if (monthOf(date) !== data.month) return <span key={date} aria-hidden="true" />;
-              if (date > today) {
-                return (
-                  <span key={date} aria-hidden="true" className={`${CELL} border border-dashed border-ink/15`}>
-                    <DayNumber date={date} today={today} />
-                  </span>
-                );
-              }
               return (
                 <DayCell
                   key={date}
@@ -103,10 +96,15 @@ function DayCell({ date, day, data, today, largest, noted, selected, onSelect }:
     <button
       type="button"
       aria-label={label}
+      aria-haspopup="dialog"
       aria-pressed={selected}
       onClick={() => onSelect(date)}
       className={`${CELL} outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal ${
-        day === undefined ? 'bg-ink/4' : dayFill(day.netMinor, largest)
+        date > today
+          ? 'border border-dashed border-ink/15'
+          : day === undefined
+            ? 'bg-ink/4'
+            : dayFill(day.netMinor, largest)
       } ${selected ? 'ring-2 ring-ink' : ''}`}
     >
       <span className="flex w-full items-center justify-between gap-1">

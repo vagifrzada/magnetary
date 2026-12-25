@@ -72,7 +72,9 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
 
 - Asked for: images or screenshots on a trade, stored in RustFS, with Cloudflare R2 as a likely later home.
 - Up to 10 per result (a trade or a whole day), PNG, JPEG or WebP, 10 MB each. Added in the result's form by pasting,
-  dropping or choosing; sent when the form is saved; shown small under the result and large on a tap.
+  dropping or choosing; shown small under the result and large on a tap.
+- Sent the moment it is picked, before the result is saved (changed 2026-12-25; it was on Save at first), so Save is over at
+  once and saves the result and its images together or not at all. The server deletes one that no result took within a day.
 - Files pass through the API rather than going from the page to the bucket by signed addresses. The bucket stays private and
   unreachable from outside, one check decides whose a file is, and the page does the same whatever the storage is. The cost is
   that the server carries the bytes, which is nothing for a family's screenshots.

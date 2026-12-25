@@ -19,7 +19,7 @@ import { formatDay, formatMonthName, formatMonthYear, formatSignedMoney, formatS
 import { useT } from '../../lib/i18n';
 import { relativePeriod } from '../../lib/periodLabel';
 import { useToday } from '../../lib/useToday';
-import { DayPanel } from './DayPanel';
+import { DayInfo, DayPanel } from './DayPanel';
 import { share } from './format';
 import { useTradingMonth } from './hooks';
 import { messages } from './messages';
@@ -28,8 +28,8 @@ import { PlanSheet } from './PlanSheet';
 import { TradeSheet } from './TradeSheet';
 import { TradingHeader } from './TradingHeader';
 
-/** What the result sheet is open for: a new one on a day, or one to edit. */
-type Editing = { date: string; trade: TradeView | null };
+/** The day the sheet is open for, with the result its form edits or null for a new one; `switched` inside the sheet. */
+type Editing = { date: string; trade: TradeView | null; switched?: boolean };
 
 /**
  * The month's trading as a calendar, with the chosen day beside it. The address is `?month=<key>&day=<date>`: no month
@@ -67,6 +67,12 @@ export function CalendarPage() {
     setParams({ ...(month !== current && { month }), day: next }, { replace: true });
   }
 
+  /** A tap on any day opens it: on its first result, or on a new one when it has none. */
+  function openDay(next: string) {
+    if (next <= today) pickDay(next);
+    openSheet({ date: next, trade: view.data?.trades.find((trade) => trade.date === next) ?? null });
+  }
+
   function openSheet(next: Editing) {
     setEditing(next);
     setSheetOpen(true);
@@ -100,7 +106,7 @@ export function CalendarPage() {
         <>
           <MonthFigures data={view.data} />
           <div className="grid items-start gap-2.5 lg:grid-cols-[minmax(0,1fr)_22rem]">
-            <MonthGrid data={view.data} today={today} selected={day} onSelect={pickDay} />
+            <MonthGrid data={view.data} today={today} selected={day} onSelect={openDay} />
             <DayPanel
               data={view.data}
               date={day}
@@ -114,10 +120,20 @@ export function CalendarPage() {
               open={sheetOpen}
               date={editing.date}
               trade={editing.trade}
+              switched={editing.switched}
               coins={view.data.coins}
               today={today}
               onClose={() => setSheetOpen(false)}
-            />
+            >
+              <DayInfo
+                data={view.data}
+                date={editing.date}
+                today={today}
+                editing={editing.trade}
+                onAdd={() => openSheet({ date: editing.date, trade: null, switched: true })}
+                onEdit={(trade) => openSheet({ date: trade.date, trade, switched: true })}
+              />
+            </TradeSheet>
           )}
           <PlanSheet open={planOpen} plan={view.data.plan} onClose={() => setPlanOpen(false)} />
         </>

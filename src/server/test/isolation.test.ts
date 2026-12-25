@@ -103,9 +103,9 @@ beforeAll(async () => {
   ids.trade = idOf(
     await ok(a.post('/api/trading/trades').send({ date: TODAY, symbol: 'ONLYACOIN', side: 'long', pnl: '77.31' })),
   );
-  ids.tradeImage = idOf(
-    await ok(a.put(`/api/trading/trades/${ids.trade}/images/${randomUUID()}`).type('png').send(PNG)),
-  );
+  ids.tradeImage = idOf(await ok(a.put(`/api/trading/images/${randomUUID()}`).type('png').send(PNG)));
+  ids.freeImage = idOf(await ok(a.put(`/api/trading/images/${randomUUID()}`).type('png').send(PNG)));
+  await ok(a.patch(`/api/trading/trades/${ids.trade}`).send({ imageIds: [ids.tradeImage] }));
   await ok(a.put(`/api/trading/days/${TODAY}/note`).send({ body: 'A trading note' }));
   await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null }));
   ids.wallet = idOf(
@@ -178,9 +178,12 @@ describe('another user’s ids read as unknown', () => {
     await expectUnknown('patch', (id) => `/api/trading/trades/${id}`, ids.trade!, { note: 'Mine now' });
     await expectUnknown('delete', (id) => `/api/trading/trades/${id}`, ids.trade!);
     await expectUnknown('get', (id) => `/api/trading/images/${id}`, ids.tradeImage!);
-    await expectUnknown('delete', (id) => `/api/trading/images/${id}`, ids.tradeImage!);
-    const image = await b.put(`/api/trading/trades/${ids.trade}/images/${randomUUID()}`).type('png').send(PNG);
-    expect([image.status, image.body]).toEqual([404, { error: 'not_found' }]);
+    for (const image of [ids.tradeImage, ids.freeImage, randomUUID()]) {
+      const taken = await b.post('/api/trading/trades').send({ date: TODAY, pnl: '1', imageIds: [image] });
+      expect([taken.status, taken.body]).toEqual([400, { error: 'unknown_image' }]);
+    }
+    const over = await b.put(`/api/trading/images/${ids.freeImage}`).type('png').send(PNG);
+    expect([over.status, over.body]).toEqual([409, { error: 'id_conflict' }]);
   });
 
   it('crypto', async () => {

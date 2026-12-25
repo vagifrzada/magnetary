@@ -489,6 +489,7 @@ export const tradeImages = pgTable(
     contentType: text('content_type').notNull(),
     sha256: text('sha256').notNull(),
     createdAt: createdAt(),
+    stored: boolean('stored').notNull().default(false),
   },
   (t) => [
     foreignKey({

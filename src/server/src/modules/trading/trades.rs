@@ -5,7 +5,7 @@ use serde_json::json;
 use sqlx::{Connection, FromRow};
 use uuid::Uuid;
 
-use super::images::images_of;
+use super::images::{images_of, set_images};
 use super::schemas::{TradeCreate, TradePatch};
 use crate::db::Conn;
 use crate::errors::{ApiError, Res};
@@ -37,6 +37,17 @@ impl TradeRow {
     /// The result after fees: what every figure counts.
     pub fn net(&self) -> i64 {
         self.pnl_minor - self.fee_minor
+    }
+
+    /// Whether two rows say the same; the order images were named in does not matter.
+    fn same_as(&self, other: &TradeRow) -> bool {
+        let sorted = |row: &TradeRow| {
+            let mut row = row.clone();
+            row.image_ids.sort();
+            row.image_ids.dedup();
+            row
+        };
+        sorted(self) == sorted(other)
     }
 
     /// The row as it may be stored: a trade has a side, a whole day has neither side, margin nor leverage, and nothing
@@ -137,6 +148,7 @@ async fn find_trade(conn: &mut Conn, scope: Scope, id: Uuid) -> Res<Option<Trade
 /// Adds a result. The flag is false when the same id was posted before with the same body; another body, or an id that
 /// is someone else's, is 409 `id_conflict`.
 pub async fn create_trade(conn: &mut Conn, scope: Scope, trade: TradeCreate) -> Res<(TradeView, bool)> {
+    let mut tx = conn.begin().await?;
     let row = TradeRow {
         id: trade.id.unwrap_or_else(Uuid::new_v4),
         date: trade.date,
@@ -147,7 +159,7 @@ pub async fn create_trade(conn: &mut Conn, scope: Scope, trade: TradeCreate) -> 
         margin_minor: optional_amount_to_minor(trade.margin.as_deref(), "margin")?,
         leverage: trade.leverage,
         note: trade.note,
-        image_ids: vec![],
+        image_ids: trade.image_ids,
     }
     .checked(scope)?;
     let inserted: Option<TradeRow> = sqlx::query_as(sql!(
@@ -165,19 +177,24 @@ pub async fn create_trade(conn: &mut Conn, scope: Scope, trade: TradeCreate) -> 
     .bind(row.margin_minor)
     .bind(row.leverage)
     .bind(&row.note)
-    .fetch_optional(&mut *conn)
+    .fetch_optional(&mut *tx)
     .await?;
-    if let Some(stored) = inserted {
+    if let Some(mut stored) = inserted {
+        if !row.image_ids.is_empty() {
+            set_images(&mut tx, scope, row.id, &row.image_ids).await?;
+            stored.image_ids = images_of(&mut tx, scope, row.id).await?;
+        }
+        tx.commit().await?;
         return Ok((stored.into(), true));
     }
-    match find_trade(conn, scope, row.id).await? {
-        // Its images came after it, so they don't make it another trade.
-        Some(stored) if TradeRow { image_ids: vec![], ..stored.clone() } == row => Ok((stored.into(), false)),
+    match find_trade(&mut tx, scope, row.id).await? {
+        Some(stored) if stored.same_as(&row) => Ok((stored.into(), false)),
         _ => Err(ApiError::new(409, "id_conflict")),
     }
 }
 
-pub async fn patch_trade(conn: &mut Conn, scope: Scope, id: Uuid, patch: TradePatch) -> Res<TradeView> {
+/// Answers the result and the images it lost, whose files are now unused.
+pub async fn patch_trade(conn: &mut Conn, scope: Scope, id: Uuid, patch: TradePatch) -> Res<(TradeView, Vec<Uuid>)> {
     let mut tx = conn.begin().await?;
     let mut row: TradeRow =
         sqlx::query_as(sql!("select {TRADE} from trades where user_id = $1 and id = $2 for update"))
@@ -200,7 +217,7 @@ pub async fn patch_trade(conn: &mut Conn, scope: Scope, id: Uuid, patch: TradePa
     }
     row.leverage = patch.leverage.unwrap_or(row.leverage);
     row.note = patch.note.unwrap_or(row.note);
-    let row = row.checked(scope)?;
+    let mut row = row.checked(scope)?;
     sqlx::query(
         "update trades set date = $3::date, symbol = $4, side = $5, pnl_minor = $6, fee_minor = $7, margin_minor = $8,
                 leverage = $9, note = $10
@@ -218,8 +235,13 @@ pub async fn patch_trade(conn: &mut Conn, scope: Scope, id: Uuid, patch: TradePa
     .bind(&row.note)
     .execute(&mut *tx)
     .await?;
+    let mut dropped = vec![];
+    if let Some(wanted) = &patch.image_ids {
+        dropped = set_images(&mut tx, scope, id, wanted).await?;
+        row.image_ids = images_of(&mut tx, scope, id).await?;
+    }
     tx.commit().await?;
-    Ok(row.into())
+    Ok((row.into(), dropped))
 }
 
 /// Deletes a result and answers the images it had, whose files are now unused.

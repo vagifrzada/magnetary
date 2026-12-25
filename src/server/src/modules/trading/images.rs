@@ -1,6 +1,7 @@
 //! The images on a result, like a chart's screenshot. The files are in the storage bucket, one row each in
-//! `trade_images`. A row without a trade is not in use: its upload is still running or failed, or its result was
-//! deleted. `clear_unused` deletes its file, then the row, so no file is ever forgotten.
+//! `trade_images`. An image is sent as soon as it is picked, before its result is saved, and saving names the ones to
+//! put on it. A row without a trade is not in use: no result took it yet, its upload failed, or its result was deleted.
+//! `clear_unused` deletes its file, then the row, so no file is ever forgotten.
 
 use axum::body::Bytes;
 use sha2::{Digest, Sha256};
@@ -14,7 +15,7 @@ use crate::scope::Scope;
 use crate::storage::Storage;
 
 pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
-const MAX_TRADE_IMAGES: i64 = 10;
+pub const MAX_TRADE_IMAGES: i64 = 10;
 
 /// What a file is by its first bytes, whatever the request calls it; None for anything but an image the app shows.
 fn image_kind(file: &[u8]) -> Option<&'static str> {
@@ -34,73 +35,62 @@ fn storage(deps: &Deps) -> Res<&Storage> {
     deps.storage.as_ref().ok_or_else(|| ApiError::new(503, "storage_unavailable"))
 }
 
-/// Holds the result until the transaction ends, so two uploads can't both take its last place. 404 for one that is not
-/// theirs, 400 `too_many_images` when it is full.
-async fn check_room(conn: &mut Conn, scope: Scope, trade: Uuid) -> Res<()> {
-    sqlx::query("select 1 from trades where user_id = $1 and id = $2 for update")
-        .bind(scope.user_id)
-        .bind(trade)
-        .fetch_optional(&mut *conn)
-        .await?
-        .ok_or_else(ApiError::not_found)?;
-    let used: i64 = sqlx::query_scalar("select count(*) from trade_images where user_id = $1 and trade_id = $2")
-        .bind(scope.user_id)
-        .bind(trade)
-        .fetch_one(conn)
-        .await?;
-    if used >= MAX_TRADE_IMAGES { Err(ApiError::new(400, "too_many_images")) } else { Ok(()) }
-}
-
-/// Puts an image on a result. The flag is false when it was there already: the same id with another file, on another
-/// result or of someone else is 409 `id_conflict`.
-pub async fn add_image(deps: &Deps, scope: Scope, trade: Uuid, id: Uuid, file: Bytes) -> Res<bool> {
+/// Stores an image that no result has yet. The flag is false when it was stored already: the same id with another file,
+/// or one of someone else, is 409 `id_conflict`.
+pub async fn add_image(deps: &Deps, scope: Scope, id: Uuid, file: Bytes) -> Res<bool> {
     let storage = storage(deps)?;
     let kind = image_kind(&file).ok_or_else(|| ApiError::new(415, "image_type"))?;
     let sha256: String = Sha256::digest(&file).iter().map(|byte| format!("{byte:02x}")).collect();
-    {
-        let conn = &mut *deps.db.acquire().await?;
-        let used: Option<(Uuid, String)> = sqlx::query_as(
-            "select trade_id, sha256 from trade_images where user_id = $1 and id = $2 and trade_id is not null",
-        )
-        .bind(scope.user_id)
-        .bind(id)
-        .fetch_optional(&mut *conn)
-        .await?;
-        if let Some(used) = used {
-            return if used == (trade, sha256) { Ok(false) } else { Err(ApiError::new(409, "id_conflict")) };
-        }
-        check_room(conn, scope, trade).await?;
-        // A retry of a failed upload takes its row over, and starts its hour again (see `clear_unused`).
-        let mine = sqlx::query(
-            "insert into trade_images (id, user_id, content_type, sha256) values ($1, $2, $3, $4)
-             on conflict (id) do update set created_at = now()
-             where trade_images.user_id = excluded.user_id and trade_images.sha256 = excluded.sha256
-               and trade_images.trade_id is null",
-        )
-        .bind(id)
-        .bind(scope.user_id)
-        .bind(kind)
-        .bind(&sha256)
-        .execute(conn)
-        .await?;
-        if mine.rows_affected() == 0 {
-            return Err(ApiError::new(409, "id_conflict"));
-        }
+    // The row comes before the file, so a file is never without one. Sending it again starts its day again (see
+    // `clear_unused`), unless a result has it: there its time is its place among the others.
+    let stored: Option<bool> = sqlx::query_scalar(
+        "insert into trade_images (id, user_id, content_type, sha256) values ($1, $2, $3, $4)
+         on conflict (id) do update
+           set created_at = case when trade_images.trade_id is null then now() else trade_images.created_at end
+         where trade_images.user_id = excluded.user_id and trade_images.sha256 = excluded.sha256
+         returning stored",
+    )
+    .bind(id)
+    .bind(scope.user_id)
+    .bind(kind)
+    .bind(&sha256)
+    .fetch_optional(&deps.db)
+    .await?;
+    if stored.ok_or_else(|| ApiError::new(409, "id_conflict"))? {
+        return Ok(false);
     }
     storage.put(&key(scope.user_id, id), kind, file).await?;
-    let mut tx = deps.db.begin().await?;
-    check_room(&mut tx, scope, trade).await?;
-    let put = sqlx::query("update trade_images set trade_id = $3 where user_id = $1 and id = $2 and trade_id is null")
+    let put = sqlx::query("update trade_images set stored = true where user_id = $1 and id = $2")
         .bind(scope.user_id)
         .bind(id)
-        .bind(trade)
-        .execute(&mut *tx)
+        .execute(&deps.db)
         .await?;
-    if put.rows_affected() == 0 {
-        return Err(ApiError::new(409, "id_conflict"));
-    }
-    tx.commit().await?;
-    Ok(true)
+    if put.rows_affected() == 0 { Err(ApiError::new(409, "id_conflict")) } else { Ok(true) }
+}
+
+/// Makes `wanted` all the images of a result, in the transaction that saves it. Answers the ones it had and lost, for
+/// `clear_now` once that is committed. 400 `unknown_image` for one that is not stored (any more), or on another result.
+pub async fn set_images(conn: &mut Conn, scope: Scope, trade: Uuid, wanted: &[Uuid]) -> Res<Vec<Uuid>> {
+    let dropped = sqlx::query_scalar(
+        "update trade_images set trade_id = null
+         where user_id = $1 and trade_id = $2 and id <> all($3) returning id",
+    )
+    .bind(scope.user_id)
+    .bind(trade)
+    .bind(wanted)
+    .fetch_all(&mut *conn)
+    .await?;
+    sqlx::query(
+        "update trade_images set trade_id = $2
+         where user_id = $1 and trade_id is null and stored and id = any($3)",
+    )
+    .bind(scope.user_id)
+    .bind(trade)
+    .bind(wanted)
+    .execute(&mut *conn)
+    .await?;
+    let has = images_of(conn, scope, trade).await?;
+    if wanted.iter().all(|id| has.contains(id)) { Ok(dropped) } else { Err(ApiError::new(400, "unknown_image")) }
 }
 
 /// An image's kind and file; 404 when it is not theirs.
@@ -117,22 +107,9 @@ pub async fn read_image(deps: &Deps, scope: Scope, id: Uuid) -> Res<(String, Byt
     Ok((kind, file))
 }
 
-pub async fn delete_image(deps: &Deps, scope: Scope, id: Uuid) -> Res<()> {
-    let taken =
-        sqlx::query("update trade_images set trade_id = null where user_id = $1 and id = $2 and trade_id is not null")
-            .bind(scope.user_id)
-            .bind(id)
-            .execute(&deps.db)
-            .await?;
-    if taken.rows_affected() == 0 {
-        return Err(ApiError::not_found());
-    }
-    clear_now(deps, scope, &[id]).await;
-    Ok(())
-}
-
+/// A result's images, in the order they were added.
 pub async fn images_of(conn: &mut Conn, scope: Scope, trade: Uuid) -> Res<Vec<Uuid>> {
-    Ok(sqlx::query_scalar("select id from trade_images where user_id = $1 and trade_id = $2")
+    Ok(sqlx::query_scalar("select id from trade_images where user_id = $1 and trade_id = $2 order by created_at, id")
         .bind(scope.user_id)
         .bind(trade)
         .fetch_all(conn)
@@ -150,15 +127,16 @@ pub async fn clear_now(deps: &Deps, scope: Scope, dropped: &[Uuid]) {
     }
 }
 
-/// Deletes the images no result uses: the ones in `dropped`, and any whose upload began over an hour ago. The row stays
-/// locked until its file is gone, so an upload tried again meanwhile waits and starts over.
+/// Deletes the images no result uses: the ones in `dropped`, and any sent over a day ago, as a form may be open for
+/// long before it is saved. The row stays locked until its file is gone, so a save or an upload meanwhile waits and
+/// finds it gone.
 pub async fn clear_unused(deps: &Deps, conn: &mut Conn, scope: Scope, dropped: &[Uuid]) -> Res<()> {
     let Some(storage) = &deps.storage else { return Ok(()) };
     loop {
         let mut tx = conn.begin().await?;
         let id: Option<Uuid> = sqlx::query_scalar(
             "select id from trade_images
-             where user_id = $1 and trade_id is null and (id = any($2) or created_at < now() - interval '1 hour')
+             where user_id = $1 and trade_id is null and (id = any($2) or created_at < now() - interval '1 day')
              limit 1 for update skip locked",
         )
         .bind(scope.user_id)

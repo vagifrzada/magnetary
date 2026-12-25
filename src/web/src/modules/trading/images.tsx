@@ -2,8 +2,7 @@ import { MAX_TRADE_IMAGES } from '@magnetary/shared';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { Field } from '../../components/formControls';
 import { useT } from '../../lib/i18n';
-import { useObjectUrl, usableImage } from '../../lib/images';
-import { newId } from '../../lib/newId';
+import { useObjectUrl } from '../../lib/images';
 import { useTradeImage, type Picture } from './hooks';
 import { ImageViewer } from './ImageViewer';
 import { messages } from './messages';
@@ -45,6 +44,16 @@ export function Thumbnails({ pictures, onRemove }: ThumbnailsProps) {
             >
               <TradeImage picture={picture} alt="" className="size-full object-cover" />
             </button>
+            {picture.upload && (
+              <span
+                role="status"
+                className={`pointer-events-none absolute inset-x-0 bottom-0 bg-white px-1.5 py-0.5 text-center text-xs font-semibold ${
+                  picture.upload === 'failed' ? 'text-pomegranate' : 'text-ink'
+                }`}
+              >
+                {picture.upload === 'failed' ? t.imageNotSent : t.imageSending}
+              </span>
+            )}
             {onRemove && (
               <button
                 type="button"
@@ -85,25 +94,23 @@ export function Thumbnails({ pictures, onRemove }: ThumbnailsProps) {
 
 type ImagesFieldProps = {
   pictures: Picture[];
-  onChange: (change: (pictures: Picture[]) => Picture[]) => void;
+  onAdd: (files: File[]) => Promise<'unusable' | 'too_many' | null>;
+  onRemove: (id: string) => void;
   error: string | null;
   disabled: boolean;
 };
 
 /** The screenshots of the form: chosen, pasted anywhere in it (⌘V) or dropped anywhere on the window. */
-export function ImagesField({ pictures, onChange, error, disabled }: ImagesFieldProps) {
+export function ImagesField({ pictures, onAdd, onRemove, error, disabled }: ImagesFieldProps) {
   const t = useT(messages);
   const [problem, setProblem] = useState<string | null>(null);
   const [over, setOver] = useState(false);
 
   async function add(files: File[]) {
     if (files.length === 0 || disabled) return;
-    const usable = (await Promise.all(files.map(usableImage))).filter((file) => file !== null);
-    if (usable.length < files.length) setProblem(t.imageUnusable);
-    else if (pictures.length + usable.length > MAX_TRADE_IMAGES) setProblem(t.tooManyImages(MAX_TRADE_IMAGES));
-    else setProblem(null);
-    const added = usable.map((file) => ({ id: newId(), file }));
-    onChange((current) => [...current, ...added].slice(0, Math.max(current.length, MAX_TRADE_IMAGES)));
+    const wrong = await onAdd(files);
+    if (wrong === 'unusable') setProblem(t.imageUnusable);
+    else setProblem(wrong === 'too_many' ? t.tooManyImages(MAX_TRADE_IMAGES) : null);
   }
 
   const onPaste = useEffectEvent((event: ClipboardEvent) => {
@@ -149,7 +156,7 @@ export function ImagesField({ pictures, onChange, error, disabled }: ImagesField
               onRemove={(id) => {
                 if (disabled) return;
                 setProblem(null);
-                onChange((current) => current.filter((picture) => picture.id !== id));
+                onRemove(id);
               }}
             />
           )}

@@ -23,8 +23,10 @@ const png = (name: string) => new File([name], `${name}.png`, { type: 'image/png
 
 function open(trade: TradeView | null, answer: (call: string) => Response) {
   const calls: string[] = [];
+  const bodies: unknown[] = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     calls.push(`${init.method} ${url.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '<id>')}`);
+    bodies.push(init.body);
     return answer(calls.at(-1)!);
   });
   const onClose = vi.fn();
@@ -35,32 +37,39 @@ function open(trade: TradeView | null, answer: (call: string) => Response) {
       </ToastProvider>
     </QueryClientProvider>,
   );
-  return { calls, onClose };
+  return { calls, bodies, onClose };
 }
 
-it('saves the trade once and goes on with the screenshots that are missing', async () => {
-  let down = true;
-  const { calls, onClose } = open(null, (call) =>
-    call.includes('/images/') && calls.length > 2 && down
-      ? jsonResponse(503, { error: 'storage_unavailable' })
-      : jsonResponse(201, {}),
+it('uploads a screenshot when it is pasted, so saving only names it, and tries a failed one again on Save', async () => {
+  let down = false;
+  const { calls, onClose, bodies } = open(null, (call) =>
+    call.includes('/images/') && down ? jsonResponse(503, { error: 'storage_unavailable' }) : jsonResponse(201, {}),
   );
+  const [trades, image] = ['POST /api/trading/trades', 'PUT /api/trading/images/<id>'];
   fireEvent.change(screen.getByLabelText('Coin'), { target: { value: 'btc' } });
   fireEvent.change(screen.getByLabelText('How much you made'), { target: { value: '12.50' } });
-  fireEvent.paste(document.body, { clipboardData: { files: [png('one')], types: ['Files'] } });
+  const pasted = png('one');
+  fireEvent.paste(document.body, { clipboardData: { files: [pasted], types: ['Files'] } });
   await screen.findByRole('button', { name: 'Open Screenshot 1 of 1' });
-  fireEvent.change(screen.getByLabelText(/Add image/), { target: { files: [png('two')] } });
-  await screen.findByRole('button', { name: 'Open Screenshot 2 of 2' });
+  await waitFor(() => expect(calls).toEqual([image]));
+  // A copy: the file itself may be gone from the disk a moment later.
+  expect(bodies[0]).toBeInstanceOf(Blob);
+  expect(bodies[0]).not.toBe(pasted);
+  await waitFor(() => expect(screen.queryByText('Uploading…')).not.toBeInTheDocument());
 
+  down = true;
+  fireEvent.change(screen.getByLabelText(/Add image/), { target: { files: [png('two')] } });
+  await screen.findByText('Not uploaded');
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-  // The query client tries a failed change once only.
-  await screen.findByText('The result is saved, but not all of its screenshots. Save again to retry.');
+  await screen.findByText('Couldn’t upload the screenshots. Save again to retry, or remove them.');
   expect(onClose).not.toHaveBeenCalled();
+  expect(calls).toEqual([image, image, image]);
+
   down = false;
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  const [trades, image] = ['/api/trading/trades', '/api/trading/trades/<id>/images/<id>'];
-  expect(calls).toEqual([`POST ${trades}`, `PUT ${image}`, `PUT ${image}`, `PATCH ${trades}/<id>`, `PUT ${image}`]);
+  expect(calls).toEqual([image, image, image, image, trades]);
+  expect((JSON.parse(bodies.at(-1) as string) as { imageIds: string[] }).imageIds).toHaveLength(2);
 });
 
 it('takes a removed screenshot off when the edit is saved, and opens one without closing the sheet on Escape', async () => {
@@ -69,7 +78,7 @@ it('takes a removed screenshot off when the edit is saved, and opens one without
     ...{ id: '33333333-3333-4333-8333-333333333333', date: '2026-12-08', symbol: 'BTC', side: 'long', note: '' },
     ...{ pnlMinor: 1250, feeMinor: 0, netMinor: 1250, marginMinor: null, leverage: null, imageIds: ids },
   };
-  const { calls, onClose } = open(trade, (call) =>
+  const { calls, bodies, onClose } = open(trade, (call) =>
     call.startsWith('GET') ? new Response(png('one')) : jsonResponse(200, {}),
   );
   fireEvent.click(screen.getByRole('button', { name: 'Open Screenshot 1 of 2' }));
@@ -84,8 +93,8 @@ it('takes a removed screenshot off when the edit is saved, and opens one without
   fireEvent.click(screen.getByRole('button', { name: 'Remove Screenshot 1 of 2' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save' }));
   await waitFor(() => expect(onClose).toHaveBeenCalled());
-  expect(calls.filter((call) => !call.startsWith('GET'))).toEqual([
-    'PATCH /api/trading/trades/<id>',
-    'DELETE /api/trading/images/<id>',
-  ]);
+  expect(calls.filter((call) => !call.startsWith('GET'))).toEqual(['PATCH /api/trading/trades/<id>']);
+  expect(JSON.parse(bodies[calls.indexOf('PATCH /api/trading/trades/<id>')] as string)).toMatchObject({
+    imageIds: [ids[1]],
+  });
 });

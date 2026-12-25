@@ -24,6 +24,8 @@ const Coin = z
   .pipe(z.string().regex(/^[A-Z0-9]{1,20}$/, 'Enter a coin, like BTC.'));
 const Side = z.enum(TRADE_SIDES);
 const Leverage = z.number().int().min(1).max(MAX_LEVERAGE);
+/** All the images of the result, each sent before to `PUT /api/trading/images/<id>`. */
+const ImageIds = z.array(Uuid).max(MAX_TRADE_IMAGES);
 
 /**
  * One result in USD: a trade (`symbol` and `side`), or a whole day's (neither). `pnl` is the result before `fee`;
@@ -40,6 +42,7 @@ export const TradeCreate = z
     margin: PositiveAmount.nullable().optional(),
     leverage: Leverage.nullable().optional(),
     note: z.string().trim().max(TRADE_NOTE_MAX).optional(),
+    imageIds: ImageIds.optional(),
   })
   .superRefine((trade, ctx) => {
     if (trade.symbol != null && trade.side == null)
@@ -59,6 +62,7 @@ export const TradePatch = z
     margin: PositiveAmount.nullable(),
     leverage: Leverage.nullable(),
     note: z.string().trim().max(TRADE_NOTE_MAX),
+    imageIds: ImageIds,
   })
   .partial();
 export type TradePatch = z.input<typeof TradePatch>;

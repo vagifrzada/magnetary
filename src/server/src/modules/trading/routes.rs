@@ -28,8 +28,7 @@ pub fn router() -> Router<Deps> {
         .route("/stats", get(read_stats))
         .route("/trades", post(create))
         .route("/trades/{id}", patch(edit).delete(remove))
-        .route("/trades/{id}/images/{image}", put(add_image))
-        .route("/images/{image}", get(read_image).delete(remove_image))
+        .route("/images/{image}", get(read_image).put(add_image))
         .route("/days/{date}/note", put(note))
         .route("/plan", put(edit_plan))
 }
@@ -153,7 +152,9 @@ async fn edit(State(deps): State<Deps>, scope: Scope, Path(id): Path<String>, bo
     if patch == TradePatch::default() {
         return Err(ApiError::with(400, "validation", "Send at least one field."));
     }
-    ok(trades::patch_trade(&mut *deps.db.acquire().await?, scope, id, patch).await?)
+    let (view, dropped) = trades::patch_trade(&mut *deps.db.acquire().await?, scope, id, patch).await?;
+    images::clear_now(&deps, scope, &dropped).await;
+    ok(view)
 }
 
 async fn remove(State(deps): State<Deps>, scope: Scope, Path(id): Path<String>) -> Res<Response> {
@@ -166,12 +167,12 @@ async fn remove(State(deps): State<Deps>, scope: Scope, Path(id): Path<String>) 
 async fn add_image(
     State(deps): State<Deps>,
     scope: Scope,
-    Path((trade, image)): Path<(String, String)>,
+    Path(image): Path<String>,
     request: Request,
 ) -> Res<Response> {
-    let (trade, image) = (id_param(&trade)?, id_param(&image)?);
+    let image = id_param(&image)?;
     let file = read_file(request, images::MAX_IMAGE_BYTES, "image_too_large").await?;
-    let new = images::add_image(&deps, scope, trade, image, file).await?;
+    let new = images::add_image(&deps, scope, image, file).await?;
     created(json!({ "id": image }), new)
 }
 
@@ -184,11 +185,6 @@ async fn read_image(State(deps): State<Deps>, scope: Scope, Path(image): Path<St
         (header::CACHE_CONTROL, "private, no-store"),
     ];
     Ok((headers, file).into_response())
-}
-
-async fn remove_image(State(deps): State<Deps>, scope: Scope, Path(image): Path<String>) -> Res<Response> {
-    images::delete_image(&deps, scope, id_param(&image)?).await?;
-    no_content()
 }
 
 async fn note(State(deps): State<Deps>, scope: Scope, Path(date): Path<String>, body: Body) -> Res<Response> {

@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-24. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-25. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -332,11 +332,16 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - The chart used to stop at the last finished month, so it was empty for the owner, whose data starts in December 2026. It
   now ends with the month on screen, the current one through today, with a "so far" sentence and no comparison.
 
-## Images on trades (built 2026-12-24; merged into main and pushed)
+## Images on trades (built 2026-12-24, changed 2026-12-25; merged into main and pushed)
 
 - The owner asked for images and screenshots on a trade, stored in RustFS, maybe in Cloudflare R2 in production. The server
   only speaks S3 (`src/server/src/storage.rs`), so R2 is the `S3_*` keys in `.env`. Checked against a real RustFS 1.1.0;
   R2 itself has not been tried.
+- Changed 2026-12-25: an image is uploaded when it is picked and Save only names it (migration `0031`),
+  and the form keeps a copy in memory, as a screenshot dragged from its macOS thumbnail showed as a broken image once
+  macOS deleted the file. The uploads themselves had all been stored whole.
+- Also 2026-12-25: a tap on any day of the trading calendar opens one wide Trading day sheet, with the
+  form on top and the day's total, results and note under Save, as the owner wanted every day to open.
 - RustFS is pinned to 1.1.0: 1.0.7 and older have security holes fixed there (advisories of 2026-12-21).
 
 ## Things worth knowing

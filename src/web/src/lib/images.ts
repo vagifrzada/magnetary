@@ -6,9 +6,16 @@ const MAX_SIDE = 4096;
 
 /**
  * A picture the server takes: the file as it is, or drawn again as a JPEG when it is too large or of a kind only this
- * device reads (an iPhone's HEIC). Null when it can't be read as a picture.
+ * device reads (an iPhone's HEIC). Null when it can't be read as a picture. It is always a copy in memory: a picked file
+ * only points at the disk, and macOS deletes a screenshot dragged from its thumbnail soon after the drop.
  */
-export async function usableImage(file: Blob): Promise<Blob | null> {
+export async function usableImage(picked: Blob): Promise<Blob | null> {
+  let file: Blob;
+  try {
+    file = new Blob([await picked.arrayBuffer()], { type: picked.type });
+  } catch {
+    return null;
+  }
   if (IMAGE_KINDS.includes(file.type) && file.size <= MAX_IMAGE_BYTES) return file;
   const url = URL.createObjectURL(file);
   try {

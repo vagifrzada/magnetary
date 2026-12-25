@@ -13,8 +13,8 @@ type BottomSheetProps = {
   onClose: () => void;
   title: string;
   children: ReactNode;
-  /** A roomier dialog on a desktop (Add expense, Add income); a phone gets the same sheet either way. */
-  wide?: boolean;
+  /** A roomier dialog on a desktop (Add expense, Add income), `extra` for a still wider one (a trade); a phone gets the same sheet either way. */
+  wide?: boolean | 'extra';
 };
 
 const FIRST_INPUT = 'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])';
@@ -136,7 +136,7 @@ function Sheet({ onClose, title, children, wide }: Omit<BottomSheetProps, 'open'
         onKeyDown={keepTabInside}
         className={
           desktop
-            ? `relative flex w-full flex-col rounded-[26px] bg-white text-ink focus:outline-none ${wide ? 'max-h-[90dvh] max-w-4xl' : 'max-h-[85dvh] max-w-lg'}`
+            ? `relative flex w-full flex-col rounded-[26px] bg-white text-ink focus:outline-none ${wide ? `max-h-[90dvh] ${wide === 'extra' ? 'max-w-5xl' : 'max-w-4xl'}` : 'max-h-[85dvh] max-w-lg'}`
             : 'absolute inset-x-0 bottom-0 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-[26px] bg-white text-ink focus:outline-none'
         }
         initial={desktop ? { opacity: 0, scale: 0.97 } : { y: '100%' }}

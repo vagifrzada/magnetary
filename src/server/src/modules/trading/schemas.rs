@@ -5,8 +5,9 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use uuid::Uuid;
 
+use super::images::MAX_TRADE_IMAGES;
 use crate::schema::{
-    Schema, display_currency, has_nonzero_digit, iso_date, nullable, number, object, one_of, string, uuid,
+    Schema, array, display_currency, has_nonzero_digit, iso_date, nullable, number, object, one_of, string, uuid,
 };
 use crate::shared::money::Currency;
 use crate::shared::notes::NOTE_MAX_LENGTH;
@@ -57,8 +58,14 @@ fn trade_note() -> Schema {
     string().trim().max(TRADE_NOTE_MAX)
 }
 
+/// All the images of the result, each sent before.
+fn image_ids() -> Schema {
+    array(uuid()).max(MAX_TRADE_IMAGES)
+}
+
 /// One result in USD: a trade (`symbol` and `side`), or a whole day's (neither). `pnl` is the result before `fee`.
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TradeCreate {
     pub id: Option<Uuid>,
     pub date: String,
@@ -70,6 +77,8 @@ pub struct TradeCreate {
     pub leverage: Option<i32>,
     #[serde(default)]
     pub note: String,
+    #[serde(default)]
+    pub image_ids: Vec<Uuid>,
 }
 
 pub static TRADE_CREATE: LazyLock<Schema> = LazyLock::new(|| {
@@ -83,6 +92,7 @@ pub static TRADE_CREATE: LazyLock<Schema> = LazyLock::new(|| {
         ("margin", positive_amount().nullable().optional()),
         ("leverage", leverage().nullable().optional()),
         ("note", trade_note().optional()),
+        ("imageIds", image_ids().optional()),
     ])
     .strict()
     .rule(|trade, found| {
@@ -95,6 +105,7 @@ pub static TRADE_CREATE: LazyLock<Schema> = LazyLock::new(|| {
 
 /// A null `symbol` makes it a whole day's result, which also drops the side, margin and leverage.
 #[derive(Debug, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TradePatch {
     pub date: Option<String>,
     #[serde(default, deserialize_with = "nullable")]
@@ -108,6 +119,7 @@ pub struct TradePatch {
     #[serde(default, deserialize_with = "nullable")]
     pub leverage: Option<Option<i32>>,
     pub note: Option<String>,
+    pub image_ids: Option<Vec<Uuid>>,
 }
 
 pub static TRADE_PATCH: LazyLock<Schema> = LazyLock::new(|| {
@@ -120,6 +132,7 @@ pub static TRADE_PATCH: LazyLock<Schema> = LazyLock::new(|| {
         ("margin", positive_amount().nullable()),
         ("leverage", leverage().nullable()),
         ("note", trade_note()),
+        ("imageIds", image_ids()),
     ])
     .strict()
     .partial()
