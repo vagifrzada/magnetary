@@ -9,7 +9,7 @@ let zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** Sets the zone every helper below reads dates and hours in. A name `Intl` does not know is ignored. */
 export function setAppTimeZone(next: string): void {
-  if (isTimeZone(next)) zone = next;
+  if (next !== zone && isTimeZone(next)) zone = next;
 }
 
 export function getAppTimeZone(): string {

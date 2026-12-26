@@ -9,7 +9,9 @@ monthly bills, category limits, crypto wallets, net worth in USD or AZN), days (
 markdown note per day) and goals (for the week, the month and the year). It is an npm-workspaces monorepo:
 
 - `src/shared/`: zod schemas, API types, money, date and period helpers, grouped per module in `src/shared/src/modules/<id>/`.
-  It ships TypeScript source (no build step) and is used by the web app and the server's HTTP tests. The server keeps its
+  It ships TypeScript source (no build step) and is used by the web app and the server's HTTP tests. The web build drops
+  the schemas a page doesn't use (`sideEffects: false`, and `manualPureFunctions` in `src/web/vite.config.ts`), so what every
+  page needs stays out of files whose schemas can't be dropped (`settingsView.ts` beside `settings.ts`). The server keeps its
   own copy of these rules in Rust (`src/server/src/shared/`, `src/server/src/schema.rs`, each module's schemas): change both.
 - `src/server/`: the API in Rust (axum) on PostgreSQL 17 through sqlx, one folder per module in
   `src/server/src/modules/<id>/`. It was TypeScript (Express, Drizzle) until 2026-12-23.
@@ -33,7 +35,9 @@ Node 22+ and Docker; to develop the server or run its tests also Rust (`brew ins
 the package scripts put rustup's folder on PATH themselves). Running the app needs no Rust: Docker compiles it. Settings come from the root `.env` (copy `.env.example`); variables already in the shell win.
 `docker-compose.yml` has four services: `postgres`, `rustfs` (files behind the S3 API, volume `magnetary_files`, no port of its own but in `npm run db:up`, which adds `docker/dev.yml`), `server` (the `server` target of the root `Dockerfile`: one
 Rust binary, `magnetary-server`, which migrates, seeds and starts its jobs on boot) and `web` (the `web` target: the built SPA on Caddy,
-`docker/Caddyfile`, which passes `/api/` to `server`). Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
+`docker/Caddyfile`, which passes `/api/` to `server`, and sends the `.br` and `.gz` files `src/web/scripts/precompress.mjs`
+wrote beside the build's). A container's health is checked every second while it starts, then once a minute (`x-checked`):
+each check starts a process, so a short interval keeps the Mac busy all day. Compose reads the same `.env`; `MAGNETARY_OWNER_EMAIL` and
 `MAGNETARY_PASSWORD_HASH` set up the owner account while it has no password yet (see Auth), `WEB_PORT` changes the port. Rebuild with `npm run up` after a code change. The root `Makefile` wraps the commands below (`make` lists them: `make up`, `make down`, `make logs`, `make backup`, …).
 
 ```sh
@@ -140,6 +144,9 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   lives in its own file for unit tests: `checklist/day_view.rs`, `checklist/stats.rs`, `expenses/charts.rs`, and
   `occurrence_in` in `src/server/src/shared/schedules.rs`. `src/server/src/modules/crypto` has the Alchemy clients (Solana and
   EVM, one key) and the DefiLlama client, the token math (`units.rs`), the sync (`sync.rs`) and its queue (`queue.rs`).
+- **Reads stay small as the history grows.** A day reads only the rows it can show (`day_for`), never every day before it,
+  and Home reads the exchange rates once for all its tiles: a tile takes them from `ctx.rates(&mut conn)`, not
+  `load_rate_book`. `load_streak_input` leaves out what the streak tile never reads. The indexes behind this are in `0033`.
 - **SQL is written by hand** with sqlx and bound values. Text put together from constants (column lists) goes through the
   `sql!` macro; a value never does. Dates, enums and `numeric` are read as `::text`, `sum()` is cast to `bigint`.
 - **Every personal row belongs to a user** (`user_id`, cascade on delete).
@@ -493,9 +500,16 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `/settings/family`, `FamilyPage.tsx`: the members, Make invite link and Reset link with a copy box, the on/off switch;
   a member gets the not-found page there); money gives Categories and limits (20, `/settings/categories`,
   `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`); llm gives Assistant (16, `/settings/assistant`: the switch, what is sent to which provider, this month's use against the limit, or "not set up on this server yet" without a model). A new kind of setting is one entry in a module, never an edit to the hub.
+  A module's route is `page(path, () => import('./XPage').then((m) => m.XPage))` (`src/web/src/lib/page.ts`), never an
+  `element`: each page is a file of its own, read when it is opened, and `preloadPages` (`main.tsx`) reads them all in the
+  background after the first screen. Only the shell, Home and the tiles are in the start files, so nothing they import may
+  pull in a page, zod or react-markdown (`AppShell` loads `QuickAddSheet` with `lazy` and `preloaded` for that reason, and
+  mounts it when it is first opened). `vite.config.ts` puts what every start needs into one file (the `start` group);
+  left to itself the bundler cut it into twenty small ones, and Home showed no sooner than before the split.
   Routes are children of the session gate, whose loader reads `GET /api/auth/me` and hands the user to everything
   inside through `MeProvider`, `useMe()`, `useSettings()` and `useSaveSettings()` (`src/web/src/lib/me.tsx`; a settings
-  save shows at once and is undone if refused; reload `me` with the router's revalidator after a profile change; once
+  save shows at once and is undone if refused; reload `me` with the router's revalidator after a profile change, the only
+  thing that asks again: the gate's `shouldRevalidate` keeps a query change such as `?month=` from waiting for `me`; once
   per browser and user, `settingsSeed.ts` sends a non-default local currency or theme up while the server has the
   default), inside `AppShell` (top bar, the Add expense and Add income buttons, nav; it owns the query client,
   so leaving the gate drops every cached answer, and Log out clears it first, so two people on one browser never see

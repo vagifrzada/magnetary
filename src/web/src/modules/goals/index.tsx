@@ -1,6 +1,6 @@
 import { textOf } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { WebModule } from '../types';
-import { GoalsPage } from './GoalsPage';
 import { GoalsIcon } from './icons';
 import { goalsOffline } from './offline';
 import { goalsTile } from './tiles/GoalsTile';
@@ -17,5 +17,5 @@ export const goalsModule: WebModule = {
   },
   tiles: [goalsTile],
   offline: goalsOffline,
-  routes: [{ path: '/goals', element: <GoalsPage /> }],
+  routes: [page('/goals', () => import('./GoalsPage').then((m) => m.GoalsPage))],
 };

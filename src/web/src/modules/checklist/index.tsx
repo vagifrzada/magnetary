@@ -1,15 +1,12 @@
 import { textOf } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { WebModule } from '../types';
-import { ChecklistPage } from './ChecklistPage';
 import { TickedBoxIcon } from './icons';
 import { checklistOffline } from './offline';
-import { StatsPage } from './stats/StatsPage';
 import { greetingTile } from './tiles/GreetingTile';
 import { noteTile } from './tiles/NoteTile';
 import { streakTile } from './tiles/StreakTile';
 import { todayTile } from './tiles/TodayTile';
-import { TemplatePage } from './templates/TemplatePage';
-import { TemplatesPage } from './templates/TemplatesPage';
 
 export const checklistModule: WebModule = {
   id: 'checklist',
@@ -44,9 +41,9 @@ export const checklistModule: WebModule = {
   tiles: [greetingTile, todayTile, noteTile, streakTile],
   offline: checklistOffline,
   routes: [
-    { path: '/checklist', element: <ChecklistPage /> },
-    { path: '/checklist/templates', element: <TemplatesPage /> },
-    { path: '/checklist/stats', element: <StatsPage /> },
-    { path: '/checklist/templates/:id', element: <TemplatePage /> },
+    page('/checklist', () => import('./ChecklistPage').then((m) => m.ChecklistPage)),
+    page('/checklist/templates', () => import('./templates/TemplatesPage').then((m) => m.TemplatesPage)),
+    page('/checklist/stats', () => import('./stats/StatsPage').then((m) => m.StatsPage)),
+    page('/checklist/templates/:id', () => import('./templates/TemplatePage').then((m) => m.TemplatePage)),
   ],
 };

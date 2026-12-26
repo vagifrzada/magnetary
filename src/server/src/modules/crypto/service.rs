@@ -1,6 +1,7 @@
 //! Wallets as the API shows them, and what they are worth.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use chrono::{DateTime, Utc};
 use serde::Serialize;
@@ -205,14 +206,18 @@ async fn load(conn: &mut Conn, scope: Scope, id: Option<Uuid>) -> Res<Vec<Loaded
 
 /// Converts USD cents to the display currency at today's rate.
 pub struct Display {
-    rates: RateBook,
+    rates: Arc<RateBook>,
     currency: Currency,
     pub today: String,
 }
 
 impl Display {
     pub async fn load(conn: &mut Conn, scope: Scope, currency: Currency) -> Res<Display> {
-        Ok(Display { rates: load_rate_book(conn).await?, currency, today: scope.today() })
+        Ok(Display::new(Arc::new(load_rate_book(conn).await?), scope, currency))
+    }
+
+    pub fn new(rates: Arc<RateBook>, scope: Scope, currency: Currency) -> Display {
+        Display { rates, currency, today: scope.today() }
     }
 
     /// Nothing to convert needs no rate, so a new wallet shows in AZN before the first rates arrive.

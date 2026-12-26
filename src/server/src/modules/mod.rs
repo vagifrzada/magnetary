@@ -13,13 +13,17 @@ pub mod quotes;
 pub mod trading;
 pub mod weather;
 
+use std::sync::Arc;
+
 use axum::Router;
 use futures::future::BoxFuture;
 use serde_json::Value;
+use tokio::sync::OnceCell;
 
 use crate::db::Conn;
 use crate::deps::Deps;
 use crate::errors::Res;
+use crate::modules::money::public::{RateBook, load_rate_book};
 use crate::scope::{Scope, active_scopes};
 use crate::shared::money::Currency;
 use crate::shared::settings::UserSettings;
@@ -43,6 +47,15 @@ pub struct TileContext {
     pub scope: Scope,
     pub settings: UserSettings,
     pub time_zone: String,
+    /// The stored exchange rates, read once for all of Home by the first tile that asks (`rates`).
+    pub rate_book: Arc<OnceCell<Arc<RateBook>>>,
+}
+
+impl TileContext {
+    /// The exchange rates, on the tile's own connection when no other tile has read them yet.
+    pub async fn rates(&self, conn: &mut Conn) -> Res<Arc<RateBook>> {
+        self.rate_book.get_or_try_init(|| async { load_rate_book(conn).await.map(Arc::new) }).await.cloned()
+    }
 }
 
 /// One tile of Home. `load` takes its own connection from the pool; the tiles load at the same time.

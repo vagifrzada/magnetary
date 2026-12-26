@@ -29,7 +29,7 @@ COPY src/web/package.json src/web/
 RUN npm ci --workspace=@magnetary/web --workspace=@magnetary/shared
 COPY src/shared src/shared
 COPY src/web src/web
-RUN npm run build -w src/web
+RUN npm run build -w src/web && node src/web/scripts/precompress.mjs src/web/dist
 
 # The web app: the built SPA served by Caddy, which also passes /api to the server (docker/Caddyfile).
 FROM caddy:2-alpine AS web

@@ -1,6 +1,6 @@
 import { textOf } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { NavIcon, WebModule } from '../types';
-import { AssistantPage } from './AssistantPage';
 import { messages } from './messages';
 
 /** A four-pointed sparkle. */
@@ -25,7 +25,7 @@ const AssistantIcon: NavIcon = ({ className }) => (
 /** The assistant: for now its Settings page; the chat and the reviews come in later plans. */
 export const llmModule: WebModule = {
   id: 'llm',
-  routes: [{ path: '/settings/assistant', element: <AssistantPage /> }],
+  routes: [page('/settings/assistant', () => import('./AssistantPage').then((m) => m.AssistantPage))],
   settings: [
     {
       id: 'assistant',

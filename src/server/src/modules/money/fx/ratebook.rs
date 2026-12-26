@@ -15,6 +15,7 @@ pub struct RateRow {
 }
 
 /// Every stored rate, by currency, oldest first.
+#[derive(Debug)]
 pub struct RateBook(HashMap<String, Vec<RateRow>>);
 
 impl RateBook {

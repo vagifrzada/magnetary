@@ -1,15 +1,11 @@
 import { textOf } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { WebModule } from '../types';
-import { AccountPage } from './accounts/AccountPage';
-import { AccountsPage } from './accounts/AccountsPage';
 import { AccountsIcon, SettingsIcon, TransactionsIcon } from './icons';
-import { CategoriesPage } from './settings/CategoriesPage';
 import { CategoriesIcon, TagsIcon } from './settings/icons';
-import { TagsPage } from './tags/TagsPage';
 import { labels } from './labels';
 import { moneyOffline } from './offline';
 import { netWorthTile } from './tiles/NetWorthTile';
-import { TransactionsPage } from './transactions/TransactionsPage';
 
 export const moneyModule: WebModule = {
   id: 'money',
@@ -68,10 +64,10 @@ export const moneyModule: WebModule = {
   tiles: [netWorthTile],
   offline: moneyOffline,
   routes: [
-    { path: '/accounts', element: <AccountsPage /> },
-    { path: '/accounts/:id', element: <AccountPage /> },
-    { path: '/transactions', element: <TransactionsPage /> },
-    { path: '/settings/categories', element: <CategoriesPage /> },
-    { path: '/settings/tags', element: <TagsPage /> },
+    page('/accounts', () => import('./accounts/AccountsPage').then((m) => m.AccountsPage)),
+    page('/accounts/:id', () => import('./accounts/AccountPage').then((m) => m.AccountPage)),
+    page('/transactions', () => import('./transactions/TransactionsPage').then((m) => m.TransactionsPage)),
+    page('/settings/categories', () => import('./settings/CategoriesPage').then((m) => m.CategoriesPage)),
+    page('/settings/tags', () => import('./tags/TagsPage').then((m) => m.TagsPage)),
   ],
 };

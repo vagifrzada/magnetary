@@ -60,7 +60,7 @@ fn queue_all(deps: &Deps, wallets: impl IntoIterator<Item = uuid::Uuid>) -> Res<
 /// summed USD converted once, as on the net worth tile, so the two agree to the cent.
 async fn wallets_tile(deps: Deps, ctx: TileContext) -> Res<Value> {
     let mut conn = deps.db.acquire().await?;
-    let display = Display::load(&mut conn, ctx.scope, ctx.currency).await?;
+    let display = Display::new(ctx.rates(&mut conn).await?, ctx.scope, ctx.currency);
     let wallets = wallet_views(&mut conn, ctx.scope, &display, false).await?;
     let wallets: Vec<Value> = wallets
         .iter()

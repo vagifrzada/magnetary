@@ -1,6 +1,6 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import { BottomNav } from '../components/BottomNav';
 import { CurrencySwitch } from '../components/CurrencySwitch';
@@ -8,10 +8,11 @@ import { PrivacyToggle } from '../components/PrivacyToggle';
 import { SideNav } from '../components/SideNav';
 import { ThemeToggle } from '../components/ThemeToggle';
 import { ToastProvider } from '../components/Toast';
-import { QuickAddSheet, type QuickAddKind } from '../modules/money/public';
+import type { QuickAddKind } from '../modules/money/public';
 import { CurrencyProvider } from '../lib/currency';
 import { useT } from '../lib/i18n';
 import { useSaveSettings, useSettings } from '../lib/me';
+import { preloaded } from '../lib/page';
 import { createQueryClient } from '../lib/queryClient';
 import { offlineEnabled } from '../offline';
 import { OfflinePill } from '../offline/OfflinePill';
@@ -23,6 +24,11 @@ import { messages } from './messages';
 
 /** Pages laid out in tile grids, which get the wider column on a desktop; every other page keeps a narrower one (1152 px, 1280 px on a very wide screen). The top bar is always the wide one, so its buttons stay put from page to page. */
 const WIDE_PAGES = ['/', '/expenses/analytics', '/trading', '/trading/calculator', '/trading/stats'];
+
+/** Read in the background or when it is first opened, so it never holds up the first screen. */
+const QuickAddSheet = lazy(
+  preloaded(() => import('../modules/money/public').then((m) => ({ default: m.QuickAddSheet }))),
+);
 
 export function AppShell() {
   const t = useT(messages);
@@ -41,7 +47,11 @@ export function AppShell() {
   }, [queryClient, timeZone]);
   // The kind stays when the sheet closes, so its title doesn't change while it slides away.
   const [quickAdd, setQuickAdd] = useState<{ open: boolean; kind: QuickAddKind }>({ open: false, kind: 'expense' });
-  const openQuickAdd = (kind: QuickAddKind) => setQuickAdd({ open: true, kind });
+  const [quickAddUsed, setQuickAddUsed] = useState(false);
+  const openQuickAdd = (kind: QuickAddKind) => {
+    setQuickAddUsed(true);
+    setQuickAdd({ open: true, kind });
+  };
   const desktop = useDesktop();
   const [sidebarCollapsed, setSidebarCollapsed] = useSidebarCollapsed();
   const width = WIDE_PAGES.includes(useLocation().pathname)
@@ -123,11 +133,15 @@ export function AppShell() {
                   <BottomNav />
                 </>
               )}
-              <QuickAddSheet
-                open={quickAdd.open}
-                kind={quickAdd.kind}
-                onClose={() => setQuickAdd((state) => ({ ...state, open: false }))}
-              />
+              {quickAddUsed && (
+                <Suspense fallback={null}>
+                  <QuickAddSheet
+                    open={quickAdd.open}
+                    kind={quickAdd.kind}
+                    onClose={() => setQuickAdd((state) => ({ ...state, open: false }))}
+                  />
+                </Suspense>
+              )}
               {/* A new page starts at its top; Back returns to where the page was left. */}
               <ScrollRestoration />
             </div>

@@ -1,5 +1,5 @@
 import { HOME_TILES, type ClockTile } from '@magnetary/shared';
-import type { CSSProperties } from 'react';
+import { memo, type CSSProperties } from 'react';
 import { TileFrame } from '../../../components/Tile';
 import { textOf, useT } from '../../../lib/i18n';
 import { useNow } from '../../../lib/useNow';
@@ -12,11 +12,12 @@ const HOUR_LABELS = [0, 6, 12, 18];
 
 /**
  * The day as 24 coins, one an hour: the hours gone are the logo's coin, the current one fills like a pie with its
- * minutes and wears a ring, the rest are empty. It only repeats what the time says, so a screen reader skips it.
+ * minutes and wears a ring, the rest are empty. It only repeats what the time says, so a screen reader skips it. It is
+ * drawn once a minute, not on each tick of the seconds.
  */
-function DayCoins({ secondOfDay }: { secondOfDay: number }) {
-  const hourNow = Math.floor(secondOfDay / 3600);
-  const fill = ((secondOfDay % 3600) / 3600) * 360;
+const DayCoins = memo(function DayCoins({ minuteOfDay }: { minuteOfDay: number }) {
+  const hourNow = Math.floor(minuteOfDay / 60);
+  const fill = (minuteOfDay % 60) * 6;
 
   return (
     <div aria-hidden="true" className="mt-4 @lg:mt-5">
@@ -50,7 +51,7 @@ function DayCoins({ secondOfDay }: { secondOfDay: number }) {
       </div>
     </div>
   );
-}
+});
 
 /**
  * The clock: the 24-hour time in the app's zone with the seconds raised beside it, the day and date with what is left
@@ -74,7 +75,7 @@ function ClockTileView({ data }: TileProps<ClockTile>) {
           <p className="mt-1 text-xs font-semibold text-white/75">{dayLeftLabel(secondOfDay)}</p>
         </div>
       </div>
-      <DayCoins secondOfDay={secondOfDay} />
+      <DayCoins minuteOfDay={Math.floor(secondOfDay / 60)} />
     </TileFrame>
   );
 }

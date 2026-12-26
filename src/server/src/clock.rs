@@ -87,7 +87,7 @@ impl Clock {
 
     /// The calendar date of `moment` in the clock's zone, YYYY-MM-DD.
     pub fn day_of(&self, moment: DateTime<Utc>) -> String {
-        self.zone.local(moment).format("%Y-%m-%d").to_string()
+        self.zone.local(moment).date_naive().to_string()
     }
 
     /// Minutes since midnight now, in the clock's zone (0 to 1439).

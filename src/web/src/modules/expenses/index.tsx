@@ -1,10 +1,6 @@
 import { tr } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { WebModule } from '../types';
-import { BillPage } from './bills/BillPage';
-import { BillsPage } from './bills/BillsPage';
-import { AnalyticsPage } from './AnalyticsPage';
-import { ExpensesPage } from './ExpensesPage';
-import { MonthlyBillsPage } from './MonthlyBillsPage';
 import { ReceiptIcon } from './icons';
 import { messages } from './messages';
 import { expensesOffline } from './offline';
@@ -45,10 +41,10 @@ export const expensesModule: WebModule = {
   tiles: [billsTile, paceTile, spentTile],
   offline: expensesOffline,
   routes: [
-    { path: '/expenses', element: <ExpensesPage /> },
-    { path: '/expenses/monthly-bills', element: <MonthlyBillsPage /> },
-    { path: '/expenses/analytics', element: <AnalyticsPage /> },
-    { path: '/expenses/bills', element: <BillsPage /> },
-    { path: '/expenses/bills/:id', element: <BillPage /> },
+    page('/expenses', () => import('./ExpensesPage').then((m) => m.ExpensesPage)),
+    page('/expenses/monthly-bills', () => import('./MonthlyBillsPage').then((m) => m.MonthlyBillsPage)),
+    page('/expenses/analytics', () => import('./AnalyticsPage').then((m) => m.AnalyticsPage)),
+    page('/expenses/bills', () => import('./bills/BillsPage').then((m) => m.BillsPage)),
+    page('/expenses/bills/:id', () => import('./bills/BillPage').then((m) => m.BillPage)),
   ],
 };

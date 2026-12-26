@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { RouterProvider } from 'react-router';
 import { createAppRouter } from './app/router';
+import { preloadPages } from './lib/page';
 import { initPlatform, showWindow } from './lib/platform';
 import { applyStoredPrivacy } from './lib/privacy';
 import { applyStoredTheme } from './lib/theme';
@@ -20,4 +21,5 @@ void initPlatform().finally(() => {
     </StrictMode>,
   );
   requestAnimationFrame(() => requestAnimationFrame(() => void showWindow()));
+  void preloadPages();
 });

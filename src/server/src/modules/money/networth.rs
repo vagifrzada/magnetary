@@ -5,7 +5,6 @@ use serde_json::Value;
 use sqlx::FromRow;
 
 use super::accounts::{AccountView, account_views};
-use super::fx::load_rate_book;
 use super::fx::ratebook::RateBook;
 use crate::db::Conn;
 use crate::deps::Deps;
@@ -145,9 +144,9 @@ struct NetWorthTile {
 }
 
 pub async fn load_tile(deps: Deps, ctx: TileContext) -> Res<Value> {
-    let TileContext { today, currency, scope, .. } = ctx;
     let mut conn = deps.db.acquire().await?;
-    let rates = load_rate_book(&mut conn).await?;
+    let rates = ctx.rates(&mut conn).await?;
+    let TileContext { today, currency, scope, .. } = ctx;
     let (worth, _) = net_worth_now(&mut conn, scope, &rates, currency, &today).await?;
 
     // The latest snapshot of the previous month (the last day's 23:55 run may have been missed), valued in the

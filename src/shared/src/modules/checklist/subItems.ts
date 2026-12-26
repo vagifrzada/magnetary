@@ -31,7 +31,7 @@ function subItemList(depth: number): z.ZodType<SubItemNode[]> {
 }
 
 /** A to-do's sub-items, each its text or `{ text, subItems }`, nested at most MAX_SUB_DEPTH levels. */
-export const SubItemsInput = subItemList(MAX_SUB_DEPTH);
+export const SubItemsInput = /* @__PURE__ */ subItemList(MAX_SUB_DEPTH);
 
 /** Where a sub-item is: its index in the to-do's list, then in that sub-item's list. */
 export const SubItemPath = z.union([

@@ -1,0 +1,3 @@
+CREATE INDEX "transactions_account" ON "transactions" USING btree ("account_id") INCLUDE ("amount_minor");--> statement-breakpoint
+CREATE INDEX "day_items_carried" ON "day_items" USING btree ("user_id","completed_on") WHERE "template_item_id" is null and "archived_for" is null;--> statement-breakpoint
+CREATE INDEX "day_items_archived" ON "day_items" USING btree ("user_id","archived_for") WHERE "archived_for" is not null;

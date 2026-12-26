@@ -38,8 +38,14 @@ pub struct DayView {
 /// future day only previews them, after its stored to-dos, except those already stored or dropped there.
 pub async fn day_for(conn: &mut Conn, scope: Scope, date: &str, today: &str) -> Res<DayView> {
     let ensured = ensure_day(conn, scope, date, today, EnsureMode::Read).await?;
+    // Only what the day can show: its own rows, the ones archived with it, and the one-offs still pending on it. The
+    // rows of every other day stay unread, or each day kept would make this slower.
     let rows: Vec<DayItemRow> = sqlx::query_as(sql!(
-        "select {DAY_ITEM} from day_items where user_id = $1 and created_for <= $2::date
+        "select {DAY_ITEM} from day_items
+         where user_id = $1 and (created_for = $2::date
+           or (created_for < $2::date and archived_for = $2::date)
+           or (created_for < $2::date and template_item_id is null and archived_for is null
+               and (completed_on is null or completed_on >= $2::date)))
          order by position, created_at, id"
     ))
     .bind(scope.user_id)

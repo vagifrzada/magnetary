@@ -1,6 +1,6 @@
 //! Home: every module's tile in one answer, and the clock tile.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Router;
@@ -72,6 +72,7 @@ async fn home(State(deps): State<Deps>, scope: Scope, query: Query) -> Res<Respo
         scope,
         time_zone: effective_time_zone(&settings, &deps.env),
         settings,
+        rate_book: Arc::default(),
     };
     let shown = MODULES
         .iter()

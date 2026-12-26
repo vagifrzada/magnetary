@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-25. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-26. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -350,6 +350,19 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   saved setups on the server (migration `0032`). Choices made for them: the last section of
   `docs/superpowers/specs/2026-12-23-trading-design.md`.
 - Setups saved in the old page are not moved over; they are in that page's browser storage.
+
+## Speed (built and committed 2026-12-26 on develop, not pushed; running in the owner's Docker app and Mac app)
+
+- **Server**, measured on a made-up account with three years of data (old against new, 566 answers compared, none
+  differ): Home 285 → 62 ms, a checklist day 77 → 8 ms, the week's stats 85 → 44 ms. A day reads only the rows it can show,
+  Home loads the exchange rates once, and migration `0033` adds three indexes. The owner's own data is still small, so
+  this is mostly headroom.
+- **Web**, cold Home at 10 Mbps: 493 → 248 kB, first paint 564 → about 370 ms, tiles shown 765 → about 570 ms. Pages are
+  files of their own, zod and markdown load only where they are used, and changing `?month=` and the like no longer waits
+  for `/api/auth/me`.
+- **Docker**: health checks run once a minute after the start instead of every 2 to 5 seconds, so the containers idle near
+  0 % CPU (2 to 3.5 % each before), and Caddy sends files compressed at build time.
+- What is left on every money request is reading the whole `fx_rates` table (about 7 ms once it holds three years).
 
 ## Things worth knowing
 

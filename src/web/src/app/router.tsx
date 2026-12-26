@@ -1,12 +1,10 @@
 import type { MeView } from '@magnetary/shared';
 import { createBrowserRouter, redirect, useLoaderData, type DataRouter, type RouteObject } from 'react-router';
-import { JoinPage } from './auth/JoinPage';
 import { linkLoader } from './auth/links';
-import { LoginPage } from './auth/LoginPage';
-import { ResetPage } from './auth/ResetPage';
 import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
 import { useT } from '../lib/i18n';
 import { MeProvider } from '../lib/me';
+import { page } from '../lib/page';
 import { setNavigator } from '../lib/platform';
 import { ModulesProvider } from '../modules/context';
 import { webModules } from '../modules';
@@ -17,12 +15,6 @@ import { isUnreachable } from '../offline/unreachable';
 import type { WebModule } from '../modules/types';
 import { AppShell } from './AppShell';
 import { messages } from './messages';
-import { AppearancePage } from './settings/AppearancePage';
-import { FamilyPage } from './settings/FamilyPage';
-import { HomeSettingsPage } from './settings/HomeSettingsPage';
-import { ProfilePage } from './settings/ProfilePage';
-import { RegionPage } from './settings/RegionPage';
-import { SettingsPage } from './settings/SettingsPage';
 import { NotFoundPage } from './NotFoundPage';
 import { RootError } from './RootError';
 import { SessionError } from './SessionError';
@@ -77,21 +69,33 @@ export function createRoutes(modules: readonly WebModule[] = webModules): RouteO
       // Any error no page handles ends here rather than on React Router's developer screen.
       errorElement: <RootError />,
       children: [
-        { path: '/login', element: <LoginPage /> },
-        { path: '/join/:token', element: <JoinPage />, loader: linkLoader, HydrateFallback: Loading },
-        { path: '/reset/:token', element: <ResetPage />, loader: linkLoader, HydrateFallback: Loading },
+        { ...page('/login', () => import('./auth/LoginPage').then((m) => m.LoginPage)), HydrateFallback: Loading },
+        {
+          ...page('/join/:token', () => import('./auth/JoinPage').then((m) => m.JoinPage)),
+          loader: linkLoader,
+          HydrateFallback: Loading,
+        },
+        {
+          ...page('/reset/:token', () => import('./auth/ResetPage').then((m) => m.ResetPage)),
+          loader: linkLoader,
+          HydrateFallback: Loading,
+        },
         {
           element: <SessionGate modules={modules} />,
           loader: requireSession,
+          // The router would ask who is logged in again on every change of the query (`?month=`, `?date=`, `?tab=`) and
+          // hold the page until the answer. Only a reload of `me` (`useRevalidator`), which stays on the address, asks.
+          shouldRevalidate: ({ currentUrl, nextUrl, defaultShouldRevalidate }) =>
+            defaultShouldRevalidate && currentUrl.href === nextUrl.href,
           HydrateFallback: Loading,
           children: [
             ...modules.flatMap((module) => module.routes),
-            { path: '/settings', element: <SettingsPage /> },
-            { path: '/settings/profile', element: <ProfilePage /> },
-            { path: '/settings/appearance', element: <AppearancePage /> },
-            { path: '/settings/region', element: <RegionPage /> },
-            { path: '/settings/home', element: <HomeSettingsPage /> },
-            { path: '/settings/family', element: <FamilyPage /> },
+            page('/settings', () => import('./settings/SettingsPage').then((m) => m.SettingsPage)),
+            page('/settings/profile', () => import('./settings/ProfilePage').then((m) => m.ProfilePage)),
+            page('/settings/appearance', () => import('./settings/AppearancePage').then((m) => m.AppearancePage)),
+            page('/settings/region', () => import('./settings/RegionPage').then((m) => m.RegionPage)),
+            page('/settings/home', () => import('./settings/HomeSettingsPage').then((m) => m.HomeSettingsPage)),
+            page('/settings/family', () => import('./settings/FamilyPage').then((m) => m.FamilyPage)),
             { path: '*', element: <NotFoundPage /> },
           ],
         },

@@ -1,16 +1,9 @@
 import { z } from 'zod';
-import { DISPLAY_CURRENCIES, type DisplayCurrency } from './money';
+import { DISPLAY_CURRENCIES } from './money';
 import { TILE_IDS, type TileId } from './modules';
+import { DEFAULT_SETTINGS, isTimeZone, LOCALES, THEME_PREFERENCES, type UserSettings } from './settingsView';
 
-/** True for a zone name `Intl` knows (`Asia/Baku`, `Europe/Berlin`, `UTC`). */
-export function isTimeZone(value: string): boolean {
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
+export * from './settingsView';
 
 export const TimeZone = z.string().trim().min(1).max(64).refine(isTimeZone, 'Pick a time zone from the list.');
 
@@ -36,41 +29,6 @@ export type HomeLayout = z.infer<typeof HomeLayout>;
 /** The person's assistant settings. */
 export const LlmSettings = z.strictObject({ enabled: z.boolean() });
 export type LlmSettings = z.infer<typeof LlmSettings>;
-
-export const THEME_PREFERENCES = ['system', 'light', 'dark'] as const;
-
-/** The languages of the interface: English and Azerbaijani. User data (category names, notes, quotes) is never translated. */
-export const LOCALES = ['en', 'az'] as const;
-export type Locale = (typeof LOCALES)[number];
-export type ThemePreference = (typeof THEME_PREFERENCES)[number];
-
-/** One person's settings, kept in `user_settings.data`. A new key needs a default here, never a migration. */
-export type UserSettings = {
-  currency: DisplayCurrency;
-  theme: ThemePreference;
-  /** The interface language; a new member starts in English (the owner's choice). */
-  locale: Locale;
-  /** Null: the app's zone (`APP_TZ`). */
-  timeZone: string | null;
-  /** Null: the app's place (`WEATHER_*`, Baku by default). */
-  weather: WeatherPlace | null;
-  /** True: `weather` follows where the user's internet connection is (`POST /api/account/locate`); false: they chose it. */
-  weatherAuto: boolean;
-  home: HomeLayout;
-  /** The assistant (LLM) switch; off until the person turns it on, and nothing is sent to a model while it is off. */
-  llm: LlmSettings;
-};
-
-export const DEFAULT_SETTINGS: UserSettings = {
-  currency: 'USD',
-  theme: 'system',
-  locale: 'en',
-  timeZone: null,
-  weather: null,
-  weatherAuto: true,
-  home: { hidden: [], order: [] },
-  llm: { enabled: false },
-};
 
 const FIELDS = {
   currency: z.enum(DISPLAY_CURRENCIES),
@@ -134,13 +92,3 @@ export function readSettings(data: unknown): UserSettings {
  */
 export const LocateBody = z.strictObject({ timeZone: TimeZone });
 export type LocateBody = z.infer<typeof LocateBody>;
-
-/**
- * What `/api/auth/me` and `/api/account/settings` answer besides the user: the stored settings, the zone in effect
- * (the user's, else the app's) and the app's defaults, so a page can say what "default" means.
- */
-export type SettingsView = {
-  settings: UserSettings;
-  timeZone: string;
-  defaults: { timeZone: string; weatherPlace: string };
-};

@@ -26,6 +26,15 @@ struct DayRow {
 /// Everything the stats count, for one user: every template and item (archived and deleted ones too, which end the
 /// days they count on) and every day row. Moments are read as days and minutes in the scope's zone.
 pub async fn load_stats_input(conn: &mut Conn, scope: Scope) -> Res<StatsInput> {
+    load(conn, scope, false).await
+}
+
+/// The same for `streak_tile` alone, without what it never reads: the one-off to-dos and when each to-do was ticked.
+pub async fn load_streak_input(conn: &mut Conn, scope: Scope) -> Res<StatsInput> {
+    load(conn, scope, true).await
+}
+
+async fn load(conn: &mut Conn, scope: Scope, streaks_only: bool) -> Res<StatsInput> {
     let clock = scope.clock;
     let day_of = |moment: Option<DateTime<Utc>>| moment.map(|moment| clock.day_of(moment));
 
@@ -43,12 +52,15 @@ pub async fn load_stats_input(conn: &mut Conn, scope: Scope) -> Res<StatsInput> 
     .bind(scope.user_id)
     .fetch_all(&mut *conn)
     .await?;
+    // A ticked to-do counts whole, so its sub-items are not read.
     let rows: Vec<DayRow> = sqlx::query_as(
-        "select created_for::text, completed_on::text, completed_at, template_item_id, sub_items,
+        "select created_for::text, completed_on::text, case when not $2 then completed_at end as completed_at,
+                template_item_id, case when completed_on is null then sub_items else '[]'::jsonb end as sub_items,
                 dropped_at is null and archived_for is null as live
-         from day_items where user_id = $1",
+         from day_items where user_id = $1 and (not $2 or template_item_id is not null)",
     )
     .bind(scope.user_id)
+    .bind(streaks_only)
     .fetch_all(conn)
     .await?;
 

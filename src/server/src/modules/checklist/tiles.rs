@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::days::{DayView, day_for};
 use super::stats::streak_tile;
-use super::stats_input::load_stats_input;
+use super::stats_input::load_streak_input;
 use crate::deps::Deps;
 use crate::errors::Res;
 use crate::modules::{TileContext, TileProvider};
@@ -43,7 +43,7 @@ pub const TILES: &[TileProvider] = &[
         id: "checklist-streak",
         load: |deps, ctx| {
             async move {
-                let input = load_stats_input(&mut *deps.db.acquire().await?, ctx.scope).await?;
+                let input = load_streak_input(&mut *deps.db.acquire().await?, ctx.scope).await?;
                 Ok(json!(streak_tile(&input)))
             }
             .boxed()

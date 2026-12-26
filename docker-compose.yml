@@ -6,6 +6,15 @@ name: magnetary
 # Settings come from the root .env (copy .env.example). MAGNETARY_OWNER_EMAIL and MAGNETARY_PASSWORD_HASH set up the
 # owner account on the first boot after the users migration (or a fresh install); after that the database holds it.
 
+# Every second while a container starts, so the next one is not kept waiting, then once a minute: each check starts a
+# process, and one every 2 seconds kept the Mac busy all day.
+x-checked: &checked
+  start_period: 2m
+  start_interval: 1s
+  interval: 1m
+  timeout: 3s
+  retries: 3
+
 services:
   postgres:
     image: postgres:17-alpine
@@ -20,9 +29,7 @@ services:
       - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ['CMD-SHELL', 'pg_isready -U magnetary -d magnetary']
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      <<: *checked
 
   # Files (images on trades) behind the S3 API. Only the server reaches it; npm run db:up opens it on this machine too
   # (docker/dev.yml). No port here, or a taken one would keep the whole app from starting.
@@ -36,9 +43,7 @@ services:
       - files:/data
     healthcheck:
       test: ['CMD-SHELL', 'curl -fsS http://127.0.0.1:9000/health || exit 1']
-      interval: 2s
-      timeout: 3s
-      retries: 30
+      <<: *checked
     restart: unless-stopped
 
   server:
@@ -79,9 +84,7 @@ services:
         required: false
     healthcheck:
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1:4000/api/health || exit 1']
-      interval: 5s
-      timeout: 3s
-      retries: 20
+      <<: *checked
     restart: unless-stopped
 
   web:

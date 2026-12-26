@@ -1,9 +1,7 @@
 import { textOf } from '../../lib/i18n';
+import { page } from '../../lib/page';
 import type { WebModule } from '../types';
-import { CalculatorPage } from './calculator/CalculatorPage';
-import { CalendarPage } from './CalendarPage';
 import { TradingIcon } from './icons';
-import { StatsPage } from './StatsPage';
 import { tradingTile } from './tiles/TradingTile';
 
 /** Not in the bottom nav, which holds four modules: it leads the More entries, so the desktop sidebar shows it too. */
@@ -21,8 +19,8 @@ export const tradingModule: WebModule = {
   ],
   tiles: [tradingTile],
   routes: [
-    { path: '/trading', element: <CalendarPage /> },
-    { path: '/trading/calculator', element: <CalculatorPage /> },
-    { path: '/trading/stats', element: <StatsPage /> },
+    page('/trading', () => import('./CalendarPage').then((m) => m.CalendarPage)),
+    page('/trading/calculator', () => import('./calculator/CalculatorPage').then((m) => m.CalculatorPage)),
+    page('/trading/stats', () => import('./StatsPage').then((m) => m.StatsPage)),
   ],
 };

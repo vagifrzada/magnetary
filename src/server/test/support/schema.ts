@@ -211,6 +211,7 @@ export const transactions = pgTable(
       foreignColumns: [monthBills.id, monthBills.userId],
     }),
     index('transactions_user_date').on(t.userId, t.date),
+    index('transactions_account').on(t.accountId),
     uniqueIndex('tx_bill_month').on(t.billId, t.billMonth),
     uniqueIndex('tx_month_bill').on(t.monthBillId),
     check('transactions_original_pair', sql`(${t.originalAmountMinor} is null) = (${t.originalCurrency} is null)`),
@@ -402,6 +403,10 @@ export const dayItems = pgTable(
       foreignColumns: [checklistTemplateItems.id, checklistTemplateItems.userId],
     }),
     index('day_items_user_day').on(t.userId, t.createdFor),
+    index('day_items_carried')
+      .on(t.userId, t.completedOn)
+      .where(sql`${t.templateItemId} is null and ${t.archivedFor} is null`),
+    index('day_items_archived').on(t.userId, t.archivedFor).where(sql`${t.archivedFor} is not null`),
     uniqueIndex('day_items_template_item_day').on(t.templateItemId, t.createdFor),
     check('day_items_dropped_from_template', sql`${t.droppedAt} is null or ${t.templateItemId} is not null`),
   ],

@@ -232,6 +232,13 @@
       "when": 1798218000000,
       "tag": "0032_trading_setups",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798285800000,
+      "tag": "0033_speed_indexes",
+      "breakpoints": true
     }
   ]
 }

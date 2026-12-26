@@ -10,7 +10,7 @@ use super::months::{MonthBillView, month_for};
 use crate::db::Conn;
 use crate::deps::Deps;
 use crate::errors::Res;
-use crate::modules::money::public::{ExpenseRow, RateBook, expenses_between, list_category_views, load_rate_book};
+use crate::modules::money::public::{ExpenseRow, RateBook, expenses_between, list_category_views};
 use crate::modules::{TileContext, TileProvider};
 use crate::scope::Scope;
 use crate::shared::dates::{last_day_of_month, month_of, months_back};
@@ -60,8 +60,10 @@ async fn any_bill(conn: &mut Conn, scope: Scope) -> Res<bool> {
     Ok(any)
 }
 
-async fn bills_tile(deps: Deps, TileContext { today, currency, scope, .. }: TileContext) -> Res<Value> {
+async fn bills_tile(deps: Deps, ctx: TileContext) -> Res<Value> {
     let mut conn = deps.db.acquire().await?;
+    let rates = ctx.rates(&mut conn).await?;
+    let TileContext { today, currency, scope, .. } = ctx;
     let month = month_of(&today);
     let (due, total) = unpaid_bills(&mut conn, scope, month, &today).await?;
 
@@ -74,7 +76,6 @@ async fn bills_tile(deps: Deps, TileContext { today, currency, scope, .. }: Tile
         }
     };
 
-    let rates = load_rate_book(&mut conn).await?;
     let has_bills = any_bill(&mut conn, scope).await?;
     let mut due_minor = 0;
     for bill in counted(&due, &today) {
@@ -92,10 +93,11 @@ async fn bills_tile(deps: Deps, TileContext { today, currency, scope, .. }: Tile
     }))
 }
 
-async fn pace_tile(deps: Deps, TileContext { today, currency, scope, .. }: TileContext) -> Res<Value> {
+async fn pace_tile(deps: Deps, ctx: TileContext) -> Res<Value> {
     let mut conn = deps.db.acquire().await?;
+    let rates = ctx.rates(&mut conn).await?;
+    let TileContext { today, currency, scope, .. } = ctx;
     let month = month_of(&today);
-    let rates = load_rate_book(&mut conn).await?;
     let from = format!("{}-01", months_back(month, 2)[0]);
     let expenses = expenses_between(&mut conn, scope, &from, &today).await?;
     let pace = current_pace(&expenses, &rates, currency, &today)?;
@@ -108,10 +110,11 @@ async fn pace_tile(deps: Deps, TileContext { today, currency, scope, .. }: TileC
     }))
 }
 
-async fn spent_tile(deps: Deps, TileContext { today, currency, scope, .. }: TileContext) -> Res<Value> {
+async fn spent_tile(deps: Deps, ctx: TileContext) -> Res<Value> {
     let mut conn = deps.db.acquire().await?;
+    let rates = ctx.rates(&mut conn).await?;
+    let TileContext { today, currency, scope, .. } = ctx;
     let month = month_of(&today);
-    let rates = load_rate_book(&mut conn).await?;
 
     // One read covers last month, for the pace, and the whole of this one, for the limits.
     let from = format!("{}-01", months_back(month, 2)[0]);

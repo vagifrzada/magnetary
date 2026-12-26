@@ -221,28 +221,32 @@ fn habits_of(input: &StatsInput) -> Vec<Habit<'_>> {
 /// filled by hand (`None`) is due every day, so a day without its row is a miss. A scheduled one is filled by the job on
 /// every day it is on, so a scheduled day without a row is one it was not filling (switched off, archived, or not on
 /// this schedule yet): not due, as no on/off or archive history is stored.
-fn cell_of(h: &Habit, day: &str, today: &str) -> HabitDayCell {
-    let cell = |state, credit| HabitDayCell { date: day.to_string(), state, credit };
+fn state_of(h: &Habit, day: &str, today: &str) -> (HabitCellState, f64) {
     if day < h.start || day > today || h.ends.is_some_and(|ends| day >= ends) {
-        return cell(HabitCellState::None, 0.0);
+        return (HabitCellState::None, 0.0);
     }
     let row = h.by_day.get(day).copied();
     let schedule = &h.template.schedule;
     let due = *schedule == ListSchedule::None || (day == today && schedule.occurrence_in(day).is_some());
     if row.is_none() && !due {
-        return cell(HabitCellState::NotDue, 0.0);
+        return (HabitCellState::NotDue, 0.0);
     }
     let credit = row.map_or(0.0, |row| credit_of(row, day));
     if credit == 1.0 {
-        return cell(HabitCellState::Done, credit);
+        return (HabitCellState::Done, credit);
     }
     if day == today {
-        return cell(HabitCellState::Pending, credit);
+        return (HabitCellState::Pending, credit);
     }
     if row.is_some_and(|row| !row.live) {
-        return cell(HabitCellState::Rest, 0.0);
+        return (HabitCellState::Rest, 0.0);
     }
-    cell(if credit > 0.0 { HabitCellState::Partial } else { HabitCellState::Miss }, credit)
+    (if credit > 0.0 { HabitCellState::Partial } else { HabitCellState::Miss }, credit)
+}
+
+fn cell_of(h: &Habit, day: &str, today: &str) -> HabitDayCell {
+    let (state, credit) = state_of(h, day, today);
+    HabitDayCell { date: day.to_string(), state, credit }
 }
 
 fn counts(cell: &HabitDayCell) -> bool {
@@ -258,12 +262,17 @@ fn rate_of(cells: &[HabitDayCell]) -> Option<f64> {
     mean(cells.iter().filter(|cell| counts(cell)).map(|cell| cell.credit))
 }
 
+/// Every day from the first habit's start to today, for `streaks`.
+fn calendar(habits: &[Habit], today: &str) -> Vec<String> {
+    habits.iter().map(|h| h.start).min().map_or(vec![], |first| each_day(first, today))
+}
+
 /// The current streak and the best one. Done days in a row up to today (today only once done); rest and not-due days
-/// are skipped.
-fn streaks(h: &Habit, today: &str) -> (u32, u32) {
+/// are skipped. `calendar` holds every day from the habit's start, or earlier, to today.
+fn streaks(h: &Habit, calendar: &[String], today: &str) -> (u32, u32) {
     let (mut run, mut best) = (0, 0);
-    for day in each_day(h.start, today) {
-        match cell_of(h, &day, today).state {
+    for day in &calendar[calendar.partition_point(|day| day.as_str() < h.start)..] {
+        match state_of(h, day, today).0 {
             HabitCellState::Done => run += 1,
             HabitCellState::Rest | HabitCellState::NotDue | HabitCellState::Pending => {}
             HabitCellState::Partial | HabitCellState::Miss | HabitCellState::None => run = 0,
@@ -349,14 +358,17 @@ pub fn checklist_stats(input: &StatsInput, kind: PeriodKind, period: &str) -> Ch
     let (from, to) = (period_start(kind, period), period_end(kind, period));
     let last = to.as_str().min(today);
 
-    let habits = habits_of(input)
+    let every_habit = habits_of(input);
+    let calendar = calendar(&every_habit, today);
+    let range = each_day(&from, &to);
+    let habits = every_habit
         .iter()
         .filter(|h| h.start <= last && h.ends.is_none_or(|ends| ends > from.as_str()))
-        .map(|h| (h, each_day(&from, &to).iter().map(|day| cell_of(h, day, today)).collect::<Vec<_>>()))
+        .map(|h| (h, range.iter().map(|day| cell_of(h, day, today)).collect::<Vec<_>>()))
         // A habit no longer in use is only noise in a period where none of its days counted.
         .filter(|(h, cells)| h.ends.is_none_or(|ends| ends > today) || cells.iter().any(counts))
         .map(|(h, cells)| {
-            let (current_streak, best_streak) = streaks(h, today);
+            let (current_streak, best_streak) = streaks(h, &calendar, today);
             let by_week = kind == PeriodKind::Year;
             HabitStats {
                 template_item_id: h.habit.id,
@@ -387,7 +399,11 @@ pub fn checklist_stats(input: &StatsInput, kind: PeriodKind, period: &str) -> Ch
         perfect_days: days.iter().filter(|day| day.score == Some(1.0)).count(),
         best_weekday,
         worst_weekday,
-        longest_streak: streak_tile(input).habits.iter().map(|habit| habit.current).max().unwrap_or(0),
+        longest_streak: current_streaks(&every_habit, &calendar, today)
+            .iter()
+            .map(|habit| habit.current)
+            .max()
+            .unwrap_or(0),
     };
     ChecklistStatsView {
         kind,
@@ -405,17 +421,22 @@ pub fn checklist_stats(input: &StatsInput, kind: PeriodKind, period: &str) -> Ch
 /// The Home tile: the habits still in use, the longest current streak first.
 pub fn streak_tile(input: &StatsInput) -> StreakTile {
     let today = input.today.as_str();
-    let mut habits: Vec<Streak> = habits_of(input)
+    let habits = habits_of(input);
+    StreakTile { date: today.to_string(), habits: current_streaks(&habits, &calendar(&habits, today), today) }
+}
+
+fn current_streaks(habits: &[Habit], calendar: &[String], today: &str) -> Vec<Streak> {
+    let mut streaks: Vec<Streak> = habits
         .iter()
         .filter(|h| h.start <= today && h.ends.is_none_or(|ends| ends > today))
         .map(|h| {
-            let (current, best) = streaks(h, today);
+            let (current, best) = streaks(h, calendar, today);
             Streak { template_item_id: h.habit.id, text: h.habit.text.clone(), current, best }
         })
         .collect();
     // A stable sort keeps the template and position order among equal streaks.
-    habits.sort_by(|a, b| b.current.cmp(&a.current).then(b.best.cmp(&a.best)));
-    StreakTile { date: today.to_string(), habits }
+    streaks.sort_by(|a, b| b.current.cmp(&a.current).then(b.best.cmp(&a.best)));
+    streaks
 }
 
 #[cfg(test)]
