@@ -19,8 +19,8 @@ import { Setups } from './Setups';
 import { useCalculator } from './useCalculator';
 
 /**
- * How big a futures position to open, from the money you can lose and the stop, with what it makes at the target. The
- * plan's capital is its balance, and the plan's daily loss limit warns here too.
+ * How big a futures position to open, from the money you can lose and the stop, with what it makes at the target. It
+ * works from the trading balance as it is now, and the plan's daily loss limit warns here too.
  */
 export function CalculatorPage() {
   const t = useT(messages);
@@ -28,9 +28,9 @@ export function CalculatorPage() {
   const { currency } = useCurrency();
   const today = useToday().date;
   const month = useTradingMonth(monthOf(today), currency).data;
-  const capital = month?.plan.capitalMinor ?? null;
-  const planCapital = capital === null ? '' : usdInput(capital);
-  const calculator = useCalculator(planCapital);
+  const balance = month?.balance.usdMinor ?? 0;
+  const tradingBalance = balance > 0 ? usdInput(balance) : '';
+  const calculator = useCalculator(tradingBalance);
   const coins = month?.coins ?? [];
   const [costsOpen, setCostsOpen] = useState(false);
   const save = useSaveSetup();
@@ -86,7 +86,7 @@ export function CalculatorPage() {
       <CostsSheet
         open={costsOpen}
         calculator={calculator}
-        planCapital={planCapital}
+        tradingBalance={tradingBalance}
         onClose={() => setCostsOpen(false)}
       />
     </div>

@@ -19,8 +19,9 @@ import { formatDay, formatMonthName, formatMonthYear, formatSignedMoney, formatS
 import { useT } from '../../lib/i18n';
 import { relativePeriod } from '../../lib/periodLabel';
 import { useToday } from '../../lib/useToday';
+import { BalanceCard } from './BalanceCard';
 import { DayInfo, DayPanel } from './DayPanel';
-import { share } from './format';
+import { amountTone, share } from './format';
 import { useTradingMonth } from './hooks';
 import { messages } from './messages';
 import { MonthGrid } from './MonthGrid';
@@ -102,6 +103,7 @@ export function CalendarPage() {
           }
         />
       </TradingHeader>
+      <BalanceCard />
       {view.data ? (
         <>
           <MonthFigures data={view.data} />
@@ -162,16 +164,14 @@ function MonthFigures({ data }: { data: TradingMonthView }) {
   return (
     <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
       <div className="col-span-2">
-        <TileFrame title={t.profitIn(formatMonthName(data.month))} tone="teal">
+        <TileFrame title={t.profitIn(formatMonthName(data.month))}>
           <p
-            className={`num mt-1 leading-tight font-extrabold tracking-[-0.02em] ${net.length > 12 ? 'text-[30px]' : 'text-[38px]'}`}
+            className={`num mt-1 leading-tight font-extrabold tracking-[-0.02em] ${amountTone(summary.netMinor)} ${net.length > 12 ? 'text-[26px]' : 'text-[30px]'}`}
           >
             {net}
           </p>
           {returnRate !== null && (
-            <p className={`num text-sm font-semibold ${returnRate < 0 ? 'text-loss' : 'text-gain'}`}>
-              {t.ofCapital(formatSignedPercent(returnRate))}
-            </p>
+            <p className="num text-sm text-ink/72">{t.ofCapital(formatSignedPercent(returnRate))}</p>
           )}
           {target !== null && (
             <div className="mt-2.5">
@@ -181,11 +181,11 @@ function MonthFigures({ data }: { data: TradingMonthView }) {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={Math.round(filled)}
-                className="h-2 overflow-hidden rounded-full bg-white/20"
+                className="h-2 overflow-hidden rounded-full bg-track"
               >
-                <div className="h-full rounded-full bg-mint" style={{ width: `${filled}%` }} />
+                <div className="h-full rounded-full bg-teal" style={{ width: `${filled}%` }} />
               </div>
-              <p className="num mt-1.5 text-xs text-white/75">
+              <p className="num mt-1.5 text-xs text-ink/72">
                 {t.targetLine(share(Math.max(0, target.reached)), formatMoney(target.minor, currency))}
               </p>
             </div>

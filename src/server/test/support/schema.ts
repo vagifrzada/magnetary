@@ -523,6 +523,7 @@ export const tradingPlans = pgTable('trading_plans', {
   capitalMinor: bigint('capital_minor', { mode: 'number' }),
   monthTargetMinor: bigint('month_target_minor', { mode: 'number' }),
   dayLossLimitMinor: bigint('day_loss_limit_minor', { mode: 'number' }),
+  balanceStartMinor: bigint('balance_start_minor', { mode: 'number' }),
 });
 
 /** A position size kept from the calculator: what was typed and the costs it was worked out with. */

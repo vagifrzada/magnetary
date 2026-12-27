@@ -124,6 +124,7 @@ const emptyTileData = (date: string) =>
     },
     [TRADING_TILES.month]: {
       month: date.slice(0, 7),
+      balanceMinor: null,
       netMinor: 0,
       todayMinor: null,
       greenDays: 0,

@@ -95,3 +95,18 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
 - Made compact the same day, at the owner's request, without the original's math section and with Reset at the top.
 - Left out: the number format switch (the app writes 1,492.54 everywhere; a comma can still be typed) and the phone's bar
   with the size.
+
+## Balance (added 2026-12-27)
+
+- Asked for: the current balance in Trading, with the profit of the week, the month and the year.
+- **Balance = where it starts + every result after fees.** It starts from the plan's capital until it is set by hand.
+- **Set balance** takes what the exchange shows, in USD, and only moves the start (`trading_plans.balance_start_minor`,
+  migration `0034`), so a deposit, a withdrawal or a fee that was never logged is never counted as profit. From then on
+  the capital in the plan is only what the return is measured against.
+- Considered: logging each deposit and withdrawal (a full history, but more typing, and small gaps stay), and nothing new
+  (editing the capital, which would also change the return of past months). The owner chose Set balance.
+- A result added, changed or deleted moves the balance whatever its date, also one dated before the balance was set.
+- **Week, month and year** are the ones today is in, Monday first, whichever month the calendar shows.
+- Shown in a teal card above the calendar (the month's own profit tile became white) and as a line on the Home tile. The
+  calculator works from it unless a balance is typed there; zero or less counts as none.
+- API: `balance` in `GET /months/:month`, and `PUT /balance { balance }`. Still apart from the accounts and net worth.

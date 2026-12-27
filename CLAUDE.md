@@ -312,7 +312,10 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   calendar month at once, `GET /stats?kind=month|year|all&period=` the rest; totals are summed in USD and converted once
   at today's rate (`shown_in`; zero needs no rate), while a trade's own row stays in USD. A result after the person's
   today is 400 `future_date`. The plan (`PUT /plan`) holds the capital, the month's target and the daily loss limit,
-  each may be null. No exchange sync: it would need a stored API key.
+  each may be null. The balance (`balance.rs`) is where it starts plus every result: the plan's capital, until `PUT /balance`
+  sets what the exchange shows and stores the start in `trading_plans.balance_start_minor` (migration `0034`), so a deposit
+  never counts as profit. `GET /months/:month` carries it as `balance`, with the net of the week, month and year today is in.
+  No exchange sync: it would need a stored API key.
 - **Images on trades** (`modules/trading/images.rs`, migrations `0030` and `0031`): an image is sent before its trade is
   saved. `PUT /api/trading/images/:id` takes the file itself as the body (PNG, JPEG or WebP by its first bytes, 415
   `image_type`; 10 MB, 413 `image_too_large`; the same file under the same id again is 200), and `imageIds` in a trade's
@@ -643,7 +646,8 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
 - **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its three pages share a
-  Calendar | Calculator | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the month's figures, `MonthGrid` (days in
+  Calendar | Calculator | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the balance (`BalanceCard`,
+  teal: always as of today, its pencil sets it), the month's figures, `MonthGrid` (days in
   mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
   (the day's results, Add trade, the loss limit's warning, the note). A tap on any day opens it in `TradeSheet`, titled
   Trading day: the form (on the day's first result, else a new one) and under it `DayInfo` (the total, the results to
@@ -662,7 +666,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   random trades): size = money to lose / stop distance, then margin, quantity, fees, liquidation (isolated, estimate), safe
   leverage and the ladder in R. It works in plain floats, the one place that may, as nothing it finds is stored as money.
   Fields are text: a comma or a dot, small sums ('1500 / 50'), arrow keys; a new unit rewrites its field so the trade stays
-  the same (`patched`). The balance is the one typed in Calculator settings, else the plan's capital. The last inputs and the
+  the same (`patched`). The balance is the one typed in Calculator settings, else the trading balance. The last inputs and the
   settings stay on the device (`magnetary.calculator.<userId>`); saved setups are on the server, and Log result opens
   `TradeSheet` with the setup's coin, side, margin and leverage (`start`). It warns when the loss would pass the plan's daily
   loss limit. The page is compact on purpose (the owner asked): units are picked inside their field, what a value means is

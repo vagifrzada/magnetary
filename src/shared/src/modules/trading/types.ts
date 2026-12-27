@@ -33,6 +33,18 @@ export type TradingPlanView = {
   dayLossLimitMinor: number | null;
 };
 
+/** The account as of today, in the display currency, whichever month is asked for. */
+export type TradingBalanceView = {
+  /** What it holds: the plan's capital, or the balance last set by hand, plus the results since. Null without either. */
+  minor: number | null;
+  /** The same in USD cents. */
+  usdMinor: number | null;
+  /** The profit after fees of the week (Monday first), the month and the year today is in. */
+  weekMinor: number;
+  monthMinor: number;
+  yearMinor: number;
+};
+
 export type TradingDay = {
   date: string;
   netMinor: number;
@@ -85,6 +97,7 @@ export type TradingMonthView = {
   trades: TradeView[];
   notes: { date: string; body: string }[];
   plan: TradingPlanView;
+  balance: TradingBalanceView;
   /** The coins traded most, for the form. */
   coins: string[];
 };

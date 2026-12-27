@@ -1,4 +1,5 @@
-//! /api/trading: the month's calendar, the stats, the results, the days' notes, the plan and the calculator's setups.
+//! /api/trading: the month's calendar, the stats, the results, the days' notes, the plan, the balance and the
+//! calculator's setups.
 
 use axum::Router;
 use axum::extract::{Path, Request, State};
@@ -8,6 +9,7 @@ use axum::routing::{delete, get, patch, post, put};
 use serde::Serialize;
 use serde_json::json;
 
+use super::balance::{load_totals, set_balance};
 use super::images;
 use super::plan::{Plan, load_plan, save_plan};
 use super::schemas::*;
@@ -32,6 +34,7 @@ pub fn router() -> Router<Deps> {
         .route("/images/{image}", get(read_image).put(add_image))
         .route("/days/{date}/note", put(note))
         .route("/plan", put(edit_plan))
+        .route("/balance", put(edit_balance))
         .route("/setups", get(read_setups).post(add_setup).delete(clear_setups))
         .route("/setups/{id}", delete(remove_setup))
 }
@@ -54,6 +57,17 @@ struct Target {
     reached: f64,
 }
 
+/// As of today, whichever month was asked for.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BalanceView {
+    usd_minor: Option<i64>,
+    minor: Option<i64>,
+    week_minor: i64,
+    month_minor: i64,
+    year_minor: i64,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct MonthView {
@@ -67,6 +81,7 @@ struct MonthView {
     trades: Vec<TradeView>,
     notes: Vec<NoteView>,
     plan: Plan,
+    balance: BalanceView,
     coins: Vec<String>,
 }
 
@@ -79,6 +94,8 @@ async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<Stri
     let notes = trades::notes_between(conn, scope, &from, &to).await?;
     let coins = trades::usual_coins(conn, scope).await?;
     let plan = load_plan(conn, scope).await?;
+    let made = load_totals(conn, scope).await?;
+    let balance = made.balance(&plan);
     let rates = load_rate_book(conn).await?;
     let today = scope.today();
     let show = shown_in(&rates, currency, &today);
@@ -108,6 +125,13 @@ async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<Stri
         weeks: weeks(&key, &totals, &show)?,
         trades: rows.into_iter().map(TradeView::from).collect(),
         notes,
+        balance: BalanceView {
+            usd_minor: balance,
+            minor: balance.map(&show).transpose()?,
+            week_minor: show(made.week)?,
+            month_minor: show(made.month)?,
+            year_minor: show(made.year)?,
+        },
         plan,
         coins,
         month: key,
@@ -200,6 +224,12 @@ async fn note(State(deps): State<Deps>, scope: Scope, Path(date): Path<String>, 
 async fn edit_plan(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
     let plan = body.parse(&PLAN_BODY)?;
     ok(save_plan(&mut *deps.db.acquire().await?, scope, plan).await?)
+}
+
+async fn edit_balance(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
+    let BalanceBody { balance } = body.parse(&BALANCE_BODY)?;
+    set_balance(&mut *deps.db.acquire().await?, scope, &balance).await?;
+    no_content()
 }
 
 async fn read_setups(State(deps): State<Deps>, scope: Scope) -> Res<Response> {

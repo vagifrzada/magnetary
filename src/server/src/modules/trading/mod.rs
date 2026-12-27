@@ -1,5 +1,6 @@
 //! Crypto futures results day by day: a journal in USD, apart from the accounts and net worth.
 
+mod balance;
 mod images;
 mod plan;
 mod routes;

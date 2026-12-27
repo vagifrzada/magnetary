@@ -75,6 +75,10 @@ export const TradingPlanBody = z.strictObject({
 });
 export type TradingPlanBody = z.infer<typeof TradingPlanBody>;
 
+/** What the exchange shows now, in USD; it may be zero. */
+export const TradingBalanceBody = z.strictObject({ balance: Amount });
+export type TradingBalanceBody = z.infer<typeof TradingBalanceBody>;
+
 export const TradingNoteBody = z.strictObject({ body: z.string().max(NOTE_MAX_LENGTH) });
 export type TradingNoteBody = z.infer<typeof TradingNoteBody>;
 

@@ -20,14 +20,14 @@ function readKept(key: string): Kept {
   return { inputs: inputs.data ?? DEFAULT_INPUTS, costs: costs.data ?? DEFAULT_COSTS };
 }
 
-/** The calculator's fields, costs and answer. `planCapital` ('' for none) is the balance until one is typed. */
-export function useCalculator(planCapital: string) {
+/** The calculator's fields, costs and answer. `tradingBalance` ('' for none) is the balance until one is typed. */
+export function useCalculator(tradingBalance: string) {
   const key = `magnetary.calculator.${useMe().id}`;
   const [kept, setKept] = useState(() => readKept(key));
   const { inputs } = kept;
   const costs = useMemo(
-    () => (kept.costs.balance.trim() === '' ? { ...kept.costs, balance: planCapital } : kept.costs),
-    [kept.costs, planCapital],
+    () => (kept.costs.balance.trim() === '' ? { ...kept.costs, balance: tradingBalance } : kept.costs),
+    [kept.costs, tradingBalance],
   );
   const calculation = useMemo(() => compute(inputs, costs), [inputs, costs]);
 

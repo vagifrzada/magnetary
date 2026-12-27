@@ -33,7 +33,7 @@ const en = {
   priceIs: (price: string) => `Price ${price}`,
   errors: {
     amount: 'Enter an amount above 0.',
-    noBalance: 'Add your balance in Calculator settings, or the capital in your trading plan.',
+    noBalance: 'Set your balance on the calendar, or type one in Calculator settings.',
     wholeBalance: 'Use less than 100% of the balance.',
     stop: 'Enter a stop loss above 0.',
     stopTooFar: 'A stop loss is under 100%.',
@@ -127,7 +127,7 @@ const en = {
   // Settings
   settingsLine: 'Changes apply at once and are kept on this device.',
   balance: 'Futures balance',
-  balanceHint: 'Empty: your plan’s capital',
+  balanceHint: 'Empty: your trading balance',
   makerFee: 'Maker fee',
   takerFee: 'Taker fee',
   entryOrder: 'Entry order',
@@ -177,7 +177,7 @@ const az: typeof en = {
   priceIs: (price) => `Qiymət ${price}`,
   errors: {
     amount: 'Sıfırdan böyük məbləğ yazın.',
-    noBalance: 'Kalkulyator ayarlarında balansı və ya treydinq planında kapitalı yazın.',
+    noBalance: 'Balansı təqvimdə təyin edin və ya kalkulyator ayarlarında yazın.',
     wholeBalance: 'Balansın 100%-dən azını yazın.',
     stop: 'Sıfırdan böyük stop-loss yazın.',
     stopTooFar: 'Stop-loss 100%-dən az olmalıdır.',
@@ -267,7 +267,7 @@ const az: typeof en = {
 
   settingsLine: 'Dəyişikliklər dərhal tətbiq olunur və bu cihazda saxlanılır.',
   balance: 'Fyuçers balansı',
-  balanceHint: 'Boşdursa: plandakı kapital',
+  balanceHint: 'Boşdursa: treydinq balansı',
   makerFee: 'Meyker komissiyası',
   takerFee: 'Teyker komissiyası',
   entryOrder: 'Giriş orderi',

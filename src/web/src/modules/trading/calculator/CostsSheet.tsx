@@ -9,10 +9,10 @@ import { DEFAULT_COSTS, evaluate } from './compute';
 import { messages } from './messages';
 import type { Calculator } from './useCalculator';
 
-type CostsSheetProps = { open: boolean; calculator: Calculator; planCapital: string; onClose: () => void };
+type CostsSheetProps = { open: boolean; calculator: Calculator; tradingBalance: string; onClose: () => void };
 
 /** The balance, the exchange's fees and the liquidation's rate; each change applies as it is typed. */
-export function CostsSheet({ open, calculator, planCapital, onClose }: CostsSheetProps) {
+export function CostsSheet({ open, calculator, tradingBalance, onClose }: CostsSheetProps) {
   const t = useT(messages);
   const toast = useToast();
   const { typedCosts: costs, changeCosts } = calculator;
@@ -27,7 +27,7 @@ export function CostsSheet({ open, calculator, planCapital, onClose }: CostsShee
             {...control}
             value={costs[name]}
             onChange={(next) => changeCosts({ [name]: next })}
-            placeholder={name === 'balance' ? planCapital : undefined}
+            placeholder={name === 'balance' ? tradingBalance : undefined}
           >
             {unit}
           </NumberInput>

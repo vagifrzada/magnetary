@@ -16,7 +16,7 @@ export const DEFAULT_INPUTS: CalculatorInputs = {
   leverage: '10',
 };
 
-/** Binance USDⓈ-M: 0.02 % maker, 0.05 % taker. An empty balance means the capital in the trading plan. */
+/** Binance USDⓈ-M: 0.02 % maker, 0.05 % taker. An empty balance means the trading balance. */
 export const DEFAULT_COSTS: CalculatorCosts = {
   balance: '',
   makerFee: '0.02',

@@ -351,7 +351,13 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   `docs/superpowers/specs/2026-12-23-trading-design.md`.
 - Setups saved in the old page are not moved over; they are in that page's browser storage.
 
-## Speed (built and committed 2026-12-26 on develop, not pushed; running in the owner's Docker app and Mac app)
+## Trading balance (built 2026-12-27; pushed on develop, not in main yet)
+
+- The owner asked to see the current balance in Trading, with the profit of the week, month and year: a card above the
+  calendar, a line on the Home tile, and the calculator sizes from it. They chose Set balance for deposits and withdrawals
+  (migration `0034`). Rules: the last section of `docs/superpowers/specs/2026-12-23-trading-design.md`.
+
+## Speed (built 2026-12-26; pushed on develop, not in main yet; running in the owner's Docker app and Mac app)
 
 - **Server**, measured on a made-up account with three years of data (old against new, 566 answers compared, none
   differ): Home 285 → 62 ms, a checklist day 77 → 8 ms, the week's stats 85 → 44 ms. A day reads only the rows it can show,

@@ -6,6 +6,7 @@ import {
   type SetupView,
   type TradeCreate,
   type TradeView,
+  type TradingBalanceBody,
   type TradingMonthView,
   type TradingPlanBody,
   type TradingPlanView,
@@ -44,7 +45,7 @@ export function useTradingStats(kind: TradingStatsKind, period: string | null, c
   });
 }
 
-/** A result or the plan changed: every month, the stats and Home show it. */
+/** A result, the plan or the balance changed: every month, the stats and Home show it. */
 function refreshTrading(client: QueryClient) {
   refresh(client, ALL);
   refresh(client, ['home']);
@@ -174,6 +175,15 @@ export function useSavePlan() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: (body: TradingPlanBody) => api<TradingPlanView>('/api/trading/plan', { method: 'PUT', body }),
+    onSettled: () => refreshTrading(client),
+  });
+}
+
+/** Makes the balance what the exchange shows, after a deposit, a withdrawal or a fee that was never logged. */
+export function useSetBalance() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (body: TradingBalanceBody) => api<void>('/api/trading/balance', { method: 'PUT', body }),
     onSettled: () => refreshTrading(client),
   });
 }

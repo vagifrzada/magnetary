@@ -11,6 +11,16 @@ const en = {
   previous: { month: 'Previous month', year: 'Previous year' },
   next: { month: 'Next month', year: 'Next year' },
 
+  // The balance
+  balance: 'Balance',
+  thisWeek: 'This week',
+  noBalance: 'Set your balance once, and every result you log moves it.',
+  setBalance: 'Set balance',
+  setBalanceLine:
+    'Type what the exchange shows, in USD. Do it after a deposit or a withdrawal too: it changes the balance, never your profit.',
+  balanceInvalid: 'Enter an amount, like 250.00.',
+  balanceSaved: 'Balance set',
+
   // The month's figures
   profitIn: (month: string) => `Profit in ${month}`,
   ofCapital: (percent: string) => `${percent} on capital`,
@@ -172,6 +182,15 @@ const az: typeof en = {
   loadError: 'Treydinqi yükləmək olmadı.',
   previous: { month: 'Əvvəlki ay', year: 'Əvvəlki il' },
   next: { month: 'Növbəti ay', year: 'Növbəti il' },
+
+  balance: 'Balans',
+  thisWeek: 'Bu həftə',
+  noBalance: 'Balansı bir dəfə yazın, sonra hər nəticə onu dəyişəcək.',
+  setBalance: 'Balansı təyin et',
+  setBalanceLine:
+    'Birjada gördüyünüz məbləği USD ilə yazın. Pul qoyanda və ya çıxaranda da belə edin: bu, balansı dəyişir, mənfəəti yox.',
+  balanceInvalid: 'Məbləğ yazın, məsələn 250.00.',
+  balanceSaved: 'Balans təyin edildi',
 
   profitIn: (month) => `Mənfəət: ${month}`,
   ofCapital: (percent) => `kapitala görə ${percent}`,

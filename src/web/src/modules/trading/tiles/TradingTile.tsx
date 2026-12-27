@@ -7,10 +7,10 @@ import { defineTile, type TileProps } from '../../types';
 import { amountTone, share } from '../format';
 import { messages } from '../messages';
 
-/** The month so far and today, beside the month's days as green and red squares. */
+/** The month so far, today and the balance, beside the month's days as green and red squares. */
 function TradingTileView({ data, currency, today }: TileProps<TradingMonthTile>) {
   const t = useT(messages);
-  const { month, netMinor, todayMinor, targetMinor } = data;
+  const { month, netMinor, todayMinor, targetMinor, balanceMinor } = data;
   const net = formatSignedMoney(netMinor, currency);
 
   return (
@@ -35,6 +35,11 @@ function TradingTileView({ data, currency, today }: TileProps<TradingMonthTile>)
               </p>
               <p className="num num-public text-xs text-ink/72">{t.greenRed(data.greenDays, data.redDays)}</p>
             </>
+          )}
+          {balanceMinor !== null && (
+            <p className="num mt-1 text-sm">
+              {t.balance} <span className="font-semibold">{formatMoney(balanceMinor, currency)}</span>
+            </p>
           )}
           {targetMinor !== null && (
             <p className="num text-xs text-ink/72">

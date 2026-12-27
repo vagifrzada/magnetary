@@ -159,6 +159,14 @@ pub static PLAN_BODY: LazyLock<Schema> = LazyLock::new(|| {
     .strict()
 });
 
+/// What the exchange shows now, in USD; it may be zero.
+#[derive(Deserialize)]
+pub struct BalanceBody {
+    pub balance: String,
+}
+
+pub static BALANCE_BODY: LazyLock<Schema> = LazyLock::new(|| object([("balance", amount())]).strict());
+
 #[derive(Deserialize)]
 pub struct TradingNote {
     pub body: String,
