@@ -1,4 +1,4 @@
-import { fromMinor, parseMoneyInput, type DisplayCurrency } from '@magnetary/shared';
+import { fromMinor, parseMoneyInput, toMinor, type DisplayCurrency } from '@magnetary/shared';
 import { compactAmount } from '../../lib/chart';
 
 const signOf = (minor: number) => (minor > 0 ? '+' : minor < 0 ? '−' : '');
@@ -41,3 +41,13 @@ export function readUsd(raw: string): string | null {
 
 /** Cents as a field shows them: '12.50', and '12' for a round amount. */
 export const usdInput = (minor: number) => fromMinor(minor).replace(/\.00$/, '');
+
+/** A typed percent in hundredths, '10' → 1000, or null when it is not above 0 and up to 100. */
+export function readPercent(raw: string): number | null {
+  const parsed = readUsd(raw.replace('%', ''));
+  const hundredths = parsed === null ? 0 : toMinor(parsed);
+  return hundredths > 0 && hundredths <= 100_00 ? hundredths : null;
+}
+
+/** Hundredths of a percent as a field shows them: 1000 → '10', 1250 → '12.5'. */
+export const percentInput = (hundredths: number) => String(hundredths / 100);

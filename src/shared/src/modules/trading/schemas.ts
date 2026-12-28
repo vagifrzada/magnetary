@@ -18,6 +18,13 @@ const SignedAmount = z.string().regex(/^-?\d{1,9}(\.\d{1,2})?$/, AMOUNT_MESSAGE)
 const Amount = z.string().regex(/^\d{1,9}(\.\d{1,2})?$/, AMOUNT_MESSAGE);
 const PositiveAmount = Amount.refine((value) => /[1-9]/.test(value), 'Must be more than zero.');
 
+const PERCENT_MESSAGE = 'Use a percent above 0 and up to 100, with up to 2 decimals.';
+/** Above 0 and up to 100, with up to 2 decimals. */
+const Percent = z
+  .string()
+  .regex(/^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$/, PERCENT_MESSAGE)
+  .refine((value) => /[1-9]/.test(value), PERCENT_MESSAGE);
+
 const Coin = z
   .string()
   .transform(baseCoin)
@@ -67,11 +74,13 @@ export const TradePatch = z
   .partial();
 export type TradePatch = z.input<typeof TradePatch>;
 
-/** The whole plan at once; null clears a number. */
+/** The whole plan at once; null clears a number. With a percent for the daily loss limit, its amount is ignored. */
 export const TradingPlanBody = z.strictObject({
   capital: PositiveAmount.nullable(),
   monthTarget: PositiveAmount.nullable(),
   dayLossLimit: PositiveAmount.nullable(),
+  /** The daily loss limit as a share of the balance the day opens with. */
+  dayRiskPercent: Percent.nullable(),
 });
 export type TradingPlanBody = z.infer<typeof TradingPlanBody>;
 

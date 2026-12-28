@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Serialize;
 
-use super::plan::Plan;
+use super::plan::{Plan, past_limit};
 use super::schemas::StatsKind;
 use super::trades::TradeRow;
 use crate::errors::Res;
@@ -216,6 +216,8 @@ pub struct StatsRange {
     pub period: Option<String>,
     pub today: String,
     pub previous: Option<i64>,
+    /// What every result before the period came to.
+    pub before: i64,
 }
 
 pub fn stats_view(
@@ -282,7 +284,9 @@ pub fn stats_view(
         biggest_drop_minor: show(biggest_drop(&days))?,
         green_run: longest_run(&days, |net| net > 0),
         red_run: longest_run(&days, |net| net < 0),
-        over_limit_days: count(days.iter().map(|day| plan.past_limit(day.net))),
+        over_limit_days: count(
+            days.iter().zip(plan.loss_limits(range.before, &days)).map(|(day, limit)| past_limit(day.net, limit)),
+        ),
         months: month_totals(&days, &range, show)?,
         weekdays,
         coins: coins.into_iter().map(|(name, _, slice)| Slice { symbol: Some(name), ..slice }).collect(),
@@ -354,8 +358,13 @@ mod tests {
     }
 
     fn view(kind: StatsKind, period: Option<&str>, rows: &[TradeRow]) -> StatsView {
-        let range =
-            StatsRange { kind, period: period.map(String::from), today: "2027-01-02".into(), previous: Some(-5) };
+        let range = StatsRange {
+            kind,
+            period: period.map(String::from),
+            today: "2027-01-02".into(),
+            previous: Some(-5),
+            before: 0,
+        };
         let plan = Plan { day_loss_limit_minor: Some(9_000), ..Plan::default() };
         stats_view(rows, range, &plan, Currency::Usd, &same).unwrap()
     }

@@ -11,16 +11,18 @@ use serde_json::json;
 
 use super::balance::{load_totals, set_balance};
 use super::images;
-use super::plan::{Plan, load_plan, save_plan};
+use super::plan::{Plan, load_plan, past_limit, save_plan};
 use super::schemas::*;
 use super::setups;
 use super::stats::{StatsRange, Summary, Week, day_totals, shown_in, stats_view, summary, weeks};
 use super::trades::{self, NoteView, TradeView};
+use crate::db::Conn;
 use crate::deps::Deps;
 use crate::errors::{ApiError, Res};
 use crate::modules::money::public::load_rate_book;
 use crate::schema::{iso_date, month};
 use crate::scope::Scope;
+use crate::shared::dates::add_days;
 use crate::shared::money::Currency;
 use crate::shared::periods::{PeriodKind, is_period_key, period_end, period_key, period_start, previous_period};
 use crate::web::{Body, Query, created, id_param, no_content, ok, read_file};
@@ -48,6 +50,8 @@ struct DayView {
     date: String,
     net_minor: i64,
     results: usize,
+    /// The most to lose that day, in USD.
+    loss_limit_minor: Option<i64>,
     over_limit: bool,
 }
 
@@ -66,6 +70,16 @@ struct BalanceView {
     week_minor: i64,
     month_minor: i64,
     year_minor: i64,
+    /// In USD: what the results before today came to, so the plan can work out the balance today opened with.
+    usd_before_today_minor: i64,
+}
+
+/// The daily loss limit today, and what is left of it after today's results.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RiskView {
+    limit_minor: i64,
+    left_minor: i64,
 }
 
 #[derive(Serialize)]
@@ -82,7 +96,13 @@ struct MonthView {
     notes: Vec<NoteView>,
     plan: Plan,
     balance: BalanceView,
+    risk: Option<RiskView>,
     coins: Vec<String>,
+}
+
+/// What every result dated before `from` came to.
+async fn net_before(conn: &mut Conn, scope: Scope, from: &str) -> Res<i64> {
+    Ok(trades::net_between(conn, scope, ALL_TIME.0, &add_days(from, -1)).await?.unwrap_or(0))
 }
 
 async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<String>, query: Query) -> Res<Response> {
@@ -96,11 +116,14 @@ async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<Stri
     let plan = load_plan(conn, scope).await?;
     let made = load_totals(conn, scope).await?;
     let balance = made.balance(&plan);
+    let before = net_before(conn, scope, &from).await?;
     let rates = load_rate_book(conn).await?;
     let today = scope.today();
     let show = shown_in(&rates, currency, &today);
 
     let totals = day_totals(&rows);
+    let limits = plan.loss_limits(before, &totals);
+    let limit = plan.loss_limit(made.before_today);
     let net: i64 = totals.iter().map(|day| day.net).sum();
     let share_of = |whole: i64| net as f64 / whole as f64;
     ok(MonthView {
@@ -113,12 +136,14 @@ async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<Stri
             .transpose()?,
         days: totals
             .iter()
-            .map(|day| {
+            .zip(limits)
+            .map(|(day, limit)| {
                 Ok(DayView {
                     date: day.date.clone(),
                     net_minor: show(day.net)?,
                     results: day.results,
-                    over_limit: plan.past_limit(day.net),
+                    loss_limit_minor: limit,
+                    over_limit: past_limit(day.net, limit),
                 })
             })
             .collect::<Res<_>>()?,
@@ -131,8 +156,15 @@ async fn read_month(State(deps): State<Deps>, scope: Scope, Path(key): Path<Stri
             week_minor: show(made.week)?,
             month_minor: show(made.month)?,
             year_minor: show(made.year)?,
+            usd_before_today_minor: made.before_today,
         },
-        plan,
+        risk: limit
+            .map(|limit| {
+                let left = (limit + made.today()).max(0);
+                Ok::<_, ApiError>(RiskView { limit_minor: show(limit)?, left_minor: show(left)? })
+            })
+            .transpose()?,
+        plan: Plan { day_loss_limit_minor: limit, ..plan },
         coins,
         month: key,
     })
@@ -147,8 +179,8 @@ async fn read_stats(State(deps): State<Deps>, scope: Scope, query: Query) -> Res
         StatsKind::All => None,
     };
     let conn = &mut *deps.db.acquire().await?;
-    let (period, rows, previous) = match of_kind {
-        None => (None, trades::trades_between(conn, scope, ALL_TIME.0, ALL_TIME.1).await?, None),
+    let (period, rows, previous, earlier) = match of_kind {
+        None => (None, trades::trades_between(conn, scope, ALL_TIME.0, ALL_TIME.1).await?, None, 0),
         Some((of, message)) => {
             let key = period.unwrap_or_else(|| period_key(of, &today));
             if !is_period_key(of, &key) {
@@ -157,13 +189,14 @@ async fn read_stats(State(deps): State<Deps>, scope: Scope, query: Query) -> Res
             let rows = trades::trades_between(conn, scope, &period_start(of, &key), &period_end(of, &key)).await?;
             let before = previous_period(of, &key);
             let net = trades::net_between(conn, scope, &period_start(of, &before), &period_end(of, &before)).await?;
-            (Some(key), rows, net)
+            let earlier = net_before(conn, scope, &period_start(of, &key)).await?;
+            (Some(key), rows, net, earlier)
         }
     };
     let plan = load_plan(conn, scope).await?;
     let rates = load_rate_book(conn).await?;
     let show = shown_in(&rates, currency, &today);
-    let range = StatsRange { kind, period, today: today.clone(), previous };
+    let range = StatsRange { kind, period, today: today.clone(), previous, before: earlier };
     ok(stats_view(&rows, range, &plan, currency, &show)?)
 }
 
@@ -223,7 +256,8 @@ async fn note(State(deps): State<Deps>, scope: Scope, Path(date): Path<String>, 
 
 async fn edit_plan(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
     let plan = body.parse(&PLAN_BODY)?;
-    ok(save_plan(&mut *deps.db.acquire().await?, scope, plan).await?)
+    save_plan(&mut *deps.db.acquire().await?, scope, plan).await?;
+    no_content()
 }
 
 async fn edit_balance(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {

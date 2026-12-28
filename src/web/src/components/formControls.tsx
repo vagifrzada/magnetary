@@ -74,8 +74,8 @@ type AmountInputProps = ControlProps & {
   value: string;
   onChange: (value: string) => void;
   onBlur?: () => void;
-  /** The currency the amount is typed in, shown at the end of the field. */
-  currency: Currency;
+  /** The currency the amount is typed in, or % for a share, shown at the end of the field. */
+  currency: Currency | '%';
   disabled?: boolean;
   inputRef?: Ref<HTMLInputElement>;
 };

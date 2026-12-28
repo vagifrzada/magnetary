@@ -30,7 +30,12 @@ export type TradeView = {
 export type TradingPlanView = {
   capitalMinor: number | null;
   monthTargetMinor: number | null;
+  /** Today's: `dayRiskBp` of the balance today opened with, or the fixed amount. */
   dayLossLimitMinor: number | null;
+  /** The limit as a share of the balance, in hundredths of a percent; null for a fixed amount. */
+  dayRiskBp: number | null;
+  /** Where the balance starts since it was set by hand; null while it starts from the capital. */
+  balanceStartMinor: number | null;
 };
 
 /** The account as of today, in the display currency, whichever month is asked for. */
@@ -43,13 +48,20 @@ export type TradingBalanceView = {
   weekMinor: number;
   monthMinor: number;
   yearMinor: number;
+  /** In USD cents: what the results before today came to. */
+  usdBeforeTodayMinor: number;
 };
+
+/** Today's daily loss limit and what today's results left of it (never below 0), in the display currency. */
+export type TradingRiskView = { limitMinor: number; leftMinor: number };
 
 export type TradingDay = {
   date: string;
   netMinor: number;
   results: number;
-  /** At or past the plan's daily loss limit. */
+  /** The most to lose that day by the plan, in USD cents. */
+  lossLimitMinor: number | null;
+  /** At or past that limit. */
   overLimit: boolean;
 };
 
@@ -98,6 +110,8 @@ export type TradingMonthView = {
   notes: { date: string; body: string }[];
   plan: TradingPlanView;
   balance: TradingBalanceView;
+  /** As of today, like the balance; null without a limit. */
+  risk: TradingRiskView | null;
   /** The coins traded most, for the form. */
   coins: string[];
 };

@@ -2,7 +2,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router';
 import { useT } from '../lib/i18n';
-import { moreEntries, navEntries, useModules } from '../modules/context';
+import { barEntries, barMoreEntries, useModules } from '../modules/context';
 import type { NavIcon } from '../modules/types';
 import { messages } from './messages';
 
@@ -39,8 +39,8 @@ export function BottomNav() {
   const t = useT(messages);
   const { pathname } = useLocation();
   const modules = useModules();
-  const mainLinks = navEntries(modules);
-  const moreLinks = moreEntries(modules);
+  const mainLinks = barEntries(modules);
+  const moreLinks = barMoreEntries(modules);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const menuId = useId();

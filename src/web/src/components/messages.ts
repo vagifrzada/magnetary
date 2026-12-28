@@ -6,6 +6,7 @@ const en = {
   more: 'More',
   expandSidebar: 'Expand sidebar',
   collapseSidebar: 'Collapse sidebar',
+  subPages: (section: string) => `${section} pages`,
   // Controls in the top bar
   switchToLight: 'Switch to light theme',
   switchToDark: 'Switch to dark theme',
@@ -48,6 +49,7 @@ const az: typeof en = {
   more: 'Daha çox',
   expandSidebar: 'Yan paneli aç',
   collapseSidebar: 'Yan paneli yığ',
+  subPages: (section) => `${section}: səhifələr`,
   switchToLight: 'Açıq temaya keç',
   switchToDark: 'Tünd temaya keç',
   showAmounts: 'Məbləğləri göstər',

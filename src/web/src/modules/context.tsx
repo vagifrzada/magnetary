@@ -19,6 +19,17 @@ export function navEntries(modules: readonly WebModule[]): NavEntry[] {
   return modules.flatMap((module) => (module.nav ? [module.nav] : [])).sort(byOrder);
 }
 
+/** How many nav entries a phone's bottom bar holds beside More; the ones after them lead its More menu. */
+const BAR_ENTRIES = 4;
+
+export function barEntries(modules: readonly WebModule[]): NavEntry[] {
+  return navEntries(modules).slice(0, BAR_ENTRIES);
+}
+
+export function barMoreEntries(modules: readonly WebModule[]): MoreEntry[] {
+  return [...navEntries(modules).slice(BAR_ENTRIES), ...moreEntries(modules)];
+}
+
 export function moreEntries(modules: readonly WebModule[]): MoreEntry[] {
   return modules.flatMap((module) => module.more ?? []).sort(byOrder);
 }

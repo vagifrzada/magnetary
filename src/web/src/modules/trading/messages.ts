@@ -7,6 +7,8 @@ const en = {
   calculator: 'Calculator',
   stats: 'Stats',
   plan: 'Trading plan',
+  planTab: 'Plan',
+  statsTitle: 'Trading stats',
   loadError: 'Couldn’t load your trading.',
   previous: { month: 'Previous month', year: 'Previous year' },
   next: { month: 'Next month', year: 'Next year' },
@@ -20,6 +22,14 @@ const en = {
     'Type what the exchange shows, in USD. Do it after a deposit or a withdrawal too: it changes the balance, never your profit.',
   balanceInvalid: 'Enter an amount, like 250.00.',
   balanceSaved: 'Balance set',
+
+  // The daily risk
+  dayRisk: 'Daily risk',
+  leftToday: (amount: string) => `${amount} left today`,
+  limitReached: 'Limit reached. Stop for today.',
+  riskUsed: 'Daily risk used today',
+  noRisk: 'Set how much of your balance you can lose in a day.',
+  riskNeedsBalance: 'Set your balance to see the amount.',
 
   // The month's figures
   profitIn: (month: string) => `Profit in ${month}`,
@@ -124,6 +134,10 @@ const en = {
   monthTargetHint: 'Profit to aim for',
   dayLossLimit: 'Daily loss limit',
   dayLossLimitHint: 'When to stop for the day',
+  dayRiskHint: 'Share of your balance',
+  percentInvalid: 'Enter a percent above 0 and up to 100, or leave it empty.',
+  riskFrom: (balance: string) => `Worked out from the ${balance} today started with, and again each day.`,
+  riskFixed: 'With a percent, the amount fills itself in and follows your balance.',
   planSaved: 'Plan saved',
 
   // Stats
@@ -179,6 +193,8 @@ const az: typeof en = {
   calculator: 'Kalkulyator',
   stats: 'Statistika',
   plan: 'Treydinq planı',
+  planTab: 'Plan',
+  statsTitle: 'Treydinq statistikası',
   loadError: 'Treydinqi yükləmək olmadı.',
   previous: { month: 'Əvvəlki ay', year: 'Əvvəlki il' },
   next: { month: 'Növbəti ay', year: 'Növbəti il' },
@@ -191,6 +207,13 @@ const az: typeof en = {
     'Birjada gördüyünüz məbləği USD ilə yazın. Pul qoyanda və ya çıxaranda da belə edin: bu, balansı dəyişir, mənfəəti yox.',
   balanceInvalid: 'Məbləğ yazın, məsələn 250.00.',
   balanceSaved: 'Balans təyin edildi',
+
+  dayRisk: 'Günlük risk',
+  leftToday: (amount) => `Bu gün qalıb: ${amount}`,
+  limitReached: 'Limitə çatdınız. Bu günlük dayanın.',
+  riskUsed: 'Bu gün istifadə olunan günlük risk',
+  noRisk: 'Bir gündə balansın nə qədərini itirə biləcəyinizi təyin edin.',
+  riskNeedsBalance: 'Məbləği görmək üçün balansı təyin edin.',
 
   profitIn: (month) => `Mənfəət: ${month}`,
   ofCapital: (percent) => `kapitala görə ${percent}`,
@@ -290,6 +313,10 @@ const az: typeof en = {
   monthTargetHint: 'Çatmaq istədiyiniz mənfəət',
   dayLossLimit: 'Günlük zərər limiti',
   dayLossLimitHint: 'Gün üçün nə vaxt dayanmalı',
+  dayRiskHint: 'Balansın faizi',
+  percentInvalid: '0-dan böyük, 100-dən çox olmayan faiz yazın və ya boş saxlayın.',
+  riskFrom: (balance) => `Bu günün başındakı balansdan (${balance}) hesablanır və hər gün yenilənir.`,
+  riskFixed: 'Faiz yazsanız, məbləğ özü dolur və balansla birlikdə dəyişir.',
   planSaved: 'Plan yadda saxlanıldı',
 
   statsPeriod: 'Statistika dövrü',

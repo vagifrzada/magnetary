@@ -9,7 +9,6 @@ import {
   type TradingBalanceBody,
   type TradingMonthView,
   type TradingPlanBody,
-  type TradingPlanView,
   type TradingStatsKind,
   type TradingStatsView,
 } from '@magnetary/shared';
@@ -174,7 +173,7 @@ export function useDeleteTrade() {
 export function useSavePlan() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (body: TradingPlanBody) => api<TradingPlanView>('/api/trading/plan', { method: 'PUT', body }),
+    mutationFn: (body: TradingPlanBody) => api<void>('/api/trading/plan', { method: 'PUT', body }),
     onSettled: () => refreshTrading(client),
   });
 }

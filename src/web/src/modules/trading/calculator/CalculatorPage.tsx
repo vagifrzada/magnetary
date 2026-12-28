@@ -55,7 +55,7 @@ export function CalculatorPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <TradingHeader>
+      <TradingHeader title={tr(tradingMessages).calculator}>
         <button type="button" onClick={() => setCostsOpen(true)} className={PAGE_ACTION_CLASS}>
           {t.settings}
         </button>

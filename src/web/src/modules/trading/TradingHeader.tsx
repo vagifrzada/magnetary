@@ -8,26 +8,32 @@ const PAGES = [
   { to: '/trading', label: 'calendar' },
   { to: '/trading/calculator', label: 'calculator' },
   { to: '/trading/stats', label: 'stats' },
+  { to: '/trading/plan', label: 'planTab' },
 ] as const;
 
-/** The title, the way between the three pages (a More entry has no sub-pages in the sidebar) and the page's own controls. */
-export function TradingHeader({ children }: { children?: ReactNode }) {
+/**
+ * A page's title and its own controls. The sidebar lists the four pages, so the switch between them only shows without
+ * it: on a smaller screen, or while the sidebar is folded.
+ */
+export function TradingHeader({ title, children }: { title: string; children?: ReactNode }) {
   const t = useT(messages);
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <h1 className={`mr-auto ${PAGE_TITLE_CLASS}`}>{t.title}</h1>
-      <nav aria-label={t.pages} className={SEGMENTED_CLASS}>
-        {PAGES.map((page) => (
-          <NavLink
-            key={page.to}
-            to={page.to}
-            end
-            className={({ isActive }) => `inline-flex items-center ${segmentClass(isActive)}`}
-          >
-            {t[page.label]}
-          </NavLink>
-        ))}
-      </nav>
+      <h1 className={`mr-auto ${PAGE_TITLE_CLASS}`}>{title}</h1>
+      <div className="max-lg:basis-full lg:hidden group-data-folded/shell:lg:block">
+        <nav aria-label={t.pages} className={`${SEGMENTED_CLASS} overflow-x-auto`}>
+          {PAGES.map((page) => (
+            <NavLink
+              key={page.to}
+              to={page.to}
+              end
+              className={({ isActive }) => `inline-flex items-center ${segmentClass(isActive)}`}
+            >
+              {t[page.label]}
+            </NavLink>
+          ))}
+        </nav>
+      </div>
       {children}
     </div>
   );

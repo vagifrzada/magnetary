@@ -10,7 +10,6 @@ import {
 } from '@magnetary/shared';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { PAGE_ACTION_CLASS } from '../../components/formControls';
 import { LoadError, SkeletonRows } from '../../components/parts';
 import { PeriodSwitcher } from '../../components/PeriodSwitcher';
 import { TileFrame } from '../../components/Tile';
@@ -25,7 +24,7 @@ import { amountTone, share } from './format';
 import { useTradingMonth } from './hooks';
 import { messages } from './messages';
 import { MonthGrid } from './MonthGrid';
-import { PlanSheet } from './PlanSheet';
+import { RiskTile } from './RiskTile';
 import { TradeSheet } from './TradeSheet';
 import { TradingHeader } from './TradingHeader';
 
@@ -48,7 +47,6 @@ export function CalendarPage() {
   const [editing, setEditing] = useState<Editing | null>(null);
   // The sheet keeps what it was open for while it slides away.
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [planOpen, setPlanOpen] = useState(false);
 
   const askedDay = params.get('day');
   const day =
@@ -83,12 +81,7 @@ export function CalendarPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <TradingHeader>
-        {view.data && (
-          <button type="button" onClick={() => setPlanOpen(true)} className={PAGE_ACTION_CLASS}>
-            {t.plan}
-          </button>
-        )}
+      <TradingHeader title={t.title}>
         <PeriodSwitcher
           previousLabel={t.previous.month}
           nextLabel={t.next.month}
@@ -103,7 +96,10 @@ export function CalendarPage() {
           }
         />
       </TradingHeader>
-      <BalanceCard />
+      <div className="grid gap-2.5 empty:hidden lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <BalanceCard />
+        <RiskTile />
+      </div>
       {view.data ? (
         <>
           <MonthFigures data={view.data} />
@@ -137,7 +133,6 @@ export function CalendarPage() {
               />
             </TradeSheet>
           )}
-          <PlanSheet open={planOpen} plan={view.data.plan} onClose={() => setPlanOpen(false)} />
         </>
       ) : (
         <TileFrame title={t.calendar} titleStyle="heading" busy={view.isPending}>

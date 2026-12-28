@@ -65,8 +65,7 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
 - `/trading` (`?month=`, `?day=`): the month's figures, the calendar with week totals, and the chosen day beside it (below it on a
   phone): its results, Add trade, the loss limit warning and the day's note. Plan opens the targets.
 - `/trading/stats` (`?tab=year|all`, `?period=`): figures, running total, month by month, weekdays, coins, long and short.
-- Trading is a More entry (the bottom bar holds four modules), first in the sidebar's second group. The two pages share a
-  Calendar | Stats switch, as More entries have no sub-pages.
+- Trading was a More entry with a switch between its pages until 2026-12-28 (see Daily risk).
 
 ## Images on a result (added 2026-12-24)
 
@@ -110,3 +109,15 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
 - Shown in a teal card above the calendar (the month's own profit tile became white) and as a line on the Home tile. The
   calculator works from it unless a balance is typed there; zero or less counts as none.
 - API: `balance` in `GET /months/:month`, and `PUT /balance { balance }`. Still apart from the accounts and net worth.
+
+## Daily risk (added 2026-12-28)
+
+- Asked for: the daily loss limit as a percentage (10% now), worked out from the balance and shown on the Trading page.
+- **Limit = percent × the balance the day opens with**, rounded to the cent. The day's own results never move its limit, so
+  a loss doesn't shrink it while trading, and each new day follows the balance.
+- Past days are marked by their own opening balance. It is worked back from where the balance starts now, so after a deposit
+  or a withdrawal (Set balance) older days are measured against a shifted balance; a full history would need them logged.
+- A fixed amount still works: typing one clears the percent. No limit applies while the balance is unknown or not above zero.
+- What is left today = the limit plus today's net, so a profit made today can be lost too, as the calculator already counted.
+- Trading is a nav entry above Goals, with Calendar, Calculator, Stats and Plan under it. On a phone it takes the bottom bar's fourth
+  place and Goals leads More.

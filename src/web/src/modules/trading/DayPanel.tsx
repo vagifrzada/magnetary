@@ -96,7 +96,7 @@ function DayResults({ data, date, today, heading, editing, onAdd, onEdit }: DayR
   const t = useT(messages);
   const day = data.days.find((one) => one.date === date);
   const trades = data.trades.filter((trade) => trade.date === date);
-  const limit = data.plan.dayLossLimitMinor;
+  const limit = day?.lossLimitMinor ?? null;
 
   return (
     <>

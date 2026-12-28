@@ -9,7 +9,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRoutes } from '../app/router';
 import { emptyHomeRoutes, ME_FIXTURE, emptyHomeView, jsonResponse, mockApi } from '../test-utils';
-import { settingsSections, tileSpecs } from './context';
+import { barEntries, barMoreEntries, settingsSections, tileSpecs } from './context';
 import { webModules } from './index';
 import { defineTile, type WebModule } from './types';
 
@@ -75,8 +75,9 @@ describe('web module contract', () => {
     expect(ids).not.toContain('health');
   });
 
-  it('has at most four module nav entries, so the bar holds five with More', () => {
-    expect(webModules.filter((module) => module.nav !== undefined).length).toBeLessThanOrEqual(4);
+  it('keeps four nav entries in the bottom bar and leads More with the rest', () => {
+    expect(barEntries(webModules).map((entry) => entry.to)).toEqual(['/', '/expenses', '/checklist', '/trading']);
+    expect(barMoreEntries(webModules)[0]!.to).toBe('/goals');
   });
 
   it('points every nav and More entry at a route a module or the shell declares', () => {
@@ -225,7 +226,7 @@ describe('web module contract', () => {
       routes: [{ path: '/dummy', element: <h1>Dummy page</h1> }],
     };
     mockApi({ 'GET /api/auth/me': jsonResponse(200, ME_FIXTURE), ...emptyHomeRoutes() });
-    // The dummy stands in for Goals, the fourth nav entry: a fifth would not fit the bar.
+    // The dummy stands in for Goals, the fourth nav entry: a fifth goes into More.
     const router = createMemoryRouter(createRoutes([...webModules.filter((module) => module.id !== 'goals'), dummy]), {
       initialEntries: ['/'],
     });

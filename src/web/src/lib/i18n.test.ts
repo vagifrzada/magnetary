@@ -13,7 +13,7 @@ const catalogs = Object.entries(
 const SAME_IN_BOTH = new Set([
   ...['USD', 'AZN', 'EUR', 'GEL', 'TRY', 'RUB', 'GBP', 'OK', 'Magnetary'],
   // Words Azerbaijani spells the same.
-  ...['Region', 'Bank', 'Limit', 'Status'],
+  ...['Region', 'Bank', 'Limit', 'Status', 'Plan'],
 ]);
 
 describe('translations', () => {

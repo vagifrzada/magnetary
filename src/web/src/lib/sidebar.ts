@@ -13,3 +13,16 @@ export function useSidebarCollapsed(): [boolean, (collapsed: boolean) => void] {
   }
   return [collapsed, change];
 }
+
+/** The sidebar sections whose sub-pages are folded away, by the path of their nav entry; every other one is open. */
+const CLOSED_KEY = 'magnetary.sidebar.closed';
+
+export function useClosedSections(): [readonly string[], (section: string) => void] {
+  const [closed, setClosed] = useState(() => (readStorage(CLOSED_KEY) ?? '').split(',').filter(Boolean));
+  function toggle(section: string) {
+    const next = closed.includes(section) ? closed.filter((one) => one !== section) : [...closed, section];
+    setClosed(next);
+    writeStorage(CLOSED_KEY, next.join(','));
+  }
+  return [closed, toggle];
+}

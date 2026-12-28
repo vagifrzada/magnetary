@@ -15,6 +15,7 @@ use crate::shared::money::Currency;
 use crate::shared::notes::NOTE_MAX_LENGTH;
 
 const AMOUNT_MESSAGE: &str = "Use an amount up to 999,999,999.99, with up to 2 decimals.";
+const PERCENT_MESSAGE: &str = "Use a percent above 0 and up to 100, with up to 2 decimals.";
 const TRADE_NOTE_MAX: i64 = 500;
 const MAX_LEVERAGE: i64 = 1000;
 const CALCULATOR_FIELD_MAX: i64 = 40;
@@ -43,6 +44,13 @@ fn amount() -> Schema {
 
 fn positive_amount() -> Schema {
     amount().refine(has_nonzero_digit, "Must be more than zero.")
+}
+
+/// Above 0 and up to 100, with up to 2 decimals.
+fn percent() -> Schema {
+    string()
+        .regex(r"^(100(\.0{1,2})?|\d{1,2}(\.\d{1,2})?)$", PERCENT_MESSAGE)
+        .refine(has_nonzero_digit, PERCENT_MESSAGE)
 }
 
 fn coin() -> Schema {
@@ -141,13 +149,14 @@ pub static TRADE_PATCH: LazyLock<Schema> = LazyLock::new(|| {
     .partial()
 });
 
-/// The whole plan at once; null clears a number.
+/// The whole plan at once; null clears a number. With a percent for the daily loss limit, its amount is ignored.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlanBody {
     pub capital: Option<String>,
     pub month_target: Option<String>,
     pub day_loss_limit: Option<String>,
+    pub day_risk_percent: Option<String>,
 }
 
 pub static PLAN_BODY: LazyLock<Schema> = LazyLock::new(|| {
@@ -155,6 +164,7 @@ pub static PLAN_BODY: LazyLock<Schema> = LazyLock::new(|| {
         ("capital", positive_amount().nullable()),
         ("monthTarget", positive_amount().nullable()),
         ("dayLossLimit", positive_amount().nullable()),
+        ("dayRiskPercent", percent().nullable()),
     ])
     .strict()
 });

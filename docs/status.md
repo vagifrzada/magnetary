@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-26. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-28. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -350,6 +350,15 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   saved setups on the server (migration `0032`). Choices made for them: the last section of
   `docs/superpowers/specs/2026-12-23-trading-design.md`.
 - Setups saved in the old page are not moved over; they are in that page's browser storage.
+
+## Daily risk and the Trading menu (built 2026-12-28; not committed yet)
+
+- The owner asked for the daily loss limit as a percentage of the balance, filled in by itself and shown on the Trading
+  page, and for Trading above Goals in the sidebar with its pages as sub-sections. Migration `0035` turned the fixed
+  limit into its share of the capital (20 of 200 USD: 10%). The plan is now a page, `/trading/plan`, not a sheet.
+- Backup from just before it: `backups/magnetary-2026-12-28-0234.dump` and `.files.tgz`.
+- Seen on the way, not fixed: `test/templates.test.ts` "creates one template when the same id is posted twice at the same
+  time" fails about every other run (the second request answers 500), in checklist code this work did not touch.
 
 ## Trading balance (built 2026-12-27; pushed on develop, not in main yet)
 

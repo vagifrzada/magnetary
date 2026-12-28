@@ -131,7 +131,7 @@ beforeAll(async () => {
   ids.freeImage = idOf(await ok(a.put(`/api/trading/images/${randomUUID()}`).type('png').send(PNG)));
   await ok(a.patch(`/api/trading/trades/${ids.trade}`).send({ imageIds: [ids.tradeImage] }));
   await ok(a.put(`/api/trading/days/${TODAY}/note`).send({ body: 'A trading note' }));
-  await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null }));
+  await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null, dayRiskPercent: '10' }));
   ids.setup = idOf(await ok(a.post('/api/trading/setups').send(SETUP)));
   ids.wallet = idOf(
     await ok(a.post('/api/crypto/wallets').send({ label: 'A wallet', family: 'solana', address: SOL_ADDRESS })),

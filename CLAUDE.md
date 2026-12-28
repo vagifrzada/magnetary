@@ -20,7 +20,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
   shell around a desktop build of `src/web` (`dist-desktop/`), talking to the same server. See Desktop below.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Goals and More (Trading, Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Trading and More (Goals, Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats; Trading, above Goals, has Calendar, Calculator, Stats and Plan), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -312,7 +312,11 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   calendar month at once, `GET /stats?kind=month|year|all&period=` the rest; totals are summed in USD and converted once
   at today's rate (`shown_in`; zero needs no rate), while a trade's own row stays in USD. A result after the person's
   today is 400 `future_date`. The plan (`PUT /plan`) holds the capital, the month's target and the daily loss limit,
-  each may be null. The balance (`balance.rs`) is where it starts plus every result: the plan's capital, until `PUT /balance`
+  each may be null. The limit is a share of the balance (`dayRiskPercent`, `trading_plans.day_risk_bp` in hundredths of a
+  percent, migration `0035`) or a fixed `dayLossLimit`, never both; a share is taken of the balance each day opens with
+  (`Plan::loss_limits`), so the day's own results never move its limit, and it is none while that balance is unknown or not
+  above zero. The month answers today's limit as `plan.dayLossLimitMinor` and `risk { limitMinor, leftMinor }`, and each
+  day's as `lossLimitMinor`. The balance (`balance.rs`) is where it starts plus every result: the plan's capital, until `PUT /balance`
   sets what the exchange shows and stores the start in `trading_plans.balance_start_minor` (migration `0034`), so a deposit
   never counts as profit. `GET /months/:month` carries it as `balance`, with the net of the week, month and year today is in.
   No exchange sync: it would need a stored API key.
@@ -494,8 +498,9 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (`src/web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
   the More menu, the Settings sections, the routes and Home's tiles all come from the registry, not from `router.tsx`, `BottomNav` or
   `HomePage`.
-- **Nav.** `nav: { label, to, order, icon }` makes a bottom-nav entry (Home 10, Expenses 20, Checklist 30, Goals 40; at
-  most four, and the shell adds More after them). `more: [{ label, to, order }]` fills the More menu (Trading 5, Accounts 10,
+- **Nav.** `nav: { label, to, order, icon }` makes a nav entry (Home 10, Expenses 20, Checklist 30, Trading 35, Goals 40). The
+  sidebar lists them all; a phone's bottom bar holds the first four and More, whose menu starts with the rest (`barEntries`,
+  `barMoreEntries` in `modules/context.tsx`). `more: [{ label, to, order }]` fills the More menu (Accounts 10,
   Transactions 20, Settings 30); a page under a More entry's path marks More as current. `settings: [{ id, label,
   description, to, order, icon }]` adds a card to the Settings hub (`src/web/src/app/settings/SettingsPage.tsx`, a shell
   route at `/settings` in `createRoutes`, with a small Log out pill beside its title, the cards two to a row and all one height): the shell gives Profile (order 8, `/settings/profile`: your details and the password side by side on a desktop, then the signed-in devices with Log out and Log out everywhere else), Appearance (10,
@@ -645,14 +650,17 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
-- **Trading** (`src/web/src/modules/trading/`) is a More entry, as the bottom nav is full, so its three pages share a
-  Calendar | Calculator | Stats switch (`TradingHeader`). `/trading` (`?month=`, `?day=`) shows the balance (`BalanceCard`,
-  teal: always as of today, its pencil sets it), the month's figures, `MonthGrid` (days in
+- **Trading** (`src/web/src/modules/trading/`) has four pages, listed under it in the sidebar. `TradingHeader`
+  shows a Calendar | Calculator | Stats | Plan switch only without that list: on a phone, or while the sidebar is folded
+  (`data-folded` on the shell). `/trading` (`?month=`, `?day=`) shows the balance (`BalanceCard`,
+  teal: always as of today, its pencil sets it) beside the daily risk (`RiskTile`: the limit, its percent and what is left
+  today; it opens the plan), the month's figures, `MonthGrid` (days in
   mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
   (the day's results, Add trade, the loss limit's warning, the note). A tap on any day opens it in `TradeSheet`, titled
   Trading day: the form (on the day's first result, else a new one) and under it `DayInfo` (the total, the results to
   switch the form to, the note, shown only, since its editor is in `DayPanel`); a day still to come only says so. `TradeSheet` logs one trade or a whole day in a wide
-  sheet (`BottomSheet wide="extra"`) of two columns from `md` (a typed minus means a loss; Save and add another keeps the day), `PlanSheet` the plan. Its screenshots (`ImagesField` in
+  sheet (`BottomSheet wide="extra"`) of two columns from `md` (a typed minus means a loss; Save and add another keeps the day). `/trading/plan` (`PlanPage`) sets the plan: a
+  percent fills the daily loss limit in as it is typed, by the server's rule, and typing an amount clears the percent. `TradeSheet`'s screenshots (`ImagesField` in
   `images.tsx`: pasted, dropped or chosen) are sent as soon as they are picked (`usePictures`), so Save only names them;
   one that failed is tried again on Save. `usableImage` redraws a HEIC or a file over 10 MB as a JPEG and always answers a
   copy in memory: a picked `File` only points at the disk, and macOS deletes a screenshot dragged from its thumbnail, after
@@ -735,7 +743,8 @@ text-white`. Secondary actions all share one look: `TILE_PILL_CLASS` on white ti
   (`ReadOnlyField`) and Delete beside Save.
 - **Sidebar collapse.** The small round button on the sidebar's edge folds it to 72 px of icons (labels become
   tooltips and screen-reader text, sub-pages hide) and back; `useSidebarCollapsed` (`src/web/src/lib/sidebar.ts`) keeps
-  the choice in localStorage as `magnetary.sidebar`. More entries carry an optional `icon` for it (money gives
+  the choice in localStorage as `magnetary.sidebar`. It sits outside the sidebar's scrolling part, which would clip it. A
+  section with sub-pages has a chevron that folds them away (`useClosedSections`, `magnetary.sidebar.closed`; all open at first). More entries carry an optional `icon` for it (money gives
   Accounts, Transactions and Settings theirs).
 - **Toasts** (`useToast`, `src/web/src/components/Toast.tsx`) are an ink pill with a mark: a green (`gain`) check for a
   success, and a rose (`loss`) exclamation mark when a call passes `'error'`, which every "Couldn’t …" toast does.

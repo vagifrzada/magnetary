@@ -23,7 +23,7 @@ import { useToday } from '../lib/useToday';
 import { messages } from './messages';
 
 /** Pages laid out in tile grids, which get the wider column on a desktop; every other page keeps a narrower one (1152 px, 1280 px on a very wide screen). The top bar is always the wide one, so its buttons stay put from page to page. */
-const WIDE_PAGES = ['/', '/expenses/analytics', '/trading', '/trading/calculator', '/trading/stats'];
+const WIDE_PAGES = ['/', '/expenses/analytics', '/trading', '/trading/calculator', '/trading/stats', '/trading/plan'];
 
 /** Read in the background or when it is first opened, so it never holds up the first screen. */
 const QuickAddSheet = lazy(
@@ -67,6 +67,7 @@ export function AppShell() {
         <MotionConfig reducedMotion="user">
           <ToastProvider>
             <div
+              data-folded={sidebarCollapsed || undefined}
               className={`group/shell min-h-dvh lg:transition-[padding-left] lg:duration-200 ${sidebarCollapsed ? 'lg:pl-18' : 'lg:pl-60'}`}
             >
               {/* In the Mac app the top bar moves the window; its buttons stay buttons (a drag region covers only the

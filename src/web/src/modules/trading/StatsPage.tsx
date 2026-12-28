@@ -68,7 +68,7 @@ export function StatsPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <TradingHeader />
+      <TradingHeader title={t.statsTitle} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <PeriodTabs
           value={kind}
