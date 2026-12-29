@@ -26,8 +26,13 @@ const uniqueTiles = z
 export const HomeLayout = z.strictObject({ hidden: uniqueTiles, order: uniqueTiles });
 export type HomeLayout = z.infer<typeof HomeLayout>;
 
-/** The person's assistant settings. */
-export const LlmSettings = z.strictObject({ enabled: z.boolean() });
+/** The person's assistant settings: the switch for all of it, then one for each thing it does (on unless turned off). */
+export const LlmSettings = z.strictObject({
+  enabled: z.boolean(),
+  expenses: z.boolean().default(true),
+  screenshots: z.boolean().default(true),
+  reviews: z.boolean().default(true),
+});
 export type LlmSettings = z.infer<typeof LlmSettings>;
 
 const FIELDS = {

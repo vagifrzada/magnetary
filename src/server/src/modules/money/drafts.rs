@@ -18,7 +18,7 @@ use super::transactions::{MAX_EXTRA_CATEGORIES, MAX_TAGS};
 use crate::deps::Deps;
 use crate::errors::{ApiError, Res};
 use crate::llm::{ExtractRequest, LlmPart};
-use crate::modules::llm::public::scoped_llm;
+use crate::modules::llm::public::{Feature, scoped_llm};
 use crate::schema::{Schema, array, either, number, object, one_of, string};
 use crate::scope::Scope;
 use crate::shared::dates::{date, is_date};
@@ -247,13 +247,14 @@ async fn draft_lists(deps: &Deps, scope: Scope, kind: &str) -> Res<DraftLists> {
 /// One sentence turned into a draft. No connection is held while the model answers.
 async fn draft(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
     let request: DraftRequest = body.parse(&DRAFT_REQUEST)?;
-    let llm = scoped_llm(&deps, scope).await?;
+    let llm = scoped_llm(&deps, scope, Feature::Expenses).await?;
     let lists = draft_lists(&deps, scope, &request.kind).await?;
     let answer: DraftAnswer = llm
         .extract(ExtractRequest {
             system: system_prompt(&request.kind, &scope.today(), &lists)?,
             parts: vec![LlmPart::Text(request.text)],
             schema: &DRAFT_ANSWER,
+            long: false,
         })
         .await?;
     ok(clean_draft(answer, &lists))

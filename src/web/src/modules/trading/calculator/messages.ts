@@ -50,6 +50,21 @@ const en = {
     leverageHigh: 'Binance goes up to 125x.',
   } as Record<CalculatorError, string>,
 
+  // From a chart's screenshot
+  fromScreenshot: 'Fill from a screenshot',
+  screenshotHint: 'Paste, drop or choose',
+  readingScreenshot: 'Reading the chart…',
+  checkPrices: 'Filled in. Check the prices against the chart.',
+  typeMissing: (names: string) => `Filled in what the chart shows. Not on it: ${names}. Type it in.`,
+  missing: { entry: 'entry', stop: 'stop loss', target: 'take profit' },
+  noPrices: 'No prices found, so nothing changed. Keep the price scale and its labels in the screenshot.',
+  targetsOnChart: 'Targets on the chart',
+  screenshotUnusable: 'Use a PNG, JPEG or WebP image up to 10 MB.',
+  screenshotFailed: 'Couldn’t read the screenshot. Try again.',
+  assistantLimit: 'You reached this month’s assistant limit.',
+  screenshotOff: 'The assistant can fill this in from a chart’s screenshot.',
+  enable: 'Enable',
+
   // What it answers
   size: 'Position size',
   fixFields: 'Fix the field marked in red to get a size.',
@@ -283,6 +298,21 @@ const az: typeof en = {
   mmr: 'Saxlama marjası dərəcəsi',
   mmrHint: 'Likvidasiya təxmini üçün',
   notNumber: '0 və ya daha böyük ədəd yazın.',
+
+  fromScreenshot: 'Skrinşotdan doldur',
+  screenshotHint: 'Yapışdırın, atın və ya seçin',
+  readingScreenshot: 'Qrafik oxunur…',
+  checkPrices: 'Dolduruldu. Qiymətləri qrafiklə tutuşdurun.',
+  typeMissing: (names) => `Qrafikdə görünənlər dolduruldu. Orada yoxdur: ${names}. Özünüz yazın.`,
+  missing: { entry: 'giriş', stop: 'stop-loss', target: 'teyk-profit' },
+  noPrices: 'Qiymət tapılmadı, heç nə dəyişmədi. Skrinşotda qiymət şkalası və etiketləri görünsün.',
+  targetsOnChart: 'Qrafikdəki hədəflər',
+  screenshotUnusable: '10 MB-a qədər PNG, JPEG və ya WebP şəkil istifadə edin.',
+  screenshotFailed: 'Skrinşotu oxumaq alınmadı. Yenidən cəhd edin.',
+  assistantLimit: 'Köməkçinin bu aylıq limitinə çatdınız.',
+  screenshotOff: 'Köməkçi bunu qrafikin skrinşotundan doldura bilər.',
+  enable: 'Aktiv et',
+
   restore: 'İlkin ayarları bərpa et',
   restored: 'Ayarlar bərpa olundu',
 };

@@ -16,9 +16,15 @@ export const tradingModule: WebModule = {
     children: [
       {
         get label() {
-          return textOf({ en: 'Calendar', az: 'Təqvim' });
+          return textOf({ en: 'Stats', az: 'Statistika' });
         },
         to: '/trading',
+      },
+      {
+        get label() {
+          return textOf({ en: 'Calendar', az: 'Təqvim' });
+        },
+        to: '/trading/calendar',
       },
       {
         get label() {
@@ -28,9 +34,9 @@ export const tradingModule: WebModule = {
       },
       {
         get label() {
-          return textOf({ en: 'Stats', az: 'Statistika' });
+          return textOf({ en: 'Review', az: 'Təhlil' });
         },
-        to: '/trading/stats',
+        to: '/trading/review',
       },
       {
         get label() {
@@ -42,9 +48,10 @@ export const tradingModule: WebModule = {
   },
   tiles: [tradingTile],
   routes: [
-    page('/trading', () => import('./CalendarPage').then((m) => m.CalendarPage)),
+    page('/trading', () => import('./StatsPage').then((m) => m.StatsPage)),
+    page('/trading/calendar', () => import('./CalendarPage').then((m) => m.CalendarPage)),
     page('/trading/calculator', () => import('./calculator/CalculatorPage').then((m) => m.CalculatorPage)),
-    page('/trading/stats', () => import('./StatsPage').then((m) => m.StatsPage)),
+    page('/trading/review', () => import('./ReviewPage').then((m) => m.ReviewPage)),
     page('/trading/plan', () => import('./PlanPage').then((m) => m.PlanPage)),
   ],
 };

@@ -21,13 +21,26 @@ pub struct ScopedLlm {
     scope: Scope,
 }
 
-/// 503 `llm_unavailable` without `LLM_PROVIDER`, 409 `llm_off` while the person's switch is off. Every feature goes
+/// What the assistant does, each with its own switch in Settings → Assistant.
+#[derive(Clone, Copy)]
+pub enum Feature {
+    Expenses,
+    Screenshots,
+    Reviews,
+}
+
+/// 503 `llm_unavailable` without `LLM_PROVIDER`, 409 `llm_off` while the person's switch or the feature's is off. Every feature goes
 /// through this, so none can skip the switch or the limit. Takes connections from the pool itself, so hold none while
 /// calling it.
-pub async fn scoped_llm(deps: &Deps, scope: Scope) -> Res<ScopedLlm> {
+pub async fn scoped_llm(deps: &Deps, scope: Scope, feature: Feature) -> Res<ScopedLlm> {
     let llm = deps.llm.clone().ok_or_else(|| ApiError::new(503, "llm_unavailable"))?;
-    let settings = load_settings(&mut *deps.db.acquire().await?, scope.user_id).await?;
-    if !settings.llm.enabled {
+    let switches = load_settings(&mut *deps.db.acquire().await?, scope.user_id).await?.llm;
+    let on = match feature {
+        Feature::Expenses => switches.expenses,
+        Feature::Screenshots => switches.screenshots,
+        Feature::Reviews => switches.reviews,
+    };
+    if !(switches.enabled && on) {
         return Err(ApiError::new(409, "llm_off"));
     }
     Ok(ScopedLlm { deps: deps.clone(), llm, scope })

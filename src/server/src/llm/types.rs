@@ -4,10 +4,11 @@ use serde_json::{Map, Value};
 use crate::errors::Res;
 use crate::schema::Schema;
 
-/// One piece of what the person sends: text, or a recording for a model that hears.
+/// One piece of what the person sends: text, a picture for a model that sees, or a recording for one that hears.
 #[derive(Clone, Debug)]
 pub enum LlmPart {
     Text(String),
+    Image { mime_type: String, base64: String },
     Audio { mime_type: String, base64: String },
 }
 
@@ -76,6 +77,8 @@ pub struct ExtractRequest<'a> {
     pub system: String,
     pub parts: Vec<LlmPart>,
     pub schema: &'a Schema,
+    /// The model has much to read and think about: two minutes instead of 30 seconds.
+    pub long: bool,
 }
 
 /// One plain text answer.

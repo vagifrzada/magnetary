@@ -2,6 +2,7 @@ import {
   MAX_TRADE_IMAGES,
   monthOf,
   type DisplayCurrency,
+  type PeriodKind,
   type SetupCreate,
   type SetupView,
   type TradeCreate,
@@ -9,13 +10,14 @@ import {
   type TradingBalanceBody,
   type TradingMonthView,
   type TradingPlanBody,
+  type TradingReviewView,
   type TradingStatsKind,
   type TradingStatsView,
 } from '@magnetary/shared';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useToast } from '../../components/Toast';
-import { api, apiFile } from '../../lib/api';
+import { api, ApiError, apiFile } from '../../lib/api';
 import { tr } from '../../lib/i18n';
 import { usableImage } from '../../lib/images';
 import { newId } from '../../lib/newId';
@@ -42,6 +44,41 @@ export function useTradingStats(kind: TradingStatsKind, period: string | null, c
     queryFn: () => api<TradingStatsView>(`/api/trading/stats?${query}`),
     placeholderData: (previous) => (previous?.kind === kind && previous.period === period ? previous : undefined),
   });
+}
+
+const REVIEWS = [...ALL, 'review'] as const;
+const reviewPath = (kind: PeriodKind, period: string, currency: DisplayCurrency) =>
+  `/api/trading/reviews?${new URLSearchParams({ kind, period, currency })}`;
+
+/** A period's figures and the last review made of it. */
+export function useTradingReview(kind: PeriodKind, period: string, currency: DisplayCurrency) {
+  return useQuery({
+    queryKey: [...REVIEWS, kind, period, currency],
+    queryFn: () => api<TradingReviewView>(reviewPath(kind, period, currency)),
+    placeholderData: (previous) => (previous?.kind === kind && previous.period === period ? previous : undefined),
+  });
+}
+
+/**
+ * Has the assistant review the period, in place of its last review. `making` stays true when the page is left and opened
+ * again. The server finishes and keeps the review even when its answer gets lost, so a failure looks for it again.
+ */
+export function useMakeReview(kind: PeriodKind, period: string, currency: DisplayCurrency) {
+  const client = useQueryClient();
+  const toast = useToast();
+  const mutationKey = [...ALL, 'make-review', kind, period];
+  const { mutate } = useMutation({
+    mutationKey,
+    mutationFn: () => api<TradingReviewView>(reviewPath(kind, period, currency), { method: 'POST' }),
+    onSuccess: (view) => client.setQueryData([...REVIEWS, view.kind, view.period, view.currency], view),
+    onError: (error) => {
+      const t = tr(messages);
+      const code = error instanceof ApiError ? error.code : null;
+      toast(code === 'llm_limit_reached' ? t.assistantLimit : t.reviewFailed, 'error');
+    },
+    onSettled: () => refresh(client, [...REVIEWS, kind, period]),
+  });
+  return { make: () => mutate(), making: useIsMutating({ mutationKey }) > 0 };
 }
 
 /** A result, the plan or the balance changed: every month, the stats and Home show it. */
@@ -236,6 +273,10 @@ export function useSaveTradingNote() {
     },
     onError: () => toast(tr(messages).noteFailed, 'error'),
     onSettled: (_answer, _error, { date }) =>
-      afterLastMutation(client, mutationKey, () => refresh(client, monthKey(monthOf(date)))),
+      afterLastMutation(client, mutationKey, () => {
+        refresh(client, monthKey(monthOf(date)));
+        // A review says when a note changed since.
+        refresh(client, REVIEWS);
+      }),
   });
 }

@@ -30,7 +30,7 @@ pub fn url(config: &LlmConfig) -> String {
 fn part_of(part: &LlmPart) -> Value {
     match part {
         LlmPart::Text(text) => json!({ "text": text }),
-        LlmPart::Audio { mime_type, base64 } => {
+        LlmPart::Image { mime_type, base64 } | LlmPart::Audio { mime_type, base64 } => {
             json!({ "inlineData": { "mimeType": mime_type, "data": base64 } })
         }
     }

@@ -1,4 +1,5 @@
 import type { DisplayCurrency } from '../../money';
+import type { PeriodKind } from '../../periods';
 import type { CalculatorCosts, CalculatorInputs, TRADE_SIDES, TRADING_STATS_KINDS } from './schemas';
 
 // Trading results. The counting rules are in docs/superpowers/specs/2026-12-23-trading-design.md. Everything about one
@@ -144,4 +145,45 @@ export type TradingStatsView = {
   /** Best first. */
   coins: ({ symbol: string } & TradingSlice)[];
   sides: ({ side: TradeSide } & TradingSlice)[];
+};
+
+/** The planned position on a chart's screenshot; a price that is not in the picture is null, never a guess. */
+export type ScreenshotView = {
+  side: TradeSide | null;
+  /** Plain decimals, '49130.5'. */
+  entry: string | null;
+  stop: string | null;
+  /** The nearest to the entry first. */
+  targets: string[];
+};
+
+/** Something that works or costs money, with the results it comes from. */
+export type TradingReviewPoint = {
+  title: string;
+  detail: string;
+  /** Why it likely happens. */
+  reason: string;
+  /** What its results came to. */
+  netMinor: number;
+  /** Each result's `netMinor` is in USD cents. */
+  trades: Pick<TradeView, 'id' | 'date' | 'symbol' | 'side' | 'netMinor'>[];
+};
+
+export type TradingReviewView = {
+  kind: PeriodKind;
+  period: string;
+  currency: DisplayCurrency;
+  summary: TradingSummary;
+  /** The last one made; null when the period has none. */
+  review: {
+    createdAt: string;
+    /** The results, the notes or the language changed since. */
+    outdated: boolean;
+    /** How many results the assistant read, the latest ones of the period. */
+    results: number;
+    headline: string;
+    working: TradingReviewPoint[];
+    losing: TradingReviewPoint[];
+    rules: string[];
+  } | null;
 };

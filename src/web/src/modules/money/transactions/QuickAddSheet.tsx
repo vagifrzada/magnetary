@@ -193,7 +193,7 @@ function QuickAddForm({ kind, accounts, wallets, categories, onClose }: FormProp
   const account = destinations.find((candidate) => candidate.id === accountChoice) ?? destinations[0]!;
   const llm = useMeLlm();
   const { settings } = useSettings();
-  const describe = llm.available && settings.llm.enabled;
+  const describe = llm.available && settings.llm.enabled && settings.llm.expenses;
 
   useEffect(() => amountInput.current?.focus(), []);
 

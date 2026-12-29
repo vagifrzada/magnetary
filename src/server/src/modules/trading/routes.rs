@@ -1,5 +1,5 @@
-//! /api/trading: the month's calendar, the stats, the results, the days' notes, the plan, the balance and the
-//! calculator's setups.
+//! /api/trading: the month's calendar, the stats, the reviews, the results, the days' notes, the plan, the balance and
+//! the calculator's setups and screenshots.
 
 use axum::Router;
 use axum::extract::{Path, Request, State};
@@ -12,7 +12,9 @@ use serde_json::json;
 use super::balance::{load_totals, set_balance};
 use super::images;
 use super::plan::{Plan, load_plan, past_limit, save_plan};
+use super::review;
 use super::schemas::*;
+use super::screenshot;
 use super::setups;
 use super::stats::{StatsRange, Summary, Week, day_totals, shown_in, stats_view, summary, weeks};
 use super::trades::{self, NoteView, TradeView};
@@ -31,6 +33,7 @@ pub fn router() -> Router<Deps> {
     Router::new()
         .route("/months/{month}", get(read_month))
         .route("/stats", get(read_stats))
+        .route("/reviews", get(read_review).post(make_review))
         .route("/trades", post(create))
         .route("/trades/{id}", patch(edit).delete(remove))
         .route("/images/{image}", get(read_image).put(add_image))
@@ -39,6 +42,7 @@ pub fn router() -> Router<Deps> {
         .route("/balance", put(edit_balance))
         .route("/setups", get(read_setups).post(add_setup).delete(clear_setups))
         .route("/setups/{id}", delete(remove_setup))
+        .route("/screenshots", post(read_screenshot))
 }
 
 /// Before the first and after the last day the app takes.
@@ -200,6 +204,14 @@ async fn read_stats(State(deps): State<Deps>, scope: Scope, query: Query) -> Res
     ok(stats_view(&rows, range, &plan, currency, &show)?)
 }
 
+async fn read_review(State(deps): State<Deps>, scope: Scope, query: Query) -> Res<Response> {
+    ok(review::read_review(&deps, scope, query.parse(&REVIEW_QUERY)?).await?)
+}
+
+async fn make_review(State(deps): State<Deps>, scope: Scope, query: Query) -> Res<Response> {
+    ok(review::make_review(&deps, scope, query.parse(&REVIEW_QUERY)?).await?)
+}
+
 async fn create(State(deps): State<Deps>, scope: Scope, body: Body) -> Res<Response> {
     let trade = body.parse(&TRADE_CREATE)?;
     let (view, new) = trades::create_trade(&mut *deps.db.acquire().await?, scope, trade).await?;
@@ -284,4 +296,10 @@ async fn remove_setup(State(deps): State<Deps>, scope: Scope, Path(id): Path<Str
 async fn clear_setups(State(deps): State<Deps>, scope: Scope) -> Res<Response> {
     setups::clear_setups(&mut *deps.db.acquire().await?, scope).await?;
     no_content()
+}
+
+/// The body is the picture itself; it is read and let go, never stored.
+async fn read_screenshot(State(deps): State<Deps>, scope: Scope, request: Request) -> Res<Response> {
+    let file = read_file(request, images::MAX_IMAGE_BYTES, "image_too_large").await?;
+    ok(screenshot::read_position(&deps, scope, &file).await?)
 }

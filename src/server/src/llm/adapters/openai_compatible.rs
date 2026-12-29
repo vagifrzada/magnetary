@@ -13,6 +13,9 @@ pub fn url(config: &LlmConfig) -> String {
 fn part_of(part: &LlmPart) -> Value {
     match part {
         LlmPart::Text(text) => json!({ "type": "text", "text": text }),
+        LlmPart::Image { mime_type, base64 } => {
+            json!({ "type": "image_url", "image_url": { "url": format!("data:{mime_type};base64,{base64}") } })
+        }
         LlmPart::Audio { mime_type, base64 } => {
             let format = mime_type.split('/').nth(1).map_or("wav", |kind| kind.split(';').next().unwrap_or(kind));
             let format = if format == "mpeg" { "mp3" } else { format };
@@ -21,13 +24,13 @@ fn part_of(part: &LlmPart) -> Value {
     }
 }
 
-/// Only text is sent as one string, which every provider takes; a list of parts is for audio.
+/// Only text is sent as one string, which every provider takes; a list of parts is for pictures and audio.
 fn content_of(parts: &[LlmPart]) -> Value {
     let texts: Option<Vec<&str>> = parts
         .iter()
         .map(|part| match part {
             LlmPart::Text(text) => Some(text.as_str()),
-            LlmPart::Audio { .. } => None,
+            LlmPart::Image { .. } | LlmPart::Audio { .. } => None,
         })
         .collect();
     match texts {
@@ -221,7 +224,10 @@ mod tests {
             LlmMessage::User(vec![LlmPart::Text("a".into()), LlmPart::Text("b".into())]),
             LlmMessage::Assistant { text: String::new(), tool_calls: end.calls, meta: end.meta },
             LlmMessage::Tool { call_id: "c0".into(), name: "a".into(), result: json!({ "ok": true }) },
-            LlmMessage::User(vec![LlmPart::Audio { mime_type: "audio/mpeg;x=1".into(), base64: "AA".into() }]),
+            LlmMessage::User(vec![
+                LlmPart::Image { mime_type: "image/png".into(), base64: "BB".into() },
+                LlmPart::Audio { mime_type: "audio/mpeg;x=1".into(), base64: "AA".into() },
+            ]),
         ];
         let tools = [ToolDefinition { name: "a", description: "A.", parameters: json!({ "type": "object" }) }];
         let schema = json!({});
@@ -253,6 +259,7 @@ mod tests {
                     ] },
                     { "role": "tool", "tool_call_id": "c0", "content": "{\"ok\":true}" },
                     { "role": "user", "content": [
+                        { "type": "image_url", "image_url": { "url": "data:image/png;base64,BB" } },
                         { "type": "input_audio", "input_audio": { "data": "AA", "format": "mp3" } },
                     ] },
                 ],

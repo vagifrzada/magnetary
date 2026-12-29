@@ -13,6 +13,7 @@ use crate::schema::{
 };
 use crate::shared::money::Currency;
 use crate::shared::notes::NOTE_MAX_LENGTH;
+use crate::shared::periods::PeriodKind;
 
 const AMOUNT_MESSAGE: &str = "Use an amount up to 999,999,999.99, with up to 2 decimals.";
 const PERCENT_MESSAGE: &str = "Use a percent above 0 and up to 100, with up to 2 decimals.";
@@ -262,6 +263,22 @@ pub static STATS_QUERY: LazyLock<Schema> = LazyLock::new(|| {
     object([
         ("kind", one_of(&["month", "year", "all"])),
         ("period", string().optional()),
+        ("currency", display_currency()),
+    ])
+});
+
+/// Which review: a day, a week, a month or a year, by its key.
+#[derive(Deserialize)]
+pub struct ReviewQuery {
+    pub kind: PeriodKind,
+    pub period: String,
+    pub currency: Currency,
+}
+
+pub static REVIEW_QUERY: LazyLock<Schema> = LazyLock::new(|| {
+    object([
+        ("kind", one_of(&["day", "week", "month", "year"])),
+        ("period", string()),
         ("currency", display_currency()),
     ])
 });

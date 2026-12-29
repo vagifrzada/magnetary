@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-28. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-29. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -277,8 +277,8 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   (`src/server/src/llm/`, Gemini and OpenAI-compatible adapters, no LLM library), the `llm` module (Settings →
   Assistant switch, off by default; a monthly token limit per person in `llm_usage`, migration `0027`), and the
   Describe row in Add expense / Add income (`POST /api/money/drafts`).
-- **There is no key yet**, so everything is hidden: the Assistant page says it isn't set up. Nothing has been run
-  against a live model. When the owner has a key: set `LLM_PROVIDER=gemini`, `LLM_MODEL`, `LLM_API_KEY` in `.env`, run
+- **There was no key until 2026-12-29** (see above), so everything was hidden: the Assistant page says it isn't set up. Nothing has been run
+  against a live model before that. To use Gemini instead: set `LLM_PROVIDER=gemini`, `LLM_MODEL`, `LLM_API_KEY` in `.env`, run
   `npm run llm:probe -w src/server -- "What day is it?"`, then `npm run up`. The Google Cloud project behind the key
   must have billing on (the free tier lets Google use and read the data) and logging off or 7 days.
 - **Never run a model locally** (no Ollama; the owner, 2026-12-20). Tests stay minimal: the only new one is the
@@ -351,7 +351,21 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
   `docs/superpowers/specs/2026-12-23-trading-design.md`.
 - Setups saved in the old page are not moved over; they are in that page's browser storage.
 
-## Daily risk and the Trading menu (built 2026-12-28; not committed yet)
+## Trading with the assistant (built 2026-12-29; pushed on develop, not in main yet)
+
+- The owner asked for two things: a chart's screenshot that fills the calculator (they type the coin themselves), and a
+  Review page under Trading for a day, a week, a month or a year. Design:
+  `docs/superpowers/specs/2026-12-29-trading-ai-design.md`; migration `0036`.
+- **There is a key now**: the owner's own DeepSeek key, model `deepseek-flash`, in `.env`. Never print it. The
+  assistant's switch (Settings → Assistant) is off until the owner turns it on; nothing is sent before that.
+- The owner then asked for a switch per feature in Settings → Assistant, no line there about what is sent to DeepSeek,
+  “Enable” instead of “Turn it on”, and Trading to open on Stats (the calendar is now `/trading/calendar`).
+- Tried on the owner's own charts and notes (on a copy of the database, deleted after): every printed price was read
+  right in about 2 seconds, and a month's review of 13 results took about 20.
+- Most of the screenshots kept on trades are cropped without the price scale; the calculator can't read those.
+- Backup from just before it: `backups/magnetary-2026-12-29-2256.dump` and `.files.tgz`.
+
+## Daily risk and the Trading menu (built 2026-12-28; pushed on develop, not in main yet)
 
 - The owner asked for the daily loss limit as a percentage of the balance, filled in by itself and shown on the Trading
   page, and for Trading above Goals in the sidebar with its pages as sub-sections. Migration `0035` turned the fixed

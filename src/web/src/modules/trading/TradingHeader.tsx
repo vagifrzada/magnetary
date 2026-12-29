@@ -5,14 +5,15 @@ import { useT } from '../../lib/i18n';
 import { messages } from './messages';
 
 const PAGES = [
-  { to: '/trading', label: 'calendar' },
+  { to: '/trading', label: 'stats' },
+  { to: '/trading/calendar', label: 'calendar' },
   { to: '/trading/calculator', label: 'calculator' },
-  { to: '/trading/stats', label: 'stats' },
+  { to: '/trading/review', label: 'review' },
   { to: '/trading/plan', label: 'planTab' },
 ] as const;
 
 /**
- * A page's title and its own controls. The sidebar lists the four pages, so the switch between them only shows without
+ * A page's title and its own controls. The sidebar lists the five pages, so the switch between them only shows without
  * it: on a smaller screen, or while the sidebar is folded.
  */
 export function TradingHeader({ title, children }: { title: string; children?: ReactNode }) {

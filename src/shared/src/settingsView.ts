@@ -33,7 +33,7 @@ export type UserSettings = {
   /** True: `weather` follows where the user's internet connection is (`POST /api/account/locate`); false: they chose it. */
   weatherAuto: boolean;
   home: HomeLayout;
-  /** The assistant (LLM) switch; off until the person turns it on, and nothing is sent to a model while it is off. */
+  /** The assistant's switches; `enabled` is off until the person turns it on, and nothing is sent to a model while it is off. */
   llm: LlmSettings;
 };
 
@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weather: null,
   weatherAuto: true,
   home: { hidden: [], order: [] },
-  llm: { enabled: false },
+  llm: { enabled: false, expenses: true, screenshots: true, reviews: true },
 };
 
 /**

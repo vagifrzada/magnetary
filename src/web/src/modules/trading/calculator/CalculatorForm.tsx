@@ -3,9 +3,11 @@ import { useId, type KeyboardEvent, type ReactNode } from 'react';
 import { Field, TextInput, TILE_PILL_CLASS, type ControlProps } from '../../../components/formControls';
 import { useToast } from '../../../components/Toast';
 import { useT } from '../../../lib/i18n';
+import { Chip } from './Chip';
 import { DEFAULT_INPUTS, evaluate, R_PRESETS, TOP_LEVERAGE, type CalculatorField } from './compute';
 import { figure, nudged, percent, priceFormat, ratio } from './format';
 import { messages } from './messages';
+import { ScreenshotRow, useReadScreenshot } from './ScreenshotRow';
 import type { Calculator } from './useCalculator';
 
 type CalculatorFormProps = { calculator: Calculator; coins: string[] };
@@ -14,6 +16,7 @@ type CalculatorFormProps = { calculator: Calculator; coins: string[] };
 export function CalculatorForm({ calculator, coins }: CalculatorFormProps) {
   const t = useT(messages);
   const toast = useToast();
+  const screenshot = useReadScreenshot(calculator);
   const { inputs, calculation, change } = calculator;
   const { errors, long, risk, balance, stopMove, stopPrice, targetMove, targetPrice, position } = calculation;
   const price = priceFormat(inputs, calculation.entry);
@@ -58,6 +61,7 @@ export function CalculatorForm({ calculator, coins }: CalculatorFormProps) {
           type="button"
           onClick={() => {
             calculator.replace(DEFAULT_INPUTS);
+            screenshot.reset();
             toast(t.resetDone);
           }}
           className={TILE_PILL_CLASS}
@@ -65,6 +69,7 @@ export function CalculatorForm({ calculator, coins }: CalculatorFormProps) {
           {t.reset}
         </button>
       </div>
+      <ScreenshotRow calculator={calculator} screenshot={screenshot} />
       <Rule number={1} title={t.lossFirst}>
         <Field label={t.risk} hint={riskHint} error={errorOf('risk')}>
           {(control) => (
@@ -199,22 +204,6 @@ function Rule({ number, title, aside, children }: RuleProps) {
       </div>
       {children}
     </section>
-  );
-}
-
-/** A small shortcut that fills a field; it reaches past its pill, so a finger has 44 px. */
-function Chip({ picked, onPick, children }: { picked: boolean; onPick: () => void; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={picked}
-      onClick={onPick}
-      className={`num num-public relative h-8 rounded-full px-2.5 text-xs font-semibold outline-offset-2 after:absolute after:inset-x-0 after:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-teal ${
-        picked ? 'bg-ink text-white' : 'bg-mist text-ink'
-      }`}
-    >
-      {children}
-    </button>
   );
 }
 

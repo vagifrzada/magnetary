@@ -32,6 +32,7 @@ import { useT } from '../../lib/i18n';
 import { formatPeriod, relativePeriod } from '../../lib/periodLabel';
 import { useToday } from '../../lib/useToday';
 import { amountTone, share } from './format';
+import { Figures } from './Figures';
 import { useTradingStats } from './hooks';
 import { messages } from './messages';
 import { MoneyBars } from './MoneyBars';
@@ -124,7 +125,7 @@ export function StatsPage() {
 
 function Stats({ data }: { data: TradingStatsView }) {
   const t = useT(messages);
-  const { currency, curve, months, weekdays } = data;
+  const { currency, curve, months, weekdays, kind, previousNetMinor } = data;
   const name = data.kind === 'all' || data.period === null ? t.allTime : formatPeriod(data.kind, data.period);
   const signed = (minor: number) => formatSignedMoney(minor, currency);
   // A Monday to name the weekdays from.
@@ -132,7 +133,11 @@ function Stats({ data }: { data: TradingStatsView }) {
 
   return (
     <>
-      <Figures data={data} />
+      <Figures
+        summary={data.summary}
+        currency={currency}
+        line={kind === 'all' || previousNetMinor === null ? undefined : `${t.before[kind]} ${signed(previousNetMinor)}`}
+      />
       <DayLineChart
         days={curve.map(({ date, totalMinor }) => ({ day: date, minor: totalMinor }))}
         currency={currency}
@@ -197,45 +202,6 @@ function Stats({ data }: { data: TradingStatsView }) {
         />
       </div>
     </>
-  );
-}
-
-const FIGURE = 'num mt-1 truncate text-[26px] leading-tight font-extrabold';
-
-function Figures({ data }: { data: TradingStatsView }) {
-  const t = useT(messages);
-  const { summary, currency, previousNetMinor, kind } = data;
-  return (
-    <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-      <TileFrame title={t.netProfit}>
-        <p className={`${FIGURE} ${amountTone(summary.netMinor)}`}>{formatSignedMoney(summary.netMinor, currency)}</p>
-        <p className="num text-sm text-ink/72">
-          {kind === 'all' || previousNetMinor === null
-            ? '\u00a0'
-            : `${t.before[kind]} ${formatSignedMoney(previousNetMinor, currency)}`}
-        </p>
-      </TileFrame>
-      <TileFrame title={t.winRate}>
-        <p className={`${FIGURE} num-public`}>{share(summary.winRate)}</p>
-        <p className="num num-public text-sm text-ink/72">{t.wonLost(summary.wins, summary.losses)}</p>
-      </TileFrame>
-      <TileFrame title={t.profitFactor}>
-        <p className={`${FIGURE} num-public`}>
-          {summary.profitFactor === null ? '–' : summary.profitFactor.toFixed(2)}
-        </p>
-        <p className="text-sm text-ink/72">{summary.profitFactor === null ? t.noLosses : t.profitFactorLine}</p>
-      </TileFrame>
-      <TileFrame title={t.averageWin}>
-        <p className={FIGURE}>
-          {summary.averageWinMinor === null ? '–' : formatSignedMoney(summary.averageWinMinor, currency)}
-        </p>
-        <p className="num text-sm text-ink/72">
-          {summary.averageLossMinor === null
-            ? t.noLosses
-            : t.averageLoss(formatSignedMoney(summary.averageLossMinor, currency))}
-        </p>
-      </TileFrame>
-    </div>
   );
 }
 

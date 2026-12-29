@@ -20,7 +20,7 @@ markdown note per day) and goals (for the week, the month and the year). It is a
 - `src/desktop/`: the Mac app (Tauri 2, design `docs/superpowers/specs/2026-12-18-desktop-app-design.md`): a Rust
   shell around a desktop build of `src/web` (`dist-desktop/`), talking to the same server. See Desktop below.
 
-The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Trading and More (Goals, Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats; Trading, above Goals, has Calendar, Calculator, Stats and Plan), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
+The app has a sidebar on a desktop (1024 px and wider; `SideNav`; Add expense and Add income sit in its top bar) and a bottom nav on smaller screens: Home, Expenses, Checklist, Trading and More (Goals, Accounts, Transactions, Settings). On a desktop the sidebar also lists a module's sub-pages (`nav.children`: Expenses has Monthly bills, Analytics and All bills; Checklist has To-dos, Templates and Stats; Trading, above Goals, has Stats (the page it opens on), Calendar, Calculator, Review and Plan), Home has four tile columns, Analytics has two, a page's tabs and period switcher share one row (`SEGMENTED_CLASS`, `PeriodSwitcher`), a list sits above its note, and sheets open as centered dialogs (`useDesktop`, `src/web/src/lib/useMediaQuery.ts`). Everything clickable shows the pointer (`theme.css`). Privacy mode (the eye beside the currency switch, `src/web/src/lib/privacy.ts`, saved in localStorage) blurs every `num` element; a figure that is not money (a date, a count, goal progress) adds `num-public` to stay readable. Dark mode (the sun/moon beside the eye, `ThemeToggle`, and Settings → Appearance: System, Light or Dark) lives in `src/web/src/lib/theme.ts` (`useThemePreference`; saved to the user's settings on the server, with a localStorage copy `magnetary.theme` that the server's value overwrites when `me` loads; `'system'` follows the OS live); it sets `html[data-theme]`, and an inline script in `src/web/index.html` applies the copy before the first paint.
 The design is `docs/superpowers/specs/2026-12-11-board-playground-design.md` ("Playground"), built in phases, each with
 a plan in `docs/superpowers/plans/`. All four are built: phase 1 (the module contract, the look, the nav, Home and every
 page restyled), phase 2 (checklist templates, previews of future days, Fill from template, markdown notes), phase 3
@@ -107,7 +107,7 @@ is added beyond one line.
 | `expenses`  | `/api/expenses`  | bills (templates) and each month's stored list of them, one-off bills, month notes, spending and analytics |
 | `crypto`    | `/api/crypto`    | wallets, their sync and token prices                                                                       |
 | `goals`     | `/api/goals`     | goals for a week, a month or a year, with their progress, and their Home tile                              |
-| `trading`   | `/api/trading`   | crypto futures results day by day: the calendar, the stats, the position calculator and its saved setups, the days' notes and the plan, and the Home tile |
+| `trading`   | `/api/trading`   | crypto futures results day by day: the calendar, the stats, the position calculator, its saved setups and reading a chart's screenshot, the assistant's reviews, the days' notes and the plan, and the Home tile |
 | `quotes`    | (no router)      | a quote a day on Home from ZenQuotes (`/api/today`, only `q` and `a`), stored in `daily_quotes`                  |
 | `weather`   | `/api/weather`   | the weather on Home from Open-Meteo (free, no key) for the user's city, and the city search (`/places?q=`)  |
 | `llm`       | `/api/llm`       | the assistant: each person's monthly use (`llm_usage`), the gate every feature passes, `GET /status`        |
@@ -201,7 +201,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (`src/server/src/shared/settings.rs` and its twin `src/shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
   and patched key by key (`SettingsPatch`, merged in SQL): `currency`, `theme`, `locale` (`'en'` or `'az'`), `timeZone` (null: `APP_TZ`), `weather`
   (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city), `home { hidden, order }` (Home skips a
-  hidden tile's provider) and `llm { enabled }` (the person's assistant switch, off by default). The migration that added users (`0020_users`) made one admin
+  hidden tile's provider) and `llm { enabled, expenses, screenshots, reviews }` (the assistant's switch, off by default, and one per feature, on by default). The migration that added users (`0020_users`) made one admin
   with an empty password and gave it every existing row; `bootstrap_owner` fills it at boot from
   `MAGNETARY_OWNER_EMAIL`, `MAGNETARY_OWNER_NAME` and `MAGNETARY_PASSWORD_HASH` (and refuses to boot without them while
   it is empty); after that the env is not read. Everything under `/api` needs a session except `/api/health` and
@@ -332,6 +332,17 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   holds only what was typed (`inputs`) and the costs it was worked out with (`costs`, the balance in effect included), both
   jsonb checked by `SetupCreate`; the server never does the calculator's math, and the page works a setup's figures out
   again. `GET`, `POST` (idempotent by id) and `DELETE /api/trading/setups` (all of them), `DELETE /setups/:id`.
+- **A chart's screenshot** (`modules/trading/screenshot.rs`, design `docs/superpowers/specs/2026-12-29-trading-ai-design.md`):
+  `POST /api/trading/screenshots` takes the picture as the body and answers `ScreenshotView { side, entry, stop, targets }`
+  through `scoped_llm`; nothing is stored. A price that is not printed is null, never guessed; `clean` lets the prices
+  decide the side and drops a target on the wrong side of the entry.
+- **Reviews** (`modules/trading/review.rs`, migration `0036`): `GET` and `POST /api/trading/reviews?kind=day|week|month|year&period=&currency=`
+  answer the period's summary and its last review (`trading_reviews`, one per period; `POST` makes it anew, 409
+  `nothing_to_review` without a result). The model gets the totals already added up, at most the latest 500 results under
+  numbers, and the notes; it is told to write no amounts, and every point must name results (one that names none that was
+  sent is dropped), from which the server works out its figure on each read. `basis` is a hash of what was sent and the
+  language, so `outdated` says that something changed since. It takes 10 to 30 seconds, as thinking is left on: without
+  it DeepSeek answered in 3 but got facts wrong.
 - **Files** go through `deps.storage` (`src/server/src/storage.rs`): `put`, `get` and `delete` on one private bucket of an
   S3 service, with signed addresses from `rusty-s3` sent by `deps.http`; any failure is 503 `storage_unavailable`. The
   browser never talks to the bucket: files pass through the API, which checks whose they are. The service is only `S3_*`
@@ -363,10 +374,12 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (at most 8 turns; on the last the tools stay declared with tool choice none), `extract.rs` gets one JSON answer checked
   by a schema (one retry, then 503 `llm_bad_answer`). `Llm` (`mod.rs`, the only door: the other files are private, and a
   unit test fails on a provider host named outside the folder) is `deps.llm`; any provider failure or
-  timeout (60 s chat, 30 s otherwise) is 503 `llm_unavailable`, logged with status and message only (a refused key: status alone), never the key
-  or the prompt; audio while `LLM_AUDIO` is off is 400 `llm_audio_unsupported`. Swapping provider or model is a
+  timeout (60 s chat, 120 s for an `ExtractRequest` marked `long`, 30 s otherwise) is 503 `llm_unavailable`, logged with status and message only (a refused key: status alone), never the key
+  or the prompt; audio while `LLM_AUDIO` is off is 400 `llm_audio_unsupported`. A picture is an `LlmPart::Image`, which needs a
+  model that sees (the owner's `.env` has DeepSeek's `deepseek-flash`). Swapping provider or model is a
   `.env` change; never run a model locally. **Every feature reaches the model through the llm module's
-  `scoped_llm(deps, scope)`** (`modules/llm/public.rs`): 409 `llm_off` while the person's switch is off, 429
+  `scoped_llm(deps, scope, feature)`** (`modules/llm/public.rs`): 409 `llm_off` while the person's switch or the
+  feature's own is off, 429
   `llm_limit_reached` once their month (their own zone) reaches the limit, and each call's tokens added to
   `llm_usage`. `POST /api/money/drafts { kind, text }` (`money/drafts.rs`) turns one sentence into a `DraftView` for
   Add expense or Add income: the prompt lists the person's accounts, categories of that kind and tags, and
@@ -507,7 +520,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `/settings/appearance`), Region (12, `/settings/region`: the time zone, set from the device, and the weather city, found from the IP, with Choose a city instead and Use my location), Home (14, `/settings/home`: every tile with a switch, in a `ReorderList`) and, for the admin only, Family (30,
   `/settings/family`, `FamilyPage.tsx`: the members, Make invite link and Reset link with a copy box, the on/off switch;
   a member gets the not-found page there); money gives Categories and limits (20, `/settings/categories`,
-  `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`); llm gives Assistant (16, `/settings/assistant`: the switch, what is sent to which provider, this month's use against the limit, or "not set up on this server yet" without a model). A new kind of setting is one entry in a module, never an edit to the hub.
+  `money/settings/CategoriesPage.tsx`) and Tags (22, `/settings/tags`); llm gives Assistant (16, `/settings/assistant`: the switch, one for each feature (`llm.expenses`, `llm.screenshots`, `llm.reviews`, on by default), this month's use against the limit, or "not set up on this server yet" without a model). A new kind of setting is one entry in a module, never an edit to the hub.
   A module's route is `page(path, () => import('./XPage').then((m) => m.XPage))` (`src/web/src/lib/page.ts`), never an
   `element`: each page is a file of its own, read when it is opened, and `preloadPages` (`main.tsx`) reads them all in the
   background after the first screen. Only the shell, Home and the tiles are in the start files, so nothing they import may
@@ -650,9 +663,9 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `useToggleTileItem`'s rules: only the failed goal flips back, the toast comes from the hook, and the list and Home
   reload once no tick of that period is waiting. An edit sends only the fields that changed since the sheet opened.
   A moved goal is history: its box and Archive stay, but its progress is only shown and its sheet edits nothing.
-- **Trading** (`src/web/src/modules/trading/`) has four pages, listed under it in the sidebar. `TradingHeader`
-  shows a Calendar | Calculator | Stats | Plan switch only without that list: on a phone, or while the sidebar is folded
-  (`data-folded` on the shell). `/trading` (`?month=`, `?day=`) shows the balance (`BalanceCard`,
+- **Trading** (`src/web/src/modules/trading/`) has five pages, listed under it in the sidebar. `TradingHeader`
+  shows a Stats | Calendar | Calculator | Review | Plan switch only without that list: on a phone, or while the sidebar is folded
+  (`data-folded` on the shell). `/trading/calendar` (`?month=`, `?day=`) shows the balance (`BalanceCard`,
   teal: always as of today, its pencil sets it) beside the daily risk (`RiskTile`: the limit, its percent and what is left
   today; it opens the plan), the month's figures, `MonthGrid` (days in
   mint or blush by result, stronger near the month's largest, with week totals from 640 px) and `DayPanel` beside it
@@ -666,8 +679,11 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   copy in memory: a picked `File` only points at the disk, and macOS deletes a screenshot dragged from its thumbnail, after
   which WebKit shows a broken image. An image is
   fetched with `apiFile` (an `<img>` can't send the Mac app's token), shown as small ones under its trade and large in
-  `ImageViewer` (a native `<dialog>`), and blurred in privacy mode (`private-image`). `/trading/stats` (`?tab=year|all`,
-  `?period=`) has the figures, the running total, `MoneyBars` by month and weekday, coins and sides. It has no `offline`
+  `ImageViewer` (a native `<dialog>`), and blurred in privacy mode (`private-image`). `/trading` (`StatsPage`, `?tab=year|all`,
+  `?period=`) has the figures, the running total, `MoneyBars` by month and weekday, coins and sides. `/trading/review` (`ReviewPage`,
+  `?tab=day|week|year`, `?period=`) has the figures, the review in short, What works and What to fix (each point with its
+  result, the likely reason and its trades, which open their day) and the rules; made only on a tap, and `useMakeReview`
+  keeps `making` true when the page is left and opened again. It has no `offline`
   registry.
 - **Position calculator** (`src/web/src/modules/trading/calculator/`, `/trading/calculator`): the owner's own
   futures-calculator.html moved in. `compute.ts` is its math, unchanged and pure (checked against the original on 300,000
@@ -677,7 +693,10 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   the same (`patched`). The balance is the one typed in Calculator settings, else the trading balance. The last inputs and the
   settings stay on the device (`magnetary.calculator.<userId>`); saved setups are on the server, and Log result opens
   `TradeSheet` with the setup's coin, side, margin and leverage (`start`). It warns when the loss would pass the plan's daily
-  loss limit. The page is compact on purpose (the owner asked): units are picked inside their field, what a value means is
+  loss limit. `ScreenshotRow` fills it from a chart that is pasted,
+  dropped or chosen (`filled` in `screenshot.ts`): side, entry, stop and target, never the coin, the risk or the leverage,
+  which are the owner's to type; a price the chart did not show is emptied, so the last trade's never stays. It leaves a
+  paste to an open sheet, and is hidden without a model. The page is compact on purpose (the owner asked): units are picked inside their field, what a value means is
   the field's hint, Reset is beside Long | Short, and the chart sits beside its figures. The original's math sheet was
   removed at the owner's request.
 - **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the

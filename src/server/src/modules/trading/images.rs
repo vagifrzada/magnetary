@@ -18,7 +18,7 @@ pub const MAX_IMAGE_BYTES: usize = 10 * 1024 * 1024;
 pub const MAX_TRADE_IMAGES: i64 = 10;
 
 /// What a file is by its first bytes, whatever the request calls it; None for anything but an image the app shows.
-fn image_kind(file: &[u8]) -> Option<&'static str> {
+pub fn image_kind(file: &[u8]) -> Option<&'static str> {
     match file {
         [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n', ..] => Some("image/png"),
         [0xff, 0xd8, 0xff, ..] => Some("image/jpeg"),

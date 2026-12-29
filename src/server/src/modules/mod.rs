@@ -179,7 +179,7 @@ mod tests {
         ("expenses", &["bills", "month_bills", "month_notes"]),
         ("checklist", &["checklist_templates", "checklist_template_items", "day_items", "day_notes"]),
         ("goals", &["goals"]),
-        ("trading", &["trades", "trade_images", "trading_notes", "trading_plans", "trading_setups"]),
+        ("trading", &["trades", "trade_images", "trading_notes", "trading_plans", "trading_reviews", "trading_setups"]),
         (
             "crypto",
             &[

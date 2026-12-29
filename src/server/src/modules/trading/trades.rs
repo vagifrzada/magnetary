@@ -257,8 +257,8 @@ pub async fn delete_trade(conn: &mut Conn, scope: Scope, id: Uuid) -> Res<Vec<Uu
 
 #[derive(Serialize, FromRow)]
 pub struct NoteView {
-    date: String,
-    body: String,
+    pub date: String,
+    pub body: String,
 }
 
 pub async fn notes_between(conn: &mut Conn, scope: Scope, from: &str, to: &str) -> Res<Vec<NoteView>> {

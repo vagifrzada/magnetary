@@ -56,6 +56,20 @@ fn home_layout() -> Schema {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct LlmSettings {
     pub enabled: bool,
+    pub expenses: bool,
+    pub screenshots: bool,
+    pub reviews: bool,
+}
+
+/// The assistant's switch, then one for each thing it does (on unless turned off).
+fn llm_settings() -> Schema {
+    object([
+        ("enabled", boolean()),
+        ("expenses", boolean().default(true)),
+        ("screenshots", boolean().default(true)),
+        ("reviews", boolean().default(true)),
+    ])
+    .strict()
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,7 +99,7 @@ fn fields() -> [(&'static str, Schema); 8] {
         ("weather", weather_place().nullable()),
         ("weatherAuto", boolean()),
         ("home", home_layout()),
-        ("llm", object([("enabled", boolean())]).strict()),
+        ("llm", llm_settings()),
     ]
 }
 
@@ -102,7 +116,7 @@ pub static LOCATE_BODY: LazyLock<Schema> = LazyLock::new(|| object([("timeZone",
 fn defaults() -> Map<String, Value> {
     let Value::Object(defaults) = json!({
         "currency": "USD", "theme": "system", "locale": "en", "timeZone": null, "weather": null, "weatherAuto": true,
-        "home": { "hidden": [], "order": [] }, "llm": { "enabled": false },
+        "home": { "hidden": [], "order": [] }, "llm": { "enabled": false, "expenses": true, "screenshots": true, "reviews": true },
     }) else {
         unreachable!()
     };
@@ -152,5 +166,8 @@ mod tests {
         assert_eq!(settings.home, HomeLayout { hidden: vec!["home-clock".into()], order: vec![] });
         assert!(settings.weather_auto && !settings.llm.enabled);
         assert_eq!(read_settings(None), read_settings(Some(&json!([]))));
+        // Saved before each feature had its own switch.
+        let llm = read_settings(Some(&json!({ "llm": { "enabled": true } }))).llm;
+        assert!(llm.enabled && llm.expenses && llm.screenshots && llm.reviews);
     }
 }

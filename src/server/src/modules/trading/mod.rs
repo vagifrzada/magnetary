@@ -3,8 +3,10 @@
 mod balance;
 mod images;
 mod plan;
+mod review;
 mod routes;
 mod schemas;
+mod screenshot;
 mod setups;
 mod stats;
 mod tiles;

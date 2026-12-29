@@ -3,7 +3,7 @@ import { eq } from 'drizzle-orm';
 import type request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './support/app';
-import { fxRates, tokenModes, users } from './support/schema';
+import { fxRates, tokenModes, tradingReviews, users } from './support/schema';
 import { loggedInAgent, resetDb, TEST_EMAIL, testDeps } from './helpers';
 import { fakeBucket, PNG } from './support/bucket';
 import { SOL_ADDRESS } from './wallet-fixtures';
@@ -133,6 +133,15 @@ beforeAll(async () => {
   await ok(a.put(`/api/trading/days/${TODAY}/note`).send({ body: 'A trading note' }));
   await ok(a.put('/api/trading/plan').send({ capital: '1000', monthTarget: '500', dayLossLimit: null, dayRiskPercent: '10' }));
   ids.setup = idOf(await ok(a.post('/api/trading/setups').send(SETUP)));
+  const [owner] = await deps.db.select({ id: users.id }).from(users).where(eq(users.email, TEST_EMAIL));
+  const point = { title: 'Only A’s point', detail: 'd', reason: 'r', trades: [ids.trade] };
+  await deps.db.insert(tradingReviews).values({
+    userId: owner!.id,
+    kind: 'month',
+    period: MONTH,
+    body: { headline: 'Only A’s review', working: [point], losing: [], rules: [], results: 1 },
+    basis: 'before',
+  });
   ids.wallet = idOf(
     await ok(a.post('/api/crypto/wallets').send({ label: 'A wallet', family: 'solana', address: SOL_ADDRESS })),
   );
@@ -206,6 +215,11 @@ describe('another user’s ids read as unknown', () => {
     await expectUnknown('delete', (id) => `/api/trading/setups/${id}`, ids.setup!);
     await ok(b.delete('/api/trading/setups'), [204]);
     expect(await ok<{ id: string }[]>(a.get('/api/trading/setups'))).toMatchObject([{ id: ids.setup, ...SETUP }]);
+    const review = `/api/trading/reviews?kind=month&period=${MONTH}&currency=USD`;
+    expect(await ok(a.get(review))).toMatchObject({
+      review: { outdated: true, working: [{ netMinor: 77_31, trades: [{ id: ids.trade }] }] },
+    });
+    expect(await ok(b.get(review))).toMatchObject({ summary: { results: 0 }, review: null });
     for (const image of [ids.tradeImage, ids.freeImage, randomUUID()]) {
       const taken = await b.post('/api/trading/trades').send({ date: TODAY, pnl: '1', imageIds: [image] });
       expect([taken.status, taken.body]).toEqual([400, { error: 'unknown_image' }]);

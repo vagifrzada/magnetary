@@ -540,6 +540,23 @@ export const tradingSetups = pgTable(
   (t) => [index('trading_setups_user').on(t.userId, t.createdAt)],
 );
 
+/** What the assistant made of a period's results and notes, the last one of each period. */
+export const tradingReviews = pgTable(
+  'trading_reviews',
+  {
+    userId: ownerId(),
+    kind: text('kind').notNull(),
+    period: text('period').notNull(),
+    body: jsonb('body').notNull(),
+    basis: text('basis').notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.kind, t.period] }),
+    check('trading_reviews_kind', sql`${t.kind} in ('day', 'week', 'month', 'year')`),
+  ],
+);
+
 // Crypto wallets. A wallet is an account of type 'wallet'; token amounts are raw integer strings plus decimals.
 
 export const wallets = pgTable(

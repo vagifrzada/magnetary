@@ -1,3 +1,4 @@
+import type { LlmSettings } from '@magnetary/shared';
 import { useQueryClient } from '@tanstack/react-query';
 import { PAGE_TITLE_CLASS } from '../../components/formControls';
 import { BackLink } from '../../components/parts';
@@ -8,7 +9,9 @@ import { useMeLlm, useSaveSettings, useSettings } from '../../lib/me';
 import { LLM_STATUS_KEY, useLlmStatus } from './hooks';
 import { messages } from './messages';
 
-/** Settings → Assistant: the person's own switch, what is sent and to whom, and this month's use of their limit. */
+const FEATURES = ['reviews', 'screenshots', 'expenses'] as const;
+
+/** Settings → Assistant: the switch, one for each thing the assistant does, and this month's use of their limit. */
 export function AssistantPage() {
   const t = useT(messages);
   const { available } = useMeLlm();
@@ -32,8 +35,8 @@ function AssistantSettings() {
   const client = useQueryClient();
   const status = useLlmStatus(true);
 
-  function toggle(enabled: boolean) {
-    save({ llm: { enabled } }).then(
+  function change(patch: Partial<LlmSettings>) {
+    save({ llm: { ...settings.llm, ...patch } }).then(
       () => void client.invalidateQueries({ queryKey: LLM_STATUS_KEY }),
       () => toast(t.saveFailed, 'error'),
     );
@@ -47,17 +50,24 @@ function AssistantSettings() {
   return (
     <>
       <div className="px-2">
-        {/* Turned on only once the page can say which provider the sentences go to. */}
         <Switch
-          label={t.useAssistant}
+          label={t.enableAssistant}
+          hint={t.nothingChanged}
           checked={settings.llm.enabled}
-          onChange={toggle}
-          disabled={!status.data && !settings.llm.enabled}
+          onChange={(enabled) => change({ enabled })}
         />
       </div>
-      <div className="flex flex-col gap-1 px-2 text-base text-ink/72">
-        {status.data?.provider && <p>{t.whatIsSent(status.data.provider)}</p>}
-        <p>{t.nothingChanged}</p>
+      <div className="flex flex-col gap-2 border-y border-ink/8 px-2 py-3">
+        {FEATURES.map((feature) => (
+          <Switch
+            key={feature}
+            label={t.features[feature].name}
+            hint={t.features[feature].what}
+            checked={settings.llm[feature]}
+            onChange={(on) => change({ [feature]: on })}
+            disabled={!settings.llm.enabled}
+          />
+        ))}
       </div>
       {status.isError && <p className="px-2 text-sm text-ink/72">{t.usageLoadFailed}</p>}
       {status.data && (

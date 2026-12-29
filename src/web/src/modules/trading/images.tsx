@@ -1,11 +1,12 @@
 import { MAX_TRADE_IMAGES } from '@magnetary/shared';
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useState } from 'react';
 import { Field } from '../../components/formControls';
 import { useT } from '../../lib/i18n';
 import { useObjectUrl } from '../../lib/images';
 import { useTradeImage, type Picture } from './hooks';
 import { ImageViewer } from './ImageViewer';
 import { messages } from './messages';
+import { useDroppedImages } from './useDroppedImages';
 
 /** One image, filling the box `className` gives it. */
 export function TradeImage({ picture, alt, className }: { picture: Picture; alt: string; className: string }) {
@@ -104,7 +105,6 @@ type ImagesFieldProps = {
 export function ImagesField({ pictures, onAdd, onRemove, error, disabled }: ImagesFieldProps) {
   const t = useT(messages);
   const [problem, setProblem] = useState<string | null>(null);
-  const [over, setOver] = useState(false);
 
   async function add(files: File[]) {
     if (files.length === 0 || disabled) return;
@@ -113,38 +113,7 @@ export function ImagesField({ pictures, onAdd, onRemove, error, disabled }: Imag
     else setProblem(wrong === 'too_many' ? t.tooManyImages(MAX_TRADE_IMAGES) : null);
   }
 
-  const onPaste = useEffectEvent((event: ClipboardEvent) => {
-    const files = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith('image/'));
-    // Text copied from a document can carry a picture of itself: in a field it is the text that is meant.
-    const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-    if (files.length === 0 || (typing && event.clipboardData?.types.includes('text/plain'))) return;
-    event.preventDefault();
-    void add(files);
-  });
-  const onDrag = useEffectEvent((event: DragEvent) => {
-    if (!event.dataTransfer?.types.includes('Files')) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    setOver(event.type === 'dragover');
-    if (event.type === 'drop') void add([...event.dataTransfer.files]);
-  });
-
-  useEffect(() => {
-    const paste = (event: ClipboardEvent) => onPaste(event);
-    const drag = (event: DragEvent) => onDrag(event);
-    // Leaving the window names nothing it goes to.
-    const leave = (event: DragEvent) => event.relatedTarget === null && setOver(false);
-    document.addEventListener('paste', paste);
-    document.addEventListener('dragover', drag);
-    document.addEventListener('drop', drag);
-    document.addEventListener('dragleave', leave);
-    return () => {
-      document.removeEventListener('paste', paste);
-      document.removeEventListener('dragover', drag);
-      document.removeEventListener('drop', drag);
-      document.removeEventListener('dragleave', leave);
-    };
-  }, []);
+  const over = useDroppedImages((files) => void add(files));
 
   return (
     <Field label={t.images} error={problem ?? error}>
@@ -191,9 +160,9 @@ export function ImagesField({ pictures, onAdd, onRemove, error, disabled }: Imag
   );
 }
 
-function PictureIcon() {
+export function PictureIcon({ className = 'size-8' }: { className?: string }) {
   return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" className="size-8 shrink-0" fill="none" stroke="currentColor">
+    <svg aria-hidden="true" viewBox="0 0 24 24" className={`shrink-0 ${className}`} fill="none" stroke="currentColor">
       <g strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round">
         <rect x="3" y="4.5" width="18" height="15" rx="3" />
         <circle cx="8.5" cy="9.5" r="1.5" />

@@ -99,6 +99,7 @@ async fn draft(llm: &Llm, today: &str, audio_file: Option<&str>) -> Res<()> {
         ),
         parts: vec![part],
         schema: &schema,
+        long: false,
     };
     let count = |usage: LlmUsage| {
         let mut used = used.lock().expect("no holder panics");

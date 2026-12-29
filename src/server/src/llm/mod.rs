@@ -29,6 +29,7 @@ use turn::Failure;
 
 const CHAT_TIMEOUT: Duration = Duration::from_secs(60);
 const ONE_ANSWER_TIMEOUT: Duration = Duration::from_secs(30);
+const LONG_ANSWER_TIMEOUT: Duration = Duration::from_secs(120);
 
 /// The model behind the `LLM_*` keys. Every call is cut off after its timeout, and any provider failure becomes 503
 /// `llm_unavailable`. Cheap to clone.
@@ -85,7 +86,7 @@ impl Llm {
         on_usage: OnUsage<'_>,
     ) -> Res<T> {
         self.check_audio(&request.parts)?;
-        let deadline = Instant::now() + ONE_ANSWER_TIMEOUT;
+        let deadline = Instant::now() + if request.long { LONG_ANSWER_TIMEOUT } else { ONE_ANSWER_TIMEOUT };
         let answer = extract::run_extract(self, request, deadline, on_usage).await;
         let value = answer.map_err(|failure| self.unavailable(failure))?;
         serde_json::from_value(value).map_err(|error| ApiError::other(format!("a checked answer did not fit: {error}")))
@@ -178,8 +179,12 @@ mod tests {
     async fn extract(llm: &Llm) -> (Res<Value>, i64) {
         let counted = Mutex::new(0);
         let schema = object([("a", string())]);
-        let request =
-            ExtractRequest { system: "Draft.".into(), parts: vec![LlmPart::Text("hi".into())], schema: &schema };
+        let request = ExtractRequest {
+            system: "Draft.".into(),
+            parts: vec![LlmPart::Text("hi".into())],
+            schema: &schema,
+            long: false,
+        };
         let count = |usage: LlmUsage| {
             *counted.lock().unwrap() += usage.input_tokens + usage.output_tokens;
             std::future::ready(Ok(())).boxed()
