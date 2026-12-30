@@ -1,9 +1,10 @@
-//! What other modules may use from the llm module: the one way a feature reaches the model.
+//! What other modules may use from the llm module: the one way a feature reaches the model, and what an assistant is.
 
 use futures::stream::{self, BoxStream};
 use futures::{FutureExt, StreamExt, TryStreamExt};
 use serde::de::DeserializeOwned;
 
+pub use super::assistant::Assistant;
 use super::usage::{add_usage, month_tokens};
 use crate::auth::settings::load_settings;
 use crate::deps::Deps;

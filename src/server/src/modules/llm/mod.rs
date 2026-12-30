@@ -1,6 +1,7 @@
 //! The assistant: each person's monthly use, the gate every feature passes (`public.rs`) and the status the Settings
 //! page shows. The model itself is `deps.llm`, from the wrapper in `src/llm`.
 
+mod assistant;
 pub mod probe;
 pub mod public;
 mod usage;

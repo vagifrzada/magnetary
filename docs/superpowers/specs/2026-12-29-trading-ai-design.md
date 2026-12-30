@@ -31,6 +31,19 @@ review is its own page under Trading, for a day, a week, a month or a year.
   results, the notes or the language changed since, the page says so.
 - At most the latest 500 results of a period are sent; the figures still count all of them.
 
+## Who answers (2026-12-30)
+
+The owner wants several assistants in time, each good at its own work, and this one to be an expert in crypto, gold,
+commodities and technical analysis.
+
+- An assistant is a role and what it knows (`Assistant`, `modules/llm/assistant.rs`), kept in its module's `assistant.rs`. The
+  rules all of them follow are written once. A task (a review, later a chat) is added at the end.
+- The trading assistant judges a trade by its plan, starts from the person's own method, gives conditions instead of
+  certainty, says it sees no live prices or news, and never suggests more size or leverage to win back a loss.
+- Reading a screenshot stays without it: that job is to copy printed prices, and knowledge only invites guessing.
+- Checked once against the live model on ten made-up trades (BTC, SOL, ETH, gold, oil), old prompt beside new: the new
+  one gave market reasons (a data release, a liquidity sweep) and ignored an instruction planted in a note.
+
 ## Approaches
 
 1. **One model for both, through the existing `scoped_llm`** (chosen): one key, one switch, one limit.
