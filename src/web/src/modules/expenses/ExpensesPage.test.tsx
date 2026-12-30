@@ -92,9 +92,10 @@ describe('ExpensesPage: the month’s spending', () => {
   it('speaks Azerbaijani when that is the language', async () => {
     renderExpenses('/expenses', {}, 'az');
 
-    expect(await screen.findByText('$44.00')).toBeInTheDocument();
+    const card = (await screen.findByText('Dekabr üzrə xərc')).parentElement;
+    expect(card).toHaveTextContent('$44.00');
+    expect(card).toHaveTextContent('3 xərc, onlardan 1 ödəniş');
     expect(screen.getByRole('heading', { level: 1, name: 'Xərclər' })).toBeInTheDocument();
-    expect(screen.getByText('Dekabr üzrə xərc').parentElement).toHaveTextContent('3 xərc, onlardan 1 ödəniş');
     expect(screen.getByRole('list', { name: '8 dekabr, çərşənbə axşamı' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Hamısı/ })).toBeInTheDocument();
   });
@@ -102,9 +103,9 @@ describe('ExpensesPage: the month’s spending', () => {
   it('opens on this month’s expenses: the total, how many, and each day with what it cost', async () => {
     const { fetchMock } = renderExpenses();
 
-    expect(await screen.findByText('$44.00')).toBeInTheDocument();
+    const card = (await screen.findByText('Spent in December')).parentElement;
+    expect(card).toHaveTextContent('$44.00');
     expect(screen.getByRole('heading', { level: 1, name: 'Expenses' })).toBeInTheDocument();
-    expect(screen.getByText('Spent in December')).toBeInTheDocument();
     expect(screen.getByText('Spent in December').parentElement).toHaveTextContent('3 expenses, 1 of them a bill');
     expect(requestsTo(fetchMock, SPENDING())).toHaveLength(1);
 
@@ -118,7 +119,7 @@ describe('ExpensesPage: the month’s spending', () => {
     expect(within(bill).getByText('Bill')).toBeInTheDocument();
   });
 
-  it('filters by category from the chips, biggest first, and keeps the choice in the address', async () => {
+  it('filters by category from the panel, biggest first, and keeps the choice in the address', async () => {
     const user = userEvent.setup();
     const { router } = renderExpenses();
     const filter = await screen.findByRole('group', { name: 'Category' });
@@ -127,7 +128,7 @@ describe('ExpensesPage: the month’s spending', () => {
       within(filter)
         .getAllByRole('button')
         .map((chip) => chip.textContent),
-    ).toEqual(['All', 'Groceries$36.50', 'Subscriptions$7.50']);
+    ).toEqual(['GGroceries$36.50', 'SSubscriptions$7.50']);
 
     await user.click(within(filter).getByRole('button', { name: /Subscriptions/ }));
 
@@ -136,7 +137,8 @@ describe('ExpensesPage: the month’s spending', () => {
     expect(screen.queryByRole('list', { name: 'Tue, Dec 8' })).not.toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Thu, Dec 3' })).toBeInTheDocument();
 
-    await user.click(within(filter).getByRole('button', { name: 'All' }));
+    // The same row again, or the chip beside All | Everyday | Bills, brings everything back.
+    await user.click(within(filter).getByRole('button', { name: /Subscriptions/ }));
     expect(router.state.location.search).toBe('');
     expect(screen.getByRole('list', { name: 'Tue, Dec 8' })).toBeInTheDocument();
   });
@@ -189,7 +191,7 @@ describe('ExpensesPage: filters from the address', () => {
     expect(await summary()).toHaveTextContent('$56.00');
     expect(screen.getAllByRole('list')).toHaveLength(3);
     expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
-    expect(chips()).toEqual(['All', 'Groceries$36.50', 'No category$12.00', 'Subscriptions$7.50']);
+    expect(chips()).toEqual(['GGroceries$36.50', 'NNo category$12.00', 'SSubscriptions$7.50']);
   });
 
   it('keeps one day with ?day=, totals only that day, and clears it from the address with its chip', async () => {
@@ -202,8 +204,8 @@ describe('ExpensesPage: filters from the address', () => {
     expect(card).toHaveTextContent('2 expenses');
     expect(screen.getByRole('list', { name: 'Tue, Dec 8' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Sat, Dec 5' })).not.toBeInTheDocument();
-    // The category chips count only what the day leaves.
-    expect(chips()).toEqual(['All', 'No category$12.00', 'Groceries$4.50']);
+    // The categories count only what the day leaves.
+    expect(chips()).toEqual(['NNo category$12.00', 'GGroceries$4.50']);
 
     await user.click(
       within(screen.getByRole('group', { name: 'Filters' })).getByRole('button', { name: /Tue, Dec 8/ }),
@@ -212,6 +214,21 @@ describe('ExpensesPage: filters from the address', () => {
     expect(router.state.location.search).toBe('');
     expect(await summary()).toHaveTextContent('$56.00');
     expect(screen.queryByRole('group', { name: 'Filters' })).not.toBeInTheDocument();
+  });
+
+  it('keeps a day from its bar, and lets it go on a second tap', async () => {
+    const user = userEvent.setup();
+    const { router } = render('/expenses');
+    await summary();
+    const bars = within(screen.getByRole('group', { name: 'Spending by day' }));
+    expect(bars.getAllByRole('button')).toHaveLength(3);
+
+    await user.click(bars.getByRole('button', { name: 'Tue, Dec 8, $16.50' }));
+    expect(router.state.location.search).toBe('?day=2026-12-08');
+    expect(await summary()).toHaveTextContent('$16.50');
+
+    await user.click(bars.getByRole('button', { name: 'Tue, Dec 8, $16.50' }));
+    expect(router.state.location.search).toBe('');
   });
 
   it('ignores a day that is not a real day of the month shown', async () => {
@@ -244,7 +261,7 @@ describe('ExpensesPage: filters from the address', () => {
     expect(card).not.toHaveTextContent('of them');
     expect(screen.queryByRole('list', { name: 'Thu, Dec 3' })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Everyday only, remove the type filter' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
 
     expect(router.state.location.search).toBe('');
     expect(await summary()).toHaveTextContent('$56.00');
@@ -268,12 +285,12 @@ describe('ExpensesPage: filters from the address', () => {
     expect(screen.getByRole('button', { name: /Milk and bread/ })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Taxi ride/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Everyday only, remove the type filter' }));
+    await user.click(screen.getByRole('button', { name: 'All' }));
 
     expect(router.state.location.search).toBe('?day=2026-12-08&category=cat-groceries');
     expect(await summary()).toHaveTextContent('$4.50');
-    // The category goes with its chip too, and the day's other expense is back.
-    await user.click(within(screen.getByRole('group', { name: 'Category' })).getByRole('button', { name: 'All' }));
+    // The category goes with its chip, and the day’s other expense is back.
+    await user.click(screen.getByRole('button', { name: 'Groceries, remove the category filter' }));
     expect(router.state.location.search).toBe('?day=2026-12-08');
     expect(await summary()).toHaveTextContent('$16.50');
   });

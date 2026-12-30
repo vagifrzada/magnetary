@@ -6,6 +6,9 @@ type LimitBarProps = {
   spentMinor: number;
   limitMinor: number;
   label: string;
+  /** The fill while under the limit, in place of teal (a category's own mark). */
+  fill?: string;
+  slim?: boolean;
 };
 
 const FILL: Record<LimitState, string> = {
@@ -18,7 +21,7 @@ const FILL: Record<LimitState, string> = {
  * A category limit as a plain bar: the spent part is filled in the state's color, full once over the limit. Made of
  * spans, so it is valid phrasing content inside a button.
  */
-export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
+export function LimitBar({ spentMinor, limitMinor, label, fill, slim = false }: LimitBarProps) {
   const t = useT(messages);
   const state = limitState(spentMinor, limitMinor);
   const ratio = limitMinor > 0 ? spentMinor / limitMinor : spentMinor > 0 ? 1 : 0;
@@ -37,11 +40,11 @@ export function LimitBar({ spentMinor, limitMinor, label }: LimitBarProps) {
       aria-valuenow={Math.round(filled * 100)}
       aria-valuetext={valueText}
       data-state={state}
-      className="block h-2.5 overflow-hidden rounded-full bg-ink/14"
+      className={`block overflow-hidden rounded-full bg-ink/14 ${slim ? 'h-1.5' : 'h-2.5'}`}
     >
       <span
         data-part="fill"
-        className={`block h-full rounded-full ${FILL[state]}`}
+        className={`block h-full rounded-full ${state === 'ok' && fill !== undefined ? fill : FILL[state]}`}
         style={{ width: `${filled * 100}%` }}
       />
     </span>
