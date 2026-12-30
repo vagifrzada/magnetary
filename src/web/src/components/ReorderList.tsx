@@ -5,8 +5,10 @@ import { messages } from './messages';
 
 /** How long a finger has to rest on a row before it lifts; moving sooner is a scroll. */
 const HOLD_MS = 250;
-/** How far a finger may wander during the hold, and how far a mouse moves with its button down before it drags. */
-const HOLD_SLOP_PX = 5;
+/** How far a mouse moves with its button down before it drags. */
+const MOUSE_SLOP_PX = 5;
+/** How far a finger, which is never quite still, may wander during the hold. */
+const HOLD_SLOP_PX = 10;
 /** Every trailing button of a row is this wide. */
 const BUTTON_PX = 44;
 
@@ -138,6 +140,20 @@ function ReorderRow({
   // Set once the row has lifted, so the click that ends the press does not also tick or open what is under it.
   const lifted = useRef(false);
   const [dragging, setDragging] = useState(false);
+  const row = useRef<HTMLLIElement>(null);
+  // True from the moment the row lifts until the finger or the mouse lets go.
+  const held = useRef(false);
+
+  // A browser scrolls the page with a finger that moves, and cancels the drag for it. Only a listener that is not
+  // passive may refuse that (React's own are), and it must be there before the touch starts.
+  useEffect(() => {
+    const element = row.current;
+    const keepPageStill = (event: TouchEvent) => {
+      if (held.current && event.cancelable) event.preventDefault();
+    };
+    element?.addEventListener('touchmove', keepPageStill, { passive: false });
+    return () => element?.removeEventListener('touchmove', keepPageStill);
+  }, []);
 
   const endPress = () => {
     if (press.current?.timer != null) window.clearTimeout(press.current.timer);
@@ -148,8 +164,14 @@ function ReorderRow({
   function lift(event: PointerEvent<HTMLLIElement>) {
     endPress();
     lifted.current = true;
+    held.current = true;
     setDragging(true);
     controls.start(event);
+  }
+
+  function letGo() {
+    held.current = false;
+    setDragging(false);
   }
 
   /**
@@ -171,13 +193,14 @@ function ReorderRow({
     const start = press.current;
     if (!start) return;
     const moved = Math.hypot(event.clientX - start.event.clientX, event.clientY - start.event.clientY);
-    if (moved <= HOLD_SLOP_PX) return;
+    if (moved <= (start.timer === null ? MOUSE_SLOP_PX : HOLD_SLOP_PX)) return;
     if (start.timer === null) lift(start.event);
     else endPress();
   }
 
   return (
     <Reorder.Item
+      ref={row}
       as="li"
       value={id}
       data-reorder-row=""
@@ -186,7 +209,10 @@ function ReorderRow({
       onPointerDown={pointerDown}
       onPointerMove={pointerMove}
       onPointerUp={endPress}
-      onPointerCancel={endPress}
+      onPointerCancel={() => {
+        endPress();
+        letGo();
+      }}
       onClickCapture={(event) => {
         if (!lifted.current) return;
         lifted.current = false;
@@ -195,16 +221,16 @@ function ReorderRow({
       }}
       onContextMenu={(event) => dragging && event.preventDefault()}
       onDragEnd={() => {
-        setDragging(false);
+        letGo();
         onDrop();
       }}
-      onPointerUpCapture={() => setDragging(false)}
+      onPointerUpCapture={letGo}
       initial={{ opacity: 0, y: -6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
       whileDrag={reduceMotion ? undefined : { scale: 1.02, backgroundColor: 'var(--color-white)' }}
       transition={reduceMotion ? { duration: 0 } : { duration: 0.2, ease: 'easeOut' }}
-      className={`relative rounded-xl select-none ${
+      className={`relative rounded-xl select-none [-webkit-touch-callout:none] ${
         dragging ? 'z-10 cursor-grabbing shadow-[0_8px_24px_rgba(20,30,40,0.14)]' : ''
       }`}
     >

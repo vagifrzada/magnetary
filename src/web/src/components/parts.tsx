@@ -87,7 +87,7 @@ export function BackLink({ to, children }: { to: string; children: string }) {
 }
 
 /** Cards three to a row on a desktop, two on a tablet, one on a phone. */
-export const CARD_GRID = 'grid gap-3 sm:grid-cols-2 lg:grid-cols-3';
+export const CARD_GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3';
 
 /** The empty card at the end of a grid of cards that adds another: a dashed outline the shape of the cards beside it. */
 export function AddCard({ onClick, children }: { onClick: () => void; children: string }) {

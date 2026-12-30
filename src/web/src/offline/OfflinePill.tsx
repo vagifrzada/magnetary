@@ -20,13 +20,16 @@ export function OfflinePill() {
   if (!offlineEnabled()) return null;
 
   let label: string;
+  let short: string | undefined;
   let tone = 'text-teal';
   if (down) {
     label = waiting.length > 0 ? t.pillOfflineWaiting(waiting.length) : t.pillOffline;
+    if (waiting.length > 0) short = t.pillOfflineShort(waiting.length);
   } else if (syncing) {
     label = t.pillSyncing;
   } else if (failed.length > 0) {
     label = t.pillFailed(failed.length);
+    short = t.pillFailedShort(failed.length);
     tone = 'text-pomegranate';
   } else {
     // Nothing to show, but a sheet that is open stays until it is closed.
@@ -35,8 +38,15 @@ export function OfflinePill() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={`${PILL} ${tone}`}>
-        {label}
+      <button
+        type="button"
+        data-offline-pill=""
+        aria-label={label}
+        onClick={() => setOpen(true)}
+        className={`${PILL} ${tone}`}
+      >
+        <span className="lg:hidden">{short ?? label}</span>
+        <span className="hidden lg:inline">{label}</span>
       </button>
       <OfflineSheet open={open} onClose={() => setOpen(false)} />
     </>

@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import { defaultShouldDehydrateQuery } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useMe } from '../lib/me';
 import { useModules } from '../modules/context';
 import { restoreOutbox, setRegistry } from './outbox';
@@ -20,6 +20,9 @@ export function OfflineQueryProvider({ client, children }: { client: QueryClient
     setActiveUser(userId);
     return createCachePersister(userId);
   });
+
+  // Asks the browser never to clear this copy to make room: it may hold changes the server hasn't seen.
+  useEffect(() => void navigator.storage?.persist?.().catch(() => undefined), []);
 
   return (
     <PersistQueryClientProvider

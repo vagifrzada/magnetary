@@ -16,18 +16,22 @@ use crate::auth;
 use crate::auth::sessions::{authenticate, require_auth};
 use crate::deps::Deps;
 use crate::errors::{ApiError, Res};
+use crate::live::{self, VERSION_HEADER, note_change};
 use crate::modules::MODULES;
 use crate::web::{answer, etag, header_text, read_body, run_to_completion};
 
 pub fn create_app(deps: Deps) -> Router {
-    let mut private = Router::new()
-        .nest("/api/account", auth::account_routes::router())
-        .nest("/api/admin", auth::admin_routes::router());
+    let mut modules = Router::new();
     for module in MODULES {
         if let Some(router) = module.router {
-            private = private.nest(&format!("/api/{}", module.id), router());
+            modules = modules.nest(&format!("/api/{}", module.id), router());
         }
     }
+    let private = Router::new()
+        .nest("/api/account", auth::account_routes::router())
+        .nest("/api/admin", auth::admin_routes::router())
+        .merge(live::router())
+        .merge(modules.layer(from_fn_with_state(deps.clone(), note_change)));
     let private =
         private.method_not_allowed_fallback(nothing_here).layer(from_fn_with_state(deps.clone(), require_auth));
 
@@ -129,6 +133,7 @@ async fn app_cors(request: Request, next: Next) -> Response {
     headers.append(header::VARY, HeaderValue::from_static("Origin"));
     if let Some(origin) = origin.and_then(|origin| HeaderValue::from_str(&origin).ok()) {
         headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin);
+        headers.insert(header::ACCESS_CONTROL_EXPOSE_HEADERS, HeaderValue::from_static(VERSION_HEADER));
     }
     if preflight {
         for (name, value) in [

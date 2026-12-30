@@ -10,6 +10,7 @@ pub mod deps;
 pub mod errors;
 pub mod jobs;
 pub mod lists;
+pub mod live;
 pub mod llm;
 pub mod modules;
 pub mod schema;

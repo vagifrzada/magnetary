@@ -4,6 +4,7 @@ import { CheckRow } from '../../../components/CheckRow';
 import { formatDay, formatMonthName } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
 import { useAsked } from '../../../lib/useAsked';
+import { useToast } from '../../../components/Toast';
 import { useRemoveMonthBill, useUnpayBill } from '../hooks';
 import { formatBillAmount } from '../BillFields';
 import { messages } from './messages';
@@ -23,7 +24,15 @@ type MonthBillRowProps = {
 export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }: MonthBillRowProps) {
   const t = useT(messages);
   const unpay = useUnpayBill(month);
+  const toast = useToast();
   const { paid } = bill;
+
+  function toggle() {
+    if (paid === null) onPay(bill);
+    // Paid offline before the server stored its month: there is no row to undo it on yet.
+    else if (bill.preview) toast(t.undoAfterSync);
+    else unpay.mutate({ month, bill });
+  }
   // A stored row that is unpaid and past its due date; a preview is not due yet.
   const overdue = paid === null && !bill.preview && bill.dueDate < today;
 
@@ -42,7 +51,7 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
       <div className="min-w-0 flex-1">
         <CheckRow
           checked={paid !== null}
-          onToggle={() => (paid === null ? onPay(bill) : unpay.mutate({ month, bill }))}
+          onToggle={toggle}
           label={bill.name}
           truncate
           tag={bill.preview ? t.previewTag : bill.billId === null ? t.oneOff : undefined}
@@ -54,7 +63,7 @@ export function MonthBillRow({ bill, month, today, paidFrom, onPay, addButton }:
                   {t.overdue}
                 </span>
               ) : (
-                <span className="max-w-28 truncate text-ink/72 sm:max-w-44">{detail}</span>
+                <span className="max-w-20 truncate text-ink/72 sm:max-w-44">{detail}</span>
               )}
               <span>{amount}</span>
             </span>

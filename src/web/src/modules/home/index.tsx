@@ -15,5 +15,6 @@ export const homeModule: WebModule = {
     icon: HomeIcon,
   },
   tiles: [clockTile],
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [{ path: '/', element: <HomePage /> }],
 };

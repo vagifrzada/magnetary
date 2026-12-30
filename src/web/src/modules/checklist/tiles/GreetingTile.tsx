@@ -24,6 +24,7 @@ function GreetingTileView({ data }: TileProps<GreetingTile>) {
 
 export const greetingTile = defineTile<GreetingTile>({
   id: CHECKLIST_TILES.greeting,
+  sameDay: true,
   get title() {
     return textOf({ en: 'Greeting', az: 'Salamlama' });
   },

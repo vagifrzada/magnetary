@@ -9,7 +9,7 @@ use sqlx::Connection;
 use uuid::Uuid;
 
 use super::day_view::{DAY_ITEM, DayItemRow, DayItemView, day_view};
-use super::lists::ensure_day;
+use super::lists::{ensure_day, ensure_late_day};
 use super::schemas::DayItemPatch;
 use super::sub_items::{all_done, keep_ticks, tick_all, tick_at, unticked};
 use crate::clock::iso;
@@ -356,9 +356,12 @@ pub async fn delete_archived(conn: &mut Conn, scope: Scope, date: &str) -> Res<(
 }
 
 /// The id of the day's stored to-do for a template item, storing the day first: this is how a preview is ticked or
-/// removed. 404 when the item is not planned that day, or was dropped from it.
+/// removed. A day the server slept through is stored too (`ensure_late_day`). 404 when the item is not planned that day,
+/// or was dropped from it.
 pub async fn stored_template_row(conn: &mut Conn, scope: Scope, date: &str, template_item_id: Uuid) -> Res<Uuid> {
-    ensure_day(conn, scope, date, &scope.today(), EnsureMode::Act).await?;
+    let today = scope.today();
+    ensure_day(conn, scope, date, &today, EnsureMode::Act).await?;
+    ensure_late_day(conn, scope, date, &today).await?;
     sqlx::query_scalar(
         "select id from day_items
          where user_id = $1 and created_for = $2::date and template_item_id = $3

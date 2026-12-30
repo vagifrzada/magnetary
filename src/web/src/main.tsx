@@ -7,6 +7,7 @@ import { preloadPages } from './lib/page';
 import { initPlatform, showWindow } from './lib/platform';
 import { applyStoredPrivacy } from './lib/privacy';
 import { applyStoredTheme } from './lib/theme';
+import { registerServiceWorker } from './offline/serviceWorker';
 import './styles/theme.css';
 
 applyStoredPrivacy();
@@ -22,4 +23,5 @@ void initPlatform().finally(() => {
   );
   requestAnimationFrame(() => requestAnimationFrame(() => void showWindow()));
   void preloadPages();
+  registerServiceWorker();
 });

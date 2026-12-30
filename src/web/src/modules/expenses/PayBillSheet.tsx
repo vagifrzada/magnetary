@@ -156,7 +156,7 @@ function PayForm({ bill, month, accounts, onPaid }: PayFormProps) {
     }
     sending.current = true;
     pay.mutate(
-      { month, bill, accountId: account.id, amount: typed },
+      { month, bill, accountId: account.id, amount: typed, paidOn: today },
       {
         onSettled: () => {
           sending.current = false;

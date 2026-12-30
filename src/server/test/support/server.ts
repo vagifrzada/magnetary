@@ -12,6 +12,7 @@ export function serverEnv(databaseUrl: string, extra: Record<string, string> = {
     DATABASE_URL: databaseUrl,
     APP_TZ: 'Asia/Baku',
     MAGNETARY_JOBS: 'off',
+    COOKIE_SECURE: '',
     MAGNETARY_OWNER_EMAIL: '',
     MAGNETARY_OWNER_NAME: '',
     MAGNETARY_PASSWORD_HASH: '',

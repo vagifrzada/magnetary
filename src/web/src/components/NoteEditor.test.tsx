@@ -210,3 +210,14 @@ describe('NoteEditor', () => {
     });
   });
 });
+
+it('shows a note saved on another device, but never over text still being typed', async () => {
+  const { rerender } = render(<NoteEditor saved="Old" onSave={() => undefined} />);
+  rerender(<NoteEditor saved="From the phone" onSave={() => undefined} />);
+  expect(screen.getByText('From the phone')).toBeInTheDocument();
+
+  await userEvent.click(screen.getByRole('tab', { name: 'Write' }));
+  await userEvent.type(screen.getByRole('textbox'), '!');
+  rerender(<NoteEditor saved="Again" onSave={() => undefined} />);
+  expect(screen.getByRole('textbox')).toHaveValue('From the phone!');
+});

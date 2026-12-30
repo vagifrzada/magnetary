@@ -226,13 +226,14 @@ pub async fn run_to_completion(request: Request, next: Next) -> Response {
     }
 }
 
-/// A weak ETag on every JSON answer to a GET, and 304 when the browser already has it.
+/// A weak ETag on every JSON answer to a GET, and 304 when the browser already has it. A stream goes out as it comes.
 pub async fn etag(request: Request, next: Next) -> Response {
     let known = header_text(request.headers(), "if-none-match");
     let fresh_only = header_text(request.headers(), "cache-control").is_some_and(|value| value.contains("no-cache"));
     let is_get = request.method() == Method::GET;
     let response = next.run(request).await;
-    if !is_get || !response.status().is_success() {
+    let streams = header_text(response.headers(), "content-type").is_some_and(|kind| kind == "text/event-stream");
+    if !is_get || streams || !response.status().is_success() {
         return response;
     }
     let (mut parts, body) = response.into_parts();

@@ -12,7 +12,7 @@ import {
   type HomeView,
   type TodayTile,
 } from '@magnetary/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -28,20 +28,30 @@ import { todoFns } from './offline';
  */
 const dayScope = (date: string) => `day:${date}`;
 
+export const dayQuery = (date: string) =>
+  queryOptions({
+    queryKey: queryKeys.day(date),
+    queryFn: () => api<DayView>(`/api/checklist/days/${date}`),
+  });
+
 /* Another day's list must never stand in for this one while it loads, so it opts out of keepPreviousData. */
 export function useDay(date: string) {
   return useQuery({
-    queryKey: queryKeys.day(date),
-    queryFn: () => api<DayView>(`/api/checklist/days/${date}`),
+    ...dayQuery(date),
     placeholderData: undefined,
   });
 }
 
+export const checklistStatsQuery = (kind: StatsKind, period: string) =>
+  queryOptions({
+    queryKey: ['checklist-stats', kind, period],
+    queryFn: () => api<ChecklistStatsView>(`/api/checklist/stats?kind=${kind}&period=${period}`),
+  });
+
 /* Another period's stats must never stand in for this one while it loads. Fetched afresh on every visit. */
 export function useChecklistStats(kind: StatsKind, period: string) {
   return useQuery({
-    queryKey: ['checklist-stats', kind, period],
-    queryFn: () => api<ChecklistStatsView>(`/api/checklist/stats?kind=${kind}&period=${period}`),
+    ...checklistStatsQuery(kind, period),
     placeholderData: undefined,
   });
 }

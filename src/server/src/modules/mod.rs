@@ -144,7 +144,7 @@ mod tests {
     fn the_registry_keeps_the_contract() {
         let mut ids: Vec<&str> = MODULES.iter().map(|module| module.id).collect();
         for id in &ids {
-            assert!(!["auth", "health", "admin", "account"].contains(id), "{id} is reserved");
+            assert!(!["auth", "health", "admin", "account", "live"].contains(id), "{id} is reserved");
             assert!(id.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'), "{id} must be kebab-case");
         }
         ids.sort_unstable();

@@ -1,7 +1,7 @@
 import type { MeView } from '@magnetary/shared';
 import { createBrowserRouter, redirect, useLoaderData, type DataRouter, type RouteObject } from 'react-router';
 import { linkLoader } from './auth/links';
-import { api, ApiError, setUnauthorizedHandler } from '../lib/api';
+import { api, ApiError, CHECK_TIMEOUT_MS, setUnauthorizedHandler } from '../lib/api';
 import { useT } from '../lib/i18n';
 import { MeProvider } from '../lib/me';
 import { page } from '../lib/page';
@@ -19,10 +19,14 @@ import { NotFoundPage } from './NotFoundPage';
 import { RootError } from './RootError';
 import { SessionError } from './SessionError';
 
+/** How long the opening screen waits for the server on a device that can open on what it saved. */
+const OPEN_TIMEOUT_MS = 2_000;
+
 /** Sends a visitor without a session to the login page and gives the layout who is logged in. Any other failure is reported to the layout. */
 async function requireSession(): Promise<{ me: MeView } | { me: null }> {
+  const timeoutMs = offlineEnabled() && readSavedMe() ? OPEN_TIMEOUT_MS : CHECK_TIMEOUT_MS;
   try {
-    const me = await api<MeView>('/api/auth/me');
+    const me = await api<MeView>('/api/auth/me', { timeoutMs });
     if (offlineEnabled()) saveMe(me);
     return { me };
   } catch (error) {

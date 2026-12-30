@@ -1,9 +1,10 @@
 import type { DisplayCurrency, DraftRequest, DraftView, TransactionView, TxKind } from '@magnetary/shared';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
-import { queueable } from '../../../offline';
+import { offlineEnabled, queueable } from '../../../offline';
 import { createTransactionFn, deleteTransactionFn, patchTransactionFn } from '../offline';
+import { showCreated, showDeleted, showPatched } from './pending';
 
 type ListFilters = {
   month?: string;
@@ -30,13 +31,8 @@ function listPath(filters: ListFilters, currency: DisplayCurrency | null): strin
   return `/api/money/transactions?${query}`;
 }
 
-/**
- * One month of transactions, each with its amount in the display currency. Without exchange rates
- * the list still loads, just without those amounts. The previous list stays up while a filter
- * changes, but not across a currency switch, whose amounts would carry the wrong symbol.
- */
-export function useTransactions(filters: TransactionFilters, currency: DisplayCurrency) {
-  return useQuery({
+export const transactionsQuery = (filters: TransactionFilters, currency: DisplayCurrency) =>
+  queryOptions({
     queryKey: [...TRANSACTIONS_KEY, filters, currency],
     queryFn: async () => {
       try {
@@ -48,9 +44,25 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
         throw error;
       }
     },
+  });
+
+/**
+ * One month of transactions, each with its amount in the display currency. Without exchange rates
+ * the list still loads, just without those amounts. The previous list stays up while a filter
+ * changes, but not across a currency switch, whose amounts would carry the wrong symbol.
+ */
+export function useTransactions(filters: TransactionFilters, currency: DisplayCurrency) {
+  return useQuery({
+    ...transactionsQuery(filters, currency),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[2] === currency ? previous : undefined),
   });
 }
+
+export const accountTransactionsQuery = (accountId: string) =>
+  queryOptions({
+    queryKey: [...TRANSACTIONS_KEY, { accountId }, null],
+    queryFn: () => api<TransactionView[]>(listPath({ accountId }, null)),
+  });
 
 /**
  * Every transaction of one account, whatever its date, in the account's own currency: its page works out the month
@@ -58,8 +70,7 @@ export function useTransactions(filters: TransactionFilters, currency: DisplayCu
  */
 export function useAccountTransactions(accountId: string) {
   return useQuery({
-    queryKey: [...TRANSACTIONS_KEY, { accountId }, null],
-    queryFn: () => api<TransactionView[]>(listPath({ accountId }, null)),
+    ...accountTransactionsQuery(accountId),
   });
 }
 
@@ -71,11 +82,25 @@ function invalidateMoneyAndBills(client: QueryClient): void {
   for (const queryKey of [queryKeys.billsMonth, queryKeys.bill]) void client.invalidateQueries({ queryKey });
 }
 
+/** Offline mode shows the change in the saved lists at once; a load already on its way must not put the old list back. */
+async function showOffline(client: QueryClient, show: () => void): Promise<void> {
+  if (!offlineEnabled()) return;
+  await client.cancelQueries({ queryKey: TRANSACTIONS_KEY });
+  show();
+}
+
+/** A refused change leaves the lists again. */
+function reloadOffline(client: QueryClient): void {
+  if (offlineEnabled()) void client.invalidateQueries({ queryKey: TRANSACTIONS_KEY });
+}
+
 export function useCreateTransaction() {
   const client = useQueryClient();
   return useMutation({
     ...queueable('money.createTransaction'),
     mutationFn: createTransactionFn,
+    onMutate: (body) => showOffline(client, () => showCreated(client, body)),
+    onError: () => reloadOffline(client),
     onSuccess: () => invalidateMoney(client),
   });
 }
@@ -85,6 +110,8 @@ export function usePatchTransaction() {
   return useMutation({
     ...queueable('money.patchTransaction'),
     mutationFn: patchTransactionFn,
+    onMutate: ({ id, patch }) => showOffline(client, () => showPatched(client, id, patch)),
+    onError: () => reloadOffline(client),
     onSuccess: () => invalidateMoneyAndBills(client),
   });
 }
@@ -95,6 +122,8 @@ export function useDeleteTransaction() {
   return useMutation({
     ...queueable('money.deleteTransaction'),
     mutationFn: deleteTransactionFn,
+    onMutate: (id) => showOffline(client, () => showDeleted(client, id)),
+    onError: () => reloadOffline(client),
     onSuccess: () => invalidateMoneyAndBills(client),
   });
 }
@@ -102,6 +131,6 @@ export function useDeleteTransaction() {
 /** The assistant's draft of one sentence, for Add expense or Add income to fill in. Nothing is saved. */
 export function useDraft() {
   return useMutation({
-    mutationFn: (body: DraftRequest) => api<DraftView>('/api/money/drafts', { method: 'POST', body }),
+    mutationFn: (body: DraftRequest) => api<DraftView>('/api/money/drafts', { method: 'POST', body, timeoutMs: null }),
   });
 }

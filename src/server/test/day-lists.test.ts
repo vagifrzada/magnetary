@@ -125,6 +125,32 @@ describe('a day’s list from the templates', () => {
     expect(await storedRows(deps.db, SATURDAY)).toHaveLength(4);
   });
 
+  /** A phone that was offline sends its ticks days later, and the laptop slept through the day they belong to. */
+  it('stores a day the server slept through when one of its to-dos is ticked late, after a late one-off too', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    clock.advance(3 * DAY);
+    expect(await textsOn(WEDNESDAY)).toEqual([]);
+
+    await addOneOff(WEDNESDAY, 'Call Elvin');
+    const url = templateItemUrl(WEDNESDAY, itemOf(morning, 'Stretch').id);
+    expect((await agent.patch(url).send({ done: true })).status).toBe(200);
+    const rows = await storedRows(deps.db, WEDNESDAY);
+    expect(rows.map((row) => [row.text, row.completedOn]).sort()).toEqual([
+      ['Call Elvin', null],
+      ['Stretch', WEDNESDAY],
+      ['Water the plants', null],
+    ]);
+  });
+
+  it('never fills a day more than 30 days back, however late the tick', async () => {
+    const morning = await addTemplate(agent, MORNING);
+    clock.advance(32 * DAY);
+    const url = templateItemUrl(WEDNESDAY, itemOf(morning, 'Stretch').id);
+    expect((await agent.patch(url).send({ done: true })).status).toBe(404);
+    expect((await agent.delete(url)).status).toBe(404);
+    expect(await storedRows(deps.db, WEDNESDAY)).toHaveLength(0);
+  });
+
   it('ticks and removes preview items through their template item, storing the day', async () => {
     const morning = await addTemplate(agent, MORNING);
     const weekend = await addTemplate(agent, WEEKEND);
@@ -329,16 +355,6 @@ describe('days that are already past', () => {
     await addOneOff(TEST_TODAY, 'Late note');
     expect((await storedRows(deps.db, TEST_TODAY)).map((row) => row.text)).toEqual(['Late note']);
     expect(await textsOn(TEST_TODAY)).toEqual(['Late note']);
-  });
-
-  it('stays unfilled when a template item is acted on, answering 404', async () => {
-    const morning = await addTemplate(agent, MORNING);
-    clock.advance(2 * DAY);
-    const stretch = itemOf(morning, 'Stretch').id;
-    const ticked = await agent.patch(templateItemUrl(WEDNESDAY, stretch)).send({ done: true });
-    expect([ticked.status, ticked.body]).toEqual([404, { error: 'not_found' }]);
-    expect((await agent.delete(templateItemUrl(WEDNESDAY, stretch))).status).toBe(404);
-    expect(await storedRows(deps.db, WEDNESDAY)).toHaveLength(0);
   });
 });
 

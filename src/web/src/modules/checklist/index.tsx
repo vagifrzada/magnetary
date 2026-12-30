@@ -40,6 +40,7 @@ export const checklistModule: WebModule = {
   },
   tiles: [greetingTile, todayTile, noteTile, streakTile],
   offline: checklistOffline,
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [
     page('/checklist', () => import('./ChecklistPage').then((m) => m.ChecklistPage)),
     page('/checklist/templates', () => import('./templates/TemplatesPage').then((m) => m.TemplatesPage)),

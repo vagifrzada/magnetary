@@ -7,8 +7,9 @@ use uuid::Uuid;
 use super::sub_items::{SubItemNode, unticked};
 use crate::db::Conn;
 use crate::errors::Res;
-use crate::lists::{EnsureMode, Ensured, ListCandidate, PeriodListStore, ensure_period};
+use crate::lists::{EnsureMode, Ensured, ListCandidate, PeriodListStore, due_candidates, ensure_period};
 use crate::scope::Scope;
+use crate::shared::dates::days_between;
 use crate::shared::periods::PeriodKind;
 use crate::shared::schedules::ListSchedule;
 
@@ -114,4 +115,31 @@ pub async fn ensure_day(
     mode: EnsureMode,
 ) -> Res<Ensured<DayCandidate>> {
     ensure_period(conn, &DayLists(scope), date, today, mode).await
+}
+
+/// How far back a change made offline may still store the day it was made for.
+const LATE_DAYS: i64 = 30;
+
+/// A past day is never filled, with one exception: a to-do ticked, edited or removed on a phone that was offline
+/// arrives late, and the server may have slept through its day. The day is then stored from the templates, as it would
+/// have been. A day with any template row, dropped and archived ones included, was stored in its time and stays so.
+pub async fn ensure_late_day(conn: &mut Conn, scope: Scope, date: &str, today: &str) -> Res<()> {
+    if !(1..=LATE_DAYS).contains(&days_between(date, today)) {
+        return Ok(());
+    }
+    let stored: bool = sqlx::query_scalar(
+        "select exists (select 1 from day_items
+         where user_id = $1 and created_for = $2::date and template_item_id is not null)",
+    )
+    .bind(scope.user_id)
+    .bind(date)
+    .fetch_one(&mut *conn)
+    .await?;
+    if stored {
+        return Ok(());
+    }
+    let store = DayLists(scope);
+    let due = due_candidates(store.candidates(conn).await?, DayLists::KIND, date);
+    store.insert_missing(conn, date, &due).await?;
+    Ok(())
 }

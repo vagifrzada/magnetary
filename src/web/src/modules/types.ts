@@ -1,4 +1,5 @@
 import type { DisplayCurrency } from '@magnetary/shared';
+import type { FetchQueryOptions, QueryClient } from '@tanstack/react-query';
 import type { ComponentType, ReactNode } from 'react';
 import type { RouteObject } from 'react-router';
 
@@ -31,6 +32,8 @@ export type TileSpec<T = unknown> = {
   title: string;
   order: number;
   size: TileSize;
+  /** Only true on its own day (today's to-dos): left out when Home shows an earlier day's figures offline. */
+  sameDay?: boolean;
   Component: ComponentType<TileProps<T>>;
 };
 /**
@@ -45,6 +48,12 @@ export type OfflineMutation<V = never> = {
   /** Text worth keeping when the change is refused (a note's body), shown under Couldn’t sync so nothing typed is lost. */
   keep?: (variables: V) => string | undefined;
 };
+export type PreloadContext = { client: QueryClient; currency: DisplayCurrency; today: string };
+/** What a module wants on the phone before it is needed offline; its hooks use the same queries. */
+export type Preload = (
+  context: PreloadContext,
+  // Each query has its own data type, which the loading ahead never looks at.
+) => FetchQueryOptions<any, any, any, any>[] | Promise<FetchQueryOptions<any, any, any, any>[]>;
 export type WebModule = {
   id: string;
   nav?: NavEntry;
@@ -54,6 +63,8 @@ export type WebModule = {
   tiles?: TileSpec[];
   /** The changes offline mode may queue, by id (`'<module id>.<action>'`, the id the hook passes to `queueable`). */
   offline?: Record<string, OfflineMutation>;
+  /** Loads the module's `preload.ts`, a file of its own so it never holds up the first screen. */
+  preload?: () => Promise<Preload>;
 };
 
 /** Declares a queueable change over its own variables; the registry holds it over `never`. */

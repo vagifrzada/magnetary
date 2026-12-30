@@ -23,6 +23,7 @@ function NoteTileView({ data }: TileProps<NoteTile>) {
 
 export const noteTile = defineTile<NoteTile>({
   id: CHECKLIST_TILES.note,
+  sameDay: true,
   get title() {
     return textOf({ en: 'Today’s note', az: 'Bu günün qeydi' });
   },

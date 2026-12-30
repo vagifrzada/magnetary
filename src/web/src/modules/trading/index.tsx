@@ -47,6 +47,7 @@ export const tradingModule: WebModule = {
     ],
   },
   tiles: [tradingTile],
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [
     page('/trading', () => import('./StatsPage').then((m) => m.StatsPage)),
     page('/trading/calendar', () => import('./CalendarPage').then((m) => m.CalendarPage)),

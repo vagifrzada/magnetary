@@ -1,7 +1,8 @@
-import { formatMoney, type BillPay, type MonthBillView, type OneOffBillCreate } from '@magnetary/shared';
+import { formatMoney, monthOf, type BillPay, type MonthBillView, type OneOffBillCreate } from '@magnetary/shared';
 import { api, ApiError } from '../../lib/api';
 import { formatMonthName } from '../../lib/format';
 import { tr } from '../../lib/i18n';
+import { zoneDate } from '../../lib/today';
 import { noteBase, noteSaved } from '../../offline';
 import { defineOfflineMutation } from '../types';
 import { messages } from './messages';
@@ -12,6 +13,8 @@ export type PayBillInput = {
   accountId: string;
   /** In the account's currency. Left out, the server converts the bill amount at today's rate. */
   amount?: string;
+  /** The day it was marked paid. */
+  paidOn: string;
 };
 export type RowInput = { month: string; bill: MonthBillView };
 export type AddOneOffInput = { month: string; body: OneOffBillCreate };
@@ -23,9 +26,14 @@ export type MonthNoteInput = {
   keepalive?: boolean;
 };
 
-/** Pays a stored row; a preview is paid through its bill and month, which stores the month's list first. */
-export function payBill({ month, bill, accountId, amount }: PayBillInput) {
-  const body: BillPay = amount === undefined ? { accountId } : { accountId, amount };
+/**
+ * Pays a stored row; a preview is paid through its bill and month, which stores the month's list first. The server dates
+ * the payment itself, so the day is only sent when the change waited past it; a bill whose month had ended when it was
+ * paid keeps its due date, as the server gives it.
+ */
+export function payBill({ month, bill, accountId, amount, paidOn }: PayBillInput) {
+  const late = paidOn !== zoneDate() && monthOf(bill.dueDate) >= monthOf(paidOn);
+  const body: BillPay = { accountId, ...(amount !== undefined && { amount }), ...(late && { date: paidOn }) };
   const path = bill.preview
     ? `/api/expenses/months/${month}/bills/${bill.billId}/pay`
     : `/api/expenses/month-bills/${bill.id}/pay`;

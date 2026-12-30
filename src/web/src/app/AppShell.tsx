@@ -16,10 +16,12 @@ import { preloaded } from '../lib/page';
 import { createQueryClient } from '../lib/queryClient';
 import { offlineEnabled } from '../offline';
 import { OfflinePill } from '../offline/OfflinePill';
+import { Preloader } from '../offline/Preloader';
 import { OfflineQueryProvider } from '../offline/Provider';
 import { useSidebarCollapsed } from '../lib/sidebar';
 import { useDesktop } from '../lib/useMediaQuery';
 import { useToday } from '../lib/useToday';
+import { LiveSync } from './LiveSync';
 import { messages } from './messages';
 
 /** Pages laid out in tile grids, which get the wider column on a desktop; every other page keeps a narrower one (1152 px, 1280 px on a very wide screen). The top bar is always the wide one, so its buttons stay put from page to page. */
@@ -74,6 +76,8 @@ export function AppShell() {
       >
         <MotionConfig reducedMotion="user">
           <ToastProvider>
+            <LiveSync />
+            <Preloader />
             <div
               data-folded={sidebarCollapsed || undefined}
               className={`group/shell min-h-dvh lg:transition-[padding-left] lg:duration-200 ${sidebarCollapsed ? 'lg:pl-18' : 'lg:pl-60'}`}
@@ -85,10 +89,14 @@ export function AppShell() {
                   data-tauri-drag-region
                   className={`mx-auto flex max-w-3xl items-center justify-between px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] lg:max-w-7xl lg:px-8 lg:py-4 2xl:max-w-[96rem]`}
                 >
-                  <span data-tauri-drag-region className="num num-public text-sm font-semibold text-ink">
+                  <span
+                    data-tauri-drag-region
+                    className="num num-public text-sm font-semibold whitespace-nowrap text-ink max-lg:group-has-[[data-offline-pill]]/shell:hidden"
+                  >
                     {today.label}
                   </span>
-                  <div data-tauri-drag-region className="flex items-center gap-2">
+                  <div data-tauri-drag-region className="ml-auto flex items-center gap-2">
+                    {/* On a phone there is no room for both, so the pill stands in for the date. */}
                     <OfflinePill />
                     {/* On a desktop the add buttons live here, beside the toggles; a phone has them above its nav. */}
                     {desktop && (
@@ -115,7 +123,9 @@ export function AppShell() {
                   </div>
                 </div>
               </header>
-              <main className={`mx-auto max-w-3xl px-4 pt-4 pb-40 ${width} lg:px-8 lg:pb-12`}>
+              <main
+                className={`mx-auto max-w-3xl px-4 pt-4 pb-[calc(10rem+env(safe-area-inset-bottom))] ${width} lg:px-8 lg:pb-12`}
+              >
                 <Outlet />
               </main>
               {desktop ? (
@@ -123,11 +133,11 @@ export function AppShell() {
               ) : (
                 <>
                   {/* They step aside while a to-do, the note or another field on the page is being typed in. */}
-                  <div className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden">
+                  <div className="fixed right-4 bottom-[calc(5.625rem+env(safe-area-inset-bottom))] z-30 flex items-center gap-2 group-has-[main_input[type=text]:focus,main_textarea:focus]/shell:hidden">
                     <button
                       type="button"
                       onClick={() => openQuickAdd('income')}
-                      className="flex h-11 items-center rounded-full bg-white px-4 text-sm font-semibold text-teal ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
+                      className="flex h-12 items-center rounded-full bg-white px-5 text-base font-semibold text-teal ring-4 ring-mist outline-offset-2 focus-visible:outline-2 focus-visible:outline-teal"
                     >
                       {t.addIncome}
                     </button>

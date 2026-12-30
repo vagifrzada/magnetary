@@ -9,6 +9,7 @@ use sqlx::PgPool;
 use crate::auth::AuthState;
 use crate::clock::Clock;
 use crate::config::Env;
+use crate::live::Live;
 use crate::llm::Llm;
 use crate::modules::crypto::runtime::CryptoRuntime;
 use crate::storage::Storage;
@@ -31,6 +32,8 @@ pub struct Inner {
     pub secure_cookies: bool,
     /// Failed-login counters and the city lookup's cache.
     pub auth: AuthState,
+    /// Each person's open devices, told when something of theirs changes.
+    pub live: Live,
     /// The wallet sync queue and the price client.
     pub crypto: CryptoRuntime,
 }
@@ -51,6 +54,7 @@ impl Deps {
             storage: Storage::from_env(&env, &http)?,
             crypto: CryptoRuntime::new(&db, clock, &http, &env),
             auth: AuthState::default(),
+            live: Live::default(),
             db,
             clock,
             http,

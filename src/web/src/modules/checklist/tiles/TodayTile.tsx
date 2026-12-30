@@ -61,6 +61,7 @@ function TodayTileView({ data }: TileProps<TodayTile>) {
 
 export const todayTile = defineTile<TodayTile>({
   id: CHECKLIST_TILES.today,
+  sameDay: true,
   get title() {
     return textOf({ en: 'Today', az: 'Bu gün' });
   },

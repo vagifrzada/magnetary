@@ -43,7 +43,7 @@ built; this file covers what state the work is in, what must not be broken and h
 - Build what is asked without check-ins. There are no browser tests (Playwright and the e2e suite were removed on
   2026-12-14); don't add any, and don't run review or fix-loop marathons.
 - Keep tests minimal: don't write new tests for each change. Only fix the existing tests a change breaks.
-- **The owner uses the Mac app only** (since 2026-12-19): the browser version is no longer used. `src/web` stays the
+- **The owner uses the Mac app**, and from 2026-12-30 the web app on their iPhone (see iPhone below). `src/web` stays the
   app's screens, and the Docker app stays the server the Mac app talks to (Caddy on :7887 passes `/api` on, and family
   invite and reset links are its web pages).
 - The loop: implement, run typecheck and the test files the change touches, rebuild the server with `npm run up` when
@@ -261,13 +261,10 @@ app sees the same data (a local database per device was considered and dropped).
 Windows build, no GitHub Actions (owner: paid), no tray icon, no auto-update until the VPS (the repo stays
 private). Built with `npm run desktop:build`; it talks to `http://localhost:7887` until the VPS exists (Change on
 the login page points it elsewhere). In Analytics a click opens Spending in the same window, ⌘-click in a new one.
-- **Offline mode** (built 2026-12-20, off: `OFFLINE_MODE` in `src/web/src/offline/enabled.ts`, to be set true for
-  the production build; the owner wants the switch in code, not in Settings). The owner first
+- **Offline mode** (built 2026-12-20; on in the browser build since 2026-12-30, see iPhone below, and off in this app; the owner wants the switch in code, not in Settings). The owner first
   parked it (the server runs in Docker on the same Mac, so offline only means Docker is down), then asked for it the
   same day as a feature flag with isolated code. See CLAUDE.md (Desktop → Offline mode) and
-  `docs/superpowers/plans/2026-12-20-offline-sync.md`. Not clicked through by hand yet: try it by setting the
-  constant to true, `make desktop-install`, then stopping the server container (`docker compose stop server`), never
-  `down -v`.
+  `docs/superpowers/plans/2026-12-20-offline-sync.md`.
 - Rust came from Homebrew (`brew install rustup`, `rustup default stable`, both Mac targets added).
 
 ## LLM features, plan 1 (built 2026-12-20; on develop and main, pushed)
@@ -373,6 +370,24 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - Backup from just before it: `backups/magnetary-2026-12-28-0234.dump` and `.files.tgz`.
 - Seen on the way, not fixed: `test/templates.test.ts` "creates one template when the same id is posted twice at the same
   time" fails about every other run (the second request answers 500), in checklist code this work did not touch.
+
+## iPhone (built 2026-12-30; on develop, not in main yet)
+
+The owner wanted to see their data on an iPhone, as privately as possible and without a VPS (maybe later). The laptop
+stays the server; the phone gets the web app on its Home Screen, works on its own while the laptop is off and syncs when
+both are awake and the app is open. Trading is only looked at on the phone. Design
+`docs/superpowers/specs/2026-12-30-iphone-design.md`, plan `docs/superpowers/plans/2026-12-30-iphone.md`.
+
+- Checked by hand on a separate copy with made-up data (its own Compose project), at 375 and 390 px in Chrome: opening
+  with the server off or not answering, an expense, a to-do, a bill and a note made offline, reopening, and each arriving once.
+- Set up on 2026-12-30: Tailscale on the Mac (brew cask `tailscale-app`, machine name `home`) and the iPhone, HTTPS
+  certificates on, `tailscale serve --bg 7887` (tailnet only, no Funnel; `tailscale serve --https=443 off` undoes it)
+  and `COOKIE_SECURE=true` in `.env`.
+- The owner uses it on the iPhone since 2026-12-30; offline works there. Their first findings, fixed the same day: the add
+  buttons touched the bottom bar, a held row could not be dragged by touch, and a change on one device only showed on the
+  other after moving between pages (now live, `src/server/src/live.rs`; about 0.2 seconds between two browsers here).
+  The touch drag was checked in Chrome with real touch input, not yet on the iPhone.
+- Automatic backups were offered and not decided. The database's only live copy is still on this Mac.
 
 ## Position calculator (redesigned 2026-12-30; on develop, not in main yet)
 

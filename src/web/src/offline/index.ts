@@ -1,5 +1,5 @@
 /**
- * Offline mode, behind the `OFFLINE_MODE` switch in `./enabled.ts` (off until the production build). With it on, the app opens on the data it last saw when
+ * Offline mode, on in the browser's production build and off in the Mac app (`./enabled.ts`). With it on, the app opens on the data it last saw when
  * the server can't be reached, queues the changes made meanwhile and sends them in order once the server answers. With
  * it off, nothing in this folder runs: every function below answers exactly what the app did before offline mode.
  *
@@ -18,6 +18,7 @@ import { messages } from './messages';
 import { chainedNoteBase, recordNoteSave } from './store';
 import { isUnreachable } from './unreachable';
 
+export { useServerDown } from './connection';
 export { offlineEnabled } from './enabled';
 export { isUnreachable } from './unreachable';
 

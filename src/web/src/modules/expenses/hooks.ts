@@ -1,16 +1,19 @@
 import {
   byDueDateNameId,
+  toMinor,
+  type AccountView,
   type AnalyticsView,
   type BillCreate,
   type BillDetailView,
   type BillPatch,
+  type BillPaymentView,
   type BillView,
   type DisplayCurrency,
   type MonthBillView,
   type MonthView,
 } from '@magnetary/shared';
-import { queueable } from '../../offline';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { offlineEnabled, queueable } from '../../offline';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError } from '../../lib/api';
@@ -39,14 +42,19 @@ export const expensesKeys = {
   month: (month: string) => [...queryKeys.billsMonth, month] as const,
 };
 
+export const analyticsQuery = (month: string, currency: DisplayCurrency) =>
+  queryOptions({
+    queryKey: expensesKeys.analytics(month, currency),
+    queryFn: () => api<AnalyticsView>(`/api/expenses/analytics?month=${month}&currency=${currency}`),
+  });
+
 /**
  * One month's charts in one currency. While the other currency loads, the same month's old answer stays (it carries its
  * own currency); another month's answer never stands in.
  */
 export function useAnalytics(month: string, currency: DisplayCurrency, enabled: boolean) {
   return useQuery({
-    queryKey: expensesKeys.analytics(month, currency),
-    queryFn: () => api<AnalyticsView>(`/api/expenses/analytics?month=${month}&currency=${currency}`),
+    ...analyticsQuery(month, currency),
     enabled,
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === month ? previous : undefined),
   });
@@ -66,26 +74,35 @@ export function useReloadOnNewDay(today: string) {
   }, [client, today]);
 }
 
+export const monthQuery = (month: string) =>
+  queryOptions({
+    queryKey: expensesKeys.month(month),
+    queryFn: () => api<MonthView>(`/api/expenses/months/${month}`),
+  });
+
 /** One month's bills and note. Another month's must never stand in for it while it loads. */
 export function useMonth(month: string) {
   return useQuery({
-    queryKey: expensesKeys.month(month),
-    queryFn: () => api<MonthView>(`/api/expenses/months/${month}`),
+    ...monthQuery(month),
     placeholderData: undefined,
   });
 }
 
 /** The active bills, or with `all` the archived ones too. */
-/** The bills; with `currency` each one also carries its amount in it (`displayMinor`). */
-export function useBills(all = false, currency?: DisplayCurrency) {
+export const billsQuery = (all: boolean, currency?: DisplayCurrency) => {
   const params = new URLSearchParams();
   if (all) params.set('all', '1');
   if (currency) params.set('currency', currency);
   const search = params.size > 0 ? `?${params}` : '';
-  return useQuery({
+  return queryOptions({
     queryKey: expensesKeys.bills(all, currency),
     queryFn: () => api<BillView[]>(`/api/expenses/bills${search}`),
   });
+};
+
+/** The bills; with `currency` each one also carries its amount in it (`displayMinor`). */
+export function useBills(all = false, currency?: DisplayCurrency) {
+  return useQuery(billsQuery(all, currency));
 }
 
 /** One bill with every month it was paid. */
@@ -162,6 +179,21 @@ export function usePayBill(month: string) {
     ...queueable('expenses.payBill', monthScope(month)),
     mutationKey: monthActionKey(month, 'pay'),
     mutationFn: payBill,
+    // Offline mode shows it paid at once: the server's answer may be days away. The month reloads once it is there.
+    onMutate: async ({ bill, accountId, amount, paidOn }) => {
+      if (!offlineEnabled()) return;
+      const account = client.getQueryData<AccountView[]>(queryKeys.accounts)?.find((one) => one.id === accountId);
+      const paid: BillPaymentView = {
+        transactionId: `pending:${bill.id}`,
+        accountId,
+        amountMinor: -(amount === undefined ? (bill.amountMinor ?? 0) : toMinor(amount)),
+        currency: amount === undefined ? bill.currency : (account?.currency ?? bill.currency),
+        date: paidOn,
+      };
+      await changeCache<MonthView>(client, expensesKeys.month(month), (view) =>
+        withRow(view, bill.id, (row) => ({ ...row, paid })),
+      );
+    },
     // The answer is the stored row, so the row can show it right away; a preview has no row yet and reloads instead.
     onSuccess: (paid, { bill }) => {
       if (bill.preview) return;

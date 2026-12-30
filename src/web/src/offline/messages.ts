@@ -16,6 +16,9 @@ const en = {
   // The pill in the top bar.
   pillOffline: 'Offline',
   pillOfflineWaiting: (n: number) => `Offline · ${n} waiting`,
+  // The same on a phone, where the pill stands in for the date.
+  pillOfflineShort: (n: number) => `Offline · ${n}`,
+  pillFailedShort: (n: number) => `${n} failed`,
   pillSyncing: 'Syncing…',
   pillFailed: (n: number) => `${n} couldn’t sync`,
   queuedToast: 'Saved. It syncs when the server is back.',
@@ -49,6 +52,8 @@ const az: typeof en = {
   keptText: 'Yazdığınız mətn',
   pillOffline: 'Oflayn',
   pillOfflineWaiting: (n) => `Oflayn · ${n} gözləyir`,
+  pillOfflineShort: (n) => `Oflayn · ${n}`,
+  pillFailedShort: (n) => `${n} alınmadı`,
   pillSyncing: 'Sinxronlaşır…',
   pillFailed: (n) => `${n} sinxronlaşmadı`,
   queuedToast: 'Yadda saxlandı. Server qayıdanda sinxronlaşacaq.',

@@ -40,6 +40,7 @@ export const expensesModule: WebModule = {
   },
   tiles: [billsTile, paceTile, spentTile],
   offline: expensesOffline,
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [
     page('/expenses', () => import('./ExpensesPage').then((m) => m.ExpensesPage)),
     page('/expenses/monthly-bills', () => import('./MonthlyBillsPage').then((m) => m.MonthlyBillsPage)),

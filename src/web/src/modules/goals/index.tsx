@@ -17,5 +17,6 @@ export const goalsModule: WebModule = {
   },
   tiles: [goalsTile],
   offline: goalsOffline,
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [page('/goals', () => import('./GoalsPage').then((m) => m.GoalsPage))],
 };

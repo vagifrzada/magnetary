@@ -63,6 +63,7 @@ export const moneyModule: WebModule = {
   ],
   tiles: [netWorthTile],
   offline: moneyOffline,
+  preload: () => import('./preload').then((m) => m.preload),
   routes: [
     page('/accounts', () => import('./accounts/AccountsPage').then((m) => m.AccountsPage)),
     page('/accounts/:id', () => import('./accounts/AccountPage').then((m) => m.AccountPage)),

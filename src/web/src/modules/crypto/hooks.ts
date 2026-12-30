@@ -8,7 +8,14 @@ import type {
   WalletsView,
   WalletView,
 } from '@magnetary/shared';
-import { keepPreviousData, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { api } from '../../lib/api';
 import { useCurrency } from '../../lib/currency';
@@ -35,6 +42,15 @@ function useReloadHomeWhenSyncDone(syncing: boolean | undefined, client: QueryCl
   }, [syncing, client]);
 }
 
+export const walletsQuery = (currency: DisplayCurrency) =>
+  queryOptions({
+    queryKey: [...queryKeys.wallets, currency],
+    queryFn: async (): Promise<WalletsList> => ({
+      currency,
+      ...(await api<WalletsView>(`/api/crypto/wallets?currency=${currency}`)),
+    }),
+  });
+
 /**
  * Every wallet, archived ones too, with its money in the selected currency. While any chain is queued or
  * syncing the list is asked again every 2 seconds; when the last one is done Home reloads.
@@ -43,11 +59,7 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
   const { currency } = useCurrency();
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: [...queryKeys.wallets, currency],
-    queryFn: async (): Promise<WalletsList> => ({
-      currency,
-      ...(await api<WalletsView>(`/api/crypto/wallets?currency=${currency}`)),
-    }),
+    ...walletsQuery(currency),
     enabled,
     // The values roll over to the other currency instead of blanking.
     placeholderData: keepPreviousData,
@@ -57,6 +69,15 @@ export function useWallets({ enabled = true }: { enabled?: boolean } = {}) {
   return query;
 }
 
+export const walletQuery = (id: string, currency: DisplayCurrency) =>
+  queryOptions({
+    queryKey: [...queryKeys.wallet(id), currency],
+    queryFn: async (): Promise<WalletDetail> => ({
+      currency,
+      ...(await api<WalletDetailView>(`/api/crypto/wallets/${id}?currency=${currency}`)),
+    }),
+  });
+
 /**
  * One wallet with its tokens, polled while it syncs like the list. The previous answer stays up while the other
  * currency loads, never while another wallet does: its name and Archive button would sit on the wrong page.
@@ -65,11 +86,7 @@ export function useWallet(id: string) {
   const { currency } = useCurrency();
   const client = useQueryClient();
   const query = useQuery({
-    queryKey: [...queryKeys.wallet(id), currency],
-    queryFn: async (): Promise<WalletDetail> => ({
-      currency,
-      ...(await api<WalletDetailView>(`/api/crypto/wallets/${id}?currency=${currency}`)),
-    }),
+    ...walletQuery(id, currency),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
     refetchInterval: (state) => (state.state.data && isSyncing(state.state.data.wallet) ? POLL_MS : false),
   });
@@ -89,7 +106,9 @@ export function useWalletInsights(id: string, syncing: boolean) {
     queryKey: [...queryKeys.wallet(id), 'insights', currency],
     queryFn: async (): Promise<WalletInsights> => ({
       currency,
-      ...(await api<WalletInsightsView>(`/api/crypto/wallets/${id}/insights?currency=${currency}`)),
+      ...(await api<WalletInsightsView>(`/api/crypto/wallets/${id}/insights?currency=${currency}`, {
+        timeoutMs: null,
+      })),
     }),
     placeholderData: (previous, previousQuery) => (previousQuery?.queryKey[1] === id ? previous : undefined),
   });

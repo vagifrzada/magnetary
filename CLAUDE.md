@@ -144,6 +144,12 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   lives in its own file for unit tests: `checklist/day_view.rs`, `checklist/stats.rs`, `expenses/charts.rs`, and
   `occurrence_in` in `src/server/src/shared/schedules.rs`. `src/server/src/modules/crypto` has the Alchemy clients (Solana and
   EVM, one key) and the DefiLlama client, the token math (`units.rs`), the sync (`sync.rs`) and its queue (`queue.rs`).
+- **Live updates.** `GET /api/live` (`src/server/src/live.rs`) is a stream (server-sent events) that sends a person's
+  change number: `note_change`, around every module's routes, counts each write that worked (not the `QUIET` ones, the
+  drafts and a chart's reading), tells that person's open devices and puts the number in the answer
+  (`X-Magnetary-Version`). Only the number goes out, never data. The counter is in memory and starts at the time of day,
+  so a restart is a new number. A heartbeat goes every 10 seconds; a stream ends after 30 minutes and when the server
+  stops. What a job changes sends nothing. The settings are not part of it.
 - **Reads stay small as the history grows.** A day reads only the rows it can show (`day_for`), never every day before it,
   and Home reads the exchange rates once for all its tiles: a tile takes them from `ctx.rates(&mut conn)`, not
   `load_rate_book`. `load_streak_input` leaves out what the streak tile never reads. The indexes behind this are in `0033`.
@@ -242,7 +248,9 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   period, switching on starts with the next one, a schedule change or a new item starts no earlier than that);
   `archived_at` hides a row unless `?all=1` and stops it filling, and a write to an archived parent answers 409
   `<thing>_archived`.
-- **Checklist days** use `modules/checklist/lists.rs`. A future day shows its due
+- **Checklist days** use `modules/checklist/lists.rs`. One exception to a past day never being filled: a change to a
+  template's to-do on a day with no template row, up to 30 days back, stores that day first (`ensure_late_day`), as a
+  phone that was offline sends it after the laptop slept through the day. A future day shows its due
   template items as previews: `preview: true`, id `preview:<templateItemId>`, and acting on one (tick, delete) goes
   through `/api/checklist/days/:date/template-items/:templateItemId`, which stores the day first. Removing a templated
   to-do sets `dropped_at` (it is never added again, and Fill from template brings it back unticked); a one-off to-do is
@@ -416,9 +424,10 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   the browser; a `target="_blank"` app link (the analytics marks) opens in the same window, and any app link with ⌘ in a
   new window. `mac:` (`theme.css`) styles only the Mac app: the sidebar makes room for the window buttons, and the top
   bar, the sidebar's top strip and a strip on the logged-out pages carry `data-tauri-drag-region`.
-- **Offline mode** (built 2026-12-20, off; plan `docs/superpowers/plans/2026-12-20-offline-sync.md`, design section
-  4). The switch is in code, not the UI: `OFFLINE_MODE` in `src/web/src/offline/enabled.ts`, `false` until the
-  production build (the owner: on when the app goes to the VPS). All of it is in
+- **Offline mode** (built 2026-12-20, on since 2026-12-30 for the iPhone; plan
+  `docs/superpowers/plans/2026-12-20-offline-sync.md`, design section 4). The switch is in code, not the UI:
+  `offlineEnabled()` in `src/web/src/offline/enabled.ts` is true in the browser's production build only, so never in the
+  Mac app (it sits beside the server), `vite dev` or the tests. All of it is in
   `src/web/src/offline/`; modules import only its `index.ts` (`offlineEnabled`, `queueable`, `useWhenQueued`,
   `noteBase`, `noteSaved`, `isUnreachable`), and the shell's seams (`api()`'s reachability listener, the query
   client's options and outbox watcher, `OfflineQueryProvider` in AppShell, the pill, the session gate's saved `me`,
@@ -436,7 +445,18 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   cache, queue and `me`; the desktop token is revoked when the server is back. Queueable: money's expense and income
   create, edit and delete, transfers, category and tag create and edit; a day's to-dos (add, tick, edit, delete,
   reorder, sub-items) and its note; goals (add, edit, tick, progress, reorder); a month's bill rows (pay, unpay,
-  remove, one-off) and its note. Nothing is prefetched: offline shows what was opened in the last 30 days.
+  remove, one-off) and its note. A queued expense, income or paid bill shows in the saved lists at once
+  (`money/transactions/pending.ts`, `usePayBill`); figures the server works out wait for the sync.
+- **On the iPhone** (design `docs/superpowers/specs/2026-12-30-iphone-design.md`) the web app is added to the Home Screen
+  and reaches the laptop through Tailscale (`tailscale serve --bg 7887`, never Funnel). `manifest.webmanifest` and the
+  icons are in `src/web/public/`. `scripts/service-worker.mjs` (run by the Dockerfile, never for the Mac app) writes
+  `sw.js` from `scripts/sw.template.js`: it keeps the build's files, never answers `/api`, and a new version is used the
+  next time the app opens. While offline mode is on, `api()` gives a request 10 seconds (`timeoutMs`: null for the
+  assistant and wallet insights; files have none), the opening session check 2 (4 with nothing saved) and the health ping
+  4; a timeout pings at once, so a server that is only slow comes straight back. Loading ahead (`offline/preload.ts`): each module's
+  `preload.ts` (`WebModule.preload`) lists the queries its hooks use (`xxxQuery` in `hooks.ts`), asked for two at a time
+  at the start, after a sync and when the app is shown, when older than 15 minutes. Offline on a new day, Home shows the
+  last one with when it was loaded, without the tiles marked `sameDay`.
 
 ### Domain invariants (shared by server and web)
 
@@ -493,7 +513,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
 - **Creates are idempotent.** They accept an optional client-generated UUID (`src/web/src/lib/newId.ts`). Repeating a
   request with the same id and body returns the stored row. The same id with a different body, or an id another user
   already has, is 409 `id_conflict`.
-- **A list is stored, never rebuilt.** A past period is never filled. Before any template write the current period is
+- **A list is stored, never rebuilt.** A past period is never filled (but see `ensure_late_day` under Checklist days). Before any template write the current period is
   stored from the template as it was. A future period stored early (by acting on it) still previews what it lacks, and
   new items and switched-on templates due then join it when it becomes the current period. A stored row is a copy:
   later edits, switches and archiving never touch it, with one exception: a bill's change reaches its unpaid,
@@ -509,7 +529,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
 
 ### Web
 
-- **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles?, offline? }`. The registry is
+- **The web contract** is `src/web/src/modules/types.ts`: `WebModule = { id, nav?, routes, more?, settings?, tiles?, offline?, preload? }`. The registry is
   `webModules` in `src/web/src/modules/index.ts` (Home, Expenses, Checklist, Goals, trading, money, crypto, quotes, weather, llm); `ModulesProvider` and
   `useModules()` (`src/web/src/modules/context.tsx`) hand it to the shell, and `createRoutes(modules)`
   (`src/web/src/app/router.tsx`) builds the routes. Adding a module is one line in `webModules` plus its folder: the nav,
@@ -599,6 +619,11 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   waits): a day's to-dos `day:<date>`, a template `template:<id>`, goals `goals:<kind>:<period>`, a month's bill rows
   `month:<month>`, and each note `day-note:<date>` / `month-note:<month>` (a note save writes the server's answer to
   the cache only while no newer save of that note waits, so an older answer never replaces newer text).
+- **Live updates.** `LiveSync` (in `AppShell`, in the browser and the Mac app) runs `startLive` (`src/web/src/lib/live.ts`):
+  it reads `/api/live` with `fetch` (an `EventSource` can't send the Mac app's token) while the window is on screen, and a
+  number this device didn't make reloads every query on screen, once no mutation is pending. It tries again after 1 to 5
+  seconds, at once on focus or a new network, so it is also what finds a server that was away. After a remote change the
+  phone loads ahead again (`onRemoteChange`). An open `NoteEditor` shows a newer note unless typed text waits to be saved.
 - **Notes and lists.** `Markdown` (`src/web/src/components/Markdown.tsx`) renders a note with react-markdown, GFM and
   `remark-breaks`: raw HTML is skipped, an address the URL transform clears becomes plain text, links open in a new tab
   with `rel="noopener noreferrer"`, an image is never loaded (it is a link named by its alt text), headings are two
@@ -607,7 +632,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   page is hidden or left (with `keepalive`), and on unmount; key it by the day or month. `ReorderList` (a drag handle
   plus Move up and Move down buttons, the new order shown until the save settles) orders a day's own to-dos, a
   template's items, goals and a stored to-do's sub-items (each level; lists nest, and a press inside an inner row lifts
-  only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold. Every date field is `DatePicker` (`src/web/src/components/DatePicker.tsx`: a button that opens the app's own calendar, floating over sheets, Monday first, with arrow, Home/End and Page Up/Down keys; never `<input type="date">`, whose macOS popup can't be styled; tests pick a day with `pickDate` from `test-utils`). `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `src/web/src/lib/schedule.ts`
+  only that row); a mouse drag starts after 5 px of movement, a touch drag after a 250 ms hold; from then on a `touchmove` listener that is not passive keeps the page from scrolling, without which the browser cancels the drag. Every date field is `DatePicker` (`src/web/src/components/DatePicker.tsx`: a button that opens the app's own calendar, floating over sheets, Monday first, with arrow, Home/End and Page Up/Down keys; never `<input type="date">`, whose macOS popup can't be styled; tests pick a day with `pickDate` from `test-utils`). `Switch`, `ArchivedGroup`, `PeriodSwitcher` and `src/web/src/lib/schedule.ts`
   (`scheduleLabel`, `startsLabel`) are shared between the pages too. A transaction's note shows in its row as `NoteChip` (`src/web/src/components/NoteChip.tsx`: full ink on a mist pill), never as plain secondary text.
 - **Checklist** (`src/web/src/modules/checklist/`): `/checklist?date=` shows a day's to-dos (carried ones, the day's own in
   a `ReorderList`, and on a future day the template items as rows tagged `Preview` under a line saying what a preview

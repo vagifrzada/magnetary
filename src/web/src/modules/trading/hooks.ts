@@ -14,7 +14,14 @@ import {
   type TradingStatsKind,
   type TradingStatsView,
 } from '@magnetary/shared';
-import { useIsMutating, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import {
+  queryOptions,
+  useIsMutating,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type QueryClient,
+} from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { api, ApiError, apiFile } from '../../lib/api';
@@ -27,21 +34,32 @@ import { messages } from './messages';
 const ALL = ['trading'] as const;
 const monthKey = (month: string) => [...ALL, 'month', month] as const;
 
+export const tradingMonthQuery = (month: string, currency: DisplayCurrency) =>
+  queryOptions({
+    queryKey: [...monthKey(month), currency],
+    queryFn: () => api<TradingMonthView>(`/api/trading/months/${month}?currency=${currency}`),
+  });
+
 /** One month's calendar. A currency switch keeps the old figures until the new ones come; another month never does. */
 export function useTradingMonth(month: string, currency: DisplayCurrency) {
   return useQuery({
-    queryKey: [...monthKey(month), currency],
-    queryFn: () => api<TradingMonthView>(`/api/trading/months/${month}?currency=${currency}`),
+    ...tradingMonthQuery(month, currency),
     placeholderData: (previous) => (previous?.month === month ? previous : undefined),
   });
 }
 
-/** `period` is a month or a year key, null for all time. */
-export function useTradingStats(kind: TradingStatsKind, period: string | null, currency: DisplayCurrency) {
+export const tradingStatsQuery = (kind: TradingStatsKind, period: string | null, currency: DisplayCurrency) => {
   const query = new URLSearchParams({ kind, ...(period !== null && { period }), currency });
-  return useQuery({
+  return queryOptions({
     queryKey: [...ALL, 'stats', kind, period, currency],
     queryFn: () => api<TradingStatsView>(`/api/trading/stats?${query}`),
+  });
+};
+
+/** `period` is a month or a year key, null for all time. */
+export function useTradingStats(kind: TradingStatsKind, period: string | null, currency: DisplayCurrency) {
+  return useQuery({
+    ...tradingStatsQuery(kind, period, currency),
     placeholderData: (previous) => (previous?.kind === kind && previous.period === period ? previous : undefined),
   });
 }
@@ -50,11 +68,16 @@ const REVIEWS = [...ALL, 'review'] as const;
 const reviewPath = (kind: PeriodKind, period: string, currency: DisplayCurrency) =>
   `/api/trading/reviews?${new URLSearchParams({ kind, period, currency })}`;
 
+export const tradingReviewQuery = (kind: PeriodKind, period: string, currency: DisplayCurrency) =>
+  queryOptions({
+    queryKey: [...REVIEWS, kind, period, currency],
+    queryFn: () => api<TradingReviewView>(reviewPath(kind, period, currency)),
+  });
+
 /** A period's figures and the last review made of it. */
 export function useTradingReview(kind: PeriodKind, period: string, currency: DisplayCurrency) {
   return useQuery({
-    queryKey: [...REVIEWS, kind, period, currency],
-    queryFn: () => api<TradingReviewView>(reviewPath(kind, period, currency)),
+    ...tradingReviewQuery(kind, period, currency),
     placeholderData: (previous) => (previous?.kind === kind && previous.period === period ? previous : undefined),
   });
 }
@@ -69,7 +92,7 @@ export function useMakeReview(kind: PeriodKind, period: string, currency: Displa
   const mutationKey = [...ALL, 'make-review', kind, period];
   const { mutate } = useMutation({
     mutationKey,
-    mutationFn: () => api<TradingReviewView>(reviewPath(kind, period, currency), { method: 'POST' }),
+    mutationFn: () => api<TradingReviewView>(reviewPath(kind, period, currency), { method: 'POST', timeoutMs: null }),
     onSuccess: (view) => client.setQueryData([...REVIEWS, view.kind, view.period, view.currency], view),
     onError: (error) => {
       const t = tr(messages);
@@ -226,9 +249,12 @@ export function useSetBalance() {
 
 const SETUPS = [...ALL, 'setups'] as const;
 
+export const setupsQuery = () =>
+  queryOptions({ queryKey: SETUPS, queryFn: () => api<SetupView[]>('/api/trading/setups') });
+
 /** The positions kept from the calculator, newest first. */
 export function useSetups() {
-  return useQuery({ queryKey: SETUPS, queryFn: () => api<SetupView[]>('/api/trading/setups') });
+  return useQuery(setupsQuery());
 }
 
 export function useSaveSetup() {

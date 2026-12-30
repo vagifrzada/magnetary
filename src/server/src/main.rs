@@ -136,9 +136,9 @@ async fn serve(config: Config, deps: Deps) -> Res<()> {
         Err(_) => TcpListener::bind(format!("0.0.0.0:{}", config.port)).await.map_err(ApiError::other)?,
     };
     println!("Magnetary API listening on http://localhost:{}", config.port);
-    let app = create_app(deps).into_make_service_with_connect_info::<SocketAddr>();
+    let app = create_app(deps.clone()).into_make_service_with_connect_info::<SocketAddr>();
     tokio::select! {
-        served = axum::serve(listener, app).with_graceful_shutdown(stopped()).into_future() => {
+        served = axum::serve(listener, app).with_graceful_shutdown(async move { stopped().await; deps.live.stop() }).into_future() => {
             served.map_err(ApiError::other)
         }
         () = async { stopped().await; tokio::time::sleep(STOP_TIMEOUT).await } => {

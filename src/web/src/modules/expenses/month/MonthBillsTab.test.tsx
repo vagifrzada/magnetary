@@ -98,7 +98,7 @@ describe('MonthBillsTab', () => {
     await waitFor(() => expect(spotify).toHaveAccessibleDescription(`Paid from ${accountName}$7.50`));
     const detail = within(spotify).getByText(`Paid from ${accountName}`);
     expect(detail).toHaveClass('truncate');
-    expect(detail).toHaveClass('max-w-28', 'sm:max-w-44');
+    expect(detail).toHaveClass('max-w-20', 'sm:max-w-44');
     expect(within(spotify).getByText('Spotify')).toHaveClass('truncate');
   });
 

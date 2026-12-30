@@ -6,7 +6,7 @@ import type {
   DisplayCurrency,
   SetBalance,
 } from '@magnetary/shared';
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../../../lib/api';
 import { invalidateMoney, queryKeys } from '../../../lib/queries';
 import { zoneDate } from '../../../lib/today';
@@ -16,12 +16,8 @@ import { createTransferFn } from '../offline';
 /** The accounts with the currency their `displayMinor` is in, so an old list never wears a new symbol. */
 export type AccountsList = { currency: DisplayCurrency; accounts: AccountView[] };
 
-/**
- * Every account, archived ones too, each with its balance converted into the selected currency.
- * Without exchange rates the balances come in their own currencies only, rather than not at all.
- */
-export function useAccountsList(currency: DisplayCurrency) {
-  return useQuery({
+export const accountsListQuery = (currency: DisplayCurrency) =>
+  queryOptions({
     queryKey: [...queryKeys.accounts, 'list', currency],
     queryFn: async (): Promise<AccountsList> => {
       try {
@@ -36,6 +32,15 @@ export function useAccountsList(currency: DisplayCurrency) {
         throw error;
       }
     },
+  });
+
+/**
+ * Every account, archived ones too, each with its balance converted into the selected currency.
+ * Without exchange rates the balances come in their own currencies only, rather than not at all.
+ */
+export function useAccountsList(currency: DisplayCurrency) {
+  return useQuery({
+    ...accountsListQuery(currency),
     // The balances roll over to the other currency instead of blanking.
     placeholderData: keepPreviousData,
   });

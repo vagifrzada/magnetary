@@ -1,5 +1,5 @@
 import { nextPeriod, type GoalKind, type GoalView } from '@magnetary/shared';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
@@ -17,11 +17,16 @@ export const goalKeys = {
 /** A period's goals, archived ones included: the page shows those in their own group. */
 export const goalsUrl = (kind: GoalKind, period: string) => `/api/goals?kind=${kind}&period=${period}&all=1`;
 
+export const goalsQuery = (kind: GoalKind, period: string) =>
+  queryOptions({
+    queryKey: goalKeys.period(kind, period),
+    queryFn: () => api<GoalView[]>(goalsUrl(kind, period)),
+  });
+
 /* Another period's goals must never stand in for this one while it loads, so it opts out of keepPreviousData. */
 export function useGoals(kind: GoalKind, period: string) {
   return useQuery({
-    queryKey: goalKeys.period(kind, period),
-    queryFn: () => api<GoalView[]>(goalsUrl(kind, period)),
+    ...goalsQuery(kind, period),
     placeholderData: undefined,
   });
 }

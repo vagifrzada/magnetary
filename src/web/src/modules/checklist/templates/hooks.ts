@@ -7,7 +7,7 @@ import type {
   TemplatePatch,
   TemplateView,
 } from '@magnetary/shared';
-import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { useToast } from '../../../components/Toast';
 import { api } from '../../../lib/api';
@@ -23,11 +23,16 @@ export const checklistKeys = {
 /** Changes to one template's items share a scope, so the server applies them in the order they were made. */
 const templateScope = (id: string) => `template:${id}`;
 
+export const templatesQuery = (all: boolean) =>
+  queryOptions({
+    queryKey: checklistKeys.templates(all),
+    queryFn: () => api<TemplateView[]>(`/api/checklist/templates${all ? '?all=1' : ''}`),
+  });
+
 /** The active templates, or with `all` the archived ones too. */
 export function useTemplates(all = false) {
   return useQuery({
-    queryKey: checklistKeys.templates(all),
-    queryFn: () => api<TemplateView[]>(`/api/checklist/templates${all ? '?all=1' : ''}`),
+    ...templatesQuery(all),
   });
 }
 

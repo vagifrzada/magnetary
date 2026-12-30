@@ -7,7 +7,8 @@ import { messages } from './messages';
 export const NOTE_SAVE_DELAY_MS = 600;
 
 export type NoteEditorProps = {
-  /** The stored note. The editor starts from it and ignores later changes: key it by the day or month. */
+  /** The stored note. A newer one (saved on another device) shows at once, unless something typed here still waits to be
+   * saved. Key the editor by the day or month. */
   saved: string;
   /** Called with the body once typing has paused for NOTE_SAVE_DELAY_MS, and on unmount while a save waits. When the
    * page is hidden or left it also gets `{ keepalive: true }`: the request has to outlive the page. The latest
@@ -27,13 +28,7 @@ const TABS = ['Write', 'Preview'] as const;
 type Tab = (typeof TABS)[number];
 
 /** A note as markdown: Write is a textarea that saves once typing pauses, Preview shows the note rendered. */
-export function NoteEditor({
-  saved,
-  onSave,
-  label,
-  placeholder,
-  heading,
-}: NoteEditorProps): ReactNode {
+export function NoteEditor({ saved, onSave, label, placeholder, heading }: NoteEditorProps): ReactNode {
   const t = useT(messages);
   const [body, setBody] = useState(saved);
   const [tab, setTab] = useState<Tab>(saved === '' ? 'Write' : 'Preview');
@@ -48,6 +43,10 @@ export function NoteEditor({
   useEffect(() => {
     latestOnSave.current = onSave;
   });
+
+  useEffect(() => {
+    if (unsaved.current === null) setBody(saved);
+  }, [saved]);
 
   // Leaving with a save waiting sends it.
   useEffect(
@@ -164,11 +163,7 @@ export function NoteEditor({
           />
         ) : (
           <div className="min-h-40 px-4 py-3">
-            {body === '' ? (
-              <p className="text-base text-ink/72">{t.nothingToPreview}</p>
-            ) : (
-              <Markdown source={body} />
-            )}
+            {body === '' ? <p className="text-base text-ink/72">{t.nothingToPreview}</p> : <Markdown source={body} />}
           </div>
         )}
       </div>
