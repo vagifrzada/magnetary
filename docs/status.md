@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-29. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-30. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -373,6 +373,23 @@ the login page points it elsewhere). In Analytics a click opens Spending in the 
 - Backup from just before it: `backups/magnetary-2026-12-28-0234.dump` and `.files.tgz`.
 - Seen on the way, not fixed: `test/templates.test.ts` "creates one template when the same id is posted twice at the same
   time" fails about every other run (the second request answers 500), in checklist code this work did not touch.
+
+## Position calculator (redesigned 2026-12-30; on develop, not in main yet)
+
+- The owner found it messy, turned down three mocks and approved a fourth, much cleaner one: two tiles, five lines, no unit
+  switches, a copy button on every price, a ticker search that also adds one (setting `tickers`, no migration), no targets
+  in R. The math is unchanged. Design `docs/superpowers/specs/2026-12-30-calculator-design.md`.
+
+## Trading assistant's prompt (built 2026-12-30; on develop, not in main yet)
+
+- The reviews now speak as a trading expert (crypto, gold and silver, commodities, technical analysis), in a form later
+  assistants reuse: `modules/llm/assistant.rs` and `modules/trading/assistant.rs`. The owner plans more assistants.
+
+## Expenses page (redesigned 2026-12-30; on develop, not in main yet)
+
+- The owner found the page dull and picked "the month as a picture" from three mocks: a bar per day, the categories in color
+  beside the list with their limits, and a tile per day. Web only. Design
+  `docs/superpowers/specs/2026-12-30-expenses-page-design.md`.
 
 ## Trading balance (built 2026-12-27; pushed on develop, not in main yet)
 

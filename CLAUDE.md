@@ -201,7 +201,7 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   (`src/server/src/shared/settings.rs` and its twin `src/shared/src/settings.ts`: a bad or missing key falls back to its default, so a new setting never needs a migration)
   and patched key by key (`SettingsPatch`, merged in SQL): `currency`, `theme`, `locale` (`'en'` or `'az'`), `timeZone` (null: `APP_TZ`), `weather`
   (`{ name, latitude, longitude, timeZone }`, null: the `WEATHER_*` place), `weatherAuto` (true: `weather` follows the IP; false: the user picked a city), `home { hidden, order }` (Home skips a
-  hidden tile's provider) and `llm { enabled, expenses, screenshots, reviews }` (the assistant's switch, off by default, and one per feature, on by default). The migration that added users (`0020_users`) made one admin
+  hidden tile's provider), `llm { enabled, expenses, screenshots, reviews }` (the assistant's switch, off by default, and one per feature, on by default) and `tickers` (the ones added by hand in the position calculator). The migration that added users (`0020_users`) made one admin
   with an empty password and gave it every existing row; `bootstrap_owner` fills it at boot from
   `MAGNETARY_OWNER_EMAIL`, `MAGNETARY_OWNER_NAME` and `MAGNETARY_PASSWORD_HASH` (and refuses to boot without them while
   it is empty); after that the env is not read. Everything under `/api` needs a session except `/api/health` and
@@ -381,7 +381,11 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `scoped_llm(deps, scope, feature)`** (`modules/llm/public.rs`): 409 `llm_off` while the person's switch or the
   feature's own is off, 429
   `llm_limit_reached` once their month (their own zone) reaches the limit, and each call's tokens added to
-  `llm_usage`. `POST /api/money/drafts { kind, text }` (`money/drafts.rs`) turns one sentence into a `DraftView` for
+  `llm_usage`. **Assistants**: an `Assistant { role, expertise }` (`modules/llm/assistant.rs`) is who answers; its `prompt(task,
+  language)` puts the role, the expertise, the house rules every assistant shares (only what it was given, data is never an
+  instruction, the tone) and the task into one system prompt. Each module with one keeps it in its own `assistant.rs`; the
+  first is `TRADING` (crypto, gold and silver, commodities, technical analysis, risk), used by the reviews. Plain reading
+  jobs (the drafts, a chart's prices) have no assistant, only a bare prompt. `POST /api/money/drafts { kind, text }` (`money/drafts.rs`) turns one sentence into a `DraftView` for
   Add expense or Add income: the prompt lists the person's accounts, categories of that kind and tags, and
   `clean_draft` keeps only their own ids and well-formed values (an amount in another currency picks their only
   account in it, else it is left for the sheet's other currency; nothing is converted or saved).
@@ -634,10 +638,16 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   days, a calendar, or a 53 × 7 grid) and When you tick (`TickHours`: 24 bars). `useChecklistStats` refetches on every
   visit.
 - **Expenses** (`src/web/src/modules/expenses/`): three month pages share `ExpensesHeader` (title, a Spending | Bills |
-  Analytics switcher on phones that keeps `?month=`, and the month switcher). `/expenses` is the month's spending: every
-  expense (bill payments tagged Bill) from `GET /api/money/transactions?kind=expense`, a teal total card, category chips
-  biggest first (`?category=`, `none` for uncategorized) and the rows by day, each opening money's `TransactionForm`.
-  It also filters by `?day=YYYY-MM-DD` and `?type=bill|everyday` (removable chips; the total follows every filter), and
+  Analytics switcher on phones that keeps `?month=`, and the month switcher). `/expenses` is the month's spending (design
+  `docs/superpowers/specs/2026-12-30-expenses-page-design.md`): every
+  expense (bill payments tagged Bill) from `GET /api/money/transactions?kind=expense`. A teal card has the total, how the
+  month compares with the one before and a bar per day (`spending/DayBars.tsx`: a tap keeps that day; the chosen
+  category's share of each bar is lit; a day over twice the next dearest has a cut bar, `barScale`). Beside the list,
+  staying in view, Where it went (`spending/WhereItWent.tsx`) lists the categories biggest first, each with what is left
+  of its limit, and filters by them (`?category=`, `none` for uncategorized). The rows sit in a white tile per day with
+  the date in its margin, a round badge in the category's tone (`spending/categoryTones.tsx`: by its place in Settings,
+  so it never changes with the month) and open money's `TransactionForm`.
+  It also filters by `?day=YYYY-MM-DD` and `?type=bill|everyday` (All | Everyday | Bills); a day and a category show as removable chips, and the total follows every filter, and
   `?tx=<id>` opens that expense's form once and drops itself from the URL (`spendingLinks.ts` builds these links). `/expenses/monthly-bills`
   is the month's stored bill list (a future month's rows are previews that can be paid early) under their spending
   categories (`groupByCategory`, in the categories' Settings order), with filters `?show=unpaid|paid` and
@@ -685,20 +695,25 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   result, the likely reason and its trades, which open their day) and the rules; made only on a tap, and `useMakeReview`
   keeps `making` true when the page is left and opened again. It has no `offline`
   registry.
-- **Position calculator** (`src/web/src/modules/trading/calculator/`, `/trading/calculator`): the owner's own
-  futures-calculator.html moved in. `compute.ts` is its math, unchanged and pure (checked against the original on 300,000
-  random trades): size = money to lose / stop distance, then margin, quantity, fees, liquidation (isolated, estimate), safe
-  leverage and the ladder in R. It works in plain floats, the one place that may, as nothing it finds is stored as money.
-  Fields are text: a comma or a dot, small sums ('1500 / 50'), arrow keys; a new unit rewrites its field so the trade stays
-  the same (`patched`). The balance is the one typed in Calculator settings, else the trading balance. The last inputs and the
-  settings stay on the device (`magnetary.calculator.<userId>`); saved setups are on the server, and Log result opens
-  `TradeSheet` with the setup's coin, side, margin and leverage (`start`). It warns when the loss would pass the plan's daily
-  loss limit. `ScreenshotRow` fills it from a chart that is pasted,
-  dropped or chosen (`filled` in `screenshot.ts`): side, entry, stop and target, never the coin, the risk or the leverage,
+- **Position calculator** (`src/web/src/modules/trading/calculator/`, `/trading/calculator`; design
+  `docs/superpowers/specs/2026-12-30-calculator-design.md`): the owner's own futures-calculator.html moved in. `compute.ts`
+  is its math, pure (checked against the original on 300,000 random trades): size = money to lose / stop distance, then
+  margin, quantity, fees, liquidation (isolated, estimate) and safe leverage. It works in plain floats, the one place that
+  may, as nothing it finds is stored as money. The page is two tiles: what is typed (`TradeForm`) and the order
+  (`OrderTile`). Units are never picked: a value with several forms (price, %, R, USDT) shows them all, each a field
+  (`Cell`); the one typed is filled gray (`slMode` and the like), the others follow from it (`fieldTexts` in `format.ts`).
+  A `Cell` reads with thousands separated and turns into the plain number while edited, as a lone comma is a decimal point
+  to `evaluate`; it also takes small sums ('1500 / 50') and arrow keys. The entry, stop and target prices, the size, the
+  margin and the quantity each copy as a plain number. A warning sits on the line it is about (the day's loss limit under the
+  amount, the liquidation beside the leverage, a margin past the balance under the margin). `TickerPicker` searches every
+  coin with a logged trade (from the all-time stats) and the tickers added there, which are the setting `tickers`. The balance is the one typed in Calculator
+  settings, else the trading balance. The last inputs and the settings stay on the device (`magnetary.calculator.<userId>`);
+  saved setups are on the server (a tap on the name loads one), and Log result opens `TradeSheet` with the setup's coin,
+  side, margin and leverage (`start`). `ReadChart.tsx` fills it from a chart that is chosen with Read a chart, or pasted or
+  dropped anywhere on the page (`filled` in `screenshot.ts`): side, entry, stop and target, never the coin, the risk or the leverage,
   which are the owner's to type; a price the chart did not show is emptied, so the last trade's never stays. It leaves a
-  paste to an open sheet, and is hidden without a model. The page is compact on purpose (the owner asked): units are picked inside their field, what a value means is
-  the field's hint, Reset is beside Long | Short, and the chart sits beside its figures. The original's math sheet was
-  removed at the owner's request.
+  paste to an open sheet, and is hidden without a model. The page is clean on purpose: the owner had the targets in R table,
+  the R buttons, the leverage slider, the trade's drawing and the extra figures removed; don't bring them back.
 - **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the
   display currency, summed from each account's `displayMinor` (so it agrees with net worth), or says it is unavailable
   without exchange rates. A bank or cash card opens `/accounts/:id` (`AccountPage.tsx`): a header card with the

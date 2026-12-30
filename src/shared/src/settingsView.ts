@@ -35,6 +35,8 @@ export type UserSettings = {
   home: HomeLayout;
   /** The assistant's switches; `enabled` is off until the person turns it on, and nothing is sent to a model while it is off. */
   llm: LlmSettings;
+  /** Tickers added by hand in the position calculator, newest first; the ones with logged trades need no entry here. */
+  tickers: string[];
 };
 
 export const DEFAULT_SETTINGS: UserSettings = {
@@ -46,6 +48,7 @@ export const DEFAULT_SETTINGS: UserSettings = {
   weatherAuto: true,
   home: { hidden: [], order: [] },
   llm: { enabled: false, expenses: true, screenshots: true, reviews: true },
+  tickers: [],
 };
 
 /**

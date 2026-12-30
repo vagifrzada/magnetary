@@ -1,17 +1,16 @@
 import { baseCoin, type CalculatorInputs, type SetupView } from '@magnetary/shared';
 import { useId, useState } from 'react';
 import { CardIconButton, TrashIcon } from '../../../components/CardActions';
-import { DANGER_PILL_CLASS, TILE_PILL_CLASS } from '../../../components/formControls';
 import { LoadError, SkeletonRows } from '../../../components/parts';
 import { useToast } from '../../../components/Toast';
 import { formatDay } from '../../../lib/format';
 import { useT } from '../../../lib/i18n';
-import { zoneTime, zoneDate } from '../../../lib/today';
+import { zoneDate } from '../../../lib/today';
 import { useAsked } from '../../../lib/useAsked';
 import { useDeleteSetup, useSetups } from '../hooks';
 import { TradeSheet, type TradeStart } from '../TradeSheet';
 import { compute } from './compute';
-import { figure, forExchange, percent, signedFigure } from './format';
+import { forExchange, signedFigure } from './format';
 import { messages } from './messages';
 
 type SetupsProps = { coins: string[]; today: string; onLoad: (inputs: CalculatorInputs) => void };
@@ -41,9 +40,13 @@ export function Setups({ coins, today, onLoad }: SetupsProps) {
   }
 
   return (
-    <section aria-labelledby={titleId} aria-busy={setups.isPending} className="rounded-[26px] bg-white p-3.5">
+    <section
+      aria-labelledby={titleId}
+      aria-busy={setups.isPending}
+      className="rounded-[26px] bg-white px-4 py-3 text-ink @xl/page:px-7"
+    >
       <div className="flex flex-wrap items-center justify-between gap-x-3">
-        <h2 id={titleId} className="text-base font-extrabold text-ink">
+        <h2 id={titleId} className="flex min-h-11 items-center text-[15px] text-ink/72">
           {t.setups}
         </h2>
         {setups.data !== undefined && setups.data.length > 1 && (
@@ -54,15 +57,17 @@ export function Setups({ coins, today, onLoad }: SetupsProps) {
               setAsked(!asked);
               if (asked) clear(null);
             }}
-            className={DANGER_PILL_CLASS}
+            className={`-mr-3 min-h-11 rounded-full px-3 text-sm font-semibold outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-pomegranate disabled:opacity-60 ${asked ? 'text-pomegranate' : 'text-ink/72'}`}
           >
             {asked ? t.clearAsked : t.clear}
           </button>
         )}
       </div>
       {setups.data !== undefined ? (
-        <ul className="divide-y divide-ink/8">
-          {setups.data.length === 0 && <li className="mt-1 text-sm text-ink/72">{t.setupsLine}</li>}
+        <ul>
+          {setups.data.length === 0 && (
+            <li className="border-t border-ink/10 py-3 text-sm text-ink/72">{t.setupsLine}</li>
+          )}
           {setups.data.map((setup) => (
             <SetupRow
               key={setup.id}
@@ -102,22 +107,13 @@ type SetupRowProps = {
   onDelete: () => void;
 };
 
+/** The name puts it back in the calculator; its trash shows under the pointer, or always on a touch screen. */
 function SetupRow({ setup: { inputs, costs, createdAt }, deleting, onLoad, onLog, onDelete }: SetupRowProps) {
   const t = useT(messages);
   // With the costs it was kept with, so its figures never move.
   const { position, leverage } = compute(inputs, costs);
   const coin = baseCoin(inputs.symbol);
   const name = `${coin || t.noCoin} ${t.side[inputs.side]}`;
-  const saved = new Date(createdAt);
-  const figures: [label: string, value: string][] =
-    position === null
-      ? []
-      : [
-          [t.sizeShort, figure(position.size)],
-          [t.stopShort, percent(position.stop.move)],
-          [t.lossShort, signedFigure(-position.stop.net)],
-          ...(position.target === null ? [] : [[t.profitShort, signedFigure(position.target.net)] as [string, string]]),
-        ];
   const start: TradeStart = {
     symbol: coin,
     side: inputs.side,
@@ -127,32 +123,39 @@ function SetupRow({ setup: { inputs, costs, createdAt }, deleting, onLoad, onLog
   };
 
   return (
-    <li className="flex flex-wrap items-center gap-x-6 gap-y-1 py-1.5">
-      <div className="min-w-36">
-        <p className="text-sm font-semibold text-ink">{name}</p>
-        <p className="num num-public text-xs text-ink/72">
-          {formatDay(zoneDate(saved))}, {zoneTime(saved)}
-          {leverage !== null && ` · ${figure(leverage, 0, 2)}x`}
-        </p>
-      </div>
-      <dl className="flex min-w-0 flex-1 flex-wrap gap-x-6 gap-y-1">
-        {figures.map(([label, value]) => (
-          <div key={label}>
-            <dt className="text-xs text-ink/72">{label}</dt>
-            <dd className="num text-sm font-bold text-ink">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      <div className="flex items-center gap-1.5">
-        <button type="button" onClick={onLoad} className={TILE_PILL_CLASS}>
-          {t.load}
-        </button>
-        <button type="button" onClick={() => onLog(start)} className={TILE_PILL_CLASS}>
+    <li className="group flex min-h-13 items-center gap-x-4 border-t border-ink/10">
+      <button
+        type="button"
+        title={t.load(name)}
+        onClick={onLoad}
+        className="-ml-3 flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal"
+      >
+        <span className="truncate text-[15px] font-bold">{name}</span>
+        <span className="num num-public shrink-0 text-[13px] text-ink/72">
+          {formatDay(zoneDate(new Date(createdAt)))}
+        </span>
+      </button>
+      <span className="num ml-auto hidden w-24 text-right text-[15px] @xl/page:block">
+        <span className="sr-only">{t.lossShort} </span>
+        {position && signedFigure(-position.stop.net)}
+      </span>
+      <span className="num hidden w-24 text-right text-[15px] @xl/page:block">
+        <span className="sr-only">{t.profitShort} </span>
+        {position?.target && signedFigure(position.target.net)}
+      </span>
+      <div className="flex shrink-0 items-center max-@xl/page:ml-auto">
+        <span className="pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">
+          <CardIconButton label={t.remove(name)} disabled={deleting} onClick={onDelete}>
+            <TrashIcon />
+          </CardIconButton>
+        </span>
+        <button
+          type="button"
+          onClick={() => onLog(start)}
+          className="-mr-3 min-h-11 rounded-full px-3 text-sm font-semibold whitespace-nowrap text-teal outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal"
+        >
           {t.logResult}
         </button>
-        <CardIconButton label={t.remove(name)} disabled={deleting} onClick={onDelete}>
-          <TrashIcon />
-        </CardIconButton>
       </div>
     </li>
   );

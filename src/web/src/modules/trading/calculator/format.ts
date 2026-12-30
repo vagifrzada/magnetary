@@ -22,9 +22,6 @@ export const signedFigure = (value: number) => `${value > 0 ? '+' : value < 0 ? 
 /** 0.0201 → '2.01%'. */
 export const percent = (fraction: number, decimals = 2) => `${figure(fraction * 100, decimals)}%`;
 
-/** 3 → '1 : 3'. */
-export const ratio = (reward: number) => `1 : ${figure(reward, 0, 2)}`;
-
 const decimalsOf = (typed: string) => /[.,](\d+)$/.exec(typed.trim())?.[1]?.length ?? 0;
 
 /** Enough decimals for four digits that matter, and never fewer than were typed in a price field. */
@@ -36,11 +33,6 @@ function priceDecimals(price: number, inputs: CalculatorInputs): number {
   );
   const needed = price > 0 ? 3 - Math.floor(Math.log10(price)) : 2;
   return Math.min(10, Math.max(2, typed, needed));
-}
-
-/** Prices of one trade, all with the entry's decimals. */
-export function priceFormat(inputs: CalculatorInputs, entry: number | null): (price: number) => string {
-  return (price) => figure(price, priceDecimals(entry ?? price, inputs));
 }
 
 export const quantityDecimals = (quantity: number) =>
@@ -56,6 +48,37 @@ export function forExchange(value: number, decimals = 2): string {
 export function forField(value: number, decimals: number): string {
   const text = value.toFixed(decimals);
   return text.includes('.') ? text.replace(/\.?0+$/, '') : text;
+}
+
+/** A field's plain number for reading: '94500.5' → '94,500.5'. */
+export function grouped(plain: string): string {
+  const [whole = '', decimals] = plain.split('.');
+  return `${figure(Number(whole), 0)}${decimals === undefined ? '' : `.${decimals}`}`;
+}
+
+/** Every form of the trade's five values as plain numbers, '' for what can't be told yet. */
+export function fieldTexts(inputs: CalculatorInputs, now: Calculation) {
+  const { risk, balance, leverage, entry, stopMove, stopPrice, targetMove, targetPrice } = now;
+  const price = (at: number | null) => (at === null ? '' : forField(at, priceDecimals(entry ?? at, inputs)));
+  // The form that was typed keeps more decimals than the ones that follow from it.
+  const number = (value: number | null, typed: boolean) => (value === null ? '' : forField(value, typed ? 4 : 2));
+  const share = (part: number | null, typed: boolean) => number(part === null ? null : part * 100, typed);
+  return {
+    /** What a price of this trade is read with. */
+    decimals: priceDecimals(entry ?? 1, inputs),
+    risk: {
+      usdt: number(risk, false),
+      pct: share(risk === null || balance === null ? null : risk / balance, inputs.riskMode === 'pct'),
+    },
+    leverage: { x: number(leverage, false) },
+    entry: { price: price(entry) },
+    sl: { price: price(stopPrice), pct: share(stopMove, inputs.slMode === 'pct') },
+    tp: {
+      price: price(targetPrice),
+      pct: share(targetMove, inputs.tpMode === 'pct'),
+      r: number(targetMove === null || stopMove === null ? null : targetMove / stopMove, inputs.tpMode === 'r'),
+    },
+  };
 }
 
 /** The inputs with `patch`. A new unit alone rewrites its field, so the trade stays the same. */

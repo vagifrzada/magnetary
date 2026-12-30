@@ -44,11 +44,12 @@ pub struct HomeLayout {
     pub order: Vec<String>,
 }
 
+fn unique(value: &Value) -> bool {
+    let items = value.as_array().map(Vec::as_slice).unwrap_or_default();
+    items.iter().enumerate().all(|(i, item)| !items[..i].contains(item))
+}
+
 fn home_layout() -> Schema {
-    let unique = |value: &Value| {
-        let ids = value.as_array().map(Vec::as_slice).unwrap_or_default();
-        ids.iter().enumerate().all(|(i, id)| !ids[..i].contains(id))
-    };
     let tiles = || array(one_of(&TILE_IDS)).max(TILE_IDS.len() as i64).refine(unique, "A tile is listed twice.");
     object([("hidden", tiles()), ("order", tiles())]).strict()
 }
@@ -72,6 +73,13 @@ fn llm_settings() -> Schema {
     .strict()
 }
 
+/// Kept as a coin's base, `BTC`, like a trade's.
+fn tickers() -> Schema {
+    array(string().regex("^[A-Z0-9]{1,20}$", "Enter a coin, like BTC."))
+        .max(200)
+        .refine(unique, "A ticker is listed twice.")
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UserSettings {
@@ -88,9 +96,11 @@ pub struct UserSettings {
     pub home: HomeLayout,
     /// The assistant's switch; nothing is sent to a model while it is off.
     pub llm: LlmSettings,
+    /// Tickers added by hand in the position calculator, newest first.
+    pub tickers: Vec<String>,
 }
 
-fn fields() -> [(&'static str, Schema); 8] {
+fn fields() -> [(&'static str, Schema); 9] {
     [
         ("currency", display_currency()),
         ("theme", one_of(&["system", "light", "dark"])),
@@ -100,6 +110,7 @@ fn fields() -> [(&'static str, Schema); 8] {
         ("weatherAuto", boolean()),
         ("home", home_layout()),
         ("llm", llm_settings()),
+        ("tickers", tickers()),
     ]
 }
 
@@ -117,6 +128,7 @@ fn defaults() -> Map<String, Value> {
     let Value::Object(defaults) = json!({
         "currency": "USD", "theme": "system", "locale": "en", "timeZone": null, "weather": null, "weatherAuto": true,
         "home": { "hidden": [], "order": [] }, "llm": { "enabled": false, "expenses": true, "screenshots": true, "reviews": true },
+        "tickers": [],
     }) else {
         unreachable!()
     };
@@ -126,7 +138,7 @@ fn defaults() -> Map<String, Value> {
 /// The stored settings, read leniently: a key that is missing or no longer valid (a tile that was removed) falls back
 /// to its default instead of failing the request.
 pub fn read_settings(data: Option<&Value>) -> UserSettings {
-    static FIELDS: LazyLock<[(&'static str, Schema); 8]> = LazyLock::new(fields);
+    static FIELDS: LazyLock<[(&'static str, Schema); 9]> = LazyLock::new(fields);
     let mut stored = data.and_then(Value::as_object).cloned().unwrap_or_default();
     if let Some(Value::Object(home)) = stored.get("home") {
         // Keep the tiles that still exist rather than dropping the whole layout for one removed tile.
@@ -159,12 +171,12 @@ mod tests {
     fn a_bad_key_falls_back_alone() {
         let settings = read_settings(Some(&json!({
             "currency": "EUR", "theme": "dark", "timeZone": "Mars/Base",
-            "home": { "hidden": ["gone", "home-clock", "home-clock"], "order": "x" },
+            "home": { "hidden": ["gone", "home-clock", "home-clock"], "order": "x" }, "tickers": ["wif"],
         })));
         assert_eq!((settings.currency, settings.theme.as_str()), (Currency::Usd, "dark"));
         assert_eq!(settings.time_zone, None);
         assert_eq!(settings.home, HomeLayout { hidden: vec!["home-clock".into()], order: vec![] });
-        assert!(settings.weather_auto && !settings.llm.enabled);
+        assert!(settings.weather_auto && !settings.llm.enabled && settings.tickers.is_empty());
         assert_eq!(read_settings(None), read_settings(Some(&json!([]))));
         // Saved before each feature had its own switch.
         let llm = read_settings(Some(&json!({ "llm": { "enabled": true } }))).llm;

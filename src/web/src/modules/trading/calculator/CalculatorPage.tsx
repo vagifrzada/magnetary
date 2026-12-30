@@ -11,16 +11,18 @@ import { usdInput } from '../format';
 import { useSaveSetup, useTradingMonth } from '../hooks';
 import { messages as tradingMessages } from '../messages';
 import { TradingHeader } from '../TradingHeader';
-import { CalculatorForm } from './CalculatorForm';
 import { CostsSheet } from './CostsSheet';
 import { messages } from './messages';
-import { Alerts, LadderTile, SizeTile, TradeTile } from './Results';
+import { OrderTile } from './OrderTile';
+import { ReadChartButton, useReadChart } from './ReadChart';
 import { Setups } from './Setups';
+import { TradeForm } from './TradeForm';
 import { useCalculator } from './useCalculator';
 
 /**
- * How big a futures position to open, from the money you can lose and the stop, with what it makes at the target. It
- * works from the trading balance as it is now, and the plan's daily loss limit warns here too.
+ * How big a futures position to open, from the amount at risk and the stop, with what it makes at the target: what is
+ * typed on the left, the order on the right. It works from the trading balance as it is now, and the plan's daily loss
+ * limit warns here too.
  */
 export function CalculatorPage() {
   const t = useT(messages);
@@ -31,6 +33,7 @@ export function CalculatorPage() {
   const balance = month?.balance.usdMinor ?? 0;
   const tradingBalance = balance > 0 ? usdInput(balance) : '';
   const calculator = useCalculator(tradingBalance);
+  const chart = useReadChart(calculator);
   const coins = month?.coins ?? [];
   const [costsOpen, setCostsOpen] = useState(false);
   const save = useSaveSetup();
@@ -56,22 +59,25 @@ export function CalculatorPage() {
   return (
     <div className="flex flex-col gap-5">
       <TradingHeader title={tr(tradingMessages).calculator}>
-        <button type="button" onClick={() => setCostsOpen(true)} className={PAGE_ACTION_CLASS}>
-          {t.settings}
+        <ReadChartButton chart={chart} />
+        <button
+          type="button"
+          aria-label={t.settings}
+          title={t.settings}
+          onClick={() => setCostsOpen(true)}
+          className={`${PAGE_ACTION_CLASS} w-10 !px-0`}
+        >
+          <SlidersIcon />
         </button>
       </TradingHeader>
-      <div className="flex flex-col gap-2.5">
-        <div className="grid items-start gap-2.5 lg:grid-cols-[21rem_minmax(0,1fr)] xl:grid-cols-[23rem_minmax(0,1fr)]">
-          <CalculatorForm calculator={calculator} coins={coins} />
-          <div className="flex min-w-0 flex-col gap-2.5">
-            <SizeTile calculator={calculator} saving={save.isPending} onSave={saveSetup} />
-            <Alerts
-              calculator={calculator}
-              dayLimit={dayLimitAlert(month, today, calculator.calculation.position?.stop.net ?? 0)}
-            />
-            <TradeTile calculator={calculator} />
-            <LadderTile calculator={calculator} />
-          </div>
+      <div className="@container/page flex flex-col gap-2.5">
+        <div className="grid gap-2.5 @min-[58rem]/page:grid-cols-[minmax(0,1fr)_17.5rem] @min-[66rem]/page:grid-cols-[minmax(0,1fr)_19.5rem]">
+          <TradeForm
+            calculator={calculator}
+            chart={chart}
+            dayLimit={dayLimitWarning(month, today, calculator.calculation.position?.stop.net ?? 0)}
+          />
+          <OrderTile calculator={calculator} saving={save.isPending} onSave={saveSetup} />
         </div>
         <Setups
           coins={coins}
@@ -93,14 +99,27 @@ export function CalculatorPage() {
   );
 }
 
+/** A settings glyph: two sliders. */
+function SlidersIcon() {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true" className="size-5" fill="none" stroke="currentColor">
+      <g strokeWidth={1.75} strokeLinecap="round">
+        <path d="M3 6h7M14 6h3M3 14h3M10 14h7" />
+        <circle cx="12" cy="6" r="2" />
+        <circle cx="8" cy="14" r="2" />
+      </g>
+    </svg>
+  );
+}
+
 /** Whether today's results leave room for this loss under the plan's daily limit; all in USD, as they were typed. */
-function dayLimitAlert(month: TradingMonthView | undefined, today: string, loss: number) {
+function dayLimitWarning(month: TradingMonthView | undefined, today: string, loss: number): string | null {
   const limit = month?.plan.dayLossLimitMinor ?? null;
   if (month === undefined || limit === null) return null;
   const net = month.trades.reduce((sum, trade) => (trade.date === today ? sum + trade.netMinor : sum), 0);
   const left = limit + net;
   const shownLimit = formatMoney(limit, 'USD');
-  if (left <= 0) return { tone: 'danger' as const, text: tr(tradingMessages).stopToday(shownLimit) };
+  if (left <= 0) return tr(tradingMessages).stopToday(shownLimit);
   if (Math.round(loss * 100) <= left) return null;
-  return { tone: 'caution' as const, text: tr(messages).pastDayLimit(formatMoney(left, 'USD'), shownLimit) };
+  return tr(messages).pastDayLimit(formatMoney(left, 'USD'), shownLimit);
 }

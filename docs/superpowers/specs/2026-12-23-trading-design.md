@@ -81,6 +81,8 @@ Tables (migration `0029`): `trades`, `trading_notes`, `trading_plans`, all per u
 
 ## Position calculator (added 2026-12-25)
 
+The page was redesigned on 2026-12-30: `2026-12-30-calculator-design.md`. The math below still holds.
+
 - Asked for: the owner's own calculator (`~/Workspace/crypto/futures-calculator.html`) as a section of Trading. That page was
   the spec, so nothing was asked and its formulas were not touched.
 - A third page, `/trading/calculator`, between the calendar and the stats. All the math is in the web app: it stores nothing

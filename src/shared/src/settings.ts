@@ -35,6 +35,12 @@ export const LlmSettings = z.strictObject({
 });
 export type LlmSettings = z.infer<typeof LlmSettings>;
 
+/** Kept as a coin's base, 'BTC' (`baseCoin`), like a trade's. */
+const Tickers = z
+  .array(z.string().regex(/^[A-Z0-9]{1,20}$/, 'Enter a coin, like BTC.'))
+  .max(200)
+  .refine((tickers) => new Set(tickers).size === tickers.length, 'A ticker is listed twice.');
+
 const FIELDS = {
   currency: z.enum(DISPLAY_CURRENCIES),
   theme: z.enum(THEME_PREFERENCES),
@@ -44,6 +50,7 @@ const FIELDS = {
   weatherAuto: z.boolean(),
   home: HomeLayout,
   llm: LlmSettings,
+  tickers: Tickers,
 } satisfies { [K in keyof UserSettings]: z.ZodType<UserSettings[K]> };
 
 /** `PATCH /api/account/settings`: any top-level keys, each replaced whole; an unknown key is a 400. */
@@ -57,6 +64,7 @@ export const SettingsPatch = z
     weatherAuto: FIELDS.weatherAuto.optional(),
     home: FIELDS.home.optional(),
     llm: FIELDS.llm.optional(),
+    tickers: FIELDS.tickers.optional(),
   })
   .refine((patch) => Object.keys(patch).length > 0, 'Nothing to change.');
 export type SettingsPatch = z.infer<typeof SettingsPatch>;
@@ -87,6 +95,7 @@ export function readSettings(data: unknown): UserSettings {
     weatherAuto: field('weatherAuto'),
     home: field('home'),
     llm: field('llm'),
+    tickers: field('tickers'),
   };
 }
 

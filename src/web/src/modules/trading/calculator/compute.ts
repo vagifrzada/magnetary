@@ -30,7 +30,6 @@ export const DEFAULT_COSTS: CalculatorCosts = {
 
 /** The most Binance gives. */
 export const TOP_LEVERAGE = 125;
-export const R_PRESETS = [1, 1.5, 2, 3, 4, 5];
 
 /**
  * One number as typed. One separator used once is a decimal point ('2,01' or '2.01'); of both kinds the last one is
@@ -156,14 +155,9 @@ export type Position = {
   /** The loss at the stop; `gross`, `fees` and `net` are all positive. */
   stop: Exit;
   target: Exit | null;
-  rewardToRisk: number | null;
-  rewardToRiskNet: number | null;
   safeLeverage: number;
   /** Null without leverage, and for a long at 1x, which can't be liquidated. */
   liquidation: Liquidation | null;
-  riskOfBalance: number | null;
-  marginOfBalance: number | null;
-  ladder: (Exit & { multiple: number; current: boolean })[];
 };
 
 export type Calculation = {
@@ -287,19 +281,6 @@ export function compute(inputs: CalculatorInputs, costs: CalculatorCosts): Calcu
   const size = risk / (costs.fitFees ? stopMove + stopFeeRate : stopMove);
   const margin = leverage === null ? null : size / leverage;
 
-  const targetAt = (move: number): Exit => {
-    const exit = long ? 1 + move : 1 - move;
-    const gross = size * move;
-    const paid = size * (fees.entry + exit * fees.target);
-    return {
-      move,
-      gross,
-      fees: paid,
-      net: gross - paid,
-      price: entry === null ? null : entry * exit,
-    };
-  };
-
   let liquidation: Liquidation | null = null;
   if (leverage !== null) {
     const distance = liquidationDistance(long, leverage, mmr);
@@ -322,13 +303,12 @@ export function compute(inputs: CalculatorInputs, costs: CalculatorCosts): Calcu
     net: lost + size * stopFeeRate,
     price: stopPrice,
   };
-  const target = targetMove === null ? null : { ...targetAt(targetMove), price: targetPrice };
-  const rewardToRisk = targetMove === null ? null : targetMove / stopMove;
-  const isCurrent = (multiple: number) => rewardToRisk !== null && Math.abs(multiple - rewardToRisk) < 1e-9;
-  const multiples = [1, 2, 3, 4, 5];
-  if (rewardToRisk !== null && !multiples.some(isCurrent)) multiples.push(rewardToRisk);
-  // A constant, as the closures below can't tell that `stopMove` is set by now.
-  const risked = stopMove;
+  let target: Exit | null = null;
+  if (targetMove !== null) {
+    const gross = size * targetMove;
+    const paid = size * (fees.entry + (long ? 1 + targetMove : 1 - targetMove) * fees.target);
+    target = { move: targetMove, gross, fees: paid, net: gross - paid, price: targetPrice };
+  }
 
   return {
     ...found,
@@ -338,17 +318,8 @@ export function compute(inputs: CalculatorInputs, costs: CalculatorCosts): Calcu
       margin,
       stop,
       target,
-      rewardToRisk,
-      rewardToRiskNet: target === null ? null : target.net / stop.net,
       safeLeverage: safeLeverage(long, stopMove, mmr),
       liquidation,
-      riskOfBalance: balance === null ? null : risk / balance,
-      marginOfBalance: balance === null || margin === null ? null : margin / balance,
-      ladder: multiples
-        .sort((a, b) => a - b)
-        // A short can't gain 100 % or more.
-        .filter((multiple) => long || multiple * risked < 1)
-        .map((multiple) => ({ multiple, current: isCurrent(multiple), ...targetAt(multiple * risked) })),
     },
   };
 }
