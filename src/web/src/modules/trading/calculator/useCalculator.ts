@@ -20,11 +20,19 @@ function readKept(key: string): Kept {
   return { inputs: inputs.data ?? DEFAULT_INPUTS, costs: costs.data ?? DEFAULT_COSTS };
 }
 
-/** The calculator's fields, costs and answer. `tradingBalance` ('' for none) is the balance until one is typed. */
-export function useCalculator(tradingBalance: string) {
+/**
+ * The calculator's fields, costs and answer. `tradingBalance` ('' for none) is the balance until one is typed. `planRisk`
+ * (the plan's daily loss limit in USDT, '' for none) is the amount at risk each time the page opens, until another is
+ * typed or a setup brings its own.
+ */
+export function useCalculator(tradingBalance: string, planRisk: string) {
   const key = `magnetary.calculator.${useMe().id}`;
   const [kept, setKept] = useState(() => readKept(key));
-  const { inputs } = kept;
+  const [ownRisk, setOwnRisk] = useState(false);
+  const inputs = useMemo(
+    () => (ownRisk || planRisk === '' ? kept.inputs : { ...kept.inputs, risk: planRisk, riskMode: 'usdt' as const }),
+    [kept.inputs, ownRisk, planRisk],
+  );
   const costs = useMemo(
     () => (kept.costs.balance.trim() === '' ? { ...kept.costs, balance: tradingBalance } : kept.costs),
     [kept.costs, tradingBalance],
@@ -43,10 +51,20 @@ export function useCalculator(tradingBalance: string) {
     /** As typed in the settings. */
     typedCosts: kept.costs,
     calculation,
-    change: (patch: Partial<CalculatorInputs>) =>
-      keep({ inputs: patched(inputs, patch, calculation), costs: kept.costs }),
+    change: (patch: Partial<CalculatorInputs>) => {
+      if (patch.risk !== undefined || patch.riskMode !== undefined) setOwnRisk(true);
+      keep({ inputs: patched(inputs, patch, calculation), costs: kept.costs });
+    },
     /** Puts all the fields at once, as they are. */
-    replace: (next: CalculatorInputs) => keep({ inputs: next, costs: kept.costs }),
+    replace: (next: CalculatorInputs) => {
+      if (next.risk !== inputs.risk || next.riskMode !== inputs.riskMode) setOwnRisk(true);
+      keep({ inputs: next, costs: kept.costs });
+    },
+    /** Empties the trade; the amount at risk is the plan's again. */
+    reset: () => {
+      setOwnRisk(false);
+      keep({ inputs: DEFAULT_INPUTS, costs: kept.costs });
+    },
     changeCosts: (patch: Partial<CalculatorCosts>) => keep({ inputs, costs: { ...kept.costs, ...patch } }),
   };
 }

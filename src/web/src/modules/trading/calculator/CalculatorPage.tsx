@@ -22,7 +22,7 @@ import { useCalculator } from './useCalculator';
 /**
  * How big a futures position to open, from the amount at risk and the stop, with what it makes at the target: what is
  * typed on the left, the order on the right. It works from the trading balance as it is now, and the plan's daily loss
- * limit warns here too.
+ * limit is the amount at risk until another is typed, and warns here too.
  */
 export function CalculatorPage() {
   const t = useT(messages);
@@ -32,7 +32,8 @@ export function CalculatorPage() {
   const month = useTradingMonth(monthOf(today), currency).data;
   const balance = month?.balance.usdMinor ?? 0;
   const tradingBalance = balance > 0 ? usdInput(balance) : '';
-  const calculator = useCalculator(tradingBalance);
+  const dayLimit = month?.plan.dayLossLimitMinor ?? 0;
+  const calculator = useCalculator(tradingBalance, dayLimit > 0 ? usdInput(dayLimit) : '');
   const chart = useReadChart(calculator);
   const coins = month?.coins ?? [];
   const [costsOpen, setCostsOpen] = useState(false);
@@ -75,7 +76,7 @@ export function CalculatorPage() {
           <TradeForm
             calculator={calculator}
             chart={chart}
-            dayLimit={dayLimitWarning(month, today, calculator.calculation.position?.stop.net ?? 0)}
+            dayLimit={dayLimitWarning(month, today, calculator.calculation.risk ?? 0)}
           />
           <OrderTile calculator={calculator} saving={save.isPending} onSave={saveSetup} />
         </div>
@@ -112,14 +113,17 @@ function SlidersIcon() {
   );
 }
 
-/** Whether today's results leave room for this loss under the plan's daily limit; all in USD, as they were typed. */
-function dayLimitWarning(month: TradingMonthView | undefined, today: string, loss: number): string | null {
+/**
+ * Whether today's results leave room for this amount at risk under the plan's daily limit; all in USD. Fees that come on
+ * top are left out, or the plan's own amount would always be past it.
+ */
+function dayLimitWarning(month: TradingMonthView | undefined, today: string, risk: number): string | null {
   const limit = month?.plan.dayLossLimitMinor ?? null;
   if (month === undefined || limit === null) return null;
   const net = month.trades.reduce((sum, trade) => (trade.date === today ? sum + trade.netMinor : sum), 0);
   const left = limit + net;
   const shownLimit = formatMoney(limit, 'USD');
   if (left <= 0) return tr(tradingMessages).stopToday(shownLimit);
-  if (Math.round(loss * 100) <= left) return null;
+  if (Math.round(risk * 100) <= left) return null;
   return tr(messages).pastDayLimit(formatMoney(left, 'USD'), shownLimit);
 }

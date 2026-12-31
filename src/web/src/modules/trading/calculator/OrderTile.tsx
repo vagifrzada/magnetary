@@ -8,7 +8,17 @@ import type { Calculator } from './useCalculator';
 
 type OrderTileProps = { calculator: Calculator; saving: boolean; onSave: () => void };
 
-/** The answer: the order's size, margin and quantity, each copied the way an exchange takes it. */
+/** Cuts a round bite out of both edges where the ticket tears off: the stub under it is 84 px tall. */
+const TICKET = {
+  mask: ['0', '100%']
+    .map(
+      (edge) =>
+        `radial-gradient(circle 11px at ${edge} calc(100% - 84px), #0000 96%, #000) ${edge} 0 / 51% 100% no-repeat`,
+    )
+    .join(', '),
+};
+
+/** The answer, as the order's ticket: its size, margin and quantity, each copied the way an exchange takes it. */
 export function OrderTile({ calculator, saving, onSave }: OrderTileProps) {
   const t = useT(messages);
   const titleId = useId();
@@ -20,9 +30,10 @@ export function OrderTile({ calculator, saving, onSave }: OrderTileProps) {
   return (
     <section
       aria-labelledby={titleId}
-      className="tile-dark flex flex-col gap-5 rounded-[26px] bg-teal p-5 text-white @xl/page:px-7 @min-[58rem]/page:px-6"
+      style={TICKET}
+      className="tile-dark flex flex-col rounded-[26px] bg-teal text-white"
     >
-      <div className="grid gap-x-9 gap-y-4 @xl/page:grid-cols-[1.5fr_1fr_1fr] @xl/page:items-end @min-[58rem]/page:grid-cols-1">
+      <div className="grid flex-1 content-start gap-x-9 gap-y-5 p-6 @xl/page:grid-cols-[1.5fr_1fr_1fr] @xl/page:items-end @min-[58rem]/page:grid-cols-1">
         <div aria-live="polite" className="min-w-0">
           <h2 id={titleId} className="text-sm text-white/75">
             {t.size}
@@ -61,14 +72,17 @@ export function OrderTile({ calculator, saving, onSave }: OrderTileProps) {
           />
         </div>
       </div>
-      <button
-        type="button"
-        disabled={saving || position === null}
-        onClick={onSave}
-        className="mt-auto min-h-11 self-stretch rounded-full bg-white px-6 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50 @xl/page:self-start @min-[58rem]/page:self-stretch"
-      >
-        {t.save}
-      </button>
+      <div className="relative flex h-[84px] items-center px-6">
+        <span aria-hidden="true" className="absolute inset-x-5 -top-px border-t-2 border-dashed border-white/30" />
+        <button
+          type="button"
+          disabled={saving || position === null}
+          onClick={onSave}
+          className="min-h-11 w-full rounded-full bg-white px-6 text-sm font-semibold text-teal outline-offset-2 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-50"
+        >
+          {t.save}
+        </button>
+      </div>
     </section>
   );
 }
@@ -87,8 +101,8 @@ function Figure({ shown, copied, copyLabel, unit, large = false }: FigureProps) 
   const copy = useCopy();
   const digits = shown?.length ?? 0;
   const text = large
-    ? `font-extrabold tracking-[-0.03em] ${digits > 11 ? 'text-[26px]' : digits > 8 ? 'text-[34px]' : 'text-[40px]'}`
-    : 'text-xl font-bold';
+    ? `font-extrabold tracking-[-0.03em] ${digits > 11 ? 'text-[28px]' : digits > 8 ? 'text-[38px]' : 'text-[46px]'}`
+    : 'text-2xl font-bold';
   if (shown === null) return <p className={`flex min-h-11 items-center ${text}`}>–</p>;
   return (
     <button

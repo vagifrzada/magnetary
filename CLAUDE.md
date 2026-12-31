@@ -724,19 +724,23 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   `docs/superpowers/specs/2026-12-30-calculator-design.md`): the owner's own futures-calculator.html moved in. `compute.ts`
   is its math, pure (checked against the original on 300,000 random trades): size = money to lose / stop distance, then
   margin, quantity, fees, liquidation (isolated, estimate) and safe leverage. It works in plain floats, the one place that
-  may, as nothing it finds is stored as money. The page is two tiles: what is typed (`TradeForm`) and the order
-  (`OrderTile`). Units are never picked: a value with several forms (price, %, R, USDT) shows them all, each a field
-  (`Cell`); the one typed is filled gray (`slMode` and the like), the others follow from it (`fieldTexts` in `format.ts`).
+  may, as nothing it finds is stored as money. What is typed is a tile per value (`TradeForm`:
+  the amount butter, leverage lilac, entry white, the stop blush, the target mint) and the order is a teal ticket with a
+  tear-off stub (`OrderTile`). The amount at risk is the plan's daily loss limit each time the page opens and after Reset,
+  until another is typed or a saved setup brings its own (`planRisk` in `useCalculator`). Units are never picked: a value with several forms (price, %, R, USDT) shows them all, each a field
+  (`Cell`); the one typed is filled (`slMode` and the like), the others follow from it (`fieldTexts` in `format.ts`).
   A `Cell` reads with thousands separated and turns into the plain number while edited, as a lone comma is a decimal point
   to `evaluate`; it also takes small sums ('1500 / 50') and arrow keys. The entry, stop and target prices, the size, the
-  margin and the quantity each copy as a plain number. A warning sits on the line it is about (the day's loss limit under the
+  margin and the quantity each copy as a plain number. A warning sits in the tile it is about, on white, as red can't be read on blush or lilac (the day's loss limit under the
   amount, the liquidation beside the leverage, a margin past the balance under the margin). `TickerPicker` searches every
   coin with a logged trade (from the all-time stats) and the tickers added there, which are the setting `tickers`. The balance is the one typed in Calculator
   settings, else the trading balance. The last inputs and the settings stay on the device (`magnetary.calculator.<userId>`);
   saved setups are on the server (a tap on the name loads one), and Log result opens `TradeSheet` with the setup's coin,
   side, margin and leverage (`start`). `ReadChart.tsx` fills it from a chart that is chosen with Read a chart, or pasted or
   dropped anywhere on the page (`filled` in `screenshot.ts`): side, entry, stop and target, never the coin, the risk or the leverage,
-  which are the owner's to type; a price the chart did not show is emptied, so the last trade's never stays. It leaves a
+  which are the owner's to type; a price the chart did not show is emptied, so the last trade's never stays. `ChartPanel` shows the
+  screenshot while it is read ("Parsing the chart…", a beam sweeping over it, `animate-chart-read` in `theme.css`) and
+  after, to check the prices against. It leaves a
   paste to an open sheet, and is hidden without a model. The page is clean on purpose: the owner had the targets in R table,
   the R buttons, the leverage slider, the trade's drawing and the extra figures removed; don't bring them back.
 - **Accounts** (`money/accounts/AccountsPage.tsx`): the Bank and cash heading shows the active accounts' total in the

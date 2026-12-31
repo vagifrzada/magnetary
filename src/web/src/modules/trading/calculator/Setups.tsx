@@ -12,6 +12,7 @@ import { TradeSheet, type TradeStart } from '../TradeSheet';
 import { compute } from './compute';
 import { forExchange, signedFigure } from './format';
 import { messages } from './messages';
+import { SideArrow } from './SideArrow';
 
 type SetupsProps = { coins: string[]; today: string; onLoad: (inputs: CalculatorInputs) => void };
 
@@ -130,6 +131,11 @@ function SetupRow({ setup: { inputs, costs, createdAt }, deleting, onLoad, onLog
         onClick={onLoad}
         className="-ml-3 flex min-h-11 min-w-0 items-center gap-2 rounded-xl px-3 text-left outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-teal"
       >
+        <span
+          className={`grid size-7 shrink-0 place-items-center rounded-full ${inputs.side === 'long' ? 'bg-mint' : 'bg-blush'}`}
+        >
+          <SideArrow side={inputs.side} />
+        </span>
         <span className="truncate text-[15px] font-bold">{name}</span>
         <span className="num num-public shrink-0 text-[13px] text-ink/72">
           {formatDay(zoneDate(new Date(createdAt)))}

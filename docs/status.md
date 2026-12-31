@@ -1,6 +1,6 @@
 # Where Magnetary stands
 
-Last updated 2026-12-30. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
+Last updated 2026-12-31. Read this before picking the work up in a new session. `CLAUDE.md` describes how the code is
 built; this file covers what state the work is in, what must not be broken and how the owner likes to work.
 
 ## Read first: data and git
@@ -394,6 +394,11 @@ both are awake and the app is open. Trading is only looked at on the phone. Desi
 - The owner found it messy, turned down three mocks and approved a fourth, much cleaner one: two tiles, five lines, no unit
   switches, a copy button on every price, a ticker search that also adds one (setting `tickers`, no migration), no targets
   in R. The math is unchanged. Design `docs/superpowers/specs/2026-12-30-calculator-design.md`.
+- 2026-12-31 (not committed): the owner found it boring, so each value is now a tile of its own color and the order a
+  ticket; a pasted chart shows a scanning animation while it is read; the amount at risk starts as the plan's daily loss
+  limit, and the daily limit's warning compares that amount without the fees on top.
+- 2026-12-31: the owner had all trading data wiped and started again from 150 USD. The old data is in
+  `backups/magnetary-2026-12-31-1458.dump` and `.files.tgz`.
 
 ## Trading assistant's prompt (built 2026-12-30; on develop, not in main yet)
 

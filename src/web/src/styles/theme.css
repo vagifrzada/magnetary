@@ -27,6 +27,40 @@
   --color-gain: #8fe3c4;
   --color-loss: #ffa3b1;
   --font-sans: 'Onest Variable', system-ui, sans-serif;
+  --animate-chart-read: chart-read 2.6s ease-in-out infinite;
+  --animate-chart-beam: chart-beam 2.6s ease-in-out infinite;
+}
+
+/* A chart while it is read: its colors come back behind a beam that sweeps along its time axis. Both keep the same steps. */
+@keyframes chart-read {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  75%,
+  90% {
+    clip-path: inset(0);
+    opacity: 1;
+  }
+  100% {
+    clip-path: inset(0);
+    opacity: 0;
+  }
+}
+
+@keyframes chart-beam {
+  0% {
+    transform: translateX(-100%);
+    opacity: 1;
+  }
+  75% {
+    transform: none;
+    opacity: 1;
+  }
+  90%,
+  100% {
+    transform: none;
+    opacity: 0;
+  }
 }
 
 /* `dark:` utilities follow the theme switch (`data-theme` on <html>), not the device. */
