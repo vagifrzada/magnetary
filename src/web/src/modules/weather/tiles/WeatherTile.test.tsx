@@ -20,6 +20,7 @@ const WEATHER: WeatherSummary = {
   sunrise: '7:23',
   sunset: '17:12',
   days: [
+    { date: '2026-12-14', kind: 'partly-cloudy', label: 'Partly cloudy', high: 9, low: -2 },
     { date: '2026-12-15', kind: 'rain', label: 'Rain', high: 8, low: 3 },
     { date: '2026-12-16', kind: 'snow', label: 'Snow', high: 1, low: -4 },
     { date: '2026-12-17', kind: 'clear', label: 'Clear sky', high: 11, low: 4 },
@@ -49,7 +50,7 @@ describe('WeatherTile', () => {
 
     expect(within(tile()).getByText('Baku')).toBeInTheDocument();
     expect(within(tile()).getByText('7°', { exact: false })).toHaveTextContent('7°C');
-    expect(within(tile()).getByText('Partly cloudy')).toBeInTheDocument();
+    expect(within(tile()).getAllByText('Partly cloudy')[0]).toBeInTheDocument();
     expect(within(tile()).getByText('Feels like 5° · High 9° · Low −2°')).toBeInTheDocument();
   });
 
@@ -74,11 +75,16 @@ describe('WeatherTile', () => {
     expect(tile()).not.toHaveTextContent(/AM|PM/);
   });
 
-  it('lists the next days with their weekday, condition and high and low', () => {
+  it('lists today and the days after it with their weekday, condition and high and low', () => {
     renderTile(WEATHER);
 
     const days = within(within(tile()).getByRole('list')).getAllByRole('listitem');
-    expect(days.map((day) => day.textContent)).toEqual(['TueRain8° 3°', 'WedSnow1° −4°', 'ThuClear sky11° 4°']);
+    expect(days.map((day) => day.textContent)).toEqual([
+      'TodayPartly cloudy9° −2°',
+      'TueRain8° 3°',
+      'WedSnow1° −4°',
+      'ThuClear sky11° 4°',
+    ]);
   });
 
   it('draws no list of days when the forecast has none', () => {
@@ -123,10 +129,11 @@ describe('WeatherTile in Azerbaijani', () => {
     );
     const panel = within(screen.getByRole('region', { name: 'Hava' }));
 
-    expect(panel.getByText('Qismən buludlu')).toBeInTheDocument();
+    expect(panel.getAllByText('Qismən buludlu')[0]).toBeInTheDocument();
     expect(panel.getByText('Hiss olunan 5° · Ən yüksək 9° · Ən aşağı −2°')).toBeInTheDocument();
     expect(panel.getByText('18 km/saat')).toBeInTheDocument();
     expect(panel.getByText('Yağış ehtimalı')).toBeInTheDocument();
+    expect(panel.getByText('Bu gün')).toBeInTheDocument();
     expect(panel.getByText('Ç.A.')).toBeInTheDocument();
     expect(panel.getByText('Yağış')).toBeInTheDocument();
   });

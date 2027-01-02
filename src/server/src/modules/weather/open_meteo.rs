@@ -12,8 +12,8 @@ use crate::schema::{Schema, array, literal, number, object, string};
 
 const FORECAST_URL: &str = "https://api.open-meteo.com/v1/forecast";
 const FETCH_TIMEOUT: Duration = Duration::from_secs(10);
-/// Today and the three days after it.
-const FORECAST_DAYS: i64 = 4;
+/// Today and the six days after it, so the week ahead always covers the rest of this one.
+const FORECAST_DAYS: i64 = 7;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,7 +144,7 @@ pub async fn fetch_forecast(http: &Http, config: &WeatherConfig) -> Res<WeatherR
 
 fn read_forecast(reply: &Value) -> Option<WeatherReport> {
     let Reply { current, daily } = REPLY.parse(Some(reply)).ok()?;
-    // Each list has four entries and each time its 16 characters: the schema checked them.
+    // Each list has an entry per day and each time its 16 characters: the schema checked them.
     let clock = |time: &str| time[11..].to_string();
     let days = (0..daily.time.len()).map(|i| WeatherDayReport {
         date: daily.time[i].clone(),
@@ -194,12 +194,15 @@ pub mod tests {
                     { "date": "2026-12-09", "code": 61, "high": 10.8, "low": 7.4, "rainChance": 65.0, "sunrise": "07:22", "sunset": "17:12" },
                     { "date": "2026-12-10", "code": 3, "high": 9.5, "low": 5.9, "rainChance": null, "sunrise": "07:23", "sunset": "17:12" },
                     { "date": "2026-12-11", "code": 0, "high": 11.1, "low": 4.4, "rainChance": 0.0, "sunrise": "07:24", "sunset": "17:13" },
+                    { "date": "2026-12-12", "code": 1, "high": 12.0, "low": 5.1, "rainChance": 5.0, "sunrise": "07:25", "sunset": "17:13" },
+                    { "date": "2026-12-13", "code": 80, "high": 9.2, "low": 6.3, "rainChance": 70.0, "sunrise": "07:26", "sunset": "17:13" },
+                    { "date": "2026-12-14", "code": 71, "high": 2.4, "low": -1.2, "rainChance": 55.0, "sunrise": "07:26", "sunset": "17:13" },
                 ],
             })
         );
         let url = forecast_url(&weather_config(&Env::default()).unwrap());
         assert!(url.as_str().starts_with("https://api.open-meteo.com/v1/forecast?latitude=40.4093&longitude=49.8671&"));
-        assert!(url.as_str().ends_with("&timezone=Asia%2FBaku&forecast_days=4"));
+        assert!(url.as_str().ends_with("&timezone=Asia%2FBaku&forecast_days=7"));
     }
 
     #[test]

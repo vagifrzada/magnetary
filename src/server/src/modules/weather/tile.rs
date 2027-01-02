@@ -17,7 +17,6 @@ pub const NOW: TileProvider = TileProvider { id: "weather-now", load: |deps, ctx
 
 /// A forecast older than this is shown as out of date.
 const STALE_AFTER: TimeDelta = TimeDelta::hours(3);
-const NEXT_DAYS: usize = 3;
 
 #[derive(Debug, PartialEq, Serialize)]
 struct WeatherDay {
@@ -50,7 +49,7 @@ struct WeatherSummary {
     /// Local `HH:MM`.
     sunrise: String,
     sunset: String,
-    /// The next days after today, at most three.
+    /// Today first, then the days after it: seven in all from a fresh forecast.
     days: Vec<WeatherDay>,
     /// More than 3 hours since the last refresh worked, so the numbers may be out of date.
     stale: bool,
@@ -93,7 +92,7 @@ async fn weather_now(deps: Deps, ctx: TileContext) -> Res<Value> {
     Ok(json!({ "weather": weather }))
 }
 
-/// The forecast shaped for the tile: today in the place's own zone, then the next three days. None when the stored
+/// The forecast shaped for the tile: the days from today on, in the place's own zone. None when the stored
 /// forecast no longer reaches today.
 fn summary(
     report: WeatherReport,
@@ -104,8 +103,8 @@ fn summary(
 ) -> Option<WeatherSummary> {
     let WeatherReport { current, days } = report;
     let today = zone.local(now).format("%Y-%m-%d").to_string();
-    let mut days = days.into_iter().skip_while(|day| day.date != today);
-    let first = days.next()?;
+    let days: Vec<_> = days.into_iter().skip_while(|day| day.date != today).collect();
+    let first = days.first()?.clone();
     let age = (now - fetched_at).max(TimeDelta::zero());
     let (kind, label) = condition_of(current.code);
     Some(WeatherSummary {
@@ -123,7 +122,7 @@ fn summary(
         sunrise: first.sunrise,
         sunset: first.sunset,
         days: days
-            .take(NEXT_DAYS)
+            .into_iter()
             .map(|day| {
                 let (kind, label) = condition_of(day.code);
                 WeatherDay { date: day.date, kind, label, high: round(day.high), low: round(day.low) }
@@ -149,7 +148,7 @@ mod tests {
     }
 
     #[test]
-    fn shapes_today_and_the_next_three_days_in_whole_numbers() {
+    fn shapes_today_and_the_week_ahead_in_whole_numbers() {
         assert_eq!(
             tile(baku_report(), TimeDelta::seconds(25 * 60 + 30)).unwrap(),
             json!({
@@ -157,9 +156,13 @@ mod tests {
                 "isDay": true, "windKmh": 24, "humidity": 71, "high": 12, "low": 6, "rainChance": 10,
                 "sunrise": "07:21", "sunset": "17:12",
                 "days": [
+                    { "date": "2026-12-08", "kind": "partly-cloudy", "label": "Partly cloudy", "high": 12, "low": 6 },
                     { "date": "2026-12-09", "kind": "rain", "label": "Light rain", "high": 11, "low": 7 },
                     { "date": "2026-12-10", "kind": "cloudy", "label": "Overcast", "high": 10, "low": 6 },
                     { "date": "2026-12-11", "kind": "clear", "label": "Clear sky", "high": 11, "low": 4 },
+                    { "date": "2026-12-12", "kind": "clear", "label": "Mostly clear", "high": 12, "low": 5 },
+                    { "date": "2026-12-13", "kind": "rain", "label": "Light showers", "high": 9, "low": 6 },
+                    { "date": "2026-12-14", "kind": "snow", "label": "Light snow", "high": 2, "low": -1 },
                 ],
                 "stale": false, "ageMinutes": 25,
             })
@@ -179,7 +182,7 @@ mod tests {
             },
         );
         let shown = tile(earlier, TimeDelta::zero()).unwrap();
-        assert_eq!((&shown["high"], &shown["days"][2]["date"]), (&json!(12), &json!("2026-12-11")));
+        assert_eq!((&shown["high"], &shown["days"][0]["date"]), (&json!(12), &json!("2026-12-08")));
 
         let mut last_day = baku_report();
         last_day.days.truncate(1);
@@ -187,8 +190,8 @@ mod tests {
         last_day.current.code = 1234;
         let shown = tile(last_day.clone(), TimeDelta::zero()).unwrap();
         assert_eq!(
-            (&shown["rainChance"], &shown["days"], &shown["label"]),
-            (&Value::Null, &json!([]), &json!("Cloudy"))
+            (&shown["rainChance"], shown["days"].as_array().unwrap().len(), &shown["label"]),
+            (&Value::Null, 1, &json!("Cloudy"))
         );
 
         last_day.days[0].date = "2026-12-07".into();

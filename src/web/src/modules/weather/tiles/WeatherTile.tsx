@@ -15,7 +15,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Report({ weather }: { weather: WeatherSummary }) {
+function Report({ weather, today }: { weather: WeatherSummary; today: string }) {
   const t = useT(messages);
   return (
     <div className="flex flex-1 flex-col justify-between gap-4 pt-1">
@@ -43,13 +43,15 @@ function Report({ weather }: { weather: WeatherSummary }) {
       </dl>
 
       {weather.days.length > 0 && (
-        <ul className="grid grid-cols-3 gap-2">
+        <ul className="@container grid grid-flow-col auto-cols-fr gap-1 sm:gap-2">
           {weather.days.map((day) => (
-            <li key={day.date} className="flex flex-col items-center gap-0.5 rounded-2xl bg-mist px-1 py-2">
-              <span className="text-xs font-semibold text-ink/72">{weekdayOf(day.date)}</span>
+            <li key={day.date} className="flex flex-col items-center gap-0.5 rounded-2xl bg-mist py-2">
+              <span className="text-xs font-semibold whitespace-nowrap text-ink/72">
+                {day.date === today ? t.today : weekdayOf(day.date)}
+              </span>
               <WeatherIcon kind={day.kind} isDay className="size-8" />
               <span className="sr-only">{t.condition(day.label)}</span>
-              <span className="num num-public text-sm font-bold">
+              <span className="num num-public flex flex-col items-center text-sm font-bold @lg:flex-row @lg:gap-1">
                 {degrees(day.high)} <span className="font-semibold text-ink/72">{degrees(day.low)}</span>
               </span>
             </li>
@@ -64,12 +66,12 @@ function Report({ weather }: { weather: WeatherSummary }) {
   );
 }
 
-/** The weather now and the next three days, from the stored forecast. It opens no page. */
-function WeatherTileView({ data: { weather } }: TileProps<WeatherTile>) {
+/** The weather now and each day of the week ahead, today first, from the stored forecast. It opens no page. */
+function WeatherTileView({ data: { weather }, today }: TileProps<WeatherTile>) {
   const t = useT(messages);
   return (
     <TileFrame title={t.title} tone="white" aside={weather?.place} className="flex flex-col">
-      {weather ? <Report weather={weather} /> : <p className="mt-2 text-sm text-ink/72">{t.onItsWay}</p>}
+      {weather ? <Report weather={weather} today={today} /> : <p className="mt-2 text-sm text-ink/72">{t.onItsWay}</p>}
     </TileFrame>
   );
 }

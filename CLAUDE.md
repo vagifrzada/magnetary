@@ -598,8 +598,8 @@ to the app (`src/server/src/auth/`). An old path (`/api/accounts`, `/api/wallets
   no ZenQuotes link, the owner removed it; no shuffle button), net worth 20 (hero, teal), the clock 22 (wide,
   ink: a live 24-hour clock with raised seconds, the weekday, date and time left today, and the day as 24 coins, the
   hours gone in `coin` and the current one filling like a pie, in the user's time zone, `src/web/src/lib/useNow.ts`),
-  the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), three
-  days ahead; hand-drawn icons from tokens), today 30 (tall, butter), streak 35 (half, white: the longest current habit streak, its habit and best, then three more habits; opens the stats), monthly bills 40 (half, blush), spending pace 60
+  the weather 24 (panel, white: now, feels like, high and low, wind, humidity, rain chance, sunrise and sunset (24-hour), then
+  today and the six days after it, a cell each; hand-drawn icons from tokens), today 30 (tall, butter), streak 35 (half, white: the longest current habit streak, its habit and best, then three more habits; opens the stats), monthly bills 40 (half, blush), spending pace 60
   (half, white), goals 65 (wide, lilac), spent this month 70 (wide, mint), trading 75 (wide, white: the month's profit, today, and the month's days as
   green and red squares), crypto 80 (half, ink), today's note 90 (half,
   white). A figure in a half-width tile steps its text size down with its digits (`halfTileFigureSize`,

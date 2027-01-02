@@ -40,6 +40,7 @@ const en = {
   chanceOfRain: 'Chance of rain',
   sunrise: 'Sunrise',
   sunset: 'Sunset',
+  today: 'Today',
   updated: (hours: number) => `Updated ${hours} h ago`,
 };
 
@@ -54,6 +55,7 @@ const az: typeof en = {
   chanceOfRain: 'Yağış ehtimalı',
   sunrise: 'Gün doğuşu',
   sunset: 'Gün batışı',
+  today: 'Bu gün',
   updated: (hours) => `${hours} saat əvvəl yenilənib`,
 };
 

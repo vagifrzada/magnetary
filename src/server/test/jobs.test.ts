@@ -225,6 +225,9 @@ describe('the weather', () => {
       { date: '2026-12-09', code: 61, high: 10.8, low: 7.4, rainChance: 65, sunrise: '07:22', sunset: '17:12' },
       { date: '2026-12-10', code: 3, high: 9.5, low: 5.9, rainChance: null, sunrise: '07:23', sunset: '17:12' },
       { date: '2026-12-11', code: 0, high: 11.1, low: 4.4, rainChance: 0, sunrise: '07:24', sunset: '17:13' },
+      { date: '2026-12-12', code: 1, high: 12, low: 5.1, rainChance: 5, sunrise: '07:25', sunset: '17:13' },
+      { date: '2026-12-13', code: 80, high: 9.2, low: 6.3, rainChance: 70, sunrise: '07:26', sunset: '17:13' },
+      { date: '2026-12-14', code: 71, high: 2.4, low: -1.2, rainChance: 55, sunrise: '07:26', sunset: '17:13' },
     ],
   };
   const TBILISI: WeatherPlace = { name: 'Tbilisi', latitude: 41.7151, longitude: 44.8271, timeZone: 'Asia/Tbilisi' };
@@ -290,9 +293,13 @@ describe('the weather', () => {
           sunrise: '07:21',
           sunset: '17:12',
           days: [
+            { date: '2026-12-08', kind: 'partly-cloudy', label: 'Partly cloudy', high: 12, low: 6 },
             { date: '2026-12-09', kind: 'rain', label: 'Light rain', high: 11, low: 7 },
             { date: '2026-12-10', kind: 'cloudy', label: 'Overcast', high: 10, low: 6 },
             { date: '2026-12-11', kind: 'clear', label: 'Clear sky', high: 11, low: 4 },
+            { date: '2026-12-12', kind: 'clear', label: 'Mostly clear', high: 12, low: 5 },
+            { date: '2026-12-13', kind: 'rain', label: 'Light showers', high: 9, low: 6 },
+            { date: '2026-12-14', kind: 'snow', label: 'Light snow', high: 2, low: -1 },
           ],
           stale: true,
           ageMinutes: 180,

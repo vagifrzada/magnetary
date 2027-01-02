@@ -31,7 +31,7 @@ export type WeatherSummary = {
   /** Local `HH:MM`. */
   sunrise: string;
   sunset: string;
-  /** The next days after today, at most three. */
+  /** Today first, then the days after it: seven in all from a fresh forecast. */
   days: WeatherDay[];
   /** More than 3 hours since the last refresh worked, so the numbers may be out of date. */
   stale: boolean;
